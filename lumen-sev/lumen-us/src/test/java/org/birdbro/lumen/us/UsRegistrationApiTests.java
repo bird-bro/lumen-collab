@@ -914,6 +914,92 @@ class UsRegistrationApiTests extends UsApiTestBase {
     }
 
     @Test
+    void roomConditionFiltersByTheOrdersRoom() throws Exception {
+        // us-order-query-extend 拍板 04-A: the 检查室 condition rides the shared wide
+        // builder (page + meter); the room_id model landed with us-order-exam-room
+        long ts = stamp();
+        int orderA = createOrder("us3房间甲" + ts);
+        int orderB = createOrder("us3房间乙" + ts);
+        // move B to a room no other fixture uses (the QUERY predicate is under test,
+        // not the create-time directory validation)
+        jdbcTemplate.update("UPDATE exam_order SET room_id = 90999 WHERE id = ?", orderB);
+
+        JsonNode byRoom = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&roomId=90307", null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(byRoom, orderA),
+                "room A's order matches its own room");
+        assertNull(findRecordByOrderId(byRoom, orderB),
+                "the moved order is OUTSIDE room A's filter (a wrong-impl query returns it)");
+
+        JsonNode byOtherRoom = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&roomId=90999", null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(byOtherRoom, orderB),
+                "the moved order matches its own room");
+
+        JsonNode noRoom = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100", null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(noRoom, orderA),
+                "an absent roomId applies no room condition (A)");
+        assertNotNull(findRecordByOrderId(noRoom, orderB),
+                "an absent roomId applies no room condition (B)");
+
+        // the meter narrows identically (the shared builder parity)
+        JsonNode meter = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/status-counts?roomId=90999", null, fullPermToken()));
+        assertEquals(1L, meter.path("data").path("REGISTERED").asLong(-1),
+                "the meter counts exactly the 90999 room's live order (parity)");
+    }
+
+    @Test
+    void preRegisteredOrderAnchorsItsBookedDay() throws Exception {
+        // us-order-query-extend 拍板 05-A: the time range bounds COALESCE(booking_time,
+        // create_time) — the pre-2026-11-27 predicate bounded create_time, so a 预登记单
+        // vanished from its booked day (v2 拍板⑩ 到日出现在当日列表)
+        long ts = stamp();
+        String modality = uniqueModality();
+        seedSlotConfig(modality, 4);
+        stubMatchedIdentity(STUB_UID_BASE + 311, "us3锚点预登" + ts);
+        stubNumber();
+        String bookingTime = tomorrowAt(9, 17);
+        String body = "{\"idType\":\"01\",\"idNo\":\"US3ANCH-" + ts + "\","
+                + "\"name\":\"us3锚点预登" + ts + "\",\"gender\":1,"
+                + "\"bookingTime\":\"" + bookingTime + "\","
+                + "\"roomId\":90307,\"examItems\":[{\"itemId\":1024,\"itemName\":\"锚点项目\","
+                + "\"modality\":\"" + modality + "\"}]}";
+        JsonNode create = parse(exchangeJson(HttpMethod.POST, ORDERS_URL, body,
+                fullPermToken()));
+        assertEquals("200", create.path("code").asText(),
+                "the pre-registration must succeed: " + create);
+        int orderId = create.path("data").path("orderId").asInt(-1);
+        UsRegistrationFixtures.registerOrder(orderId);
+
+        String tomorrow = bookingTime.substring(0, 10);
+        String yesterday = java.time.LocalDate.now().minusDays(1)
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+
+        JsonNode bookedDay = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&applyTimeStart=" + tomorrow
+                        + " 00:00:00&applyTimeEnd=" + tomorrow + " 23:59:59",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(bookedDay, orderId),
+                "the pre-registered order appears on its BOOKED day (到日出现)");
+
+        JsonNode createdDay = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&applyTimeStart=" + yesterday
+                        + " 00:00:00&applyTimeEnd=" + yesterday + " 23:59:59",
+                null, fullPermToken()));
+        assertNull(findRecordByOrderId(createdDay, orderId),
+                "a D1-only range excludes the D2-anchored pre-registration");
+
+        JsonNode meter = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/status-counts?applyTimeStart=" + tomorrow
+                        + " 00:00:00&applyTimeEnd=" + tomorrow + " 23:59:59",
+                null, fullPermToken()));
+        assertTrue(meter.path("data").path("REGISTERED").asLong(0) >= 1,
+                "the meter counts the tomorrow arrival under the anchor predicate (parity)");
+    }
+
+    @Test
     void statusCountsRespectTheFilters() throws Exception {
         String marker = "us3计数" + stamp();
         // the snapshot name is the DELIVERED archive name - the name-filtered half

@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>US 工作站 · 登记宽表查询态重设计原型 v3（演示数据）</title>
+<!--
+  US 登记页「宽表查询态」重设计 UI 原型 v3（非权威，供评审）：
+  v2 的宽表态落进真实页面后四处乱：查询条件（裸文本框手敲时间戳 / 按钮随换行漂移 /
+  我的查询开远处 Modal）、字段显示（急诊双通道 / 状态格塞两枚 chip / 孕检列常空）、
+  icon（⚙ ★ ▾ ▴ 字面字符）、布局（两条 tinted 带堆叠）。v3 专修宽表态：
+  查询区 = RCP PlusSearch（show-number 3 + 展开收起 + 我的查询下拉）∪ EIS
+  ultrasonic SearchForm（常驻行字段集 + 右缘「更多查询条件」toggle）综合——
+  常驻行 检查时间（锚点语义）RangePicker（预设组）/ 患者姓名 / 检查号 + 查询/重置；
+  更多条件行 影像号 / 患者类型 / 检查室 / 检查项目 / 就诊卡号。
+  列重组：患者格两行制（行1 姓名 性别 年龄 / 行2 就诊卡号 来源 急诊标识）、孕检并入项目格（卡片流同构）、
+  类别列撤（预约/现场由检查时间列自证，用户 2026-11-27）、
+  时间列拆两列（检查时间锚点 / 创建时间审计，3-C）；行左侧 dict 状态色条 = 卡片流 stripe
+  同语言。icon 全部 @ant-design/icons 组件（叁节规范表），字面字符全数退役。
+  列设置 = RCP TableHeader 同构（显示段拖拽排序/显隐开关/重置，localStorage 记 order+hidden，拍板 07）。
+  紧凑态（卡片流）2026-11-26 已定稿不动，本稿只画宽表态；数据全部为演示数据。
+-->
+<style>
+  :root {
+    --page-bg: #f0f2f7;
+    --card: #ffffff;
+    --line: #e5e9f2;
+    --line-strong: #d4dbe8;
+    --ink: #1f2733;
+    --ink-2: #5b6b85;
+    --ink-3: #94a3b8;
+    --primary: #2b5fd9;
+    --primary-deep: #1e49b8;
+    --primary-weak: #eef3ff;
+    --primary-line: #d8e2ff;
+    --green: #15803d;
+    --green-weak: #ecfdf3;
+    --cyan: #0e7490;
+    --cyan-weak: #ecfeff;
+    --orange: #b45309;
+    --orange-weak: #fff7e8;
+    --amber: #b45309;
+    --amber-weak: #fff7e8;
+    --gray-weak: #f1f5f9;
+    --danger: #dc2626;
+    --danger-weak: #fef2f2;
+    --radius: 10px;
+    --shadow: 0 1px 2px rgba(15, 33, 82, .05), 0 8px 24px rgba(15, 33, 82, .07);
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+    --serif-cn: "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
+    --mono: "SF Mono", "Menlo", "Consolas", monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: var(--sans);
+    color: var(--ink);
+    background:
+      radial-gradient(1100px 520px at 12% -6%, #fdfefe 0%, transparent 55%),
+      var(--page-bg);
+    padding: 36px 44px 72px;
+  }
+  .page { max-width: 1420px; margin: 0 auto; }
+
+  /* ═══ 编辑层 ═══ */
+  .masthead {
+    display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+    padding-bottom: 16px; margin-bottom: 24px;
+    border-bottom: 3px double var(--line-strong);
+  }
+  .masthead h1 { font-size: 23px; letter-spacing: .05em; font-weight: 700; }
+  .masthead h1 em { font-style: normal; color: var(--primary); }
+  .badge {
+    font-size: 12px; letter-spacing: .1em; padding: 3px 11px;
+    border: 1px solid var(--line-strong); border-radius: 999px; color: var(--ink-2);
+    background: #fff;
+  }
+  .badge.hot { border-color: var(--primary-line); background: var(--primary-weak); color: var(--primary); }
+  .masthead .lead { flex-basis: 100%; font-size: 13px; color: var(--ink-2); line-height: 1.85; margin-top: 3px; }
+  .masthead .lead b { color: var(--ink); }
+  .masthead .lead code {
+    font-family: var(--mono); font-size: 11.5px; color: var(--primary-deep);
+    background: var(--primary-weak); padding: 1px 5px; border-radius: 4px;
+  }
+  .masthead .lead .was { text-decoration: line-through; text-decoration-color: rgba(148,163,184,.6); }
+
+  .section-eyebrow {
+    display: flex; align-items: baseline; gap: 14px; margin: 40px 0 6px;
+    font-size: 13px; letter-spacing: .26em; color: var(--ink-3); font-weight: 600;
+    font-family: var(--serif-cn);
+  }
+  .section-eyebrow strong { color: var(--ink); font-size: 16px; letter-spacing: .12em; }
+  .section-eyebrow::after { content: ""; flex: 1; height: 1px; background: var(--line); align-self: center; }
+  .section-sub { font-size: 12.5px; color: var(--ink-2); margin: 0 0 12px 2px; line-height: 1.75; }
+  .section-sub b { color: var(--ink); }
+
+  /* ═══ 宽表工作台容器（整页 mock：rail 接管全宽） ═══ */
+  .wb-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  [data-icon] { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+  [data-icon] svg { width: 1em; height: 1em; }
+
+  /* ── Band A：状态 chips 带（两态共享，落页同款） ── */
+  .rail-head {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 8px 10px; border-bottom: 1px solid var(--line); background: #fbfcfe;
+  }
+  .schip {
+    display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px;
+    border-radius: 999px; font-size: 13px; border: 1px solid var(--line-strong);
+    background: #fff; color: var(--ink-2); cursor: pointer; user-select: none;
+  }
+  .schip .ck {
+    width: 13px; height: 13px; border-radius: 3px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--line-strong); background: #fff; color: #fff; font-size: 9px;
+  }
+  .schip .n { font-family: var(--mono); font-size: 12px; }
+  .schip.on-green { background: var(--green-weak); border-color: var(--green); color: var(--green); font-weight: 600; }
+  .schip.on-green .ck { background: var(--green); border-color: var(--green); }
+  .schip.on-blue { background: var(--primary-weak); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .schip.on-blue .ck { background: var(--primary); border-color: var(--primary); }
+  .schip.on-amber { background: var(--amber-weak); border-color: var(--amber); color: var(--amber); font-weight: 600; }
+  .schip.on-amber .ck { background: var(--amber); border-color: var(--amber); }
+  .rail-head .spacer { flex: 1; }
+  .mini-refresh { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+  .mini-switch { width: 28px; height: 16px; border-radius: 999px; background: var(--primary); position: relative; cursor: pointer; flex: none; }
+  .mini-switch::after { content: ""; position: absolute; top: 2px; left: 14px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+
+  /* ── Band B：查询区（白色单带，两层：常驻 + 更多条件） ──
+     RCP PlusSearch ∪ EIS ultrasonic SearchForm 同构：
+     字段居左、动作簇紧跟常驻字段、元动作（我的查询/更多条件）右缘固定——
+     无论怎么换行，按钮永远待在同一个位置 */
+  .qzone {
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 9px 10px; border-bottom: 1px solid var(--line); background: #fff;
+  }
+  .qrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .qf { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .qf .lb { font-size: 12.5px; color: var(--ink-2); flex: none; }
+  .input {
+    display: inline-flex; align-items: center; height: 28px; padding: 0 10px; gap: 6px;
+    font-size: 12.5px; background: #fff; border: 1px solid var(--line-strong);
+    border-radius: 6px; color: var(--ink);
+  }
+  .input .ph { color: var(--ink-3); }
+  .input .caret { color: var(--ink-3); font-size: 10px; }
+  .input.mono { font-family: var(--mono); font-size: 12px; }
+  .rng { width: 224px; justify-content: space-between; color: var(--ink); }
+  .rng .cal { color: var(--ink-3); font-size: 13px; }
+  .rng .cal.is-today { color: var(--primary); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 13px;
+    font-size: 12.5px; border-radius: 6px; border: 1px solid var(--line-strong);
+    background: #fff; color: var(--ink); cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { background: var(--primary-deep); color: #fff; }
+  .btn [data-icon] { font-size: 13px; }
+  .q-meta { margin-left: auto; display: inline-flex; gap: 12px; align-items: center; }
+  .myq {
+    display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px;
+    border: 1px solid var(--line-strong); border-radius: 6px; background: #fff;
+    font-size: 12.5px; color: var(--ink); cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  .myq:hover { color: var(--primary); border-color: var(--primary); }
+  .myq .star { color: var(--orange); font-size: 13px; }
+  .myq .caret { color: var(--ink-3); font-size: 10px; }
+  .xmore-link {
+    display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--primary);
+    cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  .xmore-link:hover { text-decoration: underline; }
+  .xmore-link [data-icon] { font-size: 11px; transition: transform .2s; }
+  .xmore-link.open [data-icon] { transform: rotate(180deg); }
+
+  /* ── Band C：宽表（sticky 表头 + 行左状态色条 = 卡片流 stripe 同语言） ── */
+  .tscroll { max-height: 520px; overflow: auto; }
+  table.rail-grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.rail-grid thead th {
+    text-align: left; font-weight: 500; color: var(--ink-2); font-size: 12px;
+    background: #fafbfd; border-bottom: 1px solid var(--line); padding: 7px 10px; white-space: nowrap;
+    position: sticky; top: 0; z-index: 2;
+  }
+  table.rail-grid tbody td { border-bottom: 1px solid #f0f3f8; padding: 9px 10px; vertical-align: middle; }
+  table.rail-grid tbody tr:last-child td { border-bottom: none; }
+  table.rail-grid tbody tr:hover td { background: #f7f9fd; }
+  table.rail-grid tbody tr.cur td { background: var(--primary-weak); }
+  /* 行左侧状态色条：字典 tag 色相进首格 3px 内条（卡片流 stripe 同语言）；
+     已取消 = 斜纹 + 整行退场（不参与报警） */
+  table.rail-grid tbody td:first-child { position: relative; }
+  table.rail-grid tbody td:first-child::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+    background: transparent;
+  }
+  tr[data-hue="green"] td:first-child::before { background: var(--green); }
+  tr[data-hue="blue"] td:first-child::before { background: var(--primary); }
+  tr[data-hue="amber"] td:first-child::before { background: var(--amber); }
+  tr[data-hue="gray"] td:first-child::before { background: var(--ink-3); }
+  tr.cancelled { opacity: .55; }
+  tr.cancelled td:first-child::before {
+    background: repeating-linear-gradient(45deg, var(--ink-3) 0 3px, transparent 3px 6px);
+  }
+  .rp-line1 { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .rp-name { font-size: 13px; font-weight: 600; }
+  .rp-src { font-size: 12px; color: var(--ink-3); flex: none; }
+  .rp-tag {
+    font-size: 10.5px; padding: 0 5px; line-height: 16px; border-radius: 3px;
+    background: var(--gray-weak); color: var(--ink-2); flex: none;
+  }
+  .rp-tag.emg { background: var(--orange-weak); color: var(--orange); font-weight: 600; }
+  .rp-tag.inp { border: 1px dashed var(--line-strong); color: var(--ink-3); background: #fff; }
+  .rp-tag.cat { background: var(--cyan-weak); color: var(--cyan); }
+  .emg-lead { font-size: 12px; font-weight: 700; color: var(--danger); flex: none; }
+  .rp-line3 { font-size: 11.5px; color: var(--ink-3); margin-top: 2px; font-family: var(--mono); white-space: nowrap; }
+  .rp-items { font-size: 12.5px; color: var(--ink-2); }
+  .rp-items .preg { color: var(--cyan); }
+  .rchip {
+    display: inline-flex; align-items: center; height: 19px; padding: 0 8px;
+    font-size: 11px; border-radius: 999px; white-space: nowrap; font-weight: 500;
+  }
+  .st-booked { background: var(--primary-weak); color: var(--primary); }
+  .st-registered { background: var(--green-weak); color: var(--green); }
+  .st-exam { background: var(--primary-weak); color: var(--primary); }
+  .st-diag { background: var(--amber-weak); color: var(--amber); }
+  .st-done, .st-cancel { background: var(--gray-weak); color: #64748b; }
+  .st-cancel { color: var(--ink-3); }
+  .reason-tip { border-bottom: 1px dotted var(--ink-3); cursor: help; }
+  .tm-main { font-family: var(--mono); font-size: 12px; color: var(--ink); white-space: nowrap; }
+  .xnote { font-size: 12px; color: var(--ink-3); }
+  .rops { display: flex; align-items: center; gap: 2px; }
+  .ract {
+    width: 22px; height: 22px; border-radius: 5px; border: none; background: transparent;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: var(--primary);
+  }
+  .ract:hover { background: var(--primary-weak); }
+  .ract.danger { color: var(--danger); }
+  .ract.danger:hover { background: var(--danger-weak); }
+  .ract [data-icon] { font-size: 14px; }
+  .colset { color: var(--ink-3); cursor: pointer; display: inline-flex; }
+  .colset:hover { color: var(--primary); }
+  .colset [data-icon] { font-size: 13px; }
+  .colset-wrap { position: relative; display: inline-flex; }
+
+  /* ── 表尾分页（ConsolePagination 同构） ── */
+  .rail-foot {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 7px 10px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--ink-2); background: #fbfcfe;
+  }
+  .pgroup { display: flex; gap: 4px; }
+  .pg {
+    min-width: 20px; height: 20px; padding: 0 5px; border-radius: 5px; border: 1px solid var(--line-strong);
+    display: inline-flex; align-items: center; justify-content: center; background: #fff; font-size: 11.5px;
+  }
+  .pg.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+  /* ═══ 弹层 mock ═══ */
+  .pop {
+    background: #fff; border: 1px solid var(--line); border-radius: 8px;
+    box-shadow: 0 8px 28px rgba(15, 33, 82, .16); padding: 6px;
+  }
+  .pop .pi {
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+    border-radius: 6px; font-size: 12.5px; color: var(--ink); cursor: pointer;
+  }
+  .pi:hover { background: var(--primary-weak); }
+  .pi .pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pi .def { font-size: 10.5px; color: var(--orange); flex: none; }
+  .pi .act { font-size: 11px; color: var(--ink-3); flex: none; cursor: pointer; }
+  .pi .act:hover { color: var(--primary); }
+  .pi .act.del:hover { color: var(--danger); }
+  .pi .ck { color: var(--primary); font-size: 12px; width: 16px; flex: none; }
+  .pi .ck.off { color: var(--ink-3); }
+  .pop .pnew { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 6px; color: var(--primary); }
+  .pop .pnew .pname { display: inline-flex; align-items: center; gap: 6px; }
+  .pop .pnew [data-icon] { font-size: 12px; }
+  .pop.clist { width: 196px; }
+  .clist-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 8px 6px; }
+  .clist-head b { font-size: 12.5px; color: var(--ink); }
+  .clist-head .rst { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--ink-3); cursor: pointer; }
+  .clist-head .rst:hover { color: var(--primary); }
+  .clist-head .rst [data-icon] { font-size: 12px; }
+  .clist-sec { font-size: 11px; color: var(--ink-3); letter-spacing: .14em; padding: 4px 8px 3px; }
+  .clist-list { min-height: 8px; }
+  .citem .grip { color: var(--ink-3); font-size: 14px; cursor: grab; flex: none; width: 18px; display: inline-flex; align-items: center; justify-content: center; }
+  .pi.citem { cursor: default; }
+  .pi.citem.dragging { opacity: .35; }
+  .pi.citem .ck.off { border: 1px dashed var(--line-strong); color: transparent; }
+  .clist-note { font-size: 10.5px; color: var(--ink-3); padding: 6px 8px 2px; border-top: 1px dashed var(--line); margin-top: 4px; }
+  .pop.clist .pi.fixed { color: var(--ink-3); cursor: default; font-size: 11px; }
+  .dialog-zone { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; align-items: start; margin-top: 14px; }
+  .dlg-t { font-size: 12px; color: var(--ink-3); margin-bottom: 8px; letter-spacing: .08em; }
+  /* RangePicker 面板 mock：左预设列 + 右月历 */
+  .rng-pop { display: flex; width: 420px; padding: 0; overflow: hidden; }
+  .rng-presets { flex: 0 0 92px; border-right: 1px solid var(--line); padding: 8px 6px; display: flex; flex-direction: column; gap: 2px; background: #fbfcfe; }
+  .rpst { padding: 5px 10px; border-radius: 6px; font-size: 12.5px; color: var(--ink-2); cursor: pointer; }
+  .rpst:hover { background: var(--primary-weak); color: var(--primary); }
+  .rpst.on { background: var(--primary-weak); color: var(--primary); font-weight: 600; }
+  .rng-cal { flex: 1; padding: 10px 12px 8px; }
+  .rng-cal .mhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .rng-cal .mhead b { font-size: 13px; letter-spacing: .05em; }
+  .mnav { width: 20px; height: 20px; border-radius: 5px; border: 1px solid var(--line-strong); background: #fff; color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; font-size: 11px; }
+  .mgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+  .mgrid .wk { font-size: 11px; color: var(--ink-3); text-align: center; padding-bottom: 2px; }
+  .mgrid .d { height: 26px; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-family: var(--mono); cursor: pointer; }
+  .mgrid .d:hover { background: var(--primary-weak); }
+  .mgrid .d.on { background: var(--primary); color: #fff; }
+  .mgrid .d.today { box-shadow: inset 0 0 0 1px var(--primary-line); color: var(--primary); font-weight: 600; }
+
+  /* ═══ icon 规范表 ═══ */
+  .itab { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: var(--shadow); }
+  .itab th { text-align: left; font-weight: 600; font-size: 12.5px; color: var(--ink); background: #fafbfd; border-bottom: 1px solid var(--line); padding: 9px 14px; }
+  .itab td { border-bottom: 1px solid #f0f3f8; padding: 8px 14px; font-size: 12.5px; color: var(--ink-2); vertical-align: middle; }
+  .itab tr:last-child td { border-bottom: none; }
+  .itab .verb { color: var(--ink); font-weight: 600; white-space: nowrap; }
+  .itab .ic { font-size: 16px; color: var(--primary); width: 22px; display: inline-flex; }
+  .itab .ic.danger { color: var(--danger); }
+  .itab .dead { text-decoration: line-through; text-decoration-color: rgba(148,163,184,.6); font-family: var(--mono); }
+  .itab code { font-family: var(--mono); font-size: 11.5px; color: var(--primary-deep); background: var(--primary-weak); padding: 1px 5px; border-radius: 4px; white-space: nowrap; }
+
+  /* ═══ 对照 & 拍板点 ═══ */
+  .notes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 16px; }
+  .note {
+    background: #fff; border: 1px solid var(--line); border-radius: 8px;
+    padding: 11px 14px; font-size: 12.5px; color: var(--ink-2); line-height: 1.75;
+  }
+  .note b { color: var(--ink); }
+  .note .from { text-decoration: line-through; text-decoration-color: rgba(148,163,184,.6); }
+  .note .to { color: var(--primary); font-weight: 600; }
+  .note.dim { background: #fbfcfe; }
+
+  .decisions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+  .decision {
+    background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px;
+    box-shadow: var(--shadow);
+  }
+  .d-no { font-size: 11px; letter-spacing: .18em; color: var(--ink-3); font-weight: 700; }
+  .decision h3 { font-size: 14px; margin: 4px 0 7px; }
+  .decision p { font-size: 12.5px; color: var(--ink-2); line-height: 1.8; }
+  .opt {
+    display: inline-flex; align-items: center; height: 24px; padding: 0 11px; margin: 2px 8px 5px 0;
+    border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12px; color: var(--ink-2); background: #fff;
+  }
+  .opt.picked { background: var(--primary-weak); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .rec { display: block; font-size: 12px; color: var(--green); font-weight: 600; margin-top: 5px; }
+  .endnote { margin-top: 40px; font-size: 12px; color: var(--ink-3); text-align: center; line-height: 1.8; }
+
+  @media (max-width: 1180px) {
+    .dialog-zone { grid-template-columns: 1fr; }
+    .notes { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ═══ 页头 ═══ -->
+  <div class="masthead">
+    <h1>US 工作站 · <em>登记宽表查询态</em> 重设计原型 <span style="font-size:14px;color:var(--ink-3);font-weight:500">v3</span></h1>
+    <span class="badge hot">只画宽表态</span>
+    <span class="badge">查询条件参照 RCP PlusSearch + EIS ultrasonic SearchForm</span>
+    <span class="badge">演示数据 · 非权威</span>
+    <div class="lead">
+      v2 宽表态落进真实页面后四处乱：<b>查询条件</b>——时间是<span class="was">两个裸文本框手敲 YYYY-MM-DD HH:mm:ss</span>，<b>换 检查时间锚点 RangePicker + 预设组</b>（键语义见拍板 05）；
+      按钮混在字段里<span class="was">随换行漂移</span>，<b>动作簇定位固定</b>；<b>字段显示</b>——急诊<span class="was">患者格与独立列双通道</span>、孕检列<span class="was">88px 常年「—」</span>，<b>并入患者格/项目格</b>（患者格两行制：行1 姓名 性别 年龄 / 行2 卡号 来源 急诊——用户 2026-11-27）；<span class="was">类别窄列、状态格塞双 chip</span>→<b>类别列撤</b>（预约/现场由检查时间列自证）；
+      <b>icon</b>——<span class="was">⚙ ★ ▾ ▴ 字面字符</span>，<b>全部 @ant-design/icons 组件化</b>（叁节规范表）；
+      <b>布局</b>——<span class="was">两条 tinted 带堆叠</span>，<b>收敛为 chips 带 + 白色查询带 + 表格三段</b>，
+      行左侧加 dict 状态色条与紧凑态卡片流 stripe 同语言。
+      列设置升级 RCP 表头设置同构（显示段拖拽排序+显隐开关+重置，拍板 07）；我的查询持久化沿 v2 拍板 07-A 走 DB（已落）。
+      查询字段集 = <b>RCP register（PlusSearch 两层 + 我的查询）∪ EIS ultrasonic（常驻字段集 + 右缘更多查询条件）</b>综合，v1 边界内裁剪。
+      紧凑态卡片流 2026-11-26 已定稿不动；数据全部为演示数据；拍板点见文末。
+    </div>
+  </div>
+
+  <!-- ═══ 壹 · 宽表查询态全景 ═══ -->
+  <div class="section-eyebrow"><strong>壹 · 宽表查询态全景</strong>rail 接管全宽：chips 带 → 查询带 → 宽表 → 分页</div>
+  <p class="section-sub">
+    三段节奏：<b>Band A</b> 状态 chips（两态共享组件，含自动刷新）→ <b>Band B</b> 白色查询带（常驻行 + 更多条件行，RCP PlusSearch 同构两层）→
+    <b>Band C</b> 宽表（行左状态色条 + sticky 表头 + 复合格）→ <b>表尾</b> ConsolePagination。
+    对比 v2/落页：<span class="was" style="color:var(--ink-3)">头部两条 tinted 带叠放、查询行按钮随 wrap 漂移</span> → 动作簇定位固定、按钮永远在右缘。
+  </p>
+
+  <div class="wb-card">
+
+    <!-- Band A：状态 chips 带（两态共享） -->
+    <div class="rail-head">
+      <span class="schip on-green"><span class="ck">✓</span>已登记 <span class="n">2</span></span>
+      <span class="schip on-blue"><span class="ck">✓</span>检查中 <span class="n">1</span></span>
+      <span class="schip on-amber"><span class="ck">✓</span>诊断中 <span class="n">1</span></span>
+      <span class="schip"><span class="ck"></span>已完成 <span class="n">1</span></span>
+      <span class="schip"><span class="ck"></span>已打印 <span class="n">0</span></span>
+      <span class="schip"><span class="ck"></span>已取消 <span class="n">1</span></span>
+      <span class="spacer"></span>
+      <span class="mini-refresh">自动刷新<span class="mini-switch"></span></span>
+    </div>
+
+    <!-- Band B：查询区（白色单带，两层） -->
+    <div class="qzone">
+      <!-- 常驻行：检查时间（锚点语义）RangePicker / 患者姓名 / 检查号 + 查询/重置；元动作右缘 -->
+      <div class="qrow" id="qMain">
+        <span class="qf">
+          <span class="lb">检查时间</span>
+          <span class="input rng"><span class="cal" data-icon="calendar"></span>2026-11-20 ~ 2026-11-20<span class="caret">▾</span></span>
+        </span>
+        <span class="qf">
+          <span class="lb">患者姓名</span>
+          <span class="input" style="width:140px"><span class="ph">请输入</span></span>
+        </span>
+        <span class="qf">
+          <span class="lb">检查号</span>
+          <span class="input mono" style="width:140px"><span class="ph">US…</span></span>
+        </span>
+        <span class="btn primary"><span data-icon="search"></span>查询</span>
+        <span class="btn"><span data-icon="undo"></span>重置</span>
+        <span class="q-meta">
+          <span class="myq" id="myqBtn"><span class="star" data-icon="star"></span>我的查询<span class="caret" data-icon="down"></span></span>
+          <span class="xmore-link" id="xmoreLink">更多条件 <span data-icon="down"></span></span>
+        </span>
+      </div>
+      <!-- 更多条件行（展开态；常驻行只放 3 键，RCP PlusSearch show-number=3 同构） -->
+      <div class="qrow" id="xmoreFields" style="display:none; padding-left:2px">
+        <span class="qf">
+          <span class="lb">影像号</span>
+          <span class="input mono" style="width:140px"><span class="ph">P…</span></span>
+        </span>
+        <span class="qf">
+          <span class="lb">患者类型</span>
+          <span class="input" style="width:140px; justify-content:space-between"><span class="ph">全部</span><span class="caret">▾</span></span>
+        </span>
+        <span class="qf">
+          <span class="lb">检查室</span>
+          <span class="input" style="width:150px; justify-content:space-between"><span class="ph">全部</span><span class="caret">▾</span></span>
+        </span>
+        <span class="qf">
+          <span class="lb">检查项目</span>
+          <span class="input" style="width:140px"><span class="ph">模糊匹配</span></span>
+        </span>
+        <span class="qf">
+          <span class="lb">就诊卡号</span>
+          <span class="input mono" style="width:140px"><span class="ph">M…</span></span>
+        </span>
+      </div>
+    </div>
+
+    <!-- Band C：宽表 -->
+    <div class="tscroll">
+      <table class="rail-grid">
+        <thead>
+          <tr>
+            <th style="min-width:170px">患者</th>
+            <th style="min-width:150px">检查项目</th>
+            <th style="width:92px">检查室</th>
+            <th style="width:78px">状态</th>
+            <th style="width:110px">检查号</th>
+            <th style="width:118px">检查时间</th>
+            <th style="width:90px">创建时间</th>
+            <th style="min-width:120px">临床诊断</th>
+            <th style="width:76px">
+              <div style="display:flex;align-items:center;justify-content:space-between">
+                操作
+                <span class="colset-wrap">
+                  <span class="colset" id="colsetBtn" title="列设置（显隐，本地记忆）"><span data-icon="setting"></span></span>
+                </span>
+              </div>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-hue="green">
+            <td>
+              <div class="rp-line1"><span class="rp-name">张晓雯</span><span class="rp-src">女 · 34岁</span></div>
+              <div class="rp-line3">M000123 · 门诊</div>
+            </td>
+            <td><div class="rp-items">产科超声（常规）、胎儿生物物理评分 <span class="preg">· 中晚孕28周</span></div></td>
+            <td class="xnote">超声一室</td>
+            <td><span class="rchip st-registered">已登记</span></td>
+
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">US2511200007</td>
+            <td><div class="tm-main">11-20 08:41</div></td>
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">11-20 08:41</td>
+            <td class="xnote" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="宫内双胎妊娠，重点观察宫颈">宫内双胎妊娠，重点观察宫颈</td>
+            <td><div class="rops"><span class="ract danger" title="取消登记"><span data-icon="xcircle"></span></span></div></td>
+          </tr>
+          <tr data-hue="green">
+            <td>
+              <div class="rp-line1"><span class="rp-name">李慕青</span><span class="rp-src">女 · 29岁</span></div>
+              <div class="rp-line3">M000456 · 住院</div>
+            </td>
+            <td><div class="rp-items">妇科超声（常规）</div></td>
+            <td class="xnote">超声二室</td>
+            <td><span class="rchip st-registered">已登记</span></td>
+
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">US2511200006</td>
+            <td><div class="tm-main">11-20 09:00–09:30</div></td>
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">11-20 08:26</td>
+            <td class="xnote">—</td>
+            <td><div class="rops"><span class="ract danger" title="取消登记"><span data-icon="xcircle"></span></span></div></td>
+          </tr>
+          <tr data-hue="blue">
+            <td>
+              <div class="rp-line1"><span class="rp-name">王振海</span><span class="rp-src">男 · 47岁</span></div>
+              <div class="rp-line3">M000789 · 急诊<span class="emg-lead" style="margin-left:6px">急</span></div>
+            </td>
+            <td><div class="rp-items">泌尿系超声（急诊床旁）</div></td>
+            <td class="xnote">急诊床旁</td>
+            <td><span class="rchip st-exam">检查中</span></td>
+
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">US2511200005</td>
+            <td><div class="tm-main">11-20 08:12</div></td>
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">11-20 08:12</td>
+            <td class="xnote" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="肾绞痛待排">肾绞痛待排</td>
+            <td><div class="rops"><span class="ract danger" title="取消登记"><span data-icon="xcircle"></span></span></div></td>
+          </tr>
+          <tr data-hue="green">
+            <td>
+              <div class="rp-line1"><span class="rp-name" style="color:var(--ink-3)">无名氏</span><span class="rp-tag inp">占位</span></div>
+              <div class="rp-line3">待补录合并<span class="emg-lead" style="margin-left:6px">急</span></div>
+            </td>
+            <td><div class="rp-items">腹部超声（急诊）</div></td>
+            <td class="xnote">急诊床旁</td>
+            <td><span class="rchip st-registered">已登记</span></td>
+
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">US2511200004</td>
+            <td><div class="tm-main">11-20 07:58</div></td>
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">11-20 07:58</td>
+            <td class="xnote" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="车祸伤，身份待核">车祸伤，身份待核</td>
+            <td><div class="rops"><span class="ract danger" title="取消登记"><span data-icon="xcircle"></span></span></div></td>
+          </tr>
+          <tr data-hue="amber">
+            <td>
+              <div class="rp-line1"><span class="rp-name">周雨薇</span><span class="rp-src">女 · 31岁</span></div>
+              <div class="rp-line3">M000321 · 门诊</div>
+            </td>
+            <td><div class="rp-items">颈部血管超声</div></td>
+            <td class="xnote">超声一室</td>
+            <td><span class="rchip st-diag">诊断中</span></td>
+
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">US2511200003</td>
+            <td><div class="tm-main">11-20 08:05</div></td>
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">11-20 08:05</td>
+            <td class="xnote">—</td>
+            <td><div class="rops"><span class="ract danger" title="取消登记"><span data-icon="xcircle"></span></span></div></td>
+          </tr>
+          <tr data-hue="gray">
+            <td>
+              <div class="rp-line1"><span class="rp-name">陈思远</span><span class="rp-src">男 · 8岁</span></div>
+              <div class="rp-line3">M000654 · 门诊</div>
+            </td>
+            <td><div class="rp-items">甲状腺超声</div></td>
+            <td class="xnote">超声二室</td>
+            <td><span class="rchip st-done">已完成</span></td>
+
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">US2511200002</td>
+            <td><div class="tm-main">11-20 09:12</div></td>
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">11-20 09:12</td>
+            <td class="xnote">—</td>
+            <td><div class="rops"><span style="color:var(--ink-3)">—</span></div></td>
+          </tr>
+          <tr class="cancelled" data-hue="gray">
+            <td>
+              <div class="rp-line1"><span class="rp-name">刘雨桐</span><span class="rp-src">女 · 26岁</span></div>
+              <div class="rp-line3">M000887 · 门诊</div>
+            </td>
+            <td><div class="rp-items">产科超声（常规） <span class="preg">· 早孕8周</span></div></td>
+            <td class="xnote">超声二室</td>
+            <td><span class="rchip st-cancel reason-tip" title="取消原因：患者改期至明日">已取消</span></td>
+
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">US2511200001</td>
+            <td><div class="tm-main">11-20 10:00</div></td>
+            <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink-2)">11-20 08:03</td>
+            <td class="xnote">—</td>
+            <td><div class="rops"><span style="color:var(--ink-3)">—</span></div></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 表尾分页 -->
+    <div class="rail-foot">
+      <span>共 7 条</span>
+      <div class="pgroup"><span class="pg">‹</span><span class="pg on">1</span><span class="pg">›</span></div>
+    </div>
+  </div>
+
+  <!-- ═══ 贰 · 弹层三态 ═══ -->
+  <div class="section-eyebrow"><strong>贰 · 弹层三态</strong>我的查询（下拉收纳保存入口） / 列设置（icon 化） / 检查时间面板（预设组）</div>
+  <p class="section-sub">三枚弹层都从触发器近旁弹出（<span class="was" style="color:var(--ink-3)">v2/落页的「我的查询」是远处 Modal、保存条件散作独立按钮</span>）：</p>
+
+  <div class="dialog-zone">
+    <!-- 我的查询 popover（RCP SearchFilter 同构） -->
+    <div>
+      <div class="dlg-t">① 我的查询 · Popover（触发器 = 星形 icon 按钮）</div>
+      <div class="pop" style="width:250px">
+        <div class="pi"><span class="pname">今日急诊</span><span class="def">默认</span><span class="act">设默认</span><span class="act del">删除</span></div>
+        <div class="pi"><span class="pname">产科常规</span><span class="act">设默认</span><span class="act del">删除</span></div>
+        <div class="pi"><span class="pname">超声二室 · 预约单</span><span class="act">设默认</span><span class="act del">删除</span></div>
+        <div class="pi pnew"><span class="pname"><span data-icon="save"></span>保存当前条件</span></div>
+      </div>
+    </div>
+    <!-- 列设置 popover（RCP TableHeader 同构：显示段拖拽排序 + 显隐开关 + 重置） -->
+    <div>
+      <div class="dlg-t">② 列设置 · Popover（RCP 表头设置同构：显示段拖拽排序 + 显隐开关 + 重置，localStorage 记 order+hidden）</div>
+      <div class="pop clist" id="colsetPop" style="position:static">
+        <div class="clist-head"><b>表头设置</b><span class="rst" id="colsetReset" title="恢复默认列序与显隐"><span data-icon="undo"></span>重置</span></div>
+        <div class="clist-sec">显示（拖拽排序）</div>
+        <div class="clist-list" id="colShown"></div>
+        <div class="clist-sec">隐藏</div>
+        <div class="clist-list" id="colHidden"></div>
+        <div class="clist-note">患者列常显 · 操作列固定右缘 · 顺序/显隐 localStorage 记忆</div>
+      </div>
+    </div>
+    <!-- 检查时间 RangePicker 面板（预设组） -->
+    <div>
+      <div class="dlg-t">③ 检查时间 · RangePicker 面板（左预设列，锚点语义见拍板 05）</div>
+      <div class="pop rng-pop">
+        <div class="rng-presets">
+          <span class="rpst on">今天</span>
+          <span class="rpst">昨天</span>
+          <span class="rpst">近 7 天</span>
+          <span class="rpst">近 30 天</span>
+        </div>
+        <div class="rng-cal">
+          <div class="mhead"><span class="mnav">‹</span><b>2026 年 11 月</b><span class="mnav">›</span></div>
+          <div class="mgrid">
+            <span class="wk">一</span><span class="wk">二</span><span class="wk">三</span><span class="wk">四</span><span class="wk">五</span><span class="wk">六</span><span class="wk">日</span>
+            <span class="d"></span><span class="d"></span><span class="d"></span><span class="d"></span><span class="d"></span><span class="d"></span><span class="d">1</span>
+            <span class="d">2</span><span class="d">3</span><span class="d">4</span><span class="d">5</span><span class="d">6</span><span class="d">7</span><span class="d">8</span>
+            <span class="d">9</span><span class="d">10</span><span class="d">11</span><span class="d">12</span><span class="d">13</span><span class="d">14</span><span class="d">15</span>
+            <span class="d">16</span><span class="d">17</span><span class="d">18</span><span class="d">19</span><span class="d on">20</span><span class="d today">21</span><span class="d">22</span>
+            <span class="d">23</span><span class="d">24</span><span class="d">25</span><span class="d">26</span><span class="d">27</span><span class="d">28</span><span class="d">29</span>
+            <span class="d">30</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ 叁 · icon 规范表 ═══ -->
+  <div class="section-eyebrow"><strong>叁 · icon 规范</strong>全部 @ant-design/icons 组件；字面字符退役</div>
+  <p class="section-sub">icon 只有一条来源（<code>@ant-design/icons</code> Outlined 家族），每个动词一枚固定字形；「急诊/占位/取消原因」等语义标记继续用文字 tag（它们是词不是动词，不上 icon）。</p>
+
+  <table class="itab">
+    <thead><tr><th style="width:150px">动作</th><th style="width:60px">字形</th><th style="width:230px">组件</th><th>现状 / 说明</th></tr></thead>
+    <tbody>
+      <tr><td class="verb">查询</td><td><span class="ic" data-icon="search"></span></td><td><code>SearchOutlined</code></td><td>主按钮；解析条查询同款（已落）</td></tr>
+      <tr><td class="verb">重置</td><td><span class="ic" data-icon="undo"></span></td><td><code>UndoOutlined</code></td><td><span class="dead">无 icon 裸文字</span> → 加字形（RCP RefreshRight 同语义）</td></tr>
+      <tr><td class="verb">刷新 / 自动刷新列表</td><td><span class="ic" data-icon="reload"></span></td><td><code>ReloadOutlined</code></td><td>已选项目表头右缘刷新（已落）；自动刷新本体 = Switch + 文字，不加 icon</td></tr>
+      <tr><td class="verb">更多条件 / 收起</td><td><span class="ic" data-icon="down"></span></td><td><code>DownOutlined</code></td><td><span class="dead">▾ ▴ 字面字符</span> → 组件 + 180° 旋转（EIS 箭头同款手法）</td></tr>
+      <tr><td class="verb">我的查询</td><td><span class="ic" data-icon="star"></span></td><td><code>StarOutlined</code></td><td><span class="dead">★ ▾ 字面字符</span> → 组件；触发器右侧caret用 <code>DownOutlined</code></td></tr>
+      <tr><td class="verb">保存当前条件</td><td><span class="ic" data-icon="save"></span></td><td><code>SaveOutlined</code></td><td><span class="dead">＋ 裸文字按钮</span> → 收进我的查询 popover 底行（RCP 同构）</td></tr>
+      <tr><td class="verb">列设置</td><td><span class="ic" data-icon="setting"></span></td><td><code>SettingOutlined</code></td><td><span class="dead">⚙ 字面字符</span> → 组件；住操作列表头右缘（EIS table-header 同位）</td></tr>
+      <tr><td class="verb">拖拽排序把手</td><td><span class="ic" data-icon="grip"></span></td><td><code>HolderOutlined</code></td><td>列设置显示段行首（RCP 表头设置 icon-drag 同位；患者列固定行用 <code>LockOutlined</code>）</td></tr>
+      <tr><td class="verb">取消登记</td><td><span class="ic danger" data-icon="xcircle"></span></td><td><code>CloseCircleOutlined</code></td><td>ConsoleAction <code>cancel</code> 键（2026-11-26 已裁决定案：×-圆圈，垃圾桶退役）</td></tr>
+      <tr><td class="verb">卡片流语义 icon</td><td><span class="ic" data-icon="calendar"></span></td><td><code>CalendarOutlined</code> 等</td><td>预约触发器 / 时钟·定位·卡号·条码（已落，不动）；面板内勾选用 <code>CheckOutlined</code></td></tr>
+      <tr><td class="verb">禁用清单</td><td><span class="ic" style="color:var(--ink-3)"><span class="dead">⚙ ★ ▾ ▴ ✕</span></span></td><td>—</td><td>字面字符一律不得出现在按钮/链接/表头里；语义词（急/占位）除外</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ═══ 肆 · 对照 ═══ -->
+  <div class="section-eyebrow"><strong>肆 · 对照</strong>落页现状 → v3 宽表（五处收敛）</div>
+  <div class="notes">
+    <div class="note">
+      <b>① 查询区两层重排（RCP PlusSearch ∪ EIS SearchForm）</b>：
+      <span class="from">时间是两个裸文本框（placeholder YYYY-MM-DD HH:mm:ss，绑创建时间）、字段与 查询/重置/保存条件/我的查询/更多条件 挤一行随 wrap 漂移</span> →
+      <span class="to">常驻行 = 检查时间 RangePicker（锚点语义+日期粒度+预设组，键语义见拍板 05）· 患者姓名 · 检查号 + 查询/重置；右缘固定 我的查询 + 更多条件</span>；
+      展开行 = 影像号 / 患者类型 / 检查室 / 检查项目 / 就诊卡号，行内回车即查。
+      字段集即拍板 03 的 RCP∪EIS 综合集 + 检查室（EIS/RCP 同款，见拍板 04）；我的查询开 Popover 不开 Modal，保存条件收进 popover 底行。
+    </div>
+    <div class="note">
+      <b>② 列重组（复合格吸收碎列）</b>：
+      <span class="from">患者格+急诊列双通道（48px 列常年空）、状态格塞 状态+类别 两枚 chip、孕检列 88px 常年「—」、时间列全秒级审计格式</span> →
+      <span class="to">急诊 = 患者格行2来源之后的红字「急」（行首前缀显乱——用户 2026-11-27）；类别列撤——预约/现场由检查时间列自证（用户 2026-11-27「没有类别这个字段」）；孕检 = 并入检查项目格青色后缀（卡片流同构）；时间列拆两列：检查时间（锚点语义：现场单=登记时刻、预约单=预约时段，2026-11-26 裁决）+ 创建时间（审计，3-C）；患者格两行制 = 行1 姓名 性别 年龄 / 行2 就诊卡号 来源 急诊标识，影像号(P…)退到查询键</span>。
+      10 列 → 9 列，且每列单事实。
+    </div>
+    <div class="note">
+      <b>③ 行左状态色条（两态同语言）</b>：
+      <span class="from">紧凑态卡片流有 dict 色条，宽表无——同一批单子在两种态里扫描语法不同</span> →
+      <span class="to">宽表首格 3px 内条骑字典 tag 色相；已取消 = 斜纹 + 整行 55% 退场</span>（卡片流 stripe 规则原样平移）；
+      sticky 表头 + hover 底色补齐（现有手写 table 无）。
+    </div>
+    <div class="note">
+      <b>④ 布局三段节奏</b>：
+      <span class="from">rail-head（chips+刷新）与 rail-xhead（查询行）两条 tinted 带上下叠放，查询带又和 chips 带抢同一块灰底</span> →
+      <span class="to">Band A chips 带（#fbfcfe 淡底）→ Band B 查询带（纯白，与控制台筛选区同语言）→ Band C 表格</span>；
+      动作簇（查询/重置）紧跟常驻字段，元动作（我的查询/更多条件）<code>margin-left:auto</code> 钉右缘——换行永不改变按钮位置。
+    </div>
+    <div class="note">
+      <b>⑤ icon 全组件化</b>：见叁节规范表——<span class="from">⚙ 列设置 / ★▾ 我的查询 / ▾▴ 更多条件</span> →
+      <span class="to">SettingOutlined / StarOutlined+DownOutlined / DownOutlined（旋转）</span>；
+      新增 UndoOutlined（重置）、SaveOutlined（保存条件）。
+      语义 tag（急/占位/预约）保持文字形态——它们是词不是动词。
+    </div>
+    <div class="note dim">
+      <b>范围外不搬</b>：RCP 的 检查类型/检查机构/申请科室/申请医生 筛选（US 单模态免类型、多机构 v1 无、HIS 申请单 v1 无——申请三元的筛选随 HIS 单提案）；
+      EIS 的 院区/检查部位/登记医生/诊断医生/请检医生/超声意见（同上边界 + 检查部位在项目内含）；
+      RCP 的 AI识别列、报告状态列（v1 无报告域联动）；EIS 的 记录医生下拉/收藏/解锁（诊断域职能，不属登记台）。
+    </div>
+  </div>
+
+  <!-- ═══ 伍 · 拍板点 ═══ -->
+  <div class="section-eyebrow"><strong>伍 · 拍板点</strong>01-07 已全部定案（2026-11-27）——落提案再动页面</div>
+  <div class="decisions">
+    <div class="decision">
+      <span class="d-no">DECISION 01 · 已定</span>
+      <h3>类别列：不设（用户裁决 2026-11-27「没有类别这个字段」）</h3>
+      <span class="opt picked">撤类别列——预约/现场由检查时间列自证（预约单=时段区间+登记副行）</span><span class="opt">独立窄列</span><span class="opt">并回状态格</span>
+      <p>落页的 registrationType（预约/现场）不进宽表：预约单的检查时间列本就渲染未来时段区间 + 登记副行，
+      预约/现场一眼自证——与卡片流同构（卡片同样不渲染该事实）。
+      患者格随同日裁决改两行制：<b>行1 = 姓名 性别 年龄，行2 = 就诊卡号 来源 急诊标识</b>（急诊居来源之后、
+      不放姓名行首——行首前缀显乱）；影像号(P…)退出患者格，退到查询键。</p>
+      <span class="rec">已定：撤列（列设置同步移除「类别」项；日后若需按来源分单筛选，随查询扩展提案评估）</span>
+    </div>
+    <div class="decision">
+      <span class="d-no">DECISION 02 · 已定</span>
+      <h3>孕检列：并入检查项目格 vs 保留独立列</h3>
+      <span class="opt picked">A 并入项目格青色后缀（卡片流同构，列退役）</span><span class="opt">B 保留 88px 独立列</span>
+      <p>紧凑态卡片流的裁决是「项目行 = 项目 + 妊娠后缀」；宽表沿用同一语法，两态读起来是同一张单子。
+      B 的独立列 95% 行是「—」，正是本次点名的字段显示乱源之一。</p>
+      <span class="rec">已定：A（2026-11-27；列设置移除「孕检」项）</span>
+    </div>
+    <div class="decision">
+      <span class="d-no">DECISION 03 · 已定</span>
+      <h3>时间列：检查时间 / 创建时间 两列（用户裁决 2026-11-27 3-C）</h3>
+      <span class="opt">A 锚点主行 + 登记副行</span><span class="opt">B 创建时间单值列</span><span class="opt picked">C 检查时间 / 创建时间 两列</span>
+      <p>检查时间列仍骑锚点语义（现场单=登记时刻、预约单=预约时段，2026-11-26 裁决），与查询键（拍板 05-A）同键；
+      创建时间以独立列承载审计读数，不再藏副行/tooltip。
+      代价：现场单两列同值（v1 无真实检查开始时间字段）；预约单两列自然分化（时段区间 vs 建单时刻）。</p>
+      <span class="rec">已定：C（宽表 9 列；两列都进列设置可隐藏）</span>
+    </div>
+    <div class="decision">
+      <span class="d-no">DECISION 04 · 已定</span>
+      <h3>检查室筛选键进「更多条件」？</h3>
+      <span class="opt picked">A 加（EIS/RCP 同款；随拍板 03 的后端查询扩展一并落）</span><span class="opt">B 不加（v1 条件集维持拍板 03 原集合）</span>
+      <p>检查室是 EIS ultrasonic SearchForm 常驻键、RCP 的更多键；lumen 的 org_room + 单据 roomId
+      已落（us-order-exam-room），模型已备，只差 mapper where 一处。类别（预约/现场）筛选不加——
+      类别列已撤（拍板 01），事实由检查时间列自证。</p>
+      <span class="rec">已定：A（2026-11-27；键集 = 拍板 03 ∪ 检查室，后端一处 where 随查询扩展提案）</span>
+    </div>
+    <div class="decision">
+      <span class="d-no">DECISION 05 · 已定</span>
+      <h3>时间条件键：检查时间锚点 vs 创建时间（含日期粒度 + 预设）</h3>
+      <span class="opt picked">A 检查时间锚点（现场单=登记时刻，预约单=预约时段；SQL=COALESCE(booking_time, create_time) 范围谓词）+ 日期粒度 + 预设组 今天/昨天/近7天/近30天</span><span class="opt">B 维持创建时间键（落页现状）</span>
+      <p>落页查询/状态计数/紧凑态 datenav 绑创建时间（建单时刻）——<b>预登记单的到检日会从当天列表消失</b>
+      （周一建、约下周三的单，周三打开「今天」看不到），v2 拍板⑩「到日出现在当日列表」落不下来；
+      而显示端卡片时间带 2026-11-26 已裁检查时间锚点，两端不同键。
+      A 让「今天」= 今天登记的现场单 ∪ 今天到检的预登记单（登记台早班工作面），
+      列表 / 状态计数端点 / datenav 四处同键；查询键 label=「检查时间」，与卡片时间带共用一套词
+      （创建时间仍以独立审计列存在，见拍板 03——us-prereg-as-registered 的「非申请时间」更名裁决不变）。
+      契约零变更：applyTimeStart/End 参数原样，只是 where 谓词换 COALESCE，随查询扩展提案 mapper 一处落。
+      跨天仍在检的单子翻日/扩窗即见（锚点不追状态）。默认仍是当天。</p>
+      <span class="rec">已定：A（2026-11-27；显示与查询一个键，预设组 = RCP shortcuts 同款）</span>
+    </div>
+    <div class="decision">
+      <span class="d-no">DECISION 06 · 已定</span>
+      <h3>我的查询形态：Popover 下拉 vs Modal（落页现状）</h3>
+      <span class="opt picked">A Popover 下拉（RCP SearchFilter 同构；保存条件收进底行）</span><span class="opt">B 维持 Modal + 独立保存条件按钮</span>
+      <p>A 让「应用条件 → 保存当前条件 → 设默认」在一个触点闭环；B 的 Modal 离触发器半屏远，
+      且「保存条件」散作第 4 个按钮挤占常驻行。</p>
+      <span class="rec">已定：A（2026-11-27；持久化沿 v2 拍板 07-A 走 DB search_filter 通用表，落页已实现；列设置才走 localStorage）</span>
+    </div>
+    <div class="decision">
+      <span class="d-no">DECISION 07 · 已定</span>
+      <h3>列设置形态：显示/隐藏两段 + 拖拽排序 + 重置（RCP 表头设置同构）</h3>
+      <span class="opt picked">A 两段 + 拖拽 + 重置（显示段行首拖拽把手，患者列/操作列固定不进拖拽）</span><span class="opt">B 维持显隐单列（落页现状）</span>
+      <p>v2 注⑩口径本就含「列显隐/排序」，落页只落了显隐。RCP TableHeader = 显示段(vuedraggable 拖拽)+隐藏段+开关切换+重置，
+      EIS useHeaderColumn 以 sortIndex 记序——两家都持久 localStorage(localKey)。
+      A 的前端落点：COLUMNS_KEY 记 {order, hidden} 二元组，患者列常显、操作列钉右缘；拖拽把手 = HolderOutlined，固定列 = LockOutlined；零后端。</p>
+      <span class="rec">已定：A（2026-11-27 用户点名；localStorage 记 {order, hidden} 与显隐同一把钥匙）</span>
+    </div>
+  </div>
+
+  <p class="endnote">
+    紧凑态卡片流 2026-11-26 已定稿不动 · 本稿只重画宽表态 ·
+    icon 全表见叁节（字面字符全数退役）· 数据全部为演示数据 ·
+    拍板 01-07 全部定案（2026-11-27）· 落地顺序：后端查询扩展提案（拍板 04∪05：检查室键 + 检查时间锚点谓词 COALESCE + 计数端点同步，mapper where 一处）→ 前端宽表态重构（ConsolePage 内两态共享 chips + 列设置 order/hidden）
+  </p>
+</div>
+
+<script>
+  // ── icon 注入（antd Outlined 家族的等价 SVG，stroke 风格统一 1em） ──
+  const ICONS = {
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+    reload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3v5h-5"/><path d="M20.5 8a8.5 8.5 0 1 0 .5 4"/></svg>',
+    down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+    star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3 2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z"/></svg>',
+    save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>',
+    setting: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>',
+    xcircle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/></svg>',
+    calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+    grip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M9 5v.01M9 12v.01M9 19v.01M15 5v.01M15 12v.01M15 19v.01"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  }
+  document.querySelectorAll('[data-icon]').forEach((el) => {
+    if (ICONS[el.dataset.icon]) el.innerHTML = ICONS[el.dataset.icon]
+  })
+
+  // ── 更多条件 展开收起（RCP PlusSearch handleUnfold 同款） ──
+  const xmoreLink = document.getElementById('xmoreLink')
+  const xmoreFields = document.getElementById('xmoreFields')
+  xmoreLink.addEventListener('click', () => {
+    const shown = xmoreFields.style.display !== 'none'
+    xmoreFields.style.display = shown ? 'none' : 'flex'
+    xmoreLink.classList.toggle('open', !shown)
+    xmoreLink.childNodes[0].textContent = shown ? '更多条件 ' : '收起条件 '
+  })
+
+  // ── 列设置（RCP TableHeader 同构）：显示段拖拽排序 + 显隐开关 + 重置，
+  //    患者列常显、操作列钉右缘；顺序/显隐本地记忆（演示态，落页 = localStorage） ──
+  const COL_LABELS = { patient: '患者', items: '检查项目', examRoom: '检查室', status: '状态', accessionNo: '检查号', examTime: '检查时间', createTime: '创建时间', note: '临床诊断' }
+  const DEFAULT_COLS = ['patient', 'items', 'examRoom', 'status', 'accessionNo', 'examTime', 'createTime', 'note']
+  let colState = { order: DEFAULT_COLS.slice(), hidden: new Set() }
+  const colsetPop = document.getElementById('colsetPop')
+  const colShown = document.getElementById('colShown')
+  const colHidden = document.getElementById('colHidden')
+  const rowHTML = (key, isHidden) => {
+    const fixed = key === 'patient'
+    return `<div class="pi citem${fixed ? ' fixed' : ''}" data-col="${key}"${fixed ? '' : ' draggable="true"'}>` +
+      `<span class="grip" data-icon="${fixed ? 'lock' : 'grip'}"></span>` +
+      `<span class="pname">${COL_LABELS[key]}</span>` +
+      `<span class="ck${isHidden ? ' off' : ''}">${isHidden ? '' : '✓'}</span></div>`
+  }
+  const renderColset = () => {
+    colShown.innerHTML = colState.order.filter((k) => !colState.hidden.has(k)).map((k) => rowHTML(k, false)).join('')
+    colHidden.innerHTML = colState.order.filter((k) => colState.hidden.has(k)).map((k) => rowHTML(k, true)).join('')
+    colsetPop.querySelectorAll('[data-icon]').forEach((el) => { if (ICONS[el.dataset.icon]) el.innerHTML = ICONS[el.dataset.icon] })
+  }
+  const applyColumns = () => {
+    const table = document.querySelector('.rail-grid')
+    const headRow = table.querySelector('thead tr')
+    const opsTh = headRow.querySelector('th:last-child')
+    const thByKey = {}
+    headRow.querySelectorAll('th[data-col-th]').forEach((th) => { thByKey[th.dataset.colTh] = th })
+    const seq = colState.order.filter((k) => !colState.hidden.has(k))
+    seq.forEach((k) => headRow.insertBefore(thByKey[k], opsTh))
+    table.querySelectorAll('tbody tr').forEach((tr) => {
+      const tdByKey = {}
+      tr.querySelectorAll('td[data-col-td]').forEach((td) => { tdByKey[td.dataset.colTd] = td })
+      const opsTd = tr.querySelector('td:last-child')
+      seq.forEach((k) => tr.insertBefore(tdByKey[k], opsTd))
+      seq.forEach((k) => { if (tdByKey[k]) tdByKey[k].style.display = '' })
+      colState.order.filter((k) => colState.hidden.has(k)).forEach((k) => { if (tdByKey[k]) tdByKey[k].style.display = 'none' })
+    })
+    colState.order.forEach((k) => {
+      thByKey[k].style.display = colState.hidden.has(k) ? 'none' : ''
+    })
+  }
+  colsetPop.addEventListener('click', (e) => {
+    const ck = e.target.closest('.ck')
+    if (!ck) return
+    const key = ck.closest('.pi').dataset.col
+    if (!key || key === 'patient') return
+    if (colState.hidden.has(key)) colState.hidden.delete(key); else colState.hidden.add(key)
+    renderColset()
+    applyColumns()
+  })
+  document.getElementById('colsetReset').addEventListener('click', () => {
+    colState = { order: DEFAULT_COLS.slice(), hidden: new Set() }
+    renderColset()
+    applyColumns()
+  })
+  // 显示段 HTML5 拖拽（演示 vuedraggable 的行为语义）
+  let dragEl = null
+  colShown.addEventListener('dragstart', (e) => {
+    const row = e.target.closest('.pi')
+    if (!row || row.classList.contains('fixed')) return
+    dragEl = row
+    row.classList.add('dragging')
+  })
+  colShown.addEventListener('dragover', (e) => {
+    if (!dragEl) return
+    e.preventDefault()
+    const row = e.target.closest('.pi')
+    if (!row || row === dragEl || row.classList.contains('fixed')) return
+    const rect = row.getBoundingClientRect()
+    const after = e.clientY - rect.top > rect.height / 2
+    row.parentNode.insertBefore(dragEl, after ? row.nextSibling : row)
+  })
+  colShown.addEventListener('drop', (e) => e.preventDefault())
+  colShown.addEventListener('dragend', () => {
+    if (!dragEl) return
+    dragEl.classList.remove('dragging')
+    dragEl = null
+    colState.order = [
+      ...[...colShown.querySelectorAll('.pi')].map((r) => r.dataset.col),
+      ...[...colHidden.querySelectorAll('.pi')].map((r) => r.dataset.col),
+    ]
+    applyColumns()
+  })
+  // 给演示表的列挂 key（第3/4/5/6/7/8列 + 检查室）
+  const ths = document.querySelectorAll('.rail-grid thead th')
+  const colKeys = ['patient', 'items', 'examRoom', 'status', 'accessionNo', 'examTime', 'createTime', 'note']
+  colKeys.forEach((key, i) => {
+    if (ths[i]) ths[i].dataset.colTh = key
+    document.querySelectorAll('.rail-grid tbody tr').forEach((tr) => {
+      if (tr.children[i]) tr.children[i].dataset.colTd = key
+    })
+  })
+  renderColset()
+  applyColumns()
+
+  // ── chips / 预设 可点演示 ──
+  document.querySelectorAll('.rail-head .schip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const tones = ['', 'on-green', 'on-blue', 'on-amber']
+      const idx = tones.indexOf([...chip.classList].find((c) => c.startsWith('on-')) ?? '')
+      chip.classList.remove('on-green', 'on-blue', 'on-amber')
+      chip.querySelector('.ck').textContent = ''
+      const next = tones[(idx + 1) % tones.length]
+      if (next) {
+        chip.classList.add(next)
+        chip.querySelector('.ck').textContent = '✓'
+      }
+    })
+  })
+  document.querySelectorAll('.rpst').forEach((p) => {
+    p.addEventListener('click', () => {
+      document.querySelectorAll('.rpst').forEach((x) => x.classList.remove('on'))
+      p.classList.add('on')
+      const range = document.querySelector('.rng')
+      const label = { '今天': '2026-11-20 ~ 2026-11-20', '昨天': '2026-11-19 ~ 2026-11-19', '近 7 天': '2026-11-14 ~ 2026-11-20', '近 30 天': '2026-10-22 ~ 2026-11-20' }[p.textContent.trim()]
+      if (label) range.childNodes[1].textContent = label
+    })
+  })
+</script>
+</body>
+</html>

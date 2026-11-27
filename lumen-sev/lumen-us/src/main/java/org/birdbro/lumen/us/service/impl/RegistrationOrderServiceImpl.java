@@ -485,9 +485,12 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     }
 
     /**
-     * The wide-table predicate builder (design D4 - the 拍板 03-B RCP∪EIS union): status
-     * multi-select IN, accession/name LIKE, the three EXACT jsonb snapshot conditions,
-     * the per-element exam-item name fuzzy, and the apply-time (= create_time) range.
+     * The wide-table predicate builder (design D4 - the 拍板 03-B RCP∪EIS union; widened by
+     * us-order-query-extend 拍板 04/05): status multi-select IN, accession/name LIKE, the
+     * three EXACT jsonb snapshot conditions, the per-element exam-item name fuzzy, the
+     * 检查室 exact condition (room_id), and the time range bound on the exam-time anchor
+     * COALESCE(booking_time, create_time) — 现场单 anchor the registration moment,
+     * 预登记单 anchor their booked slot (到日出现在当日列表). The params keep their names.
      * Shared by the page and the status meter so the chips always match the list.
      */
     private com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ExamOrder> appendWideConditions(
@@ -520,8 +523,20 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                         "EXISTS (SELECT 1 FROM jsonb_array_elements(exam_items) e"
                         + " WHERE e->>'itemName' LIKE {0})",
                         "%" + query.getExamItemName() + "%")
-                .ge(query.getApplyTimeStart() != null, "create_time", query.getApplyTimeStart())
-                .le(query.getApplyTimeEnd() != null, "create_time", query.getApplyTimeEnd());
+                // us-order-query-extend 拍板 04-A: the 检查室 exact condition (null =
+                // no filter; legacy null-room rows simply never match a room-filtered
+                // query) - rides the same builder so the meter narrows with the list
+                .eq(query.getRoomId() != null, "room_id", query.getRoomId());
+        // us-order-query-extend 拍板 05-A: the time range bounds the exam-time anchor
+        // COALESCE(booking_time, create_time) - a 预登记单 anchors its booked slot (the
+        // 到日出现在当日列表 promise), a 现场单 its registration moment; the param names
+        // stay applyTimeStart/End (zero contract change). Positional binds through
+        // apply() keep the range user input parameterized (the jsonb-condition idiom);
+        // COALESCE is total over the nullable booking_time, so no NULL-trap.
+        wrapper.apply(query.getApplyTimeStart() != null,
+                        "COALESCE(booking_time, create_time) >= {0}", query.getApplyTimeStart())
+                .apply(query.getApplyTimeEnd() != null,
+                        "COALESCE(booking_time, create_time) <= {0}", query.getApplyTimeEnd());
         return wrapper;
     }
 
