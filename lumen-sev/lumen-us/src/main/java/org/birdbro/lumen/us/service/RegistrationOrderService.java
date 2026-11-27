@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import org.birdbro.lumen.feign.patient.PatientLookupResult;
 import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterRequest;
 import org.birdbro.lumen.core.entity.ExamOrderStatus;
+import org.birdbro.lumen.us.dto.RegistrationAmendRequest;
 import org.birdbro.lumen.us.dto.RegistrationCreateRequest;
 import org.birdbro.lumen.us.dto.RegistrationCreateResult;
 import org.birdbro.lumen.us.dto.RegistrationOrderPageQuery;
@@ -105,4 +106,26 @@ public interface RegistrationOrderService {
      * @return the persisted status after the transition
      */
     ExamOrderStatus cancel(Integer orderId, String reason);
+
+    /**
+     * Amends a REGISTERED order's desk-owned facts (us-order-edit-sev tasks 2.2/2.3,
+     * design D2/D3/D4/D5; specs/us-station ADDED "Registration Order Amendment"): the
+     * desk's full-replace edit - exam items (each with its modality token), the
+     * exam-room anchor (the create path's SAME fail-CLOSED validation step), the slot
+     * anchor ({@code null} = 清约, NO slot validation runs; a non-null time runs the
+     * create's capacity dance with the occupancy count EXCLUDING the amended order
+     * itself - the kernel validator signature untouched), the emergency flag, and the
+     * US ext block (1:1 full-replace inside the SAME service transaction). The body
+     * carries NO identity fields - the stored patient reference / snapshot are
+     * unreachable from this surface (the missing fields ARE the contract), and the
+     * kernel's own refusals (仅已登记状态可修改 / 检查项目不能为空 / the slot family)
+     * surface VERBATIM with nothing persisted.
+     *
+     * @param orderId the target order's id
+     * @param request the amend body (desk-owned facts only)
+     * @return the refreshed {@link RegistrationOrderView} row (status /
+     *         registrationType / bookingTime / roomId / roomName / item summary / ext
+     *         all current - the create page's view builder path, no new view fields)
+     */
+    RegistrationOrderView amendOrder(Integer orderId, RegistrationAmendRequest request);
 }

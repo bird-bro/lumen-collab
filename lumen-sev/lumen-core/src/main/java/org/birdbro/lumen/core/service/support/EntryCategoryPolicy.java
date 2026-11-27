@@ -22,6 +22,12 @@ import org.springframework.stereotype.Component;
  * (预登记时间不能早于当前时间) BEFORE the kernel is reached; the branch dichotomy
  * below is exactly the create path's two stamp points.</p>
  *
+ * <p>The lumen-us host's create path still carries its own inline stamps ({@code
+ * RegistrationOrderServiceImpl}'s two branch stamp points - the never-modify rule
+ * keeps them); the amendment path (us-order-edit-sev batch 2) adopts this policy
+ * through the kernel amendment service - there the single home becomes real for the
+ * amend surface.</p>
+ *
  * @author birdbro
  */
 @Component

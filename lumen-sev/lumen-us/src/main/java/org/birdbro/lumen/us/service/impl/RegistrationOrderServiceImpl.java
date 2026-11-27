@@ -17,6 +17,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
@@ -44,11 +45,13 @@ import org.birdbro.lumen.core.mapper.ExamOrderMapper;
 import org.birdbro.lumen.core.mapper.ExamSlotConfigMapper;
 import org.birdbro.lumen.core.patient.PatientIdentity;
 import org.birdbro.lumen.core.patient.PatientRegistrationRequest;
+import org.birdbro.lumen.core.service.ExamOrderAmendmentService;
 import org.birdbro.lumen.core.service.ExamOrderRegistrationService;
 import org.birdbro.lumen.core.service.ExamOrderStateMachineService;
 import org.birdbro.lumen.core.service.ExamSlotCapacityService;
 import org.birdbro.lumen.core.service.support.PreRegistrationPolicy;
 import org.birdbro.lumen.us.adapter.PatientRegistryPortAdapter;
+import org.birdbro.lumen.us.dto.RegistrationAmendRequest;
 import org.birdbro.lumen.us.dto.RegistrationCreateRequest;
 import org.birdbro.lumen.us.dto.RegistrationCreateResult;
 import org.birdbro.lumen.us.dto.RegistrationOrderPageQuery;
@@ -59,6 +62,7 @@ import org.birdbro.lumen.us.entity.UsRegistrationExt;
 import org.birdbro.lumen.us.hook.UsRegistrationExtHolder;
 import org.birdbro.lumen.us.mapper.UsRegistrationExtMapper;
 import org.birdbro.lumen.us.service.RegistrationOrderService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -139,6 +143,15 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         this.systemRoomApi = systemRoomApi;
         this.stationProperties = stationProperties;
     }
+
+    /**
+     * The kernel amendment entry (us-order-edit-sev batch 1) - the amendment host's
+     * ONE write entry. Additive DI (the house never-modify rule): the create-path
+     * constructor stays byte-identical, so the batch-2 dependency rides an
+     * {@code @Autowired} field (the documented {@code LogController} precedent).
+     */
+    @Autowired
+    private ExamOrderAmendmentService examOrderAmendmentService;
 
     @Override
     public PatientLookupResult resolveLookup(PatientResolveOrRegisterRequest query) {
@@ -530,6 +543,138 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         // kernel refuses the illegal shapes verbatim, the stored status stays unchanged
         return examOrderStateMachineService.transition(orderId, ExamOrderStatus.CANCELLED,
                 reason);
+    }
+
+    @Override
+    public RegistrationOrderView amendOrder(Integer orderId, RegistrationAmendRequest request) {
+        // (0) the exam-room gate - the create path's SAME shared private step, reused
+        // verbatim (us-order-edit-sev design D3): exists + enabled + the station's
+        // department, refusals 检查室不能为空 / 检查室不存在或未启用 with NOTHING
+        // persisted. The validation read is a REMOTE call and stays OUTSIDE any
+        // transaction (kernel design D8); its Sentinel fallback fails CLOSED (throws -
+        // an unverifiable room refuses, never stamps unverifiable).
+        requireValidRoom(request.getRoomId());
+
+        // (1) ONE host transaction: the slot dance (ONLY for a non-null bookingTime -
+        // the count reads the CURRENT booking_time, so a 清约 runs no validation at
+        // all and the old slot frees itself, design D2), the kernel amendment (REQUIRED
+        // propagation - it joins THIS transaction and re-checks the REGISTERED gate
+        // inside it, the D6 concurrency posture), and the ext 1:1 full-replace
+        // (design D4). A refusal anywhere rolls everything back.
+        ExamOrder amended = transactionTemplate.execute(tx -> {
+            if (request.getBookingTime() != null) {
+                runAmendSlotDance(orderId, request);
+            }
+            ExamOrder amendedOrder = examOrderAmendmentService.amend(orderId,
+                    request.getExamItems(), request.getRoomId(), request.getBookingTime(),
+                    request.getEmgFlag());
+            upsertExt(orderId, request.getExt());
+            return amendedOrder;
+        });
+
+        // (2) the refreshed view row (design D4/D7) - the create page's view builder
+        // path, built AFTER the transaction closes so the room-name directory read (a
+        // remote call) never holds a transaction open (the create path's discipline)
+        RegistrationOrderView view = toView(amended,
+                usRegistrationExtMapper.selectById(orderId));
+        applyRoomName(view);
+        return view;
+    }
+
+    /**
+     * The amendment's slot dance (design D2) - the create path's
+     * {@code registerPreRegistration} validation half mirrored: guard the past BEFORE
+     * the count, lock the config row FOR UPDATE, resolve the slot window, count the
+     * live NOT-CANCELLED orders scoped by the FIRST item's modality EXCLUDING the
+     * amended order itself (the {@code .ne(id)} self-exclusion - a same-window re-save
+     * never refuses against its own occupancy), then validate. The kernel validator
+     * signature is UNTOUCHED - the caller-owned count is its contract.
+     */
+    private void runAmendSlotDance(Integer orderId, RegistrationAmendRequest request) {
+        Date dbNow = examSlotConfigMapper.selectDbNow();
+        preRegistrationPolicy.requireFutureBooking(request.getBookingTime(), dbNow);
+        String modality = firstExamItemModality(request.getExamItems());
+        ExamSlotConfig config = examSlotConfigMapper.selectOne(
+                new LambdaQueryWrapper<ExamSlotConfig>()
+                        .eq(ExamSlotConfig::getModality, modality)
+                        .last("FOR UPDATE"));
+        SlotWindowBounds bounds = examSlotCapacityService.resolveSlotWindow(config,
+                request.getBookingTime());
+        // 未取消即占位 (us-prereg-as-registered) + the D2 self-exclusion: the amended
+        // order never counts itself, so its own current occupancy cannot refuse its
+        // own re-save; a genuinely full slot still refuses 该时段已满
+        int occupancy = examOrderMapper.selectCount(new LambdaQueryWrapper<ExamOrder>()
+                .notIn(ExamOrder::getStatus, ExamOrderStatus.CANCELLED)
+                .ge(ExamOrder::getBookingTime, bounds.getWindowStart())
+                .lt(ExamOrder::getBookingTime, bounds.getWindowEnd())
+                .apply("exam_items->0->>'modality' = {0}", modality)
+                .ne(ExamOrder::getId, orderId))
+                .intValue();
+        examSlotCapacityService.validatePreregistration(modality, request.getBookingTime(),
+                occupancy);
+    }
+
+    /**
+     * The ext block's 1:1 full-replace (design D4): ALL business columns ride the
+     * wrapper's EXPLICIT sets (a null-ignoring entity update could never CLEAR a value
+     * the desk emptied - the kernel bookingTime lesson), the 1:1 anchor is the PATH id
+     * (never a body-posted orderId), and the audit columns stay server-owned (the
+     * create path's strip twin) - the meta-fill stamps the update through the patch
+     * entity, the DB defaults own the insert. A null ext block carries no facts -
+     * nothing is written.
+     */
+    private void upsertExt(Integer orderId, UsRegistrationExt ext) {
+        if (ext == null) {
+            return;
+        }
+        ext.setOrderId(orderId);
+        ext.setDeleted(null);
+        ext.setCreateBy(null);
+        ext.setUpdateBy(null);
+        ext.setCreateTime(null);
+        ext.setUpdateTime(null);
+        int updated = usRegistrationExtMapper.update(new UsRegistrationExt(),
+                new LambdaUpdateWrapper<UsRegistrationExt>()
+                        .eq(UsRegistrationExt::getOrderId, orderId)
+                        .set(UsRegistrationExt::getPregnancyStatus, ext.getPregnancyStatus())
+                        .set(UsRegistrationExt::getGestationalWeeks, ext.getGestationalWeeks())
+                        .set(UsRegistrationExt::getNote, ext.getNote())
+                        .set(UsRegistrationExt::getApplyDept, ext.getApplyDept())
+                        .set(UsRegistrationExt::getApplyDoctor, ext.getApplyDoctor())
+                        .set(UsRegistrationExt::getApplyTime, ext.getApplyTime())
+                        .set(UsRegistrationExt::getApplyDeptId, ext.getApplyDeptId())
+                        .set(UsRegistrationExt::getApplyDoctorId, ext.getApplyDoctorId()));
+        if (updated == 0) {
+            // the 1:1 row exists only for orders that carry US ext facts - the desk
+            // filling the block on an ext-less order CREATES it (order_id = the path id)
+            usRegistrationExtMapper.insert(ext);
+        }
+    }
+
+    /**
+     * The amend response's read-time room-name join (us-order-exam-room): the SAME
+     * directory-read bands as the page's {@code applyRoomNames} - the station's room
+     * universe is its department directory; the degraded bands (no anchor / no binding /
+     * adapter fallback / null envelope / room gone from the directory) leave the name
+     * null, the UI renders '—' and never guesses.
+     */
+    private void applyRoomName(RegistrationOrderView view) {
+        if (view.getRoomId() == null) {
+            return;
+        }
+        Long deptId = stationProperties.getStationDeptId();
+        if (deptId == null) {
+            return;
+        }
+        org.birdbro.common.core.R<List<RoomSummaryDto>> answer =
+                systemRoomApi.listInternal(deptId.intValue());
+        if (answer == null || CollUtil.isEmpty(answer.getData())) {
+            return;
+        }
+        answer.getData().stream()
+                .filter(room -> view.getRoomId().equals(room.getId()))
+                .findFirst()
+                .ifPresent(room -> view.setRoomName(room.getName()));
     }
 
     // ---------------------------------------------------------------- helpers

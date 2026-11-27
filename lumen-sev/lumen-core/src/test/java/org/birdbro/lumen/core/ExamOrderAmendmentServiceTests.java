@@ -306,4 +306,30 @@ class ExamOrderAmendmentServiceTests extends KernelIntegrationTestBase {
                 "the D5 items-guard token: " + nullItems.getMsg());
         assertAmendableFactsUnchanged(seeded, seeded.getId());
     }
+
+    /** Batch-1 review minor: a null emgFlag stamps the create-path backstop default 0
+     *  (the aggregate service's insert-default twin - the host body may omit the flag). */
+    @Test
+    @Transactional
+    void nullEmgFlagStampsTheCreatePathDefaultZero() {
+        ExamOrder seeded = seedRegistered(ExamRegistrationType.WALK_IN, null,
+                Collections.singletonList(item(101, "胆囊超声")), 11, null);
+        amendmentService.amend(seeded.getId(),
+                Collections.singletonList(item(301, "泌尿超声")), 33, null, null);
+        assertEquals(Integer.valueOf(0), examOrderMapper.selectById(seeded.getId()).getEmgFlag(),
+                "a null emgFlag stamps the create-path default 0");
+    }
+
+    /** Batch-1 review minor: an unknown (or soft-deleted) order id refuses the house
+     *  检查单不存在 refusal - the loaded-aggregate guard ahead of every stamp. */
+    @Test
+    @Transactional
+    void missingOrderRefuses() {
+        BusinessException missing = assertThrows(BusinessException.class,
+                () -> amendmentService.amend(Integer.MAX_VALUE,
+                        Collections.singletonList(item(101, "胆囊超声")), 11, null, 0),
+                "an unknown order id refuses");
+        assertTrue(missing.getMsg().contains("检查单不存在"),
+                "the missing-order token: " + missing.getMsg());
+    }
 }

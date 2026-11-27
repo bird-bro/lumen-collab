@@ -8,6 +8,7 @@ import io.swagger.annotations.ApiOperation;
 import org.birdbro.lumen.feign.patient.PatientLookupResult;
 import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterRequest;
 import org.birdbro.lumen.core.entity.ExamOrderStatus;
+import org.birdbro.lumen.us.dto.RegistrationAmendRequest;
 import org.birdbro.lumen.us.dto.RegistrationCancelRequest;
 import org.birdbro.lumen.us.dto.RegistrationCreateRequest;
 import org.birdbro.lumen.us.dto.RegistrationCreateResult;
@@ -19,6 +20,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -113,5 +115,24 @@ public class RegistrationController {
     public ExamOrderStatus cancel(@PathVariable Integer id,
             @RequestBody(required = false) RegistrationCancelRequest request) {
         return registrationOrderService.cancel(id, request == null ? null : request.getReason());
+    }
+
+    /**
+     * Amends a REGISTERED order's desk-owned facts (us-order-edit-sev tasks 2.2/2.3;
+     * specs/us-station ADDED "Registration Order Amendment"): the desk's full-replace
+     * edit - 检查项目 references (each with its modality token), the exam-room anchor
+     * (validated like creation, fail-CLOSED), the nullable slot anchor (清约/补约 - the
+     * category re-derives server-side), the emergency flag, and the US ext block
+     * (1:1, same transaction). The body carries NO identity fields - the stored
+     * patient reference / snapshot are unreachable (archive corrections ride the
+     * patient domain); the kernel's refusals surface verbatim. Gated
+     * {@code us:order:update} - the retired 登记 F-node, seeded with no menu migration.
+     */
+    @ApiOperation("修改登记单（仅已登记可改：检查项目/检查室/预约时段/急诊/US 扩展全量替换）")
+    @PreAuthorize("hasAuthority('us:order:update')")
+    @PutMapping("/orders/{id}")
+    public RegistrationOrderView amend(@PathVariable Integer id,
+            @RequestBody RegistrationAmendRequest request) {
+        return registrationOrderService.amendOrder(id, request);
     }
 }
