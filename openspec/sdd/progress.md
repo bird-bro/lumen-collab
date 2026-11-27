@@ -1138,3 +1138,36 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 - Fix: resolveOrRegister 的 MATCHED 分支事务内 enrichMatchedArchive: 最小合并(仅填空字段 name/gender/id_type/id_no/phone/birth_date, 永不覆盖) + absent card 追加标识行(idempotent); lookup 无副作用不动; id_no 冲突安全靠链序(被占用的 id_no 会先决命中其主档)
 - 事故一则: 结构重组时 try/catch 与方法体错位(编译红) - 手工重排收口; selectCount 返回 Long 类型修正
 - 全量 reactor 后台运行中
+
+## Change: us-order-edit-sev
+## Execution Mode: SDD
+## Started: 2026-11-27
+
+### Apply: batch 1 (kernel amendment, tasks 1.1-1.3, TDD)
+- Status: implementer DONE (commit 7293560, 4 new files; RED 缺符号 -> GREEN 4/4, lumen-core 全模块 69/69), reviewer dispatched
+- 结构: ExamOrderAmendmentService/Impl (patch-scoped SET 把 accession/patient/snapshot/status 排除在 UPDATE 外; 清约走 wrapper 显式 .set 写 NULL - null-ignoring updateById 写不进 NULL) + service/support/EntryCategoryPolicy (派生 invoked-not-copied; host 建单分支的 inline 戳不可达, 批 2 amend 路径注入同 bean)
+- 平台事实一则: update_time 在本 OPS 线不随 update 走 (EntityBase 无 FieldFill.UPDATE, MetaObjectConfig 只填 update_by) - 按平台原样, 测试钉 update_by=501
+- 设计修正回执: D2 overload 误判已改 caller-side 计数 .ne(id) (校验器收 caller 预算计数, dance 本在 host)
+### Apply: batch 1 review
+- Verdict: Approved (0 Critical / 0 Important; 5 minor 均为文档/测试补强, 批 2 吸收: policy javadoc 补 host inline 戳说明、emgFlag null->0 与 检查单不存在 两个一行测试、RED 证据未留档仅 GREEN 实证)
+- 边界事实确认: host 现行语义 = NULL 分支才戳 WALK_IN(:190) / 非 NULL 分支先拒 past(:241) 再戳 PRE_REGISTERED(:264) - 与内核主规格散文 "NULL/now/past" 有历史分歧, 非本 diff 修正项
+### Apply: batch 2 (us amendment surface, tasks 2.1-2.3, TDD)
+- Status: implementer DONE (commit a17f0f1, 7 files +981; RED 10/10 404 形 -> GREEN 10/10; lumen-core 6/6 含批1两 minor; 邻套件 36/36+6/6), reviewer dispatched
+- 共享文件纪律实锤: RegistrationOrderServiceImpl 与并行 us-order-query-extend 会话同文件共脏 -> 逐 hunk 过滤暂存(git apply --cached), 提交 blob 零外来内容, 残留 worktree diff 恰为其两 hunk 原样保留
+- 结构: PUT /orders/{id} @PreAuthorize us:order:update; host dance=count(.ne(id))+validator(签名零动)+NULL bookingTime 不跑 dance; 内核 amend REQUIRED 入 host 事务; ext 1:1 全量替换+无 ext 行补插; 视图 tx 后重建
+- EntryCategoryPolicy 不注入 host(内核 amend 消费之); 角落: null ext 块=行不动(规格未钉, web 恒送全块)
+
+## Change: us-registration-wide-web
+## Execution Mode: SDD
+## Started: 2026-11-27
+## Base: 7293560 (branch: dev-US)
+
+### Batch 1: 查询区两层重排 (tasks 1.1-1.3)
+- Status: Complete + Approved (commit: feat(us-web) two-layer band)
+- Review: APPROVED - RED 4/539 -> GREEN 36 files/543; frozen lines held (Band A + compact untouched);
+  roomId additive; no new glyphs
+- Deviations ruled: D1 picker value DERIVES from filter fields (parallel applyRange would drift
+  against the frozen shiftDate clearing) ACCEPTED load-bearing; 保存条件 kept until batch 4 (its
+  removal = task 4.1 Red) ACCEPTED
+- Carry-over: review Important finding -> NEW task 1.4 (meter parity: loadCounts must send the
+  composed conditions; delta「Wide conditions compose」THEN clause) scheduled into Batch 2
