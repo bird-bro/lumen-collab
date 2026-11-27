@@ -1193,3 +1193,26 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
   phantom — prototype tr:hover was the real precedent)
 - Notes: categoryTag fn removed with its sole consumer; localStorage orphan keys harmless;
   loaded-machine flake (2 unrelated files, isolated green) deferred to batch 6 full suite
+### Change: us-order-edit-web
+## Execution Mode: Batch Inline
+## Started: 2026-11-27
+
+### Apply (tasks 1.1-4.1, in-context TDD)
+- Status: complete - commit 1efb6a4 (4 files +728/-22, 路径隔离; 并行会话 index.tsx 改动已先落库, diff 无外来 hunk)
+- TDD: 每批 RED 确认 -> GREEN (client 1 + entry 4 + banner 1 + locked 1 + foot/submit 4 = 10 新测试); 事故一则: amendOrder 漏值导入 -> ReferenceError 被 void 吞掉(探针 waitFor 定位)
+- 类型坑一则: token.colorCyanBg/colorCyan 不在 GlobalToken - preset 色板键为 cyan1..cyan10(无横杠); resolveDictLabel 需 gender 判空守卫
+- 回归: us-registration-page 76/76 + api-clients 48/48; 全量前端套件 36 文件 562/562 绿 (SUITE_EXIT=0, log=logs/test-lumen-web.log); pnpm build exit=0
+
+### Batch 3: 列设置拖拽排序 (tasks 3.1-3.3)
+- Status: Complete + Approved (coordinator commit this batch)
+- Review: APPROVED - frozen zones exactly six hunks; patient unhidable through EVERY path
+  (toggle guard / reader hideable-filter / legacy branch strips 患者 / reset empty); legacy
+  `patient:true` migration bug caught by tests and pinned; jsdom DnD mechanics pinned
+  (lowercase bubbling events + createEvent clientY stamping, both halves asserted); net
+  coverage +7 (the two retired Dropdown tests superseded)
+- Deviations ruled: 8-key full-permutation order shape ACCEPTED (design.md D3 self-inconsistent;
+  brief + prototype + normalizeOrder patient-pin = the intent; flip localized to normalizeOrder
+  if ever revisited)
+- Minors: gear-in-comment cleaned by the coordinator (prose only); normalizeOrder dedupe guard
+  DECLINED per HERO scope (reviewer: not blocking, speculative)
+- TDD: RED 9F/562P -> GREEN 83/83 targeted; tsc 0

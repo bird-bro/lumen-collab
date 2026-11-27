@@ -15,9 +15,9 @@
 
 ## 3. 列设置拖拽排序 (拍板 07-A, TDD)
 
-- [ ] 3.1 Red: the ops header renders `SettingOutlined`; the popover shows the 显示段 (HolderOutlined handles, 患者 LockOutlined fixed) + 隐藏段 + 重置; dragging reorders the table columns; toggling moves rows between sections and hides/shows columns; the state persists as `{order, hidden}` and rehydrates (absent order → default)
-- [ ] 3.2 Green: build the popover per design D3/D4 (HTML5 DnD, page-local, no drag library); replace the landed show/hide-only Dropdown
-- [ ] 3.3 Reset restores the default order/visibility and re-renders
+- [x] 3.1 Red: the ops header renders `SettingOutlined`; the popover shows the 显示段 (HolderOutlined handles, 患者 LockOutlined fixed) + 隐藏段 + 重置; dragging reorders the table columns; toggling moves rows between sections and hides/shows columns; the state persists as `{order, hidden}` and rehydrates (absent order → default)
+- [x] 3.2 Green: build the popover per design D3/D4 (HTML5 DnD, page-local, no drag library); replace the landed show/hide-only Dropdown
+- [x] 3.3 Reset restores the default order/visibility and re-renders
 
 ## 4. 我的查询 Popover 化 (拍板 06-A, TDD)
 

@@ -19,9 +19,9 @@ import {
   message,
   theme,
 } from 'antd'
-import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, EnvironmentOutlined, IdcardOutlined, InfoCircleOutlined, LockOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
+import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, EnvironmentOutlined, HolderOutlined, IdcardOutlined, InfoCircleOutlined, LockOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   amendOrder,
@@ -220,6 +220,70 @@ const SAVED_FILTER_KEYS = [
   'examItemName',
 ] as const
 
+// ── the column-preference model (us-registration-wide-web D3, 拍板 07-A) ────────
+// The localStorage record under COLUMNS_KEY is {order, hidden}: `order` = the
+// FULL key permutation — 患者 pinned at slot 0 (never draggable/hidden) and the
+// ops column absent (pinned last in the table) — `hidden` = the hidden subset of
+// the hideable keys. Sections AND the table render FROM the order (projection),
+// so a toggled row keeps its slot and drag commits a full-key permutation.
+type WideColumn = (typeof WIDE_COLUMNS)[number]
+const COLUMN_LABELS: Record<string, string> = Object.fromEntries(
+  WIDE_COLUMNS.map((col) => [col.key, col.label] as const),
+)
+const COLUMN_BY_KEY: Record<string, WideColumn> = Object.fromEntries(
+  WIDE_COLUMNS.map((col) => [col.key, col] as const),
+)
+const DEFAULT_ORDER = WIDE_COLUMNS.map((col) => col.key)
+const HIDEABLE_KEYS = DEFAULT_ORDER.filter((key) => key !== 'patient')
+
+interface ColumnPrefs {
+  order: string[]
+  hidden: string[]
+}
+
+/** The stored permutation → the normalized full-key order: 患者 pins first, the
+ *  stored hideable permutation holds, unknown/missing keys repair to the default
+ *  slots (the invariant `order` always holds every WIDE_COLUMNS key). */
+const normalizeOrder = (stored: string[]): string[] => [
+  'patient',
+  ...stored.filter((key) => key !== 'patient'),
+  ...HIDEABLE_KEYS.filter((key) => !stored.includes(key)),
+]
+
+/** The {order, hidden} reader (D3, backward-compatible): the new shape wins —
+ *  either half may ride alone, the absent half falls back to its default. The
+ *  landed flat {key: boolean} map migrates FREE: no `order`/`hidden` array →
+ *  default order + `hidden` derived from the truthy keys (a stale 孕检/急诊 key
+ *  and a 患者 truthy entry degrade away — patient is never hideable). */
+const readColumnPrefs = (): ColumnPrefs => {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? 'null')
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const rec = raw as Record<string, unknown>
+      if (Array.isArray(rec.order) || Array.isArray(rec.hidden)) {
+        const order = Array.isArray(rec.order)
+          ? [...new Set(rec.order.filter((key): key is string => typeof key === 'string' && DEFAULT_ORDER.includes(key)))]
+          : []
+        const hiddenKeys = new Set(
+          Array.isArray(rec.hidden)
+            ? rec.hidden.filter((key): key is string => typeof key === 'string' && HIDEABLE_KEYS.includes(key))
+            : [],
+        )
+        const normalized = normalizeOrder(order)
+        return { order: normalized, hidden: normalized.filter((key) => hiddenKeys.has(key)) }
+      }
+      // the legacy flat map: truthy keys = hidden — a 患者 truthy entry is inert
+      // chrome (the landed render OR'd the patient column) and degrades away
+      const legacyKeys = new Set(Object.keys(rec).filter((key) => rec[key] === true))
+      const normalized = normalizeOrder([])
+      return { order: normalized, hidden: normalized.filter((key) => key !== 'patient' && legacyKeys.has(key)) }
+    }
+  } catch {
+    // a corrupt record degrades to the defaults
+  }
+  return { order: normalizeOrder([]), hidden: [] }
+}
+
 /** The status pill colors from the DB-configured hue (the dict-1031 tag) through the
  * design-token map (registration-order-status-dict design D3 - never ad-hoc hex);
  * an unknown/absent tag degrades to the neutral fills. */
@@ -337,13 +401,10 @@ export default function UsRegistrationPage() {
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
   const [saveName, setSaveName] = useState('')
   const [searchListOpen, setSearchListOpen] = useState(false)
-  const [hiddenColumns, setHiddenColumns] = useState<Record<string, boolean>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? '{}')
-    } catch {
-      return {}
-    }
-  })
+  // the column prefs (us-registration-wide-web batch 3, D3): the {order, hidden}
+  // record rehydrates through the backward-compatible reader (legacy flat map
+  // migrates free — default order + derived hidden)
+  const [columnPrefs, setColumnPrefs] = useState<ColumnPrefs>(readColumnPrefs)
 
   const dateRange = useCallback(
     (date: dayjs.Dayjs): Pick<UsOrderPageQuery, 'applyTimeStart' | 'applyTimeEnd'> => ({
@@ -557,9 +618,93 @@ export default function UsRegistrationPage() {
     }
   }, [])
 
-  const persistColumns = (next: Record<string, boolean>) => {
-    setHiddenColumns(next)
+  // ── the column-preference ops (us-registration-wide-web batch 3, D3/D4) ──────
+  const persistColumns = (next: ColumnPrefs) => {
+    setColumnPrefs(next)
     localStorage.setItem(COLUMNS_KEY, JSON.stringify(next))
+  }
+  // a toggle moves the row between the sections AND hides/shows the column live;
+  // the order keeps every key's slot so a returning key re-enters where it was
+  const toggleColumn = (key: string) => {
+    if (!HIDEABLE_KEYS.includes(key)) return
+    persistColumns({
+      order: columnPrefs.order,
+      hidden: columnPrefs.hidden.includes(key)
+        ? columnPrefs.hidden.filter((hidden) => hidden !== key)
+        : [...columnPrefs.hidden, key],
+    })
+  }
+  const resetColumns = () => persistColumns({ order: [...DEFAULT_ORDER], hidden: [] })
+  // the HTML5 DnD contract (D4 = the prototype's script, proven in jsdom):
+  // dragstart records the key; dragover live-moves the row before/after the
+  // target by the pointer half (getBoundingClientRect); dragend reads the
+  // shown-section DOM order and commits the full-key permutation (the hidden
+  // tail keeps its stored slots). No drag library.
+  const dragKeyRef = useRef<string | null>(null)
+  const shownListRef = useRef<HTMLDivElement | null>(null)
+  const onColumnDragStart = (key: string) => (event: React.DragEvent<HTMLDivElement>) => {
+    dragKeyRef.current = key
+    event.dataTransfer?.setData('text/plain', key)
+  }
+  const onColumnDragOver = (key: string) => (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    const dragKey = dragKeyRef.current
+    if (!dragKey || dragKey === key) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    const after = event.clientY - rect.top > rect.height / 2
+    const dragged = shownListRef.current?.querySelector(`[data-col="${dragKey}"]`) ?? null
+    if (dragged && event.currentTarget.parentNode) {
+      event.currentTarget.parentNode.insertBefore(dragged, after ? event.currentTarget.nextSibling : event.currentTarget)
+    }
+  }
+  const onColumnDragEnd = () => {
+    const dragKey = dragKeyRef.current
+    dragKeyRef.current = null
+    if (!dragKey) return
+    const shownKeys = Array.from(shownListRef.current?.querySelectorAll('[data-col]') ?? [])
+      .map((el) => el.getAttribute('data-col'))
+      .filter((key): key is string => key !== null)
+    persistColumns({
+      order: normalizeOrder([...shownKeys, ...columnPrefs.order.filter((key) => !shownKeys.includes(key))]),
+      hidden: columnPrefs.hidden,
+    })
+  }
+  // the popover row: handle (Holder / the 患者 lock) + label + visibility switch;
+  // the fixed 患者 row is not draggable and its switch rides disabled-checked
+  const renderColumnRow = (key: string) => {
+    const fixed = key === 'patient'
+    const shown = !columnPrefs.hidden.includes(key)
+    return (
+      <div
+        key={key}
+        data-col={key}
+        draggable={!fixed && shown}
+        onDragStart={shown && !fixed ? onColumnDragStart(key) : undefined}
+        onDragOver={shown && !fixed ? onColumnDragOver(key) : undefined}
+        onDragEnd={shown && !fixed ? onColumnDragEnd : undefined}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '3px 6px',
+          borderRadius: token.borderRadius,
+        }}
+      >
+        {fixed ? (
+          <LockOutlined style={{ color: token.colorTextTertiary, flex: 'none' }} />
+        ) : (
+          <HolderOutlined style={{ color: token.colorTextTertiary, cursor: shown ? 'grab' : undefined, flex: 'none' }} />
+        )}
+        <span style={{ flex: 1, fontSize: 13 }}>{COLUMN_LABELS[key]}</span>
+        <Switch
+          size="small"
+          aria-label={COLUMN_LABELS[key]}
+          checked={shown}
+          disabled={fixed}
+          onChange={() => toggleColumn(key)}
+        />
+      </div>
+    )
   }
 
   const saveCurrentSearch = async () => {
@@ -1431,9 +1576,13 @@ export default function UsRegistrationPage() {
     }
   }
 
-  // the visible column list (D3): the keyed order filtered by the landed 列设置
-  // record — 患者 pins first (never hidden), the ops column pins last
-  const wideCols = WIDE_COLUMNS.filter((col) => col.key === 'patient' || !hiddenColumns[col.key])
+  // the visible column list (batch 3, D3): the stored order minus the hidden set,
+  // mapped to the column defs — 患者 rides order's slot 0 (normalizeOrder pins
+  // it), the ops column stays the pinned last <th> in the table markup
+  const wideCols = columnPrefs.order
+    .filter((key) => !columnPrefs.hidden.includes(key))
+    .map((key) => COLUMN_BY_KEY[key])
+    .filter((col): col is WideColumn => col !== undefined)
 
   // the sticky wide-head cells ride an OPAQUE composite backdrop (fix round 1):
   // the bare colorFillQuaternary is translucent (rgba) and scrolled rows bleed
@@ -1949,26 +2098,61 @@ export default function UsRegistrationPage() {
                   <th data-col="ops" style={{ ...thStyle, ...stickyHeadStyle, width: 64 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       操作
-                      <Dropdown
-                        trigger={['click']}
-                        menu={{
-                          items: [
-                            { key: 'patient', label: '患者' },
-                            { key: 'items', label: '检查项目' },
-                            { key: 'examRoom', label: '检查室' },
-                            { key: 'status', label: '状态' },
-                            { key: 'accessionNo', label: '检查号' },
-                            { key: 'examTime', label: '检查时间' },
-                            { key: 'createTime', label: '创建时间' },
-                            { key: 'note', label: '临床诊断' },
-                          ],
-                          onClick: ({ key }) => persistColumns({ ...hiddenColumns, [key]: !hiddenColumns[key] }),
-                        }}
+                      {/* 列设置 (us-registration-wide-web batch 3, 拍板 07-A): the RCP
+                          TableHeader isomorph — the landed show/hide-only Dropdown
+                          retires with its literal-glyph trigger */}
+                      <Popover
+                        trigger="click"
+                        placement="bottomRight"
+                        content={
+                          <div className="clist" style={{ width: 232 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                              <span style={{ fontWeight: 600 }}>表头设置</span>
+                              <Button
+                                type="text"
+                                size="small"
+                                style={{ padding: 0, color: token.colorTextTertiary }}
+                                icon={<UndoOutlined />}
+                                onClick={resetColumns}
+                              >
+                                重置
+                              </Button>
+                            </div>
+                            <div className="clist-sec" style={{ margin: '10px 0 4px', fontSize: 12, color: token.colorTextTertiary }}>
+                              显示（拖拽排序）
+                            </div>
+                            <div
+                              className="clist-list"
+                              data-section="shown"
+                              ref={shownListRef}
+                              onDrop={(event) => event.preventDefault()}
+                            >
+                              {columnPrefs.order
+                                .filter((key) => !columnPrefs.hidden.includes(key))
+                                .map((key) => renderColumnRow(key))}
+                            </div>
+                            <div className="clist-sec" style={{ margin: '10px 0 4px', fontSize: 12, color: token.colorTextTertiary }}>
+                              隐藏
+                            </div>
+                            <div className="clist-list" data-section="hidden">
+                              {columnPrefs.order
+                                .filter((key) => columnPrefs.hidden.includes(key))
+                                .map((key) => renderColumnRow(key))}
+                            </div>
+                            <div className="clist-note" style={{ marginTop: 10, fontSize: 12, color: token.colorTextTertiary }}>
+                              患者列常显 · 操作列固定右缘 · 顺序/显隐本地记忆
+                            </div>
+                          </div>
+                        }
                       >
-                        <Button aria-label="列设置" type="text" size="small" style={{ padding: 0, color: token.colorTextTertiary }}>
-                          ⚙
-                        </Button>
-                      </Dropdown>
+                        <Button
+                          aria-label="列设置"
+                          type="text"
+                          size="small"
+                          style={{ padding: 0, color: token.colorTextTertiary }}
+                          icon={<SettingOutlined />}
+                        />
+                      </Popover>
                     </div>
                   </th>
                 </tr>
