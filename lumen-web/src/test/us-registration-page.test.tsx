@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ConfigProvider } from 'antd'
+import { ConfigProvider, theme } from 'antd'
 import dayjs from 'dayjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import UsRegistrationPage, { diffYmd } from '@/pages/us/registration'
@@ -621,10 +621,12 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     expect(within(single).queryByRole('button', { name: '展开项目' })).not.toBeInTheDocument()
   })
 
-  it('the compact card drops the category chip; the wide table keeps the tag', async () => {
+  it('the compact card drops the category chip; the wide table retires it too (类别 reads through 检查时间)', async () => {
     // user ruling 2026-11-26: the 预约/现场 chip is display noise on the card — the
-    // fact still rides the server-stamped registrationType field (us-prereg-as-registered)
-    // and the wide table's 状态 column keeps the tag beside the status chip.
+    // fact still rides the server-stamped registrationType field (us-prereg-as-registered).
+    // us-registration-wide-web batch 2 retires the wide 类别 as well (the delta: 类别
+    // reads through the 检查时间 column — the 预约单's booked slot vs the 现场单's
+    // registration moment), so neither state renders the tag.
     vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
       pageFixture([
         orderView({
@@ -641,10 +643,12 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     expect(within(preRegRow).queryByText('预约')).not.toBeInTheDocument()
     const walkInRow = (await screen.findAllByText('张三'))[1].closest('.us-ocard') as HTMLElement
     expect(within(walkInRow).queryByText('现场')).not.toBeInTheDocument()
-    // the wide table carries the same tag beside the status chip
+    // the wide table drops the tag; the 预约单's booked slot reads through the
+    // 检查时间 anchor column
     fireEvent.click(screen.getByLabelText('工作台切换'))
     const widePreReg = (await screen.findAllByText('张三'))[0].closest('tr') as HTMLElement
-    expect(within(widePreReg).getByText('预约')).toBeInTheDocument()
+    expect(within(widePreReg).queryByText('预约')).not.toBeInTheDocument()
+    expect(within(widePreReg).getByText('2026-11-25 09:17')).toBeInTheDocument()
   })
 
   it('the bench foot carries NO arrival-confirmation copy (预约=预登记)', async () => {
@@ -1860,5 +1864,389 @@ describe('日期弹层日历每日登记量 (us-nav-calendar-day-counts task 1.1
     // the close itself is NOT asserted: jsdom never completes rc-motion, so the
     // overlay node keeps its visible band (the house convention - assert behavior,
     // not animation); the onClick sets datePopOpen(false) beside the jump
+  })
+})
+
+describe('wide table 9-column rework + meter parity (us-registration-wide-web batch 2)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    useAuthStore.getState().setSession({ perms: FULL_PERMS })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
+      { id: 1, name: '1 号诊室' },
+      { id: 2, name: '2 号诊室' },
+    ])
+    localStorage.setItem('us-last-room', '2')
+    localStorage.removeItem('us-registration.columns')
+    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === 1004) {
+        return [
+          { code: 100401, value: '男' },
+          { code: 100402, value: '女' },
+          { code: 100403, value: '未知' },
+        ]
+      }
+      if (catalId === 1023) {
+        return [
+          { code: 1, value: '门诊' },
+          { code: 2, value: '住院' },
+          { code: 3, value: '急诊' },
+          { code: 4, value: '体检' },
+        ]
+      }
+      // the 1031 登记单状态 catalog: 已登记 rides the blue hue (the stripe assertion)
+      if (catalId === 1031) {
+        return [
+          { code: 103101, value: '已登记', tag: 'blue' },
+          { code: 103102, value: '检查中', tag: 'amber' },
+          { code: 103103, value: '诊断中', tag: 'amber' },
+          { code: 103104, value: '已完成', tag: 'green' },
+          { code: 103105, value: '已打印', tag: 'green' },
+          { code: 103106, value: '已取消', tag: 'gray' },
+        ]
+      }
+      return []
+    })
+    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
+      records: US_ITEMS,
+      total: US_ITEMS.length,
+      size: 20,
+      current: 1,
+      pages: 1,
+    } as never)
+    // the wide-row family: the anchor pair (61 预登记 / 62 现场), the emergency
+    // source-before-急 pair (63), the CANCELLED hatch row (64), the pregnancy
+    // suffix row (65), and the 占位 snapshot row (66)
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
+      pageFixture([
+        orderView({
+          orderId: 61,
+          status: 'REGISTERED',
+          registrationType: 'PRE_REGISTERED',
+          bookingTime: '2026-11-25 09:17:00',
+          createTime: '2026-11-20 15:00:00',
+          roomId: 1,
+          roomName: '1 号诊室',
+          patientSnapshot: { name: '张三', patId: 'P00000100', gender: 100401, age: '34岁', cardNo: 'M0001120001', patientSource: '门诊', phone: '13800000001' },
+        }),
+        orderView({
+          orderId: 62,
+          status: 'REGISTERED',
+          createTime: '2026-11-26 09:10:00',
+          patientSnapshot: { name: '李四', patId: 'P00000200', gender: 2, age: '28岁', cardNo: 'M0001120002', patientSource: '住院', phone: '13800000002' },
+        }),
+        orderView({
+          orderId: 63,
+          status: 'REGISTERED',
+          emgFlag: 1,
+          createTime: '2026-11-26 08:40:00',
+          patientSnapshot: { name: '王五', patId: 'P00000300', gender: 1, cardNo: 'M0001120003', patientSource: '门诊', phone: '13800000003' },
+        }),
+        orderView({
+          orderId: 64,
+          status: 'CANCELLED',
+          cancelReason: '重复登记',
+          createTime: '2026-11-26 07:30:00',
+          patientSnapshot: { name: '赵六', patId: 'P00000400', gender: 1, cardNo: 'M0001120004', patientSource: '门诊', phone: '13800000004' },
+        }),
+        orderView({
+          orderId: 65,
+          status: 'REGISTERED',
+          pregnancyStatus: '中晚孕',
+          gestationalWeeks: 28,
+          createTime: '2026-11-26 08:00:00',
+          patientSnapshot: { name: '孙七', patId: 'P00000500', gender: 2, cardNo: 'M0001120005', patientSource: '门诊', phone: '13800000005' },
+        }),
+        orderView({
+          orderId: 66,
+          status: 'REGISTERED',
+          createTime: '2026-11-26 06:00:00',
+          patientSnapshot: { name: null, patId: 'P00000600', gender: 1, patientSource: '门诊' },
+        }),
+      ]) as never,
+    )
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue(ZERO_COUNTS)
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([])
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  async function openWide() {
+    renderPage()
+    await screen.findAllByLabelText('日期导航')
+    fireEvent.click(screen.getByLabelText('工作台切换'))
+    await screen.findByText(/更多条件/)
+  }
+
+  /** The table-column index of a header label (the header row is the anchor —
+   *  several columns render '—' for nulls, so per-cell queries cannot scope). */
+  function colIndex(header: string): number {
+    const headerRow = screen.getByRole('columnheader', { name: header }).closest('tr') as HTMLElement
+    return Array.from(headerRow.children).findIndex((th) => th.textContent === header)
+  }
+
+  it('the meter rides the composed query conditions (task 1.4 parity)', async () => {
+    renderPage()
+    await screen.findByLabelText('日期导航')
+    // the empty-fields fallback: the meter's anchor range rides the shared date's
+    // full-day bounds — the SAME default the page query completes
+    const today = dayjs().format('YYYY-MM-DD')
+    await waitFor(() => {
+      const first = vi.mocked(usOrdersApi.statusCounts).mock.calls[0]?.[0]
+      expect(first?.applyTimeStart).toBe(`${today} 00:00:00`)
+      expect(first?.applyTimeEnd).toBe(`${today} 23:59:59`)
+    })
+    // compose the wide conditions — the meter must carry the SAME keys the list
+    // query sends (检查号 + the five snapshot/jsonb keys + roomId + the set range)
+    fireEvent.click(screen.getByLabelText('工作台切换'))
+    fireEvent.change(screen.getByLabelText('检查号条件'), { target: { value: 'US2600' } })
+    fireEvent.click(screen.getByLabelText('更多条件'))
+    fireEvent.change(screen.getByLabelText('患者姓名条件'), { target: { value: '张' } })
+    fireEvent.change(screen.getByLabelText('影像号条件'), { target: { value: 'P00000100' } })
+    fireEvent.change(screen.getByLabelText('就诊卡号条件'), { target: { value: 'CARD-9' } })
+    fireEvent.change(screen.getByLabelText('项目名称条件'), { target: { value: '胆囊' } })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: '患者类型条件' }))
+    fireEvent.click(await pickOption('住院'))
+    await user.click(screen.getByRole('combobox', { name: '检查室条件' }))
+    fireEvent.click(await pickOption('2 号诊室'))
+    // commit the range pair (the house picker recipe)
+    const [startInput, endInput] = screen.getAllByLabelText('检查时间条件') as HTMLInputElement[]
+    fireEvent.mouseDown(startInput)
+    fireEvent.focus(startInput)
+    fireEvent.change(startInput, { target: { value: '2026-11-01' } })
+    fireEvent.keyDown(startInput, { key: 'Enter', keyCode: 13 })
+    fireEvent.change(endInput, { target: { value: '2026-11-03' } })
+    fireEvent.keyDown(endInput, { key: 'Enter', keyCode: 13 })
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.statusCounts).mock.calls.at(-1)?.[0]
+      expect(call?.accessionNo).toBe('US2600')
+      expect(call?.patientName).toBe('张')
+      expect(call?.patientId).toBe('P00000100')
+      expect(call?.patientSource).toBe('住院')
+      expect(call?.cardNo).toBe('CARD-9')
+      expect(call?.examItemName).toBe('胆囊')
+      expect(call?.roomId).toBe(2)
+      expect(call?.applyTimeStart).toBe('2026-11-01 00:00:00')
+      expect(call?.applyTimeEnd).toBe('2026-11-03 23:59:59')
+    })
+  })
+
+  it('the wide table renders exactly the NINE reworked headers (类别/孕检/急诊 retired)', async () => {
+    await openWide()
+    const headers = Array.from(document.querySelectorAll('thead th')).map(
+      (th) => th.textContent?.replace('⚙', ''), // the gear literal is chrome (batch 5 swaps it)
+    )
+    expect(headers).toEqual([
+      '患者', '检查项目', '检查室', '状态', '检查号', '检查时间', '创建时间', '临床诊断', '操作',
+    ])
+    expect(screen.queryByRole('columnheader', { name: '孕检' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: '急诊' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: /类别/ })).not.toBeInTheDocument()
+  })
+
+  it('the patient cell reads TWO lines — identity then 卡号·来源·急 (no patId)', async () => {
+    await openWide()
+    // line 1 = 姓名 + 性别·年龄 — NO visit source, NO patId/P…
+    const cell = screen.getByText('张三').closest('td') as HTMLElement
+    const lines = Array.from(cell.querySelectorAll(':scope > div'))
+    expect(lines).toHaveLength(2)
+    expect(lines[0].textContent).toContain('张三')
+    expect(lines[0].textContent).toContain('男')
+    expect(lines[0].textContent).toContain('34岁')
+    expect(lines[0].textContent).not.toContain('门诊')
+    expect(cell.textContent).not.toContain('P00000100')
+    // line 2 = 就诊卡号 + 来源, and the red 急 rides AFTER the source (DOM order)
+    const emgCell = screen.getByText('王五').closest('td') as HTMLElement
+    const emgLines = Array.from(emgCell.querySelectorAll(':scope > div'))
+    expect(emgLines[1].textContent).toContain('M0001120003')
+    expect(emgLines[1].textContent).toContain('门诊')
+    const sourceAt = emgLines[1].textContent.indexOf('门诊')
+    const emgAt = emgLines[1].textContent.indexOf('急')
+    expect(sourceAt).toBeGreaterThanOrEqual(0)
+    expect(sourceAt).toBeLessThan(emgAt)
+  })
+
+  it('a 占位 row renders 无名氏 dimmed + the dashed 占位 tag, line 2 without cardNo', async () => {
+    await openWide()
+    const cell = screen.getByText('无名氏').closest('td') as HTMLElement
+    // line 1: the dimmed 无名氏 + the dashed 占位 tag
+    const nameSpan = screen.getByText('无名氏') as HTMLElement
+    expect(nameSpan.style.color).not.toBe('')
+    const tag = screen.getByText('占位') as HTMLElement
+    expect(tag.style.borderStyle).toBe('dashed')
+    // line 2 carries no cardNo (a placeholder snapshot has none)
+    const lines = Array.from(cell.querySelectorAll(':scope > div'))
+    expect(lines[1].textContent).not.toContain('M0')
+  })
+
+  it('the 检查项目 cell carries the cyan pregnancy suffix; no standalone 孕检 cell', async () => {
+    await openWide()
+    const cell = screen.getByText('孙七').closest('tr')!.children[colIndex('检查项目')] as HTMLElement
+    expect(cell.textContent).toContain('腹部彩超')
+    expect(cell.textContent).toContain('· 中晚孕28周')
+    // the suffix rides its own tinted span (the cyan suffix, not plain cell text)
+    const suffix = Array.from(cell.querySelectorAll('span')).find((s) => s.textContent === ' · 中晚孕28周')
+    expect(suffix).toBeTruthy()
+    expect(suffix!.style.color).not.toBe('')
+  })
+
+  it('the two time columns read the anchor vs the audit stamp (拍板 03-C)', async () => {
+    await openWide()
+    const examTimeCol = colIndex('检查时间')
+    const createTimeCol = colIndex('创建时间')
+    // the 预登记单: 检查时间 = the booked slot, 创建时间 = the audit moment
+    const preRow = screen.getByText('张三').closest('tr') as HTMLElement
+    expect(preRow.children[examTimeCol].textContent).toBe('2026-11-25 09:17')
+    expect(preRow.children[createTimeCol].textContent).toBe('2026-11-20 15:00')
+    // the 现场单 legitimately shows the SAME value in both (no separate exam start)
+    const walkRow = screen.getByText('李四').closest('tr') as HTMLElement
+    expect(walkRow.children[examTimeCol].textContent).toBe('2026-11-26 09:10')
+    expect(walkRow.children[createTimeCol].textContent).toBe('2026-11-26 09:10')
+  })
+
+  it('rows ride the dict-hue stripe (CANCELLED hatch + dim); the header pins; rows hover-fill', async () => {
+    await openWide()
+    // the live row rides the dict-1031 hue (已登记 = blue) via the row attribute
+    const regRow = screen.getByText('张三').closest('tr') as HTMLElement
+    expect(regRow.getAttribute('data-stripe')).toBe('blue')
+    // the first cell carries the 3px stripe bar
+    const bar = regRow.children[0].querySelector('[data-stripe]') as HTMLElement
+    expect(bar).toBeTruthy()
+    expect(bar.style.width).toBe('3px')
+    // CANCELLED hatches + dims (the card stripe grammar)
+    const cancelledRow = screen.getByText('赵六').closest('tr') as HTMLElement
+    expect(cancelledRow.getAttribute('data-stripe')).toBe('hatch')
+    expect(cancelledRow.style.opacity).toBe('0.55')
+    // sticky header: the pinned th
+    const head = screen.getByRole('columnheader', { name: '患者' }) as HTMLElement
+    expect(head.style.position).toBe('sticky')
+    // fix round 1: the pinned cells ride an OPAQUE composite backdrop — the bare
+    // colorFillQuaternary is translucent and scrolled rows would bleed through.
+    // The token comparison normalizes through cssstyle itself (a detached probe)
+    // since jsdom serializes hex as rgb().
+    const dt = theme.getDesignToken(themeConfig)
+    const probe = document.createElement('span')
+    probe.style.backgroundColor = dt.colorBgContainer
+    expect(head.style.backgroundImage).toContain('linear-gradient')
+    expect(head.style.backgroundColor.toLowerCase()).toBe(probe.style.backgroundColor.toLowerCase())
+    // the hover fill rides the page's injected style (no new global file)
+    const table = regRow.closest('table') as HTMLElement
+    expect(table.className).toContain('us-otable')
+    expect(
+      Array.from(document.querySelectorAll('style')).some((s) => s.textContent?.includes('.us-otable')),
+    ).toBe(true)
+  })
+
+  it('列设置 syncs to the 9-column reality: 孕检/急诊 gone, 检查时间 in', async () => {
+    await openWide()
+    fireEvent.click(screen.getByRole('button', { name: '列设置' }))
+    expect(screen.queryByRole('menuitem', { name: '孕检' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: '急诊' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('menuitem', { name: '检查时间' }))
+    expect(JSON.parse(localStorage.getItem('us-registration.columns') ?? '{}')).toMatchObject({
+      examTime: true, // the first toggle HIDES the column
+    })
+    expect(screen.queryByRole('columnheader', { name: '检查时间' })).not.toBeInTheDocument()
+  })
+})
+
+describe('护士改单 · edit state entry (us-order-edit-web task 1.3)', () => {
+  /** The REGISTERED 预约单 edit fixture (the prototype's 李慕青 scenario). */
+  const editRow = orderView({
+    orderId: 11,
+    accessionNo: 'US26000011',
+    status: 'REGISTERED',
+    registrationType: 'PRE_REGISTERED',
+    bookingTime: '2026-11-28 09:00:00',
+    roomId: 2,
+    roomName: '超声2号室',
+    patientSnapshot: {
+      patId: 'P00000111', cardNo: 'M0001130021', name: '李慕青', gender: 2,
+      phone: '13800001111', age: '28岁', patientSource: '住院',
+    },
+    examItems: [{ itemId: 1, itemName: '腹部彩超', modality: 'US' }],
+    emgFlag: 0,
+    note: '附件包块待查',
+    applyDept: '妇科门诊',
+    applyDoctor: '周明',
+    applyTime: '2026-11-26 14:32',
+    pregnancyStatus: '未孕',
+    createTime: '2026-11-27 08:12:00',
+    createBy: 501,
+  })
+  const examRow = orderView({
+    orderId: 12,
+    accessionNo: 'US26000012',
+    status: 'IN_EXAM',
+    registrationType: 'WALK_IN',
+    patientSnapshot: { patId: 'P00000112', name: '王芳', gender: 2, patientSource: '急诊' },
+    emgFlag: 1,
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    useAuthStore.getState().setSession({ perms: FULL_PERMS })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([{ id: 2, name: '超声2号室' }])
+    vi.mocked(usOrdersApi.listSlotOptions).mockResolvedValue({ configured: true, slots: [] })
+    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
+      records: US_ITEMS.map((item, index) => ({ id: item.id, exam: item.exam, modality: 'US', code: null, externalCode: null, bodyId: 0, price: 180, rate: null, tag: null, scoreRep: null, scoreAud: null, isCommon: true, sort: index, enable: 1, remark: null, bodyName: item.bodyName ?? null })),
+      total: US_ITEMS.length, size: 200, current: 1, pages: 1,
+    })
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([editRow, examRow]))
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS, REGISTERED: 1, IN_EXAM: 1 })
+    vi.mocked(usOrdersApi.resolvePatients).mockResolvedValue({ result: 'NONE', identity: null, candidates: null })
+  })
+
+  it('the REGISTERED card carries 修改 beside 取消 and opens the edit state', async () => {
+    renderPage()
+    await screen.findByLabelText('日期导航')
+    const card = (await screen.findAllByText('李慕青'))[0].closest('.us-ocard') as HTMLElement
+    expect(within(card).getByRole('button', { name: /^修改/ })).toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: /^取消/ })).toBeInTheDocument()
+    fireEvent.click(within(card).getByRole('button', { name: /^修改/ }))
+    // the edit banner replaces the resolve bar (identity reported, not resolved)
+    expect(await screen.findByText('正在修改登记单')).toBeInTheDocument()
+    expect(screen.queryByLabelText('解析字段')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /退出修改/ })).toBeInTheDocument()
+    // exiting restores the create workbench without posting
+    fireEvent.click(screen.getByRole('button', { name: /退出修改/ }))
+    expect(await screen.findByLabelText('解析字段')).toBeInTheDocument()
+    expect(screen.queryByText('正在修改登记单')).not.toBeInTheDocument()
+  })
+
+  it('non-REGISTERED rows render no 修改 (检查中 keeps cancel only)', async () => {
+    renderPage()
+    await screen.findByLabelText('日期导航')
+    const card = (await screen.findAllByText('王芳'))[0].closest('.us-ocard') as HTMLElement
+    expect(within(card).queryByRole('button', { name: /^修改/ })).not.toBeInTheDocument()
+    expect(within(card).getByRole('button', { name: /^取消/ })).toBeInTheDocument()
+  })
+
+  it('without us:order:update no 修改 renders anywhere', async () => {
+    useAuthStore.getState().setSession({ perms: ['us:order:list', 'us:order:create', 'us:order:cancel'] })
+    renderPage()
+    await screen.findByLabelText('日期导航')
+    const card = (await screen.findAllByText('李慕青'))[0].closest('.us-ocard') as HTMLElement
+    expect(within(card).queryByRole('button', { name: /^修改/ })).not.toBeInTheDocument()
+    // the wide ops column too
+    fireEvent.click(screen.getByLabelText('工作台切换'))
+    await screen.findByText(/更多条件/)
+    expect(screen.queryByRole('button', { name: /^修改/ })).not.toBeInTheDocument()
+  })
+
+  it('the wide-state ops column opens the edit state and switches back to compact', async () => {
+    renderPage()
+    await screen.findByLabelText('日期导航')
+    fireEvent.click(screen.getByLabelText('工作台切换'))
+    const wideRow = screen.getByText('US26000011').closest('tr') as HTMLElement
+    fireEvent.click(within(wideRow).getByRole('button', { name: /^修改/ }))
+    expect(await screen.findByText('正在修改登记单')).toBeInTheDocument()
+    // the wide state yielded: the datenav (compact marker) is back
+    expect(screen.getByLabelText('日期导航')).toBeInTheDocument()
+    expect(screen.queryByText(/更多条件/)).not.toBeInTheDocument()
   })
 })

@@ -1171,3 +1171,25 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
   removal = task 4.1 Red) ACCEPTED
 - Carry-over: review Important finding -> NEW task 1.4 (meter parity: loadCounts must send the
   composed conditions; delta「Wide conditions compose」THEN clause) scheduled into Batch 2
+### Apply: batch 2 review
+- Verdict: Approved (0 Critical / 0 Important; 3 minor 处置: ①空 items+预约 先撞 未开通预登记=建单路径同序, web design D6 钉 UI 恒送非空 items ②null ext 块 no-op 钉进 sev/web 两 delta ③dance 双处=pending 未来合并, 不动)
+### Apply: batch 3 (regression, task 3.1)
+- Status: complete - ./mvnw test -q (reactor, JDK11 pinned) EXIT=0; surefire 聚合 567 tests / 0 failures / 0 errors (报告时间戳 16:23 当日新鲜); log=reports/batch3-test.log
+- 7/7 tasks done. 两次批次审查均 Approved; 批1 minors 已被批2吸收, 批2 minors 已钉入工件(网页批 D6 + 两 delta null-ext no-op)
+### Verify: us-order-edit-sev (2026-11-27)
+- Verdict: PASS - L1 compile exit=0; L2 10/10 IMPLEMENTED (kernel 4 + us-station 6, 全场景 file:line 实证+测试对应); L3 ./mvnw test exit=0 (567/0/0, 16:39 新鲜); verify.md 已写
+- Minor 两条挂账(非阻塞): null-ext no-op 无专测钉(代码+DTO javadoc 证据在); runAmendSlotDance 双处留待未来合并
+- 下一步: web 批 /opsx:apply us-order-edit-web (真后端联调) -> 双栈 verify 齐后按协调文档批量归档
+
+### Batch 2: 宽表 9 列重组 (tasks 2.1-2.3 + carry-over 1.4)
+- Status: Complete + Approved after fix round 1 (commit: feat(us-web) wide-table columns)
+- Review: round 1 NEEDS_FIXES (2 Important: meter parity missing accessionNo; sticky th translucent
+  bleed-through) -> fix round 1 verified (arg set COMPLETE vs page query; stickyHeadStyle opaque
+  composite scoped to the wide thead only) -> APPROVED
+- TDD: RED 9F/542P -> GREEN 66/66 -> fix round RED 2F -> GREEN 36 files/552; tsc 0
+- Deviations ruled: bookingTime||createTime anchor read accepted (string field, falsy = null/'');
+  keyed-column architecture proportionate (D3 prerequisite for batch 3 drag); page-scoped <style>
+  hover injection accepted (us-otable scoped, tokens only; the brief's us-ocard-hover pointer was
+  phantom — prototype tr:hover was the real precedent)
+- Notes: categoryTag fn removed with its sole consumer; localStorage orphan keys harmless;
+  loaded-machine flake (2 unrelated files, isolated green) deferred to batch 6 full suite

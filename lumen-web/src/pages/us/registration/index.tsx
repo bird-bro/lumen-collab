@@ -92,6 +92,24 @@ const LIVE_STATES: UsOrderStatus[] = ['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS']
 const PREGNANCY_DISABLE_VALUES = ['未孕', '未知']
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
+/** The wide table's keyed columns (us-registration-wide-web D3): every column
+ *  carries a key and both the header row and the body cells render FROM this list,
+ *  so batch 3's drag reorder slots straight in. The landed 急诊/孕检 columns are
+ *  retired (急诊 rides the patient cell's line 2 after the source; 孕检 rides the
+ *  items cell's cyan suffix) and 类别 reads through the 检查时间 anchor column
+ *  (预约单 = the booked slot, 现场单 = the registration moment). 患者 pins first
+ *  (never hidden — no guard) and the ops column pins last. */
+const WIDE_COLUMNS: { key: string; label: string; head?: React.CSSProperties }[] = [
+  { key: 'patient', label: '患者', head: { minWidth: 150 } },
+  { key: 'items', label: '检查项目' },
+  { key: 'examRoom', label: '检查室', head: { width: 96 } },
+  { key: 'status', label: '状态', head: { width: 72 } },
+  { key: 'accessionNo', label: '检查号', head: { width: 108 } },
+  { key: 'examTime', label: '检查时间', head: { width: 118 } },
+  { key: 'createTime', label: '创建时间', head: { width: 118 } },
+  { key: 'note', label: '临床诊断' },
+]
+
 /** The exact elapsed years/months/days between two dates (us-registration-birthdate-web
  *  design D2, the EIS CheckInfo conversion semantics): full years first, then months,
  *  then days. Exported for the fixed-oracle unit tests (the page-level tests pin the
@@ -209,6 +227,10 @@ export default function UsRegistrationPage() {
   const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({})
   const [cancelTarget, setCancelTarget] = useState<UsOrderView | null>(null)
   const [cancelReason, setCancelReason] = useState('')
+  // the edit state (us-order-edit-web design D1): the workbench form IS the editor —
+  // the loaded order rides here; null = create mode. The patient identity is NEVER
+  // editable (ruling 4 — the locked section 1 + the archive-correction entry).
+  const [editingOrder, setEditingOrder] = useState<UsOrderView | null>(null)
   const [lookupField, setLookupField] = useState<'idNo' | 'cardNo' | 'phone'>('cardNo')
   const [lookupValue, setLookupValue] = useState('')
   const [matchedPatId, setMatchedPatId] = useState<string | null>(null)
@@ -369,14 +391,28 @@ export default function UsRegistrationPage() {
 
   const loadCounts = useCallback(async () => {
     try {
+      // the meter parity (task 1.4): the SAME composed conditions the page query
+      // sends — the five snapshot/jsonb keys + roomId + the effective anchor range
+      // (the same empty-fields fallback: the set applyTime bounds, else the shared
+      // date's full-day) — so the chips narrow identically with the list. The
+      // keyword behavior is kept; no status filter rides (the meter IS per-status).
+      const dateDefaults = dateRange(activeDate)
       setCounts(await statusCounts({
-        ...dateRange(activeDate),
+        accessionNo: filters.accessionNo,
+        patientName: filters.patientName,
+        patientId: filters.patientId,
+        patientSource: filters.patientSource,
+        cardNo: filters.cardNo,
+        examItemName: filters.examItemName,
+        roomId: filters.roomId ?? undefined,
         keyword: railSearchDebounced.trim() || undefined,
+        applyTimeStart: filters.applyTimeStart || dateDefaults.applyTimeStart,
+        applyTimeEnd: filters.applyTimeEnd || dateDefaults.applyTimeEnd,
       }))
     } catch {
       setCounts(null)
     }
-  }, [activeDate, dateRange, railSearchDebounced])
+  }, [activeDate, dateRange, railSearchDebounced, filters])
 
   useEffect(() => {
     void load({ pageNum, pageSize })
@@ -1160,15 +1196,120 @@ export default function UsRegistrationPage() {
   // matches the age size); the wide table keeps the inherited 14px.
   const sourceTag = (source: string | null | undefined, size?: number) =>
     source ? <span style={{ color: token.colorTextTertiary, ...(size ? { fontSize: size } : {}) }}>{source}</span> : null
-  // the entry-category tag (us-prereg-as-registered): the SERVER-stamped business fact
-  // — 预约 = PRE_REGISTERED (info tint, the special kind), 现场 = WALK_IN (neutral fill,
-  // the sourceTag chrome). Never inferred from bookingTime null-ness.
-  const categoryTag = (row: UsOrderView) =>
-    row.registrationType === 'PRE_REGISTERED' ? (
-      <span style={{ padding: '0 6px', lineHeight: '20px', borderRadius: 3, background: token.colorInfoBg, color: token.colorInfo, fontWeight: 500 }}>预约</span>
-    ) : (
-      <span style={{ padding: '0 6px', lineHeight: '20px', borderRadius: 3, background: token.colorFillSecondary, color: token.colorTextSecondary }}>现场</span>
-    )
+
+  // ── the wide-branch helpers (us-registration-wide-web batch 2, D3/D7) ─────
+
+  // the row stripe (D7): the card's stripe derivation DUPLICATED for the wide
+  // branch (the compact branch stays frozen — the small pure logic is repeated,
+  // not lifted into a shared edit of the frozen code): the dict-1031 hue map +
+  // the CANCELLED diagonal hatch.
+  const rowStripe = (row: UsOrderView) =>
+    row.status === 'CANCELLED'
+      ? `repeating-linear-gradient(45deg, ${token.colorTextQuaternary} 0 3px, transparent 3px 6px)`
+      : ({ blue: token.colorPrimary, green: token.colorSuccess, amber: token.colorWarning, red: token.colorError } as Record<string, string>)[statusHue(row.status) ?? ''] ?? 'transparent'
+
+  // the per-key cell base style (D3): the landed cell styles keyed by column
+  const wideCellStyle = (key: string): React.CSSProperties => {
+    switch (key) {
+      case 'items':
+      case 'examRoom':
+      case 'createTime':
+        return { ...tdStyle, color: token.colorTextSecondary }
+      case 'accessionNo':
+      case 'examTime':
+        return { ...tdStyle, fontFamily: 'monospace', color: token.colorTextSecondary }
+      case 'note':
+        return { ...tdStyle, color: token.colorTextTertiary, maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+      default:
+        return tdStyle
+    }
+  }
+
+  // the per-key cell content (D3): the two-line patient cell, the pregnancy
+  // suffix on the items cell, the anchor vs audit time columns
+  const wideCellContent = (row: UsOrderView, key: string): ReactNode => {
+    const snap = row.patientSnapshot
+    switch (key) {
+      case 'patient': {
+        // line 1 = 姓名 + 性别·年龄 (the card's genderAge derivation pattern);
+        // a 占位 snapshot (name null) renders the dimmed 无名氏 + the dashed tag.
+        // NO visit source, NO patId here — they moved to line 2.
+        const genderAge = [
+          snap?.gender != null ? resolveDictLabel(genderItems, snap.gender) : '',
+          snap?.age ?? '',
+        ].filter(Boolean).join(' · ')
+        const placeholder = snap?.name == null
+        const line2 = (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, fontFamily: 'monospace', marginTop: 2 }}>
+            {snap?.cardNo ? <span>{snap.cardNo}</span> : null}
+            {sourceTag(snap?.patientSource)}
+            {row.emgFlag === 1 && emgTag}
+          </div>
+        )
+        return (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <span style={{ fontWeight: 600, ...(placeholder ? { color: token.colorTextTertiary } : {}) }}>
+                {snap?.name ?? '无名氏'}
+              </span>
+              {placeholder && (
+                <span style={{ fontSize: 12, padding: '0 6px', lineHeight: '18px', borderRadius: 3, border: `1px dashed ${token.colorBorder}`, color: token.colorTextTertiary, background: token.colorBgContainer }}>
+                  占位
+                </span>
+              )}
+              {genderAge && <span style={{ color: token.colorTextTertiary }}>{genderAge}</span>}
+            </div>
+            {line2}
+          </>
+        )
+      }
+      case 'items':
+        return (
+          <>
+            {rowItemsText(row) || '—'}
+            {rowPregnancy(row) && <span style={{ color: token.colorInfo }}> · {rowPregnancy(row)}</span>}
+          </>
+        )
+      case 'examRoom':
+        return (
+          <span style={{ display: 'inline-block', maxWidth: 88, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.roomName ?? undefined}>
+            {row.roomName ?? '—'}
+          </span>
+        )
+      case 'status':
+        return statusChip(row)
+      case 'accessionNo':
+        return row.accessionNo
+      case 'examTime':
+        // D7: the anchor — bookingTime when set else createTime (the card's read;
+        // the real VO carries only the booking START, no slot range on the wire)
+        return formatStamp(row.bookingTime || row.createTime, 'YYYY-MM-DD HH:mm')
+      case 'createTime':
+        // D7: the audit timestamp
+        return formatStamp(row.createTime, 'YYYY-MM-DD HH:mm')
+      case 'note':
+        return row.note ?? '—'
+      default:
+        return null
+    }
+  }
+
+  // the visible column list (D3): the keyed order filtered by the landed 列设置
+  // record — 患者 pins first (never hidden), the ops column pins last
+  const wideCols = WIDE_COLUMNS.filter((col) => col.key === 'patient' || !hiddenColumns[col.key])
+
+  // the sticky wide-head cells ride an OPAQUE composite backdrop (fix round 1):
+  // the bare colorFillQuaternary is translucent (rgba) and scrolled rows bleed
+  // through a pinned cell — the solid container color composes UNDER a
+  // colorFillQuaternary overlay (the prototype's opaque tinted-white head,
+  // composed from tokens instead of hex — hex discipline). Applied ONLY to the
+  // wide thead th — thStyle itself stays translucent for the non-sticky
+  // picked/dialog tables.
+  const stickyHeadStyle: React.CSSProperties = {
+    position: 'sticky', top: 0, zIndex: 2,
+    backgroundImage: `linear-gradient(${token.colorFillQuaternary}, ${token.colorFillQuaternary})`,
+    backgroundColor: token.colorBgContainer,
+  }
 
   // the rail chips render shared by BOTH states: the compact rail-chips block (white,
   // under the tinted datenav band) and the wide head row
@@ -1647,22 +1788,28 @@ export default function UsRegistrationPage() {
             </div>
           )}
 
-          {/* the WIDE xtable (the full columns + the 列设置 gear in the ops header) */}
+          {/* the WIDE xtable (us-registration-wide-web batch 2, D3/D7: the 9-column
+              rework — keyed columns render from WIDE_COLUMNS so batch 3's drag
+              reorder slots in; the row stripe rides the dict hue with the CANCELLED
+              hatch + dim; the header pins sticky and rows hover-fill) */}
           {mode === 'wide' && (
             <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            {/* the row hover fill (the prototype's tr:hover) rides the page's own
+                token-interpolated style injection — no new global file */}
+            <style>{`.us-otable > tbody > tr:hover > td { background: ${token.colorPrimaryBg}; }`}</style>
+            <table className="us-otable" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  <th style={{ ...thStyle, minWidth: 150 }}>患者</th>
-                  {!hiddenColumns.items && <th style={thStyle}>检查项目</th>}
-                  {!hiddenColumns.examRoom && <th style={{ ...thStyle, width: 96 }}>检查室</th>}
-                  {!hiddenColumns.status && <th style={{ ...thStyle, width: 72 }}>状态</th>}
-                  {!hiddenColumns.emg && <th style={{ ...thStyle, width: 48 }}>急诊</th>}
-                  {!hiddenColumns.pregnancy && <th style={{ ...thStyle, width: 88 }}>孕检</th>}
-                  {!hiddenColumns.accessionNo && <th style={{ ...thStyle, width: 108 }}>检查号</th>}
-                  {!hiddenColumns.createTime && <th style={{ ...thStyle, width: 118 }}>创建时间</th>}
-                  {!hiddenColumns.note && <th style={thStyle}>临床诊断</th>}
-                  <th style={{ ...thStyle, width: 64 }}>
+                  {wideCols.map((col) => (
+                    <th
+                      key={col.key}
+                      data-col={col.key}
+                      style={{ ...thStyle, ...stickyHeadStyle, ...(col.head ?? {}) }}
+                    >
+                      {col.label}
+                    </th>
+                  ))}
+                  <th data-col="ops" style={{ ...thStyle, ...stickyHeadStyle, width: 64 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       操作
                       <Dropdown
@@ -1673,9 +1820,8 @@ export default function UsRegistrationPage() {
                             { key: 'items', label: '检查项目' },
                             { key: 'examRoom', label: '检查室' },
                             { key: 'status', label: '状态' },
-                            { key: 'emg', label: '急诊' },
-                            { key: 'pregnancy', label: '孕检' },
                             { key: 'accessionNo', label: '检查号' },
+                            { key: 'examTime', label: '检查时间' },
                             { key: 'createTime', label: '创建时间' },
                             { key: 'note', label: '临床诊断' },
                           ],
@@ -1692,35 +1838,33 @@ export default function UsRegistrationPage() {
               </thead>
               <tbody>
                 {rows.map((row) => {
-                  const preg = rowPregnancy(row)
+                  const cancelled = row.status === 'CANCELLED'
                   return (
-                    <tr key={row.orderId}>
-                      <td style={tdStyle}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                          <span style={{ fontWeight: 600 }}>{row.patientSnapshot?.name ?? '无名氏'}</span>
-                          {sourceTag(row.patientSnapshot?.patientSource)}
-                          {row.emgFlag === 1 && emgTag}
-                        </div>
-                        <div style={{ color: token.colorTextTertiary, fontFamily: 'monospace', marginTop: 2 }}>
-                          {row.patientSnapshot?.patId ?? ''}{row.patientSnapshot?.gender != null ? ` · ${resolveDictLabel(genderItems, row.patientSnapshot.gender)}` : ''}{row.patientSnapshot?.age ? ` · ${row.patientSnapshot.age}` : ''}
-                        </div>
-                      </td>
-                      {!hiddenColumns.items && <td style={{ ...tdStyle, color: token.colorTextSecondary }}>
-                        {rowItemsText(row)}
-                      </td>}
-                      {!hiddenColumns.examRoom && <td style={{ ...tdStyle, color: token.colorTextSecondary }}><span style={{ display: 'inline-block', maxWidth: 88, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.roomName ?? undefined}>{row.roomName ?? '—'}</span></td>}
-                      {!hiddenColumns.status && <td style={tdStyle}><span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{statusChip(row)}{categoryTag(row)}</span></td>}
-                      {!hiddenColumns.emg && <td style={tdStyle}>{row.emgFlag === 1 ? emgTag : null}</td>}
-                      {!hiddenColumns.pregnancy && <td style={{ ...tdStyle, color: token.colorTextSecondary }}>{preg ? <span><b>{row.pregnancyStatus}</b>{row.gestationalWeeks ? ` · ${row.gestationalWeeks}周` : ''}</span> : '—'}</td>}
-                      {!hiddenColumns.accessionNo && <td style={{ ...tdStyle, fontFamily: 'monospace', color: token.colorTextSecondary }}>{row.accessionNo}</td>}
-                      {!hiddenColumns.createTime && <td style={{ ...tdStyle, color: token.colorTextSecondary }}>{formatStamp(row.createTime, 'YYYY-MM-DD HH:mm:ss')}</td>}
-                      {!hiddenColumns.note && <td style={{ ...tdStyle, color: token.colorTextTertiary, maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{row.note ?? '—'}</td>}
-                      <td style={tdStyle}>{railRowActions(row)}</td>
+                    <tr
+                      key={row.orderId}
+                      data-stripe={cancelled ? 'hatch' : statusHue(row.status) ?? 'none'}
+                      style={{ opacity: cancelled ? 0.55 : undefined }}
+                    >
+                      {wideCols.map((col, idx) => (
+                        <td
+                          key={col.key}
+                          data-col={col.key}
+                          style={{ ...wideCellStyle(col.key), position: idx === 0 ? 'relative' : undefined }}
+                        >
+                          {/* the 3px state stripe rides the first cell (D3; the
+                              card stripe grammar — hatch for CANCELLED) */}
+                          {idx === 0 && (
+                            <span aria-hidden data-stripe style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: rowStripe(row) }} />
+                          )}
+                          {wideCellContent(row, col.key)}
+                        </td>
+                      ))}
+                      <td data-col="ops" style={tdStyle}>{railRowActions(row)}</td>
                     </tr>
                   )
                 })}
                 {rows.length === 0 && !loading && (
-                  <tr><td colSpan={9} style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无符合条件的登记单</td></tr>
+                  <tr><td colSpan={wideCols.length + 1} style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无符合条件的登记单</td></tr>
                 )}
               </tbody>
             </table>

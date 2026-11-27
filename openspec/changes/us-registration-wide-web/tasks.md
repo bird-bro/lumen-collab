@@ -5,13 +5,13 @@
 - [x] 1.1 Red: `us-registration-page.test.tsx` — the wide state renders the 常驻 row (检查时间 RangePicker defaulting to today / 患者姓名 / 检查号 + 查询/重置) with 我的查询 + 更多条件 pinned right; expanding 更多条件 reveals 影像号/患者类型/检查室/检查项目/就诊卡号; the range picker completes full-day bounds into the query params (anchor semantics asserted via the param values, backend-side per us-order-query-extend)
 - [x] 1.2 Green: rebuild the `rail-xhead` branch as the single white qzone (design D2); add the `presets` RangePicker (design D1); wire `roomId` into the page/count query types (`src/api/us-orders`)
 - [x] 1.3 The preset click sets the range; 重置 clears to the default-today range (the datenav shared date state untouched)
-- [ ] 1.4 meter parity (review finding, batch 2 executes): `loadCounts` sends the SAME composed conditions as the page query — the five snapshot/jsonb keys + `roomId` + the effective anchor range (the same empty-fields fallback), so the chips narrow identically (delta scenario「Wide conditions compose through the query row」THEN clause); Red = a meter call carries `roomId`/name conditions in the statusCounts arg
+- [x] 1.4 meter parity (review finding, batch 2 executes): `loadCounts` sends the SAME composed conditions as the page query — the five snapshot/jsonb keys + `roomId` + the effective anchor range (the same empty-fields fallback), so the chips narrow identically (delta scenario「Wide conditions compose through the query row」THEN clause); Red = a meter call carries `roomId`/name conditions in the statusCounts arg
 
 ## 2. 宽表 9 列重组 (拍板 01/02/03 + 两行患者格, TDD)
 
-- [ ] 2.1 Red: the wide table renders exactly the 9 columns; the patient cell reads two lines (line 1 = 姓名 性别 年龄, line 2 = 卡号 来源 + the red 急 AFTER the source; no patId in the cell); the 检查项目 cell carries the cyan pregnancy suffix; the two time columns read anchor vs audit; the row stripe rides the dict hue (CANCELLED hatch + dim); sticky header present; no 类别/孕检/急诊 columns
-- [ ] 2.2 Green: rework the wide `<table>` branch per design D3/D7 (keyed columns, stripe helper lifted from the card derivation)
-- [ ] 2.3 The 列设置 Dropdown items sync to the 8 hideable keys (类别/孕检 gone, 创建时间 in)
+- [x] 2.1 Red: the wide table renders exactly the 9 columns; the patient cell reads two lines (line 1 = 姓名 性别 年龄, line 2 = 卡号 来源 + the red 急 AFTER the source; no patId in the cell); the 检查项目 cell carries the cyan pregnancy suffix; the two time columns read anchor vs audit; the row stripe rides the dict hue (CANCELLED hatch + dim); sticky header present; no 类别/孕检/急诊 columns
+- [x] 2.2 Green: rework the wide `<table>` branch per design D3/D7 (keyed columns, stripe helper lifted from the card derivation)
+- [x] 2.3 The 列设置 Dropdown items sync to the 8 hideable keys (类别/孕检 gone, 创建时间 in)
 
 ## 3. 列设置拖拽排序 (拍板 07-A, TDD)
 
