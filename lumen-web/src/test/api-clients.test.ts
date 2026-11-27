@@ -18,7 +18,7 @@ import {
   updateDetail,
 } from '@/api/dicts'
 import { listLogs } from '@/api/logs'
-import { listStationRooms } from '@/api/us-orders'
+import { amendOrder, listStationRooms } from '@/api/us-orders'
 
 /**
  * Typed per-resource clients (batch 4 of web-foundation-auth-console, task
@@ -755,5 +755,38 @@ describe('us station rooms client (us-order-exam-room-web task 1.1)', () => {
     expect(url).not.toContain('orgId')
     expect(url).not.toContain('depId')
     expect(rooms).toEqual([{ id: 1, name: '1 号诊室' }, { id: 2, name: '2 号诊室' }])
+  })
+})
+
+describe('us order amendment client (us-order-edit-web task 1.1)', () => {
+  const VIEW = {
+    orderId: 6,
+    accessionNo: 'US26000006',
+    status: 'REGISTERED',
+    registrationType: 'WALK_IN',
+    bookingTime: null,
+    roomId: 2,
+    roomName: '超声2号室',
+  }
+
+  it('PUTs /api/v1/us/orders/{id} with the identity-less amend body and returns the refreshed view row', async () => {
+    const fetchMock = stubOk(VIEW)
+    const body = {
+      examItems: [{ itemId: 1, itemName: '妇科超声（常规）', modality: 'US' }],
+      roomId: 2,
+      bookingTime: null,
+      emgFlag: 0,
+      ext: { pregnancyStatus: '未孕', note: '附件包块待查', applyDept: '妇科门诊', applyDoctor: '周明', applyTime: '2026-11-26 14:32' },
+    }
+    const view = await amendOrder(6, body)
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toContain('/api/v1/us/orders/6')
+    expect(init.method).toBe('PUT')
+    // the identity-less contract: NO resolve/demographics keys ever ride the amend
+    const sent = JSON.parse(String(init.body))
+    expect(sent).toEqual(body)
+    const forbidden = ['cardNo', 'name', 'gender', 'idNo', 'idType', 'patientSource', 'age', 'phone', 'birthDate']
+    for (const key of forbidden) expect(sent).not.toHaveProperty(key)
+    expect(view).toEqual(VIEW)
   })
 })

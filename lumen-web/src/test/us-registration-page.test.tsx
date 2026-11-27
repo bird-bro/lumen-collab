@@ -2199,6 +2199,48 @@ describe('护士改单 · edit state entry (us-order-edit-web task 1.3)', () => 
     vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([editRow, examRow]))
     vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS, REGISTERED: 1, IN_EXAM: 1 })
     vi.mocked(usOrdersApi.resolvePatients).mockResolvedValue({ result: 'NONE', identity: null, candidates: null })
+    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === 1004) {
+        return [
+          { code: 100401, value: '男' },
+          { code: 100402, value: '女' },
+          { code: 100403, value: '未知' },
+        ]
+      }
+      if (catalId === 1006) {
+        return [
+          { code: 100601, value: '居民身份证' },
+          { code: 100602, value: '护照' },
+        ]
+      }
+      if (catalId === 1023) {
+        return [
+          { code: 1, value: '门诊' },
+          { code: 2, value: '住院' },
+          { code: 3, value: '急诊' },
+          { code: 4, value: '体检' },
+        ]
+      }
+      if (catalId === 1002) {
+        return [
+          { code: 1, value: '未孕' },
+          { code: 2, value: '早孕' },
+          { code: 3, value: '中晚孕' },
+          { code: 4, value: '未知' },
+        ]
+      }
+      if (catalId === 1031) {
+        return [
+          { code: 103101, value: '已登记', tag: 'blue' },
+          { code: 103102, value: '检查中', tag: 'amber' },
+          { code: 103103, value: '诊断中', tag: 'amber' },
+          { code: 103104, value: '已完成', tag: 'green' },
+          { code: 103105, value: '已打印', tag: 'green' },
+          { code: 103106, value: '已取消', tag: 'gray' },
+        ]
+      }
+      return []
+    })
   })
 
   it('the REGISTERED card carries 修改 beside 取消 and opens the edit state', async () => {
@@ -2248,5 +2290,336 @@ describe('护士改单 · edit state entry (us-order-edit-web task 1.3)', () => 
     // the wide state yielded: the datenav (compact marker) is back
     expect(screen.getByLabelText('日期导航')).toBeInTheDocument()
     expect(screen.queryByText(/更多条件/)).not.toBeInTheDocument()
+  })
+})
+
+describe('护士改单 · edit banner chrome (us-order-edit-web task 2.1)', () => {
+  /** The REGISTERED 预约单 edit fixture — shared shape with the task-1.3 describe. */
+  const editRow = orderView({
+    orderId: 21,
+    accessionNo: 'US26000021',
+    status: 'REGISTERED',
+    registrationType: 'PRE_REGISTERED',
+    bookingTime: '2026-11-28 09:00:00',
+    roomId: 2,
+    roomName: '超声2号室',
+    patientSnapshot: {
+      patId: 'P00000211', cardNo: 'M0001130021', name: '李慕青', gender: 100402,
+      phone: '13800001111', age: '28岁', patientSource: '住院',
+    },
+    examItems: [{ itemId: 1, itemName: '腹部彩超', modality: 'US' }],
+    emgFlag: 0,
+    createTime: '2026-11-27 08:12:00',
+    createBy: 501,
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    useAuthStore.getState().setSession({ perms: FULL_PERMS })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([{ id: 2, name: '超声2号室' }])
+    vi.mocked(usOrdersApi.listSlotOptions).mockResolvedValue({ configured: true, slots: [] })
+    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
+      records: US_ITEMS.map((item, index) => ({ id: item.id, exam: item.exam, modality: 'US', code: null, externalCode: null, bodyId: 0, price: 180, rate: null, tag: null, scoreRep: null, scoreAud: null, isCommon: true, sort: index, enable: 1, remark: null, bodyName: item.bodyName ?? null })),
+      total: US_ITEMS.length, size: 200, current: 1, pages: 1,
+    })
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([editRow]))
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS, REGISTERED: 1 })
+    vi.mocked(usOrdersApi.resolvePatients).mockResolvedValue({ result: 'NONE', identity: null, candidates: null })
+    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === 1004) {
+        return [
+          { code: 100401, value: '男' },
+          { code: 100402, value: '女' },
+          { code: 100403, value: '未知' },
+        ]
+      }
+      if (catalId === 1023) {
+        return [
+          { code: 1, value: '门诊' },
+          { code: 2, value: '住院' },
+          { code: 3, value: '急诊' },
+          { code: 4, value: '体检' },
+        ]
+      }
+      if (catalId === 1002) {
+        return [
+          { code: 1, value: '未孕' },
+          { code: 2, value: '早孕' },
+          { code: 3, value: '中晚孕' },
+          { code: 4, value: '未知' },
+        ]
+      }
+      if (catalId === 1031) {
+        return [
+          { code: 103101, value: '已登记', tag: 'blue' },
+          { code: 103102, value: '检查中', tag: 'amber' },
+          { code: 103103, value: '诊断中', tag: 'amber' },
+          { code: 103104, value: '已完成', tag: 'green' },
+          { code: 103105, value: '已打印', tag: 'green' },
+          { code: 103106, value: '已取消', tag: 'gray' },
+        ]
+      }
+      return []
+    })
+  })
+
+  it('the banner reports identity + status chip + the live category preview + the 急诊 switch', async () => {
+    renderPage()
+    await screen.findByLabelText('日期导航')
+    const card = (await screen.findAllByText('李慕青'))[0].closest('.us-ocard') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: /^修改/ }))
+    const banner = await screen.findByLabelText('编辑横条')
+    // the identity summary: accession + the joined patient facts (name · gender ·
+    // age · source — the gender label rides the dict-1004 resolver)
+    expect(within(banner).getAllByText('US26000021').length).toBeGreaterThan(0)
+    expect(within(banner).getByText(/李慕青 · 女 · 28岁 · 住院/)).toBeInTheDocument()
+    // the status chip rides the dict-1031 hue resolver
+    expect(within(banner).getByText('已登记').getAttribute('data-status-hue')).toBe('blue')
+    // the category chip previews from the CURRENT booking state (预约单 while the
+    // anchor stands; the server re-derives on save)
+    expect(within(banner).getByText('预约单')).toBeInTheDocument()
+    // the 急诊 switch rides the banner's right edge with the alarm-red class and
+    // loads the ROW's flag (0 → unchecked)
+    const emgSwitch = within(banner).getByLabelText('急诊')
+    expect(emgSwitch.className).toContain('lumen-switch-emg')
+    expect(emgSwitch.getAttribute('aria-checked')).toBe('false')
+    // clearing the booking flips the preview chip 现场单 immediately (the × affordance)
+    fireEvent.click(screen.getByLabelText('清除预约时段'))
+    expect(within(banner).getByText('现场单')).toBeInTheDocument()
+  })
+})
+
+describe('护士改单 · locked patient section (us-order-edit-web task 2.3)', () => {
+  /** Same edit fixture family — the snapshot deliberately LACKS id/证件/birth/床号
+   * keys: the archive-only facts render the em dash (the snapshot stays age-only). */
+  const editRow = orderView({
+    orderId: 31,
+    accessionNo: 'US26000031',
+    status: 'REGISTERED',
+    registrationType: 'PRE_REGISTERED',
+    bookingTime: '2026-11-28 09:00:00',
+    roomId: 2,
+    roomName: '超声2号室',
+    patientSnapshot: {
+      patId: 'P00000311', cardNo: 'M0001130021', name: '李慕青', gender: 100402,
+      phone: '13800001111', age: '28岁', patientSource: '住院',
+    },
+    examItems: [{ itemId: 1, itemName: '腹部彩超', modality: 'US' }],
+    emgFlag: 0,
+    createTime: '2026-11-27 08:12:00',
+    createBy: 501,
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    useAuthStore.getState().setSession({ perms: FULL_PERMS })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([{ id: 2, name: '超声2号室' }])
+    vi.mocked(usOrdersApi.listSlotOptions).mockResolvedValue({ configured: true, slots: [] })
+    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
+      records: US_ITEMS.map((item, index) => ({ id: item.id, exam: item.exam, modality: 'US', code: null, externalCode: null, bodyId: 0, price: 180, rate: null, tag: null, scoreRep: null, scoreAud: null, isCommon: true, sort: index, enable: 1, remark: null, bodyName: item.bodyName ?? null })),
+      total: US_ITEMS.length, size: 200, current: 1, pages: 1,
+    })
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([editRow]))
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS, REGISTERED: 1 })
+    vi.mocked(usOrdersApi.resolvePatients).mockResolvedValue({ result: 'NONE', identity: null, candidates: null })
+    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === 1004) {
+        return [
+          { code: 100401, value: '男' },
+          { code: 100402, value: '女' },
+          { code: 100403, value: '未知' },
+        ]
+      }
+      if (catalId === 1023) {
+        return [
+          { code: 1, value: '门诊' },
+          { code: 2, value: '住院' },
+          { code: 3, value: '急诊' },
+          { code: 4, value: '体检' },
+        ]
+      }
+      if (catalId === 1031) {
+        return [
+          { code: 103101, value: '已登记', tag: 'blue' },
+          { code: 103102, value: '检查中', tag: 'amber' },
+          { code: 103103, value: '诊断中', tag: 'amber' },
+          { code: 103104, value: '已完成', tag: 'green' },
+          { code: 103105, value: '已打印', tag: 'green' },
+          { code: 103106, value: '已取消', tag: 'gray' },
+        ]
+      }
+      return []
+    })
+  })
+
+  it('the patient section locks: snapshot values read-only, archive-only facts em-dash, entry inert', async () => {
+    renderPage()
+    await screen.findByLabelText('日期导航')
+    const card = (await screen.findAllByText('李慕青'))[0].closest('.us-ocard') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: /^修改/ }))
+    const locked = await screen.findByTestId('locked-patient-section')
+    // NO editable patient inputs render (the create field labels are gone)
+    expect(screen.queryByLabelText('卡号')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('姓名')).not.toBeInTheDocument()
+    // the snapshot facts render read-only (scoped to the locked grid)
+    expect(within(locked).getByText('李慕青')).toBeInTheDocument()
+    expect(within(locked).getByText('M0001130021')).toBeInTheDocument()
+    expect(within(locked).getByText('13800001111')).toBeInTheDocument()
+    expect(within(locked).getByText('住院')).toBeInTheDocument()
+    // the archive-only facts (birth date / 证件 / 床号 / 身高体重) render the em dash
+    expect(within(locked).getAllByText('—').length).toBeGreaterThanOrEqual(4)
+    // the archive-correction entry: surfaces the pending-page message (inert until
+    // the patient-domain proposal lands its route — coordination ruling 4)
+    fireEvent.click(within(locked).getByRole('button', { name: /去修正档案/ }))
+    expect(await screen.findByText(/患者档案修正页待开放/)).toBeInTheDocument()
+  })
+})
+
+describe('护士改单 · edit foot + submit path (us-order-edit-web tasks 2.4/3.1)', () => {
+  const editRow = orderView({
+    orderId: 41,
+    accessionNo: 'US26000041',
+    status: 'REGISTERED',
+    registrationType: 'PRE_REGISTERED',
+    bookingTime: '2026-11-28 09:00:00',
+    roomId: 2,
+    roomName: '超声2号室',
+    patientSnapshot: {
+      patId: 'P00000411', cardNo: 'M0001130021', name: '李慕青', gender: 100402,
+      phone: '13800001111', age: '28岁', patientSource: '住院',
+    },
+    examItems: [{ itemId: 1, itemName: '腹部彩超', modality: 'US' }],
+    emgFlag: 0,
+    note: '附件包块待查',
+    applyDept: '妇科门诊',
+    applyDoctor: '周明',
+    applyTime: '2026-11-26 14:32',
+    createTime: '2026-11-27 08:12:00',
+    createBy: 501,
+  })
+  const updatedView = { ...editRow, registrationType: 'WALK_IN' as const, bookingTime: null }
+
+  const enterEdit = async () => {
+    renderPage()
+    await screen.findByLabelText('日期导航')
+    const card = (await screen.findAllByText('李慕青'))[0].closest('.us-ocard') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: /^修改/ }))
+    await screen.findByText('正在修改登记单')
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    useAuthStore.getState().setSession({ perms: FULL_PERMS })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([{ id: 2, name: '超声2号室' }])
+    vi.mocked(usOrdersApi.listSlotOptions).mockResolvedValue({ configured: true, slots: [] })
+    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
+      records: US_ITEMS.map((item, index) => ({ id: item.id, exam: item.exam, modality: 'US', code: null, externalCode: null, bodyId: 0, price: 180, rate: null, tag: null, scoreRep: null, scoreAud: null, isCommon: true, sort: index, enable: 1, remark: null, bodyName: item.bodyName ?? null })),
+      total: US_ITEMS.length, size: 200, current: 1, pages: 1,
+    })
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([editRow]))
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS, REGISTERED: 1 })
+    vi.mocked(usOrdersApi.resolvePatients).mockResolvedValue({ result: 'NONE', identity: null, candidates: null })
+    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === 1004) {
+        return [
+          { code: 100401, value: '男' },
+          { code: 100402, value: '女' },
+          { code: 100403, value: '未知' },
+        ]
+      }
+      if (catalId === 1023) {
+        return [
+          { code: 1, value: '门诊' },
+          { code: 2, value: '住院' },
+          { code: 3, value: '急诊' },
+          { code: 4, value: '体检' },
+        ]
+      }
+      if (catalId === 1031) {
+        return [
+          { code: 103101, value: '已登记', tag: 'blue' },
+          { code: 103102, value: '检查中', tag: 'amber' },
+          { code: 103103, value: '诊断中', tag: 'amber' },
+          { code: 103104, value: '已完成', tag: 'green' },
+          { code: 103105, value: '已打印', tag: 'green' },
+          { code: 103106, value: '已取消', tag: 'gray' },
+        ]
+      }
+      return []
+    })
+  })
+
+  it('the foot swaps to 恢复原值/保存修改 with the audit stamp and the hint band rides above it', async () => {
+    await enterEdit()
+    // the hint band (edit-mode only — the create form keeps its removed-hint posture)
+    expect(screen.getByText(/保存即生效/)).toBeInTheDocument()
+    // the foot buttons swapped; the create buttons are gone
+    expect(screen.queryByRole('button', { name: '提交登记' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '恢复原值' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '保存修改' })).toBeInTheDocument()
+    // the registration audit stamp rides the foot's left
+    expect(screen.getByText(/登记 2026-11-27 08:12/)).toBeInTheDocument()
+  })
+
+  it('保存修改 posts the identity-less amendment and exits with a refresh', async () => {
+    vi.mocked(usOrdersApi.amendOrder).mockResolvedValue(updatedView)
+    await enterEdit()
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
+    await waitFor(() => expect(usOrdersApi.amendOrder).toHaveBeenCalled())
+    expect(await screen.findByText(/已保存修改/)).toBeInTheDocument()
+    // the PUT body: items-with-tokens + roomId + bookingTime + emgFlag + ext IN FULL
+    // — and NOTHING else (no identity keys)
+    const [id, body] = vi.mocked(usOrdersApi.amendOrder).mock.calls[0]
+    expect(id).toBe(41)
+    expect(body).toEqual({
+      examItems: [{ itemId: 1, itemName: '腹部彩超', modality: 'US' }],
+      roomId: 2,
+      bookingTime: '2026-11-28 09:00:00',
+      emgFlag: 0,
+      ext: {
+        pregnancyStatus: null,
+        gestationalWeeks: null,
+        note: '附件包块待查',
+        applyDept: '妇科门诊',
+        applyDoctor: '周明',
+        applyTime: '2026-11-26 14:32',
+      },
+    })
+    // success exits to the create workbench and refreshes the list
+    expect(screen.queryByText('正在修改登记单')).not.toBeInTheDocument()
+    expect(await screen.findByLabelText('解析字段')).toBeInTheDocument()
+    // the refresh: the initial mount load + the post-save refreshAll (the re-derived
+    // category rides the refreshed row)
+    await waitFor(() => {
+      expect(usOrdersApi.pageOrders).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  it('backend refusals surface verbatim and the edit state stays open', async () => {
+    vi.mocked(usOrdersApi.amendOrder).mockRejectedValue(new ApiError('A0400', '该时段已满'))
+    await enterEdit()
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
+    expect(await screen.findByText('该时段已满')).toBeInTheDocument()
+    expect(screen.getByText('正在修改登记单')).toBeInTheDocument()
+  })
+
+  it('恢复原值 resets the editable sections to the loaded row; 退出修改 exits without posting', async () => {
+    await enterEdit()
+    // clear the booking (the preview chip flips 现场单 — scoped to the banner:
+    // the hint band's prose mentions 现场单 too, so strict text targets the chip)
+    const banner = screen.getByLabelText('编辑横条')
+    fireEvent.click(screen.getByLabelText('清除预约时段'))
+    expect(within(banner).getByText('现场单')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '恢复原值' }))
+    expect(await within(banner).findByText('预约单')).toBeInTheDocument()
+    expect(usOrdersApi.amendOrder).not.toHaveBeenCalled()
+    // 退出修改 closes without posting
+    fireEvent.click(screen.getByRole('button', { name: /退出修改/ }))
+    expect(await screen.findByLabelText('解析字段')).toBeInTheDocument()
+    expect(screen.queryByText('正在修改登记单')).not.toBeInTheDocument()
+    expect(usOrdersApi.amendOrder).not.toHaveBeenCalled()
   })
 })

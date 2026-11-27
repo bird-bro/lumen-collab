@@ -19,11 +19,12 @@ import {
   message,
   theme,
 } from 'antd'
-import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EnvironmentOutlined, IdcardOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
+import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, EnvironmentOutlined, IdcardOutlined, InfoCircleOutlined, LockOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
+  amendOrder,
   cancelOrder,
   createOrder,
   listSlotOptions,
@@ -36,6 +37,7 @@ import type {
   SlotOptionView,
   SlotOptionsView,
   StationRoomRow,
+  UsExamItemRef,
   UsOrderCreateBody,
   UsOrderPageQuery,
   UsOrderStatus,
@@ -126,6 +128,33 @@ export const diffYmd = (from: Dayjs, to: Dayjs): [number, number, number] => {
   // slot so the age string stays well-formed (months never leave [0, 11])
   if (months >= 12) { years += 1; months = 0 }
   return [years, months, to.diff(cursor2, 'day')]
+}
+
+/** The picked-row stub for an amendment prefill whose catalog row has vanished
+ * (us-order-edit-web design D5): the ref's facts carry the row; the catalog-only
+ * fields (body/price) render their empty twins until a re-pick restores them. */
+const examItemFromRef = (ref: UsExamItemRef): ExamItem => ({
+  id: ref.itemId,
+  modality: ref.modality ?? 'US',
+  exam: ref.itemName,
+  code: null,
+  externalCode: null,
+  bodyId: 0,
+  price: null,
+  rate: null,
+  tag: null,
+  scoreRep: null,
+  scoreAud: null,
+  isCommon: false,
+  sort: null,
+  enable: 1,
+  remark: null,
+})
+
+/** The locked value style (us-order-edit-web design D4): the read-only snapshot
+ * projection renders as plain ink — no input chrome, nothing to focus or type. */
+const roValueStyle: React.CSSProperties = {
+  fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
 }
 
 /** Birth date -> the age form fields; zero-leading 岁/月 parts render empty.
@@ -951,6 +980,45 @@ export default function UsRegistrationPage() {
     })
   }
 
+  // ── the edit state (us-order-edit-web design D1-D5) ─────────────────────────
+  // openEdit prefills the editable sections (2/3) from the row and reports the
+  // identity in the edit banner — the patient block itself is LOCKED (ruling 4:
+  // identity corrections ride the patient domain; the order PUT never writes it).
+  // The wide state's 修改 yields here first: the workbench form IS the editor.
+  const openEdit = (row: UsOrderView) => {
+    setMode('compact')
+    setEditingOrder(row)
+    form.resetFields()
+    setMatchedPatId(null)
+    setLookupValue('')
+    setEmg(row.emgFlag === 1)
+    setRoomId(row.roomId ?? null)
+    // the slot anchor prefill: the stored booking_time parses into the trigger pair;
+    // the END bound is unknown until a re-pick (the dialog derives it from the grid),
+    // so the trigger renders the start alone for a prefilled booking
+    const anchor = row.bookingTime ? dayjs(row.bookingTime) : null
+    setBooking(anchor && anchor.isValid() ? { date: anchor, slot: anchor.format('HH:mm'), end: '' } : null)
+    // the picked list: the row's item refs join the loaded catalog rows (the body /
+    // price restore); an item the catalog no longer carries renders as the ref stub
+    setPicked((row.examItems ?? []).map((ref) => {
+      const found = items.find((item) => item.id === ref.itemId)
+      return found ?? examItemFromRef(ref)
+    }))
+    form.setFieldsValue({
+      applyTime: row.applyTime ?? '',
+      applyDept: row.applyDept ?? '',
+      applyDoctor: row.applyDoctor ?? '',
+      note: row.note ?? '',
+      pregnancyStatus: row.pregnancyStatus ?? null,
+      gestationalWeeks: row.gestationalWeeks ?? null,
+    })
+  }
+
+  const exitEdit = () => {
+    setEditingOrder(null)
+    resetWorkbench()
+  }
+
   const save = async () => {
     try {
       const values = await form.validateFields()
@@ -1048,6 +1116,62 @@ export default function UsRegistrationPage() {
       refreshAll()
     } catch (error) {
       messageApi.error(error instanceof ApiError ? error.msg : '取消失败')
+    }
+  }
+
+  // the amendment submit (us-order-edit-web design D6): the identity-less body —
+  // items-with-tokens + roomId + bookingTime (nullable 清约) + emgFlag + the ext
+  // block IN FULL (the server's null-block default is no-op, never a clear). The
+  // backend refusals surface VERBATIM through the page's message channel (the same
+  // verbatim channel the create path uses) and the edit state stays open; success
+  // exits to create mode + refreshes the list (the row then carries the re-derived
+  // category and the current facts).
+  const saveAmend = async () => {
+    if (!editingOrder) return
+    try {
+      if (picked.length === 0) {
+        messageApi.warning('检查项目不能为空')
+        return
+      }
+      if (roomId == null) {
+        messageApi.error('检查室不能为空')
+        return
+      }
+      setSaving(true)
+      const values = form.getFieldsValue([
+        'pregnancyStatus', 'gestationalWeeks', 'note', 'applyDept', 'applyDoctor', 'applyTime',
+      ])
+      const bookingDate = booking ? booking.date.format('YYYY-MM-DD') : ''
+      const bookingSlot = booking?.slot ?? ''
+      const updated = await amendOrder(editingOrder.orderId, {
+        examItems: picked.map((item) => ({
+          itemId: item.id,
+          itemName: item.exam,
+          modality: item.modality ?? null,
+        })),
+        roomId,
+        bookingTime: bookingDate && bookingSlot ? `${bookingDate} ${bookingSlot}:00` : null,
+        emgFlag: emg ? 1 : 0,
+        ext: {
+          pregnancyStatus: values.pregnancyStatus ?? null,
+          gestationalWeeks: values.gestationalWeeks ?? null,
+          note: values.note ?? null,
+          applyDept: (values.applyDept ?? '').trim() || null,
+          applyDoctor: (values.applyDoctor ?? '').trim() || null,
+          applyTime: (values.applyTime ?? '').trim() || null,
+        },
+      })
+      messageApi.success(`已保存修改，检查号 ${updated.accessionNo}`)
+      exitEdit()
+      refreshAll()
+    } catch (error) {
+      if (error instanceof ApiError) {
+        messageApi.error(error.msg)
+      } else {
+        messageApi.error('保存失败')
+      }
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -1168,6 +1292,19 @@ export default function UsRegistrationPage() {
 
   const railRowActions = (row: UsOrderView) => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+      {/* the 修改 entry (us-order-edit-web): REGISTERED only (the status gate —
+          检查中/诊断中 lock the edit, cancellation stays the escape) + the
+          `us:order:update` perm (the retired 登记 F-node's seeded slot). The verb
+          rides the default edit glyph (ConsoleAction invariant: non-edit verbs
+          declare their icon — the edit verb IS the default). Both entries (card
+          tail + wide ops) share this renderer; the wide state's click yields to
+          compact inside openEdit (the workbench form IS the editor — no dialog). */}
+      {row.status === 'REGISTERED' && hasPerm('us:order:update') && (
+        <ConsoleAction
+          label="修改登记单"
+          onClick={() => openEdit(row)}
+        />
+      )}
       {/* us-prereg-as-registered: NO 登记 action — 预登记 rows enter 已登记 at creation
           (预约=预登记, user ruling 2026-11-24); the only row action is 取消. The verb
           rides the shared ConsoleAction chrome (the ops-column invariant: the glyph +
@@ -1891,7 +2028,49 @@ export default function UsRegistrationPage() {
               borderRadius: 10, boxShadow: token.boxShadowSecondary, overflow: 'hidden',
             }}
           >
-            {/* the resolve bar: 键型 seg + 键值 + 查询 + the matched chip */}
+            {/* the edit banner (us-order-edit-web design D3): the resolve bar's
+                edit-mode twin — the identity is REPORTED (accession + name · gender
+                · age · source), never resolved; the 急诊 switch keeps its right-edge
+                home and the category chip is the operator's live preview (derived
+                from the CURRENT booking state — the server re-derives on save).
+                Batch 2.1 completes the chips/switch; this skeleton carries the
+                identity + the exit. */}
+            {editingOrder ? (
+              <div
+                aria-label="编辑横条"
+                style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '9px 14px', flexWrap: 'wrap', background: token.colorPrimaryBg, borderBottom: `1px solid ${token.colorPrimaryBorder}`, borderLeft: `3px solid ${token.colorPrimary}` }}
+              >
+                <span style={{ width: 26, height: 26, borderRadius: 6, background: token.colorPrimary, color: token.colorBgContainer, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
+                  <EditOutlined style={{ fontSize: 14 }} />
+                </span>
+                <span style={{ fontSize: 13.5, fontWeight: 600 }}>正在修改登记单</span>
+                <span style={{ fontFamily: 'monospace', fontSize: 12.5, color: token.colorPrimary }}>{editingOrder.accessionNo}</span>
+                <span style={{ fontSize: 12.5, color: token.colorTextSecondary }}>
+                  {[editingOrder.patientSnapshot?.name, editingOrder.patientSnapshot?.gender != null ? resolveDictLabel(genderItems, editingOrder.patientSnapshot.gender) : '', editingOrder.patientSnapshot?.age, editingOrder.patientSnapshot?.patientSource].filter(Boolean).join(' · ')}
+                </span>
+                {statusChip(editingOrder)}
+                {/* the category chip = the operator's LIVE preview, derived from the
+                    CURRENT booking state (not the stored registrationType): 清约 flips
+                    it 现场单 immediately, 补约 flips it 预约单 — the server re-derives
+                    on save (us-order-edit ruling 3); the chip merely previews it */}
+                <span
+                  style={{ display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 8px', borderRadius: 999, fontWeight: 500, ...(booking ? { background: token.cyan1, color: token.cyan6 } : { background: token.colorFillTertiary, color: token.colorTextSecondary }) }}
+                >
+                  {booking ? '预约单' : '现场单'}
+                </span>
+                <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 14 }}>
+                  {/* the 急诊 switch keeps its create-mode home (the operator bar's
+                      right edge) and its alarm-red semantics (2026-11-25 ruling) —
+                      the edit loads the ROW's flag and submits it via the amend body */}
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: token.colorError, fontSize: 16, fontWeight: 700 }}>
+                    急诊
+                    <Switch aria-label="急诊" className="lumen-switch-emg" size="small" checked={emg} onChange={(v) => setEmg(v)} />
+                  </span>
+                  <Button aria-label="退出修改" onClick={exitEdit}>退出修改</Button>
+                </span>
+              </div>
+            ) : (
+            /* the resolve bar: 键型 seg + 键值 + 查询 + the matched chip */
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px', borderBottom: `1px solid ${line}`, background: headBg, flexWrap: 'wrap' }}>
               <Radio.Group
                 aria-label="解析字段"
@@ -1936,6 +2115,7 @@ export default function UsRegistrationPage() {
                 <Switch id="us-emg" className="lumen-switch-emg" aria-label="急诊" size="small" checked={emg} onChange={(v) => setEmg(v)} />
               </span>
             </div>
+            )}
 
             <Form
               form={form}
@@ -1958,12 +2138,74 @@ export default function UsRegistrationPage() {
               <div style={{ padding: '10px 16px 4px', display: 'flex', flexDirection: 'column', flex: 1 }}>
                 {/* 1 患者信息 - the vertical section spine (user ruling 2026-11-25):
                     the 4-char title rides a tinted left rail (writing-mode vertical),
-                    the former header row's height budget goes to the fields */}
+                    the former header row's height budget goes to the fields.
+                    EDIT MODE (us-order-edit-web): the spine greys out and the fields
+                    yield to the LOCKED read-only projection of the row's snapshot —
+                    identity corrections ride the patient domain (ruling 4); the
+                    archive-correction entry lands with the full grid (task 2.3). */}
                 <div style={{ display: 'flex', alignItems: 'stretch', gap: 10, marginBottom: 10 }}>
-                  <div style={{ flex: 'none', width: 24, alignSelf: 'flex-start', borderRadius: 6, background: token.colorPrimaryBg, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, padding: '7px 0 9px' }}>
-                    <span style={{ width: 16, height: 16, borderRadius: '50%', background: token.colorPrimary, color: token.colorBgContainer, fontSize: 11, fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>1</span>
-                    <span style={{ writingMode: 'vertical-rl', letterSpacing: 4, marginBottom: -4, fontSize: 13, color: token.colorPrimary, lineHeight: '14px' }}>患者信息</span>
+                  <div style={{ flex: 'none', width: 24, alignSelf: 'flex-start', borderRadius: 6, background: editingOrder ? token.colorFillTertiary : token.colorPrimaryBg, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, padding: '7px 0 9px' }}>
+                    <span style={{ width: 16, height: 16, borderRadius: '50%', background: editingOrder ? token.colorTextTertiary : token.colorPrimary, color: token.colorBgContainer, fontSize: 11, fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>1</span>
+                    <span style={{ writingMode: 'vertical-rl', letterSpacing: 4, marginBottom: -4, fontSize: 13, color: editingOrder ? token.colorTextTertiary : token.colorPrimary, lineHeight: '14px' }}>患者信息</span>
                   </div>
+                  {editingOrder ? (
+                    <div data-testid="locked-patient-section" style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: token.colorTextTertiary, marginBottom: 6, flexWrap: 'wrap' }}>
+                        <LockOutlined style={{ fontSize: 12 }} />
+                        身份锁定（单一事实源 = 患者档案）
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          aria-label="去修正档案"
+                          style={{ color: token.colorPrimary, cursor: 'pointer', userSelect: 'none' }}
+                          onClick={() => messageApi.info('患者档案修正页待开放——档案修正后，快照经 outbox 自动刷新回本单')}
+                        >
+                          患者信息有误？去修正档案 →
+                        </span>
+                        <span style={{ color: token.colorTextQuaternary }}>
+                          档案改完，快照自动刷回本单（报告已出的单不刷）
+                        </span>
+                      </div>
+                      <Row gutter={[14, 9]} style={{ margin: 0 }}>
+                        <Col xs={24} md={12} xl={8}>
+                          <FieldRow label="就诊卡号"><span style={roValueStyle}>{editingOrder.patientSnapshot?.cardNo ?? '—'}</span></FieldRow>
+                        </Col>
+                        <Col xs={24} md={12} xl={8}>
+                          <FieldRow label="姓名"><span style={roValueStyle}>{editingOrder.patientSnapshot?.name ?? '—'}</span></FieldRow>
+                        </Col>
+                        <Col xs={24} md={12} xl={8}>
+                          <FieldRow label="性别">
+                            <span style={{ ...roValueStyle, flex: 1, minWidth: 0 }}>
+                              {editingOrder.patientSnapshot?.gender != null ? resolveDictLabel(genderItems, editingOrder.patientSnapshot.gender) : '—'}
+                            </span>
+                            <span style={{ flex: 'none', color: token.colorTextSecondary, fontSize: 12.5 }}>来源</span>
+                            <span style={{ ...roValueStyle, flex: 1, minWidth: 0 }}>{editingOrder.patientSnapshot?.patientSource ?? '—'}</span>
+                          </FieldRow>
+                        </Col>
+                        <Col xs={24} md={12} xl={8}>
+                          <FieldRow label="年龄"><span style={roValueStyle}>{editingOrder.patientSnapshot?.age ?? '—'}</span></FieldRow>
+                        </Col>
+                        {/* the archive-only facts render the em dash — the order snapshot
+                            stays age-only (birth date lives on the archive; us-registration-
+                            birthdate), and 证件/床号/身高体重 project from the archive too */}
+                        <Col xs={24} md={12} xl={8}>
+                          <FieldRow label="出生日期"><span style={roValueStyle}>—</span></FieldRow>
+                        </Col>
+                        <Col xs={24} md={12} xl={8}>
+                          <FieldRow label="证件"><span style={roValueStyle}>—</span></FieldRow>
+                        </Col>
+                        <Col xs={24} md={12} xl={8}>
+                          <FieldRow label="住院/床号"><span style={roValueStyle}>—</span></FieldRow>
+                        </Col>
+                        <Col xs={24} md={12} xl={8}>
+                          <FieldRow label="身高/体重"><span style={roValueStyle}>—</span></FieldRow>
+                        </Col>
+                        <Col xs={24} md={12} xl={8}>
+                          <FieldRow label="手机号"><span style={roValueStyle}>{editingOrder.patientSnapshot?.phone ?? '—'}</span></FieldRow>
+                        </Col>
+                      </Row>
+                    </div>
+                  ) : (
                   <Row gutter={[14, 9]} style={{ flex: 1, minWidth: 0, margin: 0 }}>
                   <Field label="就诊卡号" required>
                     <Form.Item name="cardNo" noStyle rules={[{ required: true, whitespace: true, message: '请填写就诊卡号' }]}>
@@ -2116,6 +2358,7 @@ export default function UsRegistrationPage() {
                     </Form.Item>
                   </Field>
                 </Row>
+                )}
                 </div>
 
                 {/* 2 请检信息 - vertical spine; the 2026-11-26 bench-height ruling
@@ -2249,7 +2492,7 @@ export default function UsRegistrationPage() {
                           {booking ? (
                             <>
                               <span>周{WEEKDAYS[booking.date.day()]} {booking.date.format('MM-DD')}</span>{' '}
-                              <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{booking.slot}–{booking.end}</span>
+                              <span style={{ fontFamily: 'monospace', fontWeight: 600 }}>{booking.end ? `${booking.slot}–${booking.end}` : booking.slot}</span>
                             </>
                           ) : (
                             !slotConfigured && '未开通预约'
@@ -2384,20 +2627,52 @@ export default function UsRegistrationPage() {
               </div>
             </Form>
 
-            {/* the bench foot: 重置/提交登记 (the long hint removed, user ruling 2026-11-24) */}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, padding: '9px 14px', borderTop: `1px solid ${line}`, background: headBg }}>
-              <span style={{ display: 'flex', gap: 8 }}>
-                {hasPerm('us:order:create') && (
-                  <Button danger style={{ background: token.colorBgContainer }} onClick={resetWorkbench}>
-                    重置
-                  </Button>
-                )}
-                {hasPerm('us:order:create') && (
-                  <Button type="primary" aria-label="提交登记" loading={saving} onClick={() => void save()}>
-                    提交登记
-                  </Button>
-                )}
-              </span>
+            {/* the edit hint band (us-order-edit-web design D7 — the EDIT-MODE addition;
+                the create form keeps its removed-hint posture, ruling 2026-11-24):
+                pinned above the foot (the family hint-chip standard), info blue */}
+            {editingOrder && (
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, margin: '10px 14px 0', padding: '7px 12px', background: token.colorPrimaryBg, border: `1px solid ${token.colorPrimaryBorder}`, borderRadius: 6, fontSize: 11.5, color: token.colorTextSecondary, lineHeight: 1.7 }}>
+                <InfoCircleOutlined style={{ color: token.colorPrimary, fontSize: 13, marginTop: 3, flex: 'none' }} />
+                <span>
+                  <b style={{ color: token.colorText }}>保存即生效</b>：改期 / 补预约须通过号源校验（该时段已满、不在开台时间窗内等拒绝<b style={{ color: token.colorText }}>原文上浮</b>）；
+                  清空预约时间 → 转<b style={{ color: token.colorText }}>现场单</b>；补上未来时间 → 转<b style={{ color: token.colorText }}>预约单</b>；
+                  <b style={{ color: token.colorText }}>检查号不因改单变化</b>；加减项即时改写检查项目。
+                </span>
+              </div>
+            )}
+
+            {/* the bench foot: 重置/提交登记 (the long hint removed, user ruling
+                2026-11-24) — the EDIT mode swaps to 恢复原值/保存修改 with the
+                registration audit stamp on the left (us-order-edit-web design D7) */}
+            <div style={{ display: 'flex', justifyContent: editingOrder ? 'space-between' : 'flex-end', alignItems: 'center', gap: 10, padding: '9px 14px', borderTop: `1px solid ${line}`, background: headBg }}>
+              {editingOrder ? (
+                <>
+                  <span style={{ fontSize: 11.5, color: token.colorTextTertiary }}>
+                    登记 {formatStamp(editingOrder.createTime, 'YYYY-MM-DD HH:mm')} · {editingOrder.createBy ?? '—'}
+                    <span style={{ margin: '0 6px', color: token.colorTextQuaternary }}>|</span>
+                    保存后审计列记修改人 / 修改时间
+                  </span>
+                  <span style={{ display: 'flex', gap: 8 }}>
+                    <Button onClick={() => openEdit(editingOrder)}>恢复原值</Button>
+                    <Button type="primary" aria-label="保存修改" loading={saving} onClick={() => void saveAmend()}>
+                      保存修改
+                    </Button>
+                  </span>
+                </>
+              ) : (
+                <span style={{ display: 'flex', gap: 8 }}>
+                  {hasPerm('us:order:create') && (
+                    <Button danger style={{ background: token.colorBgContainer }} onClick={resetWorkbench}>
+                      重置
+                    </Button>
+                  )}
+                  {hasPerm('us:order:create') && (
+                    <Button type="primary" aria-label="提交登记" loading={saving} onClick={() => void save()}>
+                      提交登记
+                    </Button>
+                  )}
+                </span>
+              )}
             </div>
           </div>
         )}

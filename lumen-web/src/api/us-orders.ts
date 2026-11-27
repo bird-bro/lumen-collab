@@ -309,3 +309,28 @@ export function registerOrder(id: number): Promise<boolean> {
 export function cancelOrder(id: number, reason: string): Promise<boolean> {
   return apiRequest<boolean>(`/us/orders/${id}/cancel`, { method: 'POST', body: { reason } });
 }
+
+/**
+ * The registration-order amendment body (us-order-edit-sev design D3): the create
+ * body MINUS the patient identity block — items (refs + modality tokens), roomId
+ * (required), bookingTime (nullable: null = 清约转现场, the server re-derives the
+ * category), emgFlag, and the ext block which rides IN FULL (never omitted — the
+ * server's null-block default is no-op, never a clear). NO resolve/demographics
+ * keys exist on the type: the missing fields ARE the contract (identity corrections
+ * ride the patient domain; the archive-correction entry is a UI affordance only).
+ */
+export interface UsOrderAmendBody {
+  examItems: UsExamItemRef[];
+  roomId: number;
+  bookingTime?: string | null;
+  emgFlag: number;
+  ext?: UsRegistrationExtBody | null;
+}
+
+/** PUT /us/orders/{id} (us-order-edit-sev, perm `us:order:update`): returns the
+ * refreshed view row — the re-derived `registrationType` and current facts all
+ * current. Backend refusals (仅已登记状态可修改 / the slot family / 检查室…) surface
+ * as `ApiError` with the verbatim Chinese message. */
+export function amendOrder(id: number, body: UsOrderAmendBody): Promise<UsOrderView> {
+  return apiRequest<UsOrderView>(`/us/orders/${id}`, { method: 'PUT', body });
+}
