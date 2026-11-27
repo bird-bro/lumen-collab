@@ -162,6 +162,9 @@ export interface UsOrderPageQuery {
   /** The rail quick-search (user ruling 2026-11-26): ONE text box OR-matching
    * name / accession (检查号-影像号 family) / snapshot patId/cardNo server-side. */
   keyword?: string | null;
+  /** 检查室 filter (us-registration-wide-web task 1.2): the station room id rides
+   * the number param (backend us-order-query-extend). */
+  roomId?: number | null;
   applyTimeStart?: string | null;
   applyTimeEnd?: string | null;
 }
@@ -295,6 +298,7 @@ function serializeOrderQuery(
     const trimmed = value?.trim();
     if (trimmed) params[key] = trimmed;
   }
+  if (query.roomId != null) params.roomId = query.roomId;
   return params;
 }
 

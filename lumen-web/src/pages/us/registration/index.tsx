@@ -19,7 +19,7 @@ import {
   message,
   theme,
 } from 'antd'
-import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EnvironmentOutlined, IdcardOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, UpOutlined } from '@ant-design/icons'
+import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EnvironmentOutlined, IdcardOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -156,6 +156,8 @@ interface WorkbenchFilters {
   patientSource: string
   cardNo: string
   examItemName: string
+  /** 检查室 filter (us-registration-wide-web task 1.2): null = 全部. */
+  roomId: number | null
   applyTimeStart: string
   applyTimeEnd: string
 }
@@ -270,6 +272,7 @@ export default function UsRegistrationPage() {
     patientSource: '',
     cardNo: '',
     examItemName: '',
+    roomId: null,
     applyTimeStart: '',
     applyTimeEnd: '',
   })
@@ -299,6 +302,40 @@ export default function UsRegistrationPage() {
     [],
   )
 
+  // us-registration-wide-web D1: the wide picker's value derives from the SAME
+  // filter fields the query reads — no parallel range state can drift (the datenav
+  // shift + 重置 clear the fields and the picker falls back to the shared date).
+  const applyRangeValue: [Dayjs, Dayjs] =
+    filters.applyTimeStart && filters.applyTimeEnd
+      ? [dayjs(filters.applyTimeStart), dayjs(filters.applyTimeEnd)]
+      : [activeDate, activeDate]
+  // D1's preset group (prototype §贰③): re-derived per render so a midnight
+  // rollover never serves stale anchors.
+  const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
+    { label: '今天', value: [dayjs(), dayjs()] },
+    { label: '昨天', value: [dayjs().subtract(1, 'day'), dayjs().subtract(1, 'day')] },
+    { label: '近 7 天', value: [dayjs().subtract(6, 'day'), dayjs()] },
+    { label: '近 30 天', value: [dayjs().subtract(29, 'day'), dayjs()] },
+  ]
+  // D1: the range completes FULL-DAY bounds into the landed applyTimeStart/End
+  // filter fields (the param names never change; the backend anchors
+  // COALESCE(booking_time, create_time) server-side per us-order-query-extend —
+  // the frontend never sends the predicate). A cleared value falls back to the
+  // shared-date default bounds (the landed `|| dateDefaults` read).
+  const onApplyRangeChange = (values: [Dayjs | null, Dayjs | null] | null) => {
+    const start = values?.[0]
+    const end = values?.[1]
+    if (start && end) {
+      setFilters((prev) => ({
+        ...prev,
+        applyTimeStart: start.format('YYYY-MM-DD 00:00:00'),
+        applyTimeEnd: end.format('YYYY-MM-DD 23:59:59'),
+      }))
+    } else {
+      setFilters((prev) => ({ ...prev, applyTimeStart: '', applyTimeEnd: '' }))
+    }
+  }
+
   const load = useCallback(
     async (page: { pageNum: number; pageSize: number }) => {
       setLoading(true)
@@ -314,6 +351,7 @@ export default function UsRegistrationPage() {
           patientSource: filters.patientSource,
           cardNo: filters.cardNo,
           examItemName: filters.examItemName,
+          roomId: filters.roomId ?? undefined,
           keyword: railSearchDebounced.trim() || undefined,
           applyTimeStart: filters.applyTimeStart || dateDefaults.applyTimeStart,
           applyTimeEnd: filters.applyTimeEnd || dateDefaults.applyTimeEnd,
@@ -1054,6 +1092,10 @@ export default function UsRegistrationPage() {
     }
   }
   const inputStyle: React.CSSProperties = {}
+  // the wide query band's field chrome (D2): the 12.5px label span + the nowrap
+  // label+control wrapper (the prototype's .lb/.qf)
+  const qLabelStyle: React.CSSProperties = { flex: 'none', fontSize: 12.5, color: token.colorTextSecondary }
+  const qFieldStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }
   const thStyle: React.CSSProperties = {
     textAlign: 'left', fontWeight: 500, color: token.colorTextSecondary,
     background: token.colorFillQuaternary, borderBottom: `1px solid ${line}`, padding: '6px 8px', whiteSpace: 'nowrap',
@@ -1307,84 +1349,106 @@ export default function UsRegistrationPage() {
             </div>
           )}
 
-          {/* the wide query rows (rail-xhead — wide mode only) */}
+          {/* the wide query zone (rail-xhead — wide mode only; us-registration-wide-web
+              D2: ONE white band with two rows — the 常驻 row keeps the fixed button
+              slots (查询/重置 directly after the three keys, the meta cluster pinned
+              right) so wrapping can never move the buttons; the 更多条件 row renders
+              only when open) */}
           {mode === 'wide' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '8px 10px', borderBottom: `1px solid ${line}`, background: headBg }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '9px 10px', borderBottom: `1px solid ${line}`, background: token.colorBgContainer }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-                  {/* us-prereg-as-registered: the filter binds create_time (the 登记/
-                      建单 moment) — labeled 创建时间, never 申请时间 (that name belongs
-                      to the form's ext HIS apply-time field); params unchanged */}
-                  <span style={{ color: token.colorTextSecondary }}>创建时间</span>
-                  <Input aria-label="创建时间起" style={{ ...inputStyle, width: "clamp(110px, 12vw, 160px)" }} value={filters.applyTimeStart} placeholder="YYYY-MM-DD HH:mm:ss" onChange={(e) => setFilters((p) => ({ ...p, applyTimeStart: e.target.value }))} />
-                  <span style={{ color: token.colorTextTertiary }}>~</span>
-                  <Input aria-label="创建时间止" style={{ ...inputStyle, width: "clamp(110px, 12vw, 160px)" }} value={filters.applyTimeEnd} placeholder="YYYY-MM-DD HH:mm:ss" onChange={(e) => setFilters((p) => ({ ...p, applyTimeEnd: e.target.value }))} />
+                <span style={qFieldStyle}>
+                  {/* the 检查时间 anchor range (D1): the backend anchors
+                      COALESCE(booking_time, create_time) behind the SAME
+                      applyTimeStart/applyTimeEnd params (us-order-query-extend;
+                      the old create_time-only binding is gone) — the frontend
+                      completes the full-day bounds and never sends the predicate */}
+                  <span style={qLabelStyle}>检查时间</span>
+                  <DatePicker.RangePicker
+                    aria-label="检查时间条件"
+                    size="small"
+                    allowClear={false}
+                    style={{ width: 224 }}
+                    value={applyRangeValue}
+                    presets={rangePresets}
+                    onChange={onApplyRangeChange}
+                  />
                 </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-                  <span style={{ color: token.colorTextSecondary }}>患者姓名</span>
-                  <Input aria-label="患者姓名条件" style={{ ...inputStyle, width: 150 }} value={filters.patientName} placeholder="请输入" onChange={(e) => setFilters((p) => ({ ...p, patientName: e.target.value }))} allowClear />
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>患者姓名</span>
+                  <Input aria-label="患者姓名条件" style={{ ...inputStyle, width: 140 }} size="small" value={filters.patientName} placeholder="请输入" onChange={(e) => setFilters((p) => ({ ...p, patientName: e.target.value }))} allowClear />
                 </span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-                  <span style={{ color: token.colorTextSecondary }}>检查号</span>
-                  <Input aria-label="检查号条件" style={{ ...inputStyle, width: 150, fontFamily: 'monospace' }} value={filters.accessionNo} placeholder="US…" onChange={(e) => setFilters((p) => ({ ...p, accessionNo: e.target.value }))} allowClear />
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>检查号</span>
+                  <Input aria-label="检查号条件" style={{ ...inputStyle, width: 140, fontFamily: 'monospace' }} size="small" value={filters.accessionNo} placeholder="US…" onChange={(e) => setFilters((p) => ({ ...p, accessionNo: e.target.value }))} allowClear />
                 </span>
-                {extrasOpen && (
-                  <>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-                      <span style={{ color: token.colorTextSecondary }}>影像号</span>
-                      <Input aria-label="影像号条件" style={{ ...inputStyle, width: 150, fontFamily: 'monospace' }} value={filters.patientId} placeholder="P…" onChange={(e) => setFilters((p) => ({ ...p, patientId: e.target.value }))} allowClear />
-                    </span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-                      <span style={{ color: token.colorTextSecondary }}>患者类型</span>
-                      <Select aria-label="患者类型条件" style={{ width: 150 }} size="small" allowClear placeholder="全部" value={filters.patientSource || undefined}
-                        options={valueKeyedOptions(patientSourceItems)}
-                        onChange={(value) => setFilters((p) => ({ ...p, patientSource: value ?? '' }))} />
-                    </span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-                      <span style={{ color: token.colorTextSecondary }}>检查项目</span>
-                      <Input aria-label="项目名称条件" style={{ ...inputStyle, width: 150 }} value={filters.examItemName} placeholder="模糊匹配" onChange={(e) => setFilters((p) => ({ ...p, examItemName: e.target.value }))} allowClear />
-                    </span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-                      <span style={{ color: token.colorTextSecondary }}>就诊卡号</span>
-                      <Input aria-label="就诊卡号条件" style={{ ...inputStyle, width: 150, fontFamily: 'monospace' }} value={filters.cardNo} placeholder="M…" onChange={(e) => setFilters((p) => ({ ...p, cardNo: e.target.value }))} allowClear />
-                    </span>
-                  </>
-                )}
-                <Button type="primary" aria-label="查询" onClick={refreshAll}>查询</Button>
+                <Button type="primary" aria-label="查询" size="small" icon={<SearchOutlined />} onClick={refreshAll}>查询</Button>
                 <Button
                   aria-label="重置条件"
+                  size="small"
+                  icon={<UndoOutlined />}
                   onClick={() => {
-                    setFilters((prev) => ({ ...prev, accessionNo: '', patientName: '', patientId: '', patientSource: '', cardNo: '', examItemName: '', applyTimeStart: '', applyTimeEnd: '' }))
+                    setFilters((prev) => ({ ...prev, accessionNo: '', patientName: '', patientId: '', patientSource: '', cardNo: '', examItemName: '', roomId: null, applyTimeStart: '', applyTimeEnd: '' }))
                   }}
                 >
                   重置
                 </Button>
-                {hasPerm('us:order:list') && (
-                  <Button aria-label="保存条件" onClick={() => setSaveDialogOpen(true)}>
-                    保存条件
+                <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 12, whiteSpace: 'nowrap' }}>
+                  {hasPerm('us:order:list') && (
+                    <Button aria-label="保存条件" size="small" onClick={() => setSaveDialogOpen(true)}>
+                      保存条件
+                    </Button>
+                  )}
+                  <Button aria-label="我的查询" size="small" onClick={() => {
+                    void (async () => {
+                      try {
+                        setSavedFilters(await listFilters(PAGE_KEY))
+                      } catch {
+                        setSavedFilters([])
+                      }
+                      setSearchListOpen(true)
+                    })()
+                  }}>
+                    ★ 我的查询 ▾
                   </Button>
-                )}
-                <Button aria-label="我的查询" onClick={() => {
-                  void (async () => {
-                    try {
-                      setSavedFilters(await listFilters(PAGE_KEY))
-                    } catch {
-                      setSavedFilters([])
-                    }
-                    setSearchListOpen(true)
-                  })()
-                }}>
-                  ★ 我的查询 ▾
-                </Button>
-                <span
-                  role="button"
-                  aria-label="更多条件"
-                  style={{ color: token.colorPrimary, cursor: 'pointer', marginLeft: 'auto', whiteSpace: 'nowrap', userSelect: 'none' }}
-                  onClick={() => setExtrasOpen((prev) => !prev)}
-                >
-                  {extrasOpen ? '收起更多 ▴' : '更多条件 ▾'}
+                  <span
+                    role="button"
+                    aria-label="更多条件"
+                    style={{ color: token.colorPrimary, cursor: 'pointer', whiteSpace: 'nowrap', userSelect: 'none' }}
+                    onClick={() => setExtrasOpen((prev) => !prev)}
+                  >
+                    {extrasOpen ? '收起更多 ▴' : '更多条件 ▾'}
+                  </span>
                 </span>
               </div>
+              {extrasOpen && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                  <span style={qFieldStyle}>
+                    <span style={qLabelStyle}>影像号</span>
+                    <Input aria-label="影像号条件" style={{ ...inputStyle, width: 140, fontFamily: 'monospace' }} size="small" value={filters.patientId} placeholder="P…" onChange={(e) => setFilters((p) => ({ ...p, patientId: e.target.value }))} allowClear />
+                  </span>
+                  <span style={qFieldStyle}>
+                    <span style={qLabelStyle}>患者类型</span>
+                    <Select aria-label="患者类型条件" style={{ width: 140 }} size="small" allowClear placeholder="全部" value={filters.patientSource || undefined}
+                      options={valueKeyedOptions(patientSourceItems)}
+                      onChange={(value) => setFilters((p) => ({ ...p, patientSource: value ?? '' }))} />
+                  </span>
+                  <span style={qFieldStyle}>
+                    <span style={qLabelStyle}>检查室</span>
+                    <Select aria-label="检查室条件" style={{ width: 150 }} size="small" allowClear placeholder="全部" value={filters.roomId ?? undefined}
+                      options={stationRooms.map((r) => ({ value: r.id, label: r.name }))}
+                      onChange={(value) => setFilters((p) => ({ ...p, roomId: value ?? null }))} />
+                  </span>
+                  <span style={qFieldStyle}>
+                    <span style={qLabelStyle}>检查项目</span>
+                    <Input aria-label="项目名称条件" style={{ ...inputStyle, width: 140 }} size="small" value={filters.examItemName} placeholder="模糊匹配" onChange={(e) => setFilters((p) => ({ ...p, examItemName: e.target.value }))} allowClear />
+                  </span>
+                  <span style={qFieldStyle}>
+                    <span style={qLabelStyle}>就诊卡号</span>
+                    <Input aria-label="就诊卡号条件" style={{ ...inputStyle, width: 140, fontFamily: 'monospace' }} size="small" value={filters.cardNo} placeholder="M…" onChange={(e) => setFilters((p) => ({ ...p, cardNo: e.target.value }))} allowClear />
+                  </span>
+                </div>
+              )}
             </div>
           )}
 

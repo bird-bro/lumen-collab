@@ -1244,19 +1244,14 @@ describe('wide state + saved searches (us-registration-redesign batches 3-4)', (
 
   it('the apply-time range rides the wide row and the shared date state feeds it by default', async () => {
     await openWide()
-    fireEvent.click(screen.getByRole('button', { name: '更多条件' }) ?? screen.getByLabelText('更多条件'))
+    // the landed default: empty range fields fall back to the shared date (today)
+    const today = dayjs().format('YYYY-MM-DD')
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
-      expect(call?.applyTimeStart).toMatch(/^\d{4}-\d{2}-\d{2} 00:00:00$/)
+      expect(call?.applyTimeStart).toBe(`${today} 00:00:00`)
+      expect(call?.applyTimeEnd).toBe(`${today} 23:59:59`)
     })
-    fireEvent.change(screen.getByLabelText('创建时间起'), { target: { value: '2026-11-01 00:00:00' } })
-    fireEvent.change(screen.getByLabelText('创建时间止'), { target: { value: '2026-11-30 23:59:59' } })
-    fireEvent.click(screen.getByRole('button', { name: '查询' }))
-    await waitFor(() => {
-      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
-      expect(call?.applyTimeStart).toBe('2026-11-01 00:00:00')
-      expect(call?.applyTimeEnd).toBe('2026-11-30 23:59:59')
-    })
+    expect((screen.getAllByLabelText('检查时间条件')[0] as HTMLInputElement).value).toBe(today)
   })
 
   it('saved searches persist, apply, and the default auto-applies on mount', async () => {
@@ -1314,6 +1309,171 @@ describe('wide state + saved searches (us-registration-redesign batches 3-4)', (
     expect(JSON.parse(localStorage.getItem('us-registration.columns') ?? '{}')).toMatchObject({
       createTime: true, // the first toggle HIDES the column
     })
+  })
+})
+
+describe('wide query zone two-layer rework (us-registration-wide-web batch 1)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    useAuthStore.getState().setSession({ perms: FULL_PERMS })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
+      { id: 1, name: '1 号诊室' },
+      { id: 2, name: '2 号诊室' },
+    ])
+    localStorage.setItem('us-last-room', '2')
+    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === 1023) {
+        return [
+          { code: 1, value: '门诊' },
+          { code: 2, value: '住院' },
+          { code: 3, value: '急诊' },
+          { code: 4, value: '体检' },
+        ]
+      }
+      if (catalId === 1031) {
+        return [
+          { code: 103101, value: '已登记', tag: 'blue' },
+          { code: 103102, value: '检查中', tag: 'amber' },
+          { code: 103103, value: '诊断中', tag: 'amber' },
+          { code: 103104, value: '已完成', tag: 'green' },
+          { code: 103105, value: '已打印', tag: 'green' },
+          { code: 103106, value: '已取消', tag: 'gray' },
+        ]
+      }
+      return []
+    })
+    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
+      records: US_ITEMS,
+      total: US_ITEMS.length,
+      size: 20,
+      current: 1,
+      pages: 1,
+    } as never)
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
+      pageFixture([
+        orderView({ orderId: 11, status: 'REGISTERED' }),
+        orderView({ orderId: 12, status: 'REGISTERED', accessionNo: 'US26000002' }),
+      ]) as never,
+    )
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue(ZERO_COUNTS)
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([])
+  })
+
+  /** The wide-state mount: render, wait for the seed, toggle to the wide state. */
+  async function openQueryZone() {
+    renderPage()
+    await screen.findAllByLabelText('日期导航')
+    fireEvent.click(screen.getByLabelText('工作台切换'))
+    await screen.findByText(/更多条件/)
+  }
+
+  /** The house range commit: open the panel (mouseDown + focus — jsdom needs the
+   *  focus event for the range picker to activate), type both ISO dates, Enter each. */
+  function commitRange(startIso: string, endIso: string) {
+    const [startInput, endInput] = screen.getAllByLabelText('检查时间条件') as HTMLInputElement[]
+    fireEvent.mouseDown(startInput)
+    fireEvent.focus(startInput)
+    fireEvent.change(startInput, { target: { value: startIso } })
+    fireEvent.keyDown(startInput, { key: 'Enter', keyCode: 13 })
+    fireEvent.change(endInput, { target: { value: endIso } })
+    fireEvent.keyDown(endInput, { key: 'Enter', keyCode: 13 })
+  }
+
+  it('the 常驻 row renders the three keys + the fixed button slots; 更多条件 swaps the extra row without moving the buttons', async () => {
+    await openQueryZone()
+    expect(screen.getAllByLabelText('检查时间条件')).toHaveLength(2)
+    expect(screen.getByLabelText('患者姓名条件')).toBeInTheDocument()
+    expect(screen.getByLabelText('检查号条件')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '查询' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重置条件' })).toBeInTheDocument()
+    expect(screen.getByLabelText('我的查询')).toBeInTheDocument()
+    // collapsed: the five extra keys hidden (the two selects ride role queries —
+    // the antd Select puts aria-label on BOTH the root and the inner input)
+    expect(screen.queryByLabelText('影像号条件')).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: '患者类型条件' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: '检查室条件' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('项目名称条件')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('就诊卡号条件')).not.toBeInTheDocument()
+    const queryBtn = screen.getByRole('button', { name: '查询' })
+    const resetBtn = screen.getByRole('button', { name: '重置条件' })
+    fireEvent.click(screen.getByLabelText('更多条件'))
+    // expanded: the five extras show (影像号/患者类型/检查室/检查项目/就诊卡号)
+    expect(screen.getByLabelText('影像号条件')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '患者类型条件' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '检查室条件' })).toBeInTheDocument()
+    expect(screen.getByLabelText('项目名称条件')).toBeInTheDocument()
+    expect(screen.getByLabelText('就诊卡号条件')).toBeInTheDocument()
+    // collapsing does not move the buttons: the SAME DOM nodes persist in the row
+    fireEvent.click(screen.getByLabelText('更多条件'))
+    expect(screen.queryByLabelText('影像号条件')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '查询' })).toBe(queryBtn)
+    expect(screen.getByRole('button', { name: '重置条件' })).toBe(resetBtn)
+  })
+
+  it('the range picker defaults to today; a committed pair fires the full-day bounds; a preset sets the range', async () => {
+    await openQueryZone()
+    const today = dayjs().format('YYYY-MM-DD')
+    const [startInput, endInput] = screen.getAllByLabelText('检查时间条件') as HTMLInputElement[]
+    // the value defaults to TODAY (the shared date state feeds the wide picker)
+    expect(startInput.value).toBe(today)
+    expect(endInput.value).toBe(today)
+    // picking/entering a day pair fires the query with the completed bounds
+    commitRange('2026-11-01', '2026-11-03')
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.applyTimeStart).toBe('2026-11-01 00:00:00')
+      expect(call?.applyTimeEnd).toBe('2026-11-03 23:59:59')
+    })
+    // the preset click (昨天) sets the range accordingly
+    const reopen = screen.getAllByLabelText('检查时间条件')[0]
+    fireEvent.mouseDown(reopen)
+    fireEvent.focus(reopen)
+    fireEvent.click(await screen.findByText('昨天'))
+    const yesterday = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.applyTimeStart).toBe(`${yesterday} 00:00:00`)
+      expect(call?.applyTimeEnd).toBe(`${yesterday} 23:59:59`)
+    })
+    expect((screen.getAllByLabelText('检查时间条件')[0] as HTMLInputElement).value).toBe(yesterday)
+  })
+
+  it('setting 检查室 rides roomId (number) into the page query', async () => {
+    await openQueryZone()
+    fireEvent.click(screen.getByLabelText('更多条件'))
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: '检查室条件' }))
+    fireEvent.click(await pickOption('2 号诊室'))
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.roomId).toBe(2)
+    })
+  })
+
+  it('重置 clears the extra keys and restores the default-today range', async () => {
+    await openQueryZone()
+    fireEvent.click(screen.getByLabelText('更多条件'))
+    fireEvent.change(screen.getByLabelText('影像号条件'), { target: { value: 'P00000100' } })
+    fireEvent.change(screen.getByLabelText('就诊卡号条件'), { target: { value: 'CARD-9' } })
+    commitRange('2026-11-01', '2026-11-03')
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.applyTimeStart).toBe('2026-11-01 00:00:00')
+    })
+    fireEvent.click(screen.getByRole('button', { name: '重置条件' }))
+    const today = dayjs().format('YYYY-MM-DD')
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.patientId).toBe('')
+      expect(call?.cardNo).toBe('')
+      expect(call?.roomId).toBeUndefined()
+      // the range restores the default-today bounds (the shared date state untouched)
+      expect(call?.applyTimeStart).toBe(`${today} 00:00:00`)
+      expect(call?.applyTimeEnd).toBe(`${today} 23:59:59`)
+    })
+    // the picker redisplays the default-today pair
+    expect((screen.getAllByLabelText('检查时间条件')[0] as HTMLInputElement).value).toBe(today)
   })
 })
 
