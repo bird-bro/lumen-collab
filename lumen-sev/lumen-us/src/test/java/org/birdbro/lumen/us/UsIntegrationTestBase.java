@@ -89,6 +89,11 @@ public abstract class UsIntegrationTestBase {
     @org.springframework.boot.test.mock.mockito.MockBean
     protected org.birdbro.lumen.feign.system.SystemRoomApi systemRoomApi;
 
+    /** The user-directory internal client (us-order-registrar-column): the registrar
+     * name read joins the ONE-context seam family - every suite shares the mock. */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
+
     @org.junit.jupiter.api.BeforeEach
     void stubFeignCounterparties() {
         java.util.concurrent.atomic.AtomicInteger seq = STUB_SEQ;

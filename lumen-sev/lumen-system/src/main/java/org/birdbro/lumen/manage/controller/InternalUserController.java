@@ -1,0 +1,43 @@
+package org.birdbro.lumen.manage.controller;
+
+import java.util.List;
+
+import org.birdbro.lumen.manage.dto.UserInternalSummary;
+import org.birdbro.lumen.manage.service.UserInfoService;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import io.swagger.annotations.ApiOperation;
+
+/**
+ * The INTERNAL user-directory read (us-order-registrar-column task 1.2; spec delta
+ * us-station "Registration Surface" registrarName) - the machine-facing users family
+ * for service-to-service consumers (the US station's 检查医生 column reads the order's
+ * create_by registrar name). Sits OUTSIDE the JWT permission gates (the permit-all
+ * list) and behind the shared {@code X-Internal-Key} interceptor (the
+ * {@code InternalRoomController} family precedent - registered by the NEW
+ * {@code InternalUserApiWebConfig}, a MANAGE-DOMAIN configurer, NOT an edit of the
+ * room configurer nor the copied framework WebMvcConfig); the console user endpoints
+ * are UNTOUCHED and stay JWT + perm gated. Payloads ride the unified envelope via the
+ * copied {@code GlobalResponseAdvice} (the {@code R<...>} wire shape the Feign clients
+ * read).
+ *
+ * @author birdbro
+ */
+@RestController
+@RequestMapping("/api/v1/system/internal/users")
+public class InternalUserController {
+
+    @Autowired
+    private UserInfoService userInfoService;
+
+    @ApiOperation("用户姓名批量解析（内部服务专用，X-Internal-Key 门控；缺失/已删 uid 省略）")
+    @GetMapping("/list")
+    public List<UserInternalSummary> list(@RequestParam("ids") List<Integer> ids) {
+        return userInfoService.listInternalByIds(ids);
+    }
+}

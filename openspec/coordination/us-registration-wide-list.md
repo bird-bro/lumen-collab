@@ -81,3 +81,19 @@ Single source of truth for cross-stack contracts (per-stack proposals reference 
 | `us-registration-wide-web` | lumen-web | wide-state query zone / 9-column rework / column-settings drag / my-queries popover / icon system |
 
 Order: backend first (the frontend builds against the real API); archive gated on both verify PASS.
+
+## Amendment — 2026-11-30 (the user's visual review of the wide list)
+
+- **横向滚动 + 操作列钉右** (RCP `fixed: 'right'` pattern): data columns carry min-widths,
+  the table scrolls horizontally, the ops column pins sticky-right with an opaque backdrop.
+- **EIS 列序 + 检查项目收窄**: the 检查医生 column reads the order's create_by registrar
+  (backend change `us-order-registrar-column`: the add-only SystemUserApi + the system
+  internal user read + the batched VO join); the 报告医生/报告时间 placeholders render "—"
+  until the report workflow proposal lands their data source. **The 2026-11-27 verdict
+  (report pairs stay out of the registration wide table) is OVERRIDDEN by the user's
+  review** — the columns ride EIS's positions as placeholders.
+- **宽表内编辑不切换** (user 拍板: RCP 同款抽屉): the wide state's 修改 opens the 1200px
+  edit drawer; the workbench form's editable sections extract into a shared surface (the
+  compact bench keeps in-place editing; us-order-edit PUT/lock semantics byte-preserved).
+- Registry: + `us-order-registrar-column` (backend); `us-registration-wide-web` batches
+  7-8 absorb the frontend rework (the verify.md credential regenerates after).

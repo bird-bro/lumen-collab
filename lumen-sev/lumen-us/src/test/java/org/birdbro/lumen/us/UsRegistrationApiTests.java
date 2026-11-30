@@ -1000,6 +1000,42 @@ class UsRegistrationApiTests extends UsApiTestBase {
     }
 
     @Test
+    void pageRowsCarryTheRegistrarDisplayName() throws Exception {
+        // us-order-registrar-column task 2.1: the 检查医生 column's data source - the
+        // row's create_by uid resolved through ONE batched internal-directory call per
+        // page; an unresolvable uid degrades to a null name (the em dash), never a
+        // failed page; the meter call stays row-free
+        long ts = stamp();
+        int orderId = createOrder("us3登记医生" + ts);
+        Integer registrarUid = jdbcTemplate.queryForObject(
+                "SELECT create_by FROM exam_order WHERE id = ?", Integer.class, orderId);
+        when(systemUserApi.listInternalByIds(any()))
+                .thenReturn(org.birdbro.common.core.R.ofSuccess(java.util.List.of(
+                        org.birdbro.lumen.feign.system.UserInternalSummary.builder()
+                                .id(registrarUid).name("登记医生甲" + ts).build())));
+
+        JsonNode page = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100", null, fullPermToken()));
+        JsonNode row = findRecordByOrderId(page, orderId);
+        assertNotNull(row, "the created order rides the page");
+        assertEquals("登记医生甲" + ts, row.path("registrarName").asText(null),
+                "the registrar display name rides the page row");
+        org.mockito.Mockito.verify(systemUserApi, org.mockito.Mockito.times(1))
+                .listInternalByIds(any());
+
+        // the degraded band: an empty directory answer (the fallback shape) leaves the
+        // name null - the page NEVER fails on an unresolvable uid
+        when(systemUserApi.listInternalByIds(any()))
+                .thenReturn(org.birdbro.common.core.R.ofSuccess(java.util.Collections.emptyList()));
+        JsonNode degraded = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100", null, fullPermToken()));
+        JsonNode degradedRow = findRecordByOrderId(degraded, orderId);
+        assertNotNull(degradedRow, "the degraded page still returns the row");
+        assertTrue(degradedRow.path("registrarName").isNull(),
+                "an unresolvable registrar renders null (the frontend em dash)");
+    }
+
+    @Test
     void statusCountsRespectTheFilters() throws Exception {
         String marker = "us3计数" + stamp();
         // the snapshot name is the DELIVERED archive name - the name-filtered half

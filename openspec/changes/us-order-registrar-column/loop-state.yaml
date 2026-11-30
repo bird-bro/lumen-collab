@@ -1,0 +1,11 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: proposing
+change: us-order-registrar-column
+execution_mode: SDD
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: cfe4628a24928423cd42733994723df4f2878fd2cd4e79e8250f7e8622db12bf
+execution_mode: Batch Inline
+workflow_mode: full
+phase: applying

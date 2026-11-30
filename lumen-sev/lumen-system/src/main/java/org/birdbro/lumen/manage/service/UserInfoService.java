@@ -108,4 +108,18 @@ public interface UserInfoService {
      * @return {@code Boolean.TRUE} (envelope {@code "200"})
      */
     Boolean deleteUser(Integer userId);
+
+    /**
+     * Resolves the given uids to their display names as the slim
+     * {@link UserInternalSummary} rows (us-order-registrar-column task 1.2) - the
+     * machine-facing read behind the {@code InternalUserController} (X-Internal-Key
+     * family; the console user endpoints stay JWT + perm gated and are NOT this).
+     * Missing/deleted uids are OMITTED (the unresolvable registrar degrades downstream
+     * to a null name, never a failed page); the caller passes the page's DISTINCT
+     * create_by set so the station resolves a whole page in ONE call.
+     *
+     * @param ids the uids to resolve
+     * @return the slim rows for the resolvable ids (empty when none resolve)
+     */
+    List<org.birdbro.lumen.manage.dto.UserInternalSummary> listInternalByIds(List<Integer> ids);
 }

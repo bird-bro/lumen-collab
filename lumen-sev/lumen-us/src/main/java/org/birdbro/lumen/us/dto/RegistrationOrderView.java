@@ -80,6 +80,9 @@ public class RegistrationOrderView {
     @ApiModelProperty("检查室名称（读取时按站内目录 join；目录缺失/房间已删回 null）")
     private String roomName;
 
+    @ApiModelProperty("检查医生（登记人姓名，create_by 经系统内部用户目录批量解析；不可解析为 null，前端渲染 —）")
+    private String registrarName;
+
     // ---- the 1:1 US extension ----
 
     @ApiModelProperty("妊娠状态（US 扩展，无行时为 null）")

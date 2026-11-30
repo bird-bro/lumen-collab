@@ -77,6 +77,11 @@ security:
     # the console /org-rooms endpoints stay JWT + system:room:* gated).
     - /api/v1/system/internal/org-rooms/list
     - /api/v1/system/internal/org-rooms/*
+    # The INTERNAL user-directory read (us-order-registrar-column): the station's
+    # 检查医生 column resolves the order's create_by registrar name - exempt from
+    # user-token auth, guarded by the X-Internal-Key interceptor (the org-rooms
+    # family precedent; the console user endpoints stay JWT + perm gated).
+    - /api/v1/system/internal/users/list
     # The SM2 public-key distribution for password transport encryption (coordinate D3):
     # the login page must fetch the key BEFORE it can produce a login body, so the key
     # endpoint is anonymous like /login itself.

@@ -153,6 +153,15 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     @Autowired
     private ExamOrderAmendmentService examOrderAmendmentService;
 
+    /**
+     * The user-directory internal client (us-order-registrar-column): the 检查医生
+     * column's data source. Additive DI (the house never-modify rule): the create-path
+     * constructor stays byte-identical, so this dependency rides an
+     * {@code @Autowired} field (the documented {@code LogController} precedent).
+     */
+    @Autowired
+    private org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
+
     @Override
     public PatientLookupResult resolveLookup(PatientResolveOrRegisterRequest query) {
         return patientRegistryPortAdapter.lookup(query);
@@ -423,8 +432,8 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                         .stream()
                         .collect(Collectors.toMap(UsRegistrationExt::getOrderId,
                                 Function.identity()));
-        return applyRoomNames(
-                orders.convert(order -> toView(order, extByOrderId.get(order.getId()))));
+        return applyRegistrarNames(applyRoomNames(
+                orders.convert(order -> toView(order, extByOrderId.get(order.getId())))));
     }
 
     /**
@@ -455,6 +464,42 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         views.getRecords().forEach((view) -> {
             if (view.getRoomId() != null) {
                 view.setRoomName(nameByRoomId.get(view.getRoomId()));
+            }
+        });
+        return views;
+    }
+
+    /**
+     * The read-time registrar-name join (us-order-registrar-column): the 检查医生
+     * column reads the order's {@code create_by} registrar through the system user
+     * directory — ONE batched call resolves the whole page's DISTINCT uid set (the
+     * room-name join precedent; never one call per row). The degraded bands (a page of
+     * legacy rows, the fallback's honest empty list, a null envelope) leave the names
+     * null — the UI renders '—' and never guesses; the page NEVER fails on an
+     * unresolvable uid.
+     */
+    private IPage<RegistrationOrderView> applyRegistrarNames(IPage<RegistrationOrderView> views) {
+        List<Integer> uids = views.getRecords().stream()
+                .map(RegistrationOrderView::getCreateBy)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (CollUtil.isEmpty(uids)) {
+            return views;
+        }
+        org.birdbro.common.core.R<List<org.birdbro.lumen.feign.system.UserInternalSummary>> answer =
+                systemUserApi.listInternalByIds(uids);
+        if (answer == null || CollUtil.isEmpty(answer.getData())) {
+            return views;
+        }
+        Map<Integer, String> nameByUid = answer.getData().stream()
+                .collect(Collectors.toMap(
+                        org.birdbro.lumen.feign.system.UserInternalSummary::getId,
+                        org.birdbro.lumen.feign.system.UserInternalSummary::getName,
+                        (first, second) -> first));
+        views.getRecords().forEach((view) -> {
+            if (view.getCreateBy() != null) {
+                view.setRegistrarName(nameByUid.get(view.getCreateBy()));
             }
         });
         return views;

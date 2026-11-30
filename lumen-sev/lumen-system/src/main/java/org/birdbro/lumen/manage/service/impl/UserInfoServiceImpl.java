@@ -397,4 +397,26 @@ public class UserInfoServiceImpl implements UserInfoService {
         item.setUid(user.getId());
         return item;
     }
+
+    @Override
+    public List<org.birdbro.lumen.manage.dto.UserInternalSummary> listInternalByIds(
+            List<Integer> ids) {
+        // us-order-registrar-column task 1.2: the slim {id, name} projection over the
+        // LIVE rows only - a missing/logically-deleted uid is OMITTED (the unresolvable
+        // registrar degrades downstream to a null name, never a failed page); Hutool
+        // CollUtil guards the empty call (the baseMapper select never fires)
+        if (cn.hutool.core.collection.CollUtil.isEmpty(ids)) {
+            return Collections.emptyList();
+        }
+        List<UserInfo> users = userInfoMapper.selectList(
+                new LambdaQueryWrapper<UserInfo>()
+                        .select(UserInfo::getId, UserInfo::getName)
+                        .in(UserInfo::getId, ids));
+        return users.stream()
+                .map(user -> org.birdbro.lumen.manage.dto.UserInternalSummary.builder()
+                        .id(user.getId())
+                        .name(user.getName())
+                        .build())
+                .collect(Collectors.toList());
+    }
 }
