@@ -91,6 +91,16 @@ const DEFAULT_STATUS_FILTER: UsOrderStatus[] = ['REGISTERED']
 // the machine's cancelable set (the six-state edges: CANCELLED fires from the three
 // live states; COMPLETED/PRINTED/CANCELLED rows render stateless)
 const LIVE_STATES: UsOrderStatus[] = ['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS']
+// ── the chip-bounded rail width (us-rail-chip-bounded-width, user ruling 2026-11-30) ──
+// The six status chips' wrap behavior is the compact rail's width governor: the
+// FLOOR is the 3-per-row × 2-rows width (~392 at 3-digit counts → 400), the CEILING
+// on ≥1920px viewports is the six-chips-one-line width (~768 → 780; the bench keeps
+// the reclaimed width), and narrower viewports keep the legacy 480 cap. The query
+// string is EXPORTED — the tests stub matchMedia against the same token.
+export const RAIL_WIDE_MEDIA_QUERY = '(min-width: 1920px)'
+const RAIL_MIN_WIDTH = 400
+const RAIL_MAX_WIDTH_WIDE = 780
+const RAIL_MAX_WIDTH_DEFAULT = 480
 const PREGNANCY_DISABLE_VALUES = ['未孕', '未知']
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
@@ -321,6 +331,16 @@ export default function UsRegistrationPage() {
   const [messageApi, contextHolder] = message.useMessage()
 
   const [mode, setMode] = useState<'compact' | 'wide'>('compact')
+  // the wide-viewport cap (us-rail-chip-bounded-width D2): the initializer reads the
+  // media query once; the effect subscribes `change` so a window dragged across
+  // monitors flips the cap live (no reload)
+  const [wideViewport, setWideViewport] = useState(() => window.matchMedia(RAIL_WIDE_MEDIA_QUERY).matches)
+  useEffect(() => {
+    const mql = window.matchMedia(RAIL_WIDE_MEDIA_QUERY)
+    const onChange = (event: MediaQueryListEvent) => setWideViewport(event.matches)
+    mql.addEventListener('change', onChange)
+    return () => mql.removeEventListener('change', onChange)
+  }, [])
   const [rows, setRows] = useState<UsOrderView[]>([])
   const [total, setTotal] = useState(0)
   const [pageNum, setPageNum] = useState(1)
@@ -1691,6 +1711,7 @@ export default function UsRegistrationPage() {
       <div style={{ display: 'flex', gap: 8, alignItems: 'stretch', flex: 1, minHeight: 0 }}>
         {/* ── the rail card: BOTH states live here (compact grid / expanded xtable) ── */}
         <div
+          data-rail-card
           style={{
             background: token.colorBgContainer,
             border: `1px solid ${line}`,
@@ -1700,8 +1721,10 @@ export default function UsRegistrationPage() {
             position: 'relative',
             flex: mode === 'wide' ? '1 1 0%' : '1 0 30%',
             width: mode === 'wide' ? 'auto' : undefined,
-            minWidth: mode === 'wide' ? 0 : 340,
-            maxWidth: mode === 'wide' ? undefined : 480,
+            // the chip-bounded bounds (us-rail-chip-bounded-width): the wide-list
+            // ternaries win (D4); the cap rides the live wideViewport flip
+            minWidth: mode === 'wide' ? 0 : RAIL_MIN_WIDTH,
+            maxWidth: mode === 'wide' ? undefined : wideViewport ? RAIL_MAX_WIDTH_WIDE : RAIL_MAX_WIDTH_DEFAULT,
             display: 'flex',
             flexDirection: 'column',
           }}

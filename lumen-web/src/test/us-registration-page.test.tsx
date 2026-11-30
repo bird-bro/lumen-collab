@@ -1,9 +1,9 @@
-import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider, theme } from 'antd'
 import dayjs from 'dayjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import UsRegistrationPage, { diffYmd } from '@/pages/us/registration'
+import UsRegistrationPage, { diffYmd, RAIL_WIDE_MEDIA_QUERY } from '@/pages/us/registration'
 import * as usOrdersApi from '@/api/us-orders'
 import type { UsOrderStatus, UsOrderView } from '@/api/us-orders'
 import * as examItemApi from '@/api/exam-item'
@@ -3304,5 +3304,104 @@ describe('wide horizontal scroll + pinned ops + EIS columns (us-registration-wid
     }
     // the batch-3 invariant holds through the pin: the ops column never joins
     expect(document.querySelector('.clist [data-col="ops"]')).toBeNull()
+  })
+})
+
+describe('compact rail width bounds (us-rail-chip-bounded-width)', () => {
+  // The chip-bounded governor (user ruling 2026-11-30): the six status chips'
+  // wrap behavior defines BOTH rail bounds — floor 400 = 3-per-row × 2 rows,
+  // cap 780 = six chips on ONE line at ≥1920px viewports (else the legacy 480).
+  // jsdom has no layout, so the honest check is the inline style on the
+  // data-rail-card anchor; the media seam is stubbed per case (setup.ts's stub
+  // is writable) and restored in afterEach — every OTHER query keeps the
+  // matches:false shape so antd's ResponsiveObserver renders its usual tier.
+  const originalMatchMedia = window.matchMedia
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia
+  })
+
+  function stubRailMedia(matches: boolean) {
+    const listeners = new Set<(event: MediaQueryListEvent) => void>()
+    const wideMql = {
+      matches,
+      media: RAIL_WIDE_MEDIA_QUERY,
+      onchange: null,
+      addEventListener: (type: string, cb: (event: MediaQueryListEvent) => void) => {
+        if (type === 'change') listeners.add(cb)
+      },
+      removeEventListener: (type: string, cb: (event: MediaQueryListEvent) => void) => {
+        if (type === 'change') listeners.delete(cb)
+      },
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    }
+    const plain = (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false,
+    })
+    window.matchMedia = ((query: string) =>
+      query === RAIL_WIDE_MEDIA_QUERY ? wideMql : plain(query)) as typeof window.matchMedia
+    return {
+      flip(next: boolean) {
+        wideMql.matches = next
+        for (const cb of listeners) cb({ matches: next } as MediaQueryListEvent)
+      },
+    }
+  }
+
+  const railCard = () =>
+    screen.getByLabelText('工作台切换').closest('[data-rail-card]') as HTMLElement
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    useAuthStore.getState().setSession({ perms: FULL_PERMS })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
+      { id: 1, name: '1 号诊室' },
+      { id: 2, name: '2 号诊室' },
+    ])
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
+      pageFixture([orderView({ orderId: 91, status: 'REGISTERED' })]) as never,
+    )
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS, REGISTERED: 1 })
+    vi.mocked(usOrdersApi.listSlotOptions).mockResolvedValue({ configured: false, slots: [] })
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([])
+    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({ records: [], total: 0, size: 20, current: 1, pages: 1 } as never)
+    vi.mocked(dictsApi.fetchDictItemsById).mockResolvedValue([])
+  })
+
+  it('the compact floor is 400 and the default cap stays 480 (narrow viewport)', async () => {
+    stubRailMedia(false)
+    renderPage()
+    const rail = railCard()
+    expect(rail.style.minWidth).toBe('400px')
+    expect(rail.style.maxWidth).toBe('480px')
+  })
+
+  it('the cap widens to 780 on a ≥1920px viewport (six chips on one line)', async () => {
+    stubRailMedia(true)
+    renderPage()
+    const rail = railCard()
+    expect(rail.style.maxWidth).toBe('780px')
+    expect(rail.style.minWidth).toBe('400px')
+  })
+
+  it('the cap flips LIVE across the 1920px boundary (no remount)', async () => {
+    const media = stubRailMedia(false)
+    renderPage()
+    const rail = railCard()
+    expect(rail.style.maxWidth).toBe('480px')
+    act(() => media.flip(true))
+    expect(rail.style.maxWidth).toBe('780px')
+    act(() => media.flip(false))
+    expect(rail.style.maxWidth).toBe('480px')
+    expect(rail.style.minWidth).toBe('400px')
   })
 })
