@@ -880,6 +880,21 @@ class UsRegistrationApiTests extends UsApiTestBase {
                 null, fullPermToken()));
         assertNotNull(findRecordByOrderId(bySourceEmpty, orderId),
                 "an EMPTY patientSource applies no source condition");
+
+        // the meter narrows identically under the source IN-set (the shared builder
+        // parity; the marker makes the count exact)
+        JsonNode meterSource = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/status-counts?patientName=" + "us3快照条件" + ts
+                        + "&patientSource=体检",
+                null, fullPermToken()));
+        assertEquals(1L, meterSource.path("data").path("REGISTERED").asLong(-1),
+                "the meter counts the 体检 order under the source IN-set (parity)");
+        JsonNode meterSourceMiss = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/status-counts?patientName=" + "us3快照条件" + ts
+                        + "&patientSource=门诊",
+                null, fullPermToken()));
+        assertEquals(0L, meterSourceMiss.path("data").path("REGISTERED").asLong(-1),
+                "the meter narrows to zero under a non-matching source set (parity)");
     }
 
     @Test
@@ -1201,6 +1216,18 @@ class UsRegistrationApiTests extends UsApiTestBase {
                 null, fullPermToken()));
         assertNotNull(findRecordByOrderId(startOnly, wellFormed),
                 "a start-only range still matches the well-formed row");
+        JsonNode endOnly = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100"
+                        + "&hisApplyTimeEnd=2026-11-26 23:59:59",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(endOnly, wellFormed),
+                "an end-only range still matches the well-formed row (the <= bind)");
+        JsonNode endBefore = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100"
+                        + "&hisApplyTimeEnd=2026-11-25 23:59:59",
+                null, fullPermToken()));
+        assertNull(findRecordByOrderId(endBefore, wellFormed),
+                "an end BEFORE the row's day does not match");
 
         // the meter narrows identically (the shared builder parity; the marker makes
         // the count exact)
@@ -1218,6 +1245,42 @@ class UsRegistrationApiTests extends UsApiTestBase {
                 null, fullPermToken()));
         assertEquals(0L, meterOut.path("data").path("REGISTERED").asLong(-1),
                 "the meter narrows to zero outside the range (parity)");
+    }
+
+    @Test
+    void hisApplyTimeCastNeverThrowsOnCalendarInvalidDates() throws Exception {
+        // batch-1 review (design D3 round-trip hardening): the bare shape regex admits
+        // calendar-invalid dates (2026-13-01, 2026-02-31) whose ::date cast THROWS -
+        // an HTTP 500 breaks the delta's "the cast never errors" clause. The hardened
+        // shape (to_date is lenient - overflow ROLLS; the to_char round-trip equality
+        // rejects every rolled date) makes invalid rows silently exclude and the query
+        // answer the 200 envelope
+        String markerOk = "us3申请日历甲" + stamp();
+        String markerM1 = "us3申请日历乙" + stamp();
+        String markerM2 = "us3申请日历丙" + stamp();
+        int wellFormed = createOrderWithArchivedNameAndExt(markerOk,
+                "门诊内科", "李临床", "2026-11-26 10:00:00");
+        int month13 = createOrderWithArchivedNameAndExt(markerM1,
+                "急诊科", "王临床", "2026-13-01 10:00:00");
+        int feb31 = createOrderWithArchivedNameAndExt(markerM2,
+                "健康管理科", "赵体检", "2026-02-31 09:30:00");
+
+        JsonNode wide = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100"
+                        + "&hisApplyTimeStart=2000-01-01 00:00:00"
+                        + "&hisApplyTimeEnd=2099-12-31 23:59:59",
+                null, fullPermToken()));
+        assertEquals("200", wide.path("code").asText(),
+                "the cast never errors: the range query over calendar-invalid "
+                        + "apply_time rows answers the 200 envelope, never 500: " + wide);
+        assertNotNull(findRecordByOrderId(wide, wellFormed),
+                "the well-formed row still matches");
+        assertNull(findRecordByOrderId(wide, month13),
+                "2026-13-01 rolls under the lenient cast - the round-trip rejects it "
+                        + "(silently excluded)");
+        assertNull(findRecordByOrderId(wide, feb31),
+                "2026-02-31 rolls under the lenient cast - the round-trip rejects it "
+                        + "(silently excluded)");
     }
 
     @Test
@@ -1454,7 +1517,10 @@ class UsRegistrationApiTests extends UsApiTestBase {
     @Test
     void modalityReachesTheIssuerPortAndPersistsInTheExamItemsJsonb() throws Exception {
         // spec us-station "Modality reaches the issuer port": a create body whose first
-        // item reference carries modality US issues the 登记号 family WITH that token
+        // item reference carries modality US issues the 检查号 family WITH that token
+        // (the kernel's EIS-alignment ruling 2026-11-30: 申请单号 and 检查号 are two
+        // families - the accession family is 检查号; the lumen-us assertion follows the
+        // kernel literal)
         // through the number contract AND stores the item refs with the modality intact
         int stubUid = STUB_UID_BASE + 601;
         when(patientApi.resolveOrRegister(any())).thenReturn(org.birdbro.common.core.R.ofSuccess(
@@ -1496,8 +1562,10 @@ class UsRegistrationApiTests extends UsApiTestBase {
         // the port received the family + the first item's token TOGETHER
         NumberIssueRequest request = issued.get();
         assertNotNull(request, "the create path called the number-issue contract");
-        assertEquals("登记号", request.getRuleType(),
-                "the kernel picks the accession family (the adapter never does)");
+        assertEquals("检查号", request.getRuleType(),
+                "the kernel picks the accession family (the adapter never does; the "
+                        + "kernel's EIS-alignment ruling 2026-11-30 renames the accession "
+                        + "family 登记号 -> 检查号)");
         assertEquals("US", request.getModality(),
                 "the first item's modality token reaches the issuer port verbatim");
 
