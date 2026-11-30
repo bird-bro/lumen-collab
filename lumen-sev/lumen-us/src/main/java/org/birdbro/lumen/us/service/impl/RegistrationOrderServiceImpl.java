@@ -530,13 +530,32 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     }
 
     /**
+     * The ext reach for the 申请时间 date-level cast (us-order-query-extend-2): a 1:1
+     * EXISTS over us_registration_ext (order_id is the PK), regex-guarded so ONLY rows
+     * whose apply_time BEGINS with a well-formed {@code yyyy-MM-dd} date ever reach the
+     * {@code ::date} cast - a null, blank, or malformed value fails the guard and the
+     * row silently excludes (the cast never errors). The constant carries everything up
+     * to the comparison operator; the caller appends the bound ({@code BETWEEN}/{@code
+     * >=}/{@code <=}) and closes the EXISTS.
+     */
+    private static final String HIS_APPLY_DATE_REACH =
+            "EXISTS (SELECT 1 FROM us_registration_ext e WHERE e.order_id = exam_order.id"
+            + " AND e.apply_time ~ '^\\d{4}-\\d{2}-\\d{2}'"
+            + " AND SUBSTRING(e.apply_time FROM 1 FOR 10)::date";
+
+    /**
      * The wide-table predicate builder (design D4 - the 拍板 03-B RCP∪EIS union; widened by
-     * us-order-query-extend 拍板 04/05): status multi-select IN, accession/name LIKE, the
-     * three EXACT jsonb snapshot conditions, the per-element exam-item name fuzzy, the
-     * 检查室 exact condition (room_id), and the time range bound on the exam-time anchor
+     * us-order-query-extend 拍板 04/05 and us-order-query-extend-2): status multi-select
+     * IN, accession/name LIKE, the patient-id EXACT / patient-source IN / card-no EXACT
+     * jsonb snapshot conditions, the per-element exam-item name fuzzy, the 检查室
+     * multi-select IN-set (room_id), the 检查时间 range bound on the exam-time anchor
      * COALESCE(booking_time, create_time) — 现场单 anchor the registration moment,
-     * 预登记单 anchor their booked slot (到日出现在当日列表). The params keep their names.
-     * Shared by the page and the status meter so the chips always match the list.
+     * 预登记单 anchor their booked slot (到日出现在当日列表), the 登记时间 range bounding
+     * create_time, the 报告医生/报告时间 truthful-empty placeholders (an honest 1 = 0
+     * until the report-workflow proposal lands the report source), the 申请时间
+     * date-level cast range over the ext apply_time free text, and the 申请医生/申请科室
+     * contains filters over the ext columns. The params keep their names; every new key
+     * rides THIS builder so the page and the status meter always match.
      */
     private com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ExamOrder> appendWideConditions(
             com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ExamOrder> wrapper,
@@ -560,18 +579,23 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                         "%" + query.getPatientName() + "%")
                 .apply(StrUtil.isNotBlank(query.getPatientId()),
                         "patient_snapshot->>'patId' = {0}", query.getPatientId())
-                .apply(StrUtil.isNotBlank(query.getPatientSource()),
-                        "patient_snapshot->>'patientSource' = {0}", query.getPatientSource())
+                // us-order-query-extend-2: the patient-source condition widens to the
+                // multi-select IN-set over the snapshot key (any listed source matches;
+                // the one-element scalar survives as the wire-compat case)
+                .in(CollUtil.isNotEmpty(query.getPatientSource()),
+                        "patient_snapshot->>'patientSource'", query.getPatientSource())
                 .apply(StrUtil.isNotBlank(query.getCardNo()),
                         "patient_snapshot->>'cardNo' = {0}", query.getCardNo())
                 .apply(StrUtil.isNotBlank(query.getExamItemName()),
                         "EXISTS (SELECT 1 FROM jsonb_array_elements(exam_items) e"
                         + " WHERE e->>'itemName' LIKE {0})",
                         "%" + query.getExamItemName() + "%")
-                // us-order-query-extend 拍板 04-A: the 检查室 exact condition (null =
-                // no filter; legacy null-room rows simply never match a room-filtered
-                // query) - rides the same builder so the meter narrows with the list
-                .eq(query.getRoomId() != null, "room_id", query.getRoomId());
+                // us-order-query-extend 拍板 04-A widened in place by us-order-query-extend-2:
+                // the 检查室 MULTI-select IN-set (comma-joined binding; the one-element
+                // scalar is the wire-compat case; an absent/EMPTY set applies no filter,
+                // and legacy null-room rows never match a non-empty set) - rides the same
+                // builder so the meter narrows with the list
+                .in(CollUtil.isNotEmpty(query.getRoomId()), "room_id", query.getRoomId());
         // us-order-query-extend 拍板 05-A: the time range bounds the exam-time anchor
         // COALESCE(booking_time, create_time) - a 预登记单 anchors its booked slot (the
         // 到日出现在当日列表 promise), a 现场单 its registration moment; the param names
@@ -582,6 +606,49 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                         "COALESCE(booking_time, create_time) >= {0}", query.getApplyTimeStart())
                 .apply(query.getApplyTimeEnd() != null,
                         "COALESCE(booking_time, create_time) <= {0}", query.getApplyTimeEnd());
+        // us-order-query-extend-2: the 登记时间 range bounds create_time - the audit
+        // registration moment, independent of the 检查时间 anchor (the anchor keeps the
+        // applyTime* names; this family rides its own)
+        wrapper.apply(query.getCreateTimeStart() != null, "create_time >= {0}",
+                        query.getCreateTimeStart())
+                .apply(query.getCreateTimeEnd() != null, "create_time <= {0}",
+                        query.getCreateTimeEnd());
+        // us-order-query-extend-2 (占位定契约): the report params BIND but NO order
+        // carries a report source yet - a report-doctor or report-time condition
+        // truthfully matches ZERO rows (the honest empty match, never a silent no-op);
+        // the report-workflow proposal swaps THIS predicate onto the real columns with
+        // the same param names
+        wrapper.apply(StrUtil.isNotBlank(query.getReportDoc())
+                        || query.getReportTimeStart() != null
+                        || query.getReportTimeEnd() != null,
+                "1 = 0");
+        // us-order-query-extend-2: the 申请时间 range casts the ext apply_time varchar
+        // free text at DATE level - the first 10 regex-guarded characters only (V5
+        // ruling: the raw column has no parse policy; malformed/blank rows silently
+        // exclude and the cast never errors). The param family hisApply* - the
+        // applyTime* names stay owned by the 检查时间 anchor. A single-ended range
+        // binds only its end (the anchor's independence semantics).
+        if (query.getHisApplyTimeStart() != null && query.getHisApplyTimeEnd() != null) {
+            wrapper.apply(HIS_APPLY_DATE_REACH + " BETWEEN {0}::date AND {1}::date)",
+                    query.getHisApplyTimeStart(), query.getHisApplyTimeEnd());
+        } else if (query.getHisApplyTimeStart() != null) {
+            wrapper.apply(HIS_APPLY_DATE_REACH + " >= {0}::date)",
+                    query.getHisApplyTimeStart());
+        } else if (query.getHisApplyTimeEnd() != null) {
+            wrapper.apply(HIS_APPLY_DATE_REACH + " <= {0}::date)",
+                    query.getHisApplyTimeEnd());
+        }
+        // us-order-query-extend-2: the 申请医生/申请科室 conditions contain-match (LIKE)
+        // the ext varchar columns - HIS free text, the patient-name/exam-item precedent;
+        // an order without an ext row carries no HIS origin and never matches
+        wrapper.apply(StrUtil.isNotBlank(query.getHisApplyDoctor()),
+                        "EXISTS (SELECT 1 FROM us_registration_ext e"
+                        + " WHERE e.order_id = exam_order.id AND e.apply_doctor LIKE {0})",
+                        "%" + query.getHisApplyDoctor() + "%")
+                .apply(StrUtil.isNotBlank(query.getHisApplyDept()),
+                        "EXISTS (SELECT 1 FROM us_registration_ext e"
+                        + " WHERE e.order_id = exam_order.id AND e.apply_dept LIKE {0})",
+                        "%" + query.getHisApplyDept() + "%");
         return wrapper;
     }
 

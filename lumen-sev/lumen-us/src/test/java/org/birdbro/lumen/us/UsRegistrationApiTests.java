@@ -861,6 +861,25 @@ class UsRegistrationApiTests extends UsApiTestBase {
                 null, fullPermToken()));
         assertEquals(0, bySourceMiss.path("data").path("records").size(),
                 "a patient-source matching nothing narrows to an EMPTY page");
+
+        // us-order-query-extend-2: the patient-source condition widens to the
+        // multi-select IN-set over the snapshot key - any listed source matches; the
+        // one-element scalar above IS the wire-compat case
+        JsonNode bySourceIn = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&patientSource=门诊,体检",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(bySourceIn, orderId),
+                "the IN-set matches the snapshot source (any listed source)");
+        JsonNode bySourceMissSet = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&patientSource=门诊",
+                null, fullPermToken()));
+        assertNull(findRecordByOrderId(bySourceMissSet, orderId),
+                "a non-matching one-element set excludes the order");
+        JsonNode bySourceEmpty = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&patientSource=",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(bySourceEmpty, orderId),
+                "an EMPTY patientSource applies no source condition");
     }
 
     @Test
@@ -948,6 +967,46 @@ class UsRegistrationApiTests extends UsApiTestBase {
                 ORDERS_URL + "/status-counts?roomId=90999", null, fullPermToken()));
         assertEquals(1L, meter.path("data").path("REGISTERED").asLong(-1),
                 "the meter counts exactly the 90999 room's live order (parity)");
+
+        // us-order-query-extend-2: the room condition widens to the multi-select IN-set
+        // (comma-joined binding) - the scalar queries above ARE the one-element
+        // wire-compat case; empty/absent = no filter; null-room rows exclude
+        int orderC = createOrder("us3房间丙" + ts);
+        int orderD = createOrder("us3房间丁" + ts);
+        jdbcTemplate.update("UPDATE exam_order SET room_id = 90778 WHERE id = ?", orderC);
+        jdbcTemplate.update("UPDATE exam_order SET room_id = NULL WHERE id = ?", orderD);
+
+        JsonNode inSet = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&roomId=90307,90999",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(inSet, orderA),
+                "the IN-set keeps room A's order");
+        assertNotNull(findRecordByOrderId(inSet, orderB),
+                "the IN-set keeps room 90999's order");
+        assertNull(findRecordByOrderId(inSet, orderC),
+                "a room outside the set does not match the IN predicate");
+        assertNull(findRecordByOrderId(inSet, orderD),
+                "a null-room row is excluded under a non-empty set");
+
+        JsonNode inSetOther = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&roomId=90778,90999",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(inSetOther, orderC),
+                "the IN-set keeps room 90778's order");
+        assertNull(findRecordByOrderId(inSetOther, orderA),
+                "the IN-set excludes the order outside ITS set");
+
+        JsonNode emptyRoom = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&roomId=", null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(emptyRoom, orderD),
+                "an EMPTY roomId applies no room condition (the null-room row rides)");
+
+        // the meter narrows identically under the IN-set (the shared builder parity;
+        // 90778/90999 are this test's exclusive rooms, so the count is exact)
+        JsonNode meterSet = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/status-counts?roomId=90778,90999", null, fullPermToken()));
+        assertEquals(2L, meterSet.path("data").path("REGISTERED").asLong(-1),
+                "the meter counts exactly the IN-set's live orders (parity)");
     }
 
     @Test
@@ -997,6 +1056,222 @@ class UsRegistrationApiTests extends UsApiTestBase {
                 null, fullPermToken()));
         assertTrue(meter.path("data").path("REGISTERED").asLong(0) >= 1,
                 "the meter counts the tomorrow arrival under the anchor predicate (parity)");
+    }
+
+    @Test
+    void createTimeRangeBoundsTheCreationMoment() throws Exception {
+        // us-order-query-extend-2: the NEW 登记时间 range bounds create_time - the audit
+        // registration moment, independent of the 检查时间 anchor; the meter narrows with it
+        long ts = stamp();
+        String marker = "us3登记时间" + ts;
+        int orderId = createOrderWithArchivedName(marker);
+        String yesterday = java.time.LocalDate.now().minusDays(1)
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+        String tomorrow = java.time.LocalDate.now().plusDays(1)
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+
+        JsonNode inside = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&patientName=" + marker
+                        + "&createTimeStart=" + yesterday + " 00:00:00"
+                        + "&createTimeEnd=" + tomorrow + " 23:59:59",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(inside, orderId),
+                "the order created NOW falls inside the creation-time range");
+
+        JsonNode future = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&patientName=" + marker
+                        + "&createTimeStart=" + tomorrow + " 00:00:00",
+                null, fullPermToken()));
+        assertNull(findRecordByOrderId(future, orderId),
+                "the order is OUTSIDE a future-only creation-time range");
+
+        // the meter narrows identically (the shared builder parity; the marker makes
+        // the count exact)
+        JsonNode meterInside = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/status-counts?patientName=" + marker
+                        + "&createTimeStart=" + yesterday + " 00:00:00"
+                        + "&createTimeEnd=" + tomorrow + " 23:59:59",
+                null, fullPermToken()));
+        assertEquals(1L, meterInside.path("data").path("REGISTERED").asLong(-1),
+                "the meter counts the order under the matching creation-time range (parity)");
+        JsonNode meterFuture = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/status-counts?patientName=" + marker
+                        + "&createTimeStart=" + tomorrow + " 00:00:00",
+                null, fullPermToken()));
+        assertEquals(0L, meterFuture.path("data").path("REGISTERED").asLong(-1),
+                "the meter narrows to zero under the future-only range (parity)");
+    }
+
+    @Test
+    void reportPlaceholdersMatchTruthfullyEmpty() throws Exception {
+        // us-order-query-extend-2 (占位定契约): the report params BIND but NO order
+        // carries a report source yet - a report condition truthfully matches ZERO rows,
+        // never a silent no-op; the predicate swaps onto the real columns with the same
+        // param names when the report-workflow proposal lands the source
+        long ts = stamp();
+        int orderA = createOrderWithArchivedName("us3报告占位甲" + ts);
+        createOrderWithArchivedName("us3报告占位乙" + ts);
+
+        // the control: WITHOUT a report param the same row set answers rows
+        JsonNode plain = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100", null, fullPermToken()));
+        assertTrue(plain.path("data").path("total").asLong(0) >= 2,
+                "the control page without a report param carries rows (the fixtures persist)");
+
+        JsonNode byDoc = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&reportDoc=李", null, fullPermToken()));
+        assertEquals(0, byDoc.path("data").path("records").size(),
+                "a report-doctor condition truthfully matches NOTHING");
+
+        JsonNode byTime = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100"
+                        + "&reportTimeStart=2000-01-01 00:00:00"
+                        + "&reportTimeEnd=2099-12-31 23:59:59",
+                null, fullPermToken()));
+        assertEquals(0, byTime.path("data").path("records").size(),
+                "a report-time condition truthfully matches NOTHING (even a maximal range)");
+
+        JsonNode composed = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&patientName=us3报告占位甲" + ts
+                        + "&reportDoc=x",
+                null, fullPermToken()));
+        assertEquals(0, composed.path("data").path("records").size(),
+                "the report condition AND-composes (over a matching row set: still empty)");
+
+        JsonNode meter = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/status-counts?reportDoc=李", null, fullPermToken()));
+        for (String status : new String[]{"REGISTERED", "IN_EXAM", "IN_DIAGNOSIS",
+                "COMPLETED", "PRINTED", "CANCELLED"}) {
+            assertEquals(0L, meter.path("data").path(status).asLong(-1),
+                    "the meter narrows to zero under the report placeholder: " + status);
+        }
+        assertTrue(orderA > 0, "the fixture order persisted");
+    }
+
+    @Test
+    void hisApplyTimeRangeCastsTheFreeTextAtDateLevel() throws Exception {
+        // us-order-query-extend-2: the 申请时间 range casts the ext apply_time varchar
+        // free text at DATE level - the first 10 regex-guarded characters (V5 ruling:
+        // no parse policy on the raw column; malformed/blank rows silently exclude, the
+        // cast never errors). The param family hisApply* - applyTime* stays the 检查时间
+        // anchor's.
+        String markerA = "us3申请时间甲" + stamp();
+        String markerB = "us3申请时间乙" + stamp();
+        String markerC = "us3申请时间丙" + stamp();
+        int wellFormed = createOrderWithArchivedNameAndExt(markerA,
+                "门诊内科", "李临床", "2026-11-26 14:32:00");
+        int malformed = createOrderWithArchivedNameAndExt(markerB,
+                "急诊科", "王临床", "not-a-date");
+        int blank = createOrderWithArchivedNameAndExt(markerC,
+                "健康管理科", "赵体检", "");
+
+        // the wide range answers ONLY the well-formed row - the malformed and blank rows
+        // silently exclude (and the 200 envelope proves the cast never errored)
+        JsonNode wide = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100"
+                        + "&hisApplyTimeStart=2000-01-01 00:00:00"
+                        + "&hisApplyTimeEnd=2099-12-31 23:59:59",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(wide, wellFormed),
+                "the well-formed apply_time matches (date-level cast)");
+        assertNull(findRecordByOrderId(wide, malformed),
+                "a malformed apply_time silently excludes (no SQL error)");
+        assertNull(findRecordByOrderId(wide, blank),
+                "a blank apply_time silently excludes");
+
+        JsonNode booked = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100"
+                        + "&hisApplyTimeStart=2026-11-26 00:00:00"
+                        + "&hisApplyTimeEnd=2026-11-26 23:59:59",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(booked, wellFormed),
+                "the well-formed row matches its own day");
+        JsonNode otherDay = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100"
+                        + "&hisApplyTimeStart=2026-11-27 00:00:00"
+                        + "&hisApplyTimeEnd=2026-11-28 23:59:59",
+                null, fullPermToken()));
+        assertNull(findRecordByOrderId(otherDay, wellFormed),
+                "an out-of-range day does not match");
+
+        // a single-ended range binds only its end (the anchor's independence semantics)
+        JsonNode startOnly = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100"
+                        + "&hisApplyTimeStart=2026-11-26 00:00:00",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(startOnly, wellFormed),
+                "a start-only range still matches the well-formed row");
+
+        // the meter narrows identically (the shared builder parity; the marker makes
+        // the count exact)
+        JsonNode meter = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/status-counts?patientName=" + markerA
+                        + "&hisApplyTimeStart=2000-01-01 00:00:00"
+                        + "&hisApplyTimeEnd=2099-12-31 23:59:59",
+                null, fullPermToken()));
+        assertEquals(1L, meter.path("data").path("REGISTERED").asLong(-1),
+                "the meter counts the well-formed row under the range (parity)");
+        JsonNode meterOut = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/status-counts?patientName=" + markerA
+                        + "&hisApplyTimeStart=2026-11-27 00:00:00"
+                        + "&hisApplyTimeEnd=2026-11-28 23:59:59",
+                null, fullPermToken()));
+        assertEquals(0L, meterOut.path("data").path("REGISTERED").asLong(-1),
+                "the meter narrows to zero outside the range (parity)");
+    }
+
+    @Test
+    void hisApplyOriginFieldsMatchFuzzilyOverTheExtColumns() throws Exception {
+        // us-order-query-extend-2: the 申请医生/申请科室 conditions contain-match (LIKE)
+        // the ext varchar columns - HIS free text, the patient-name/exam-item precedent
+        String markerA = "us3申请医生甲" + stamp();
+        String markerB = "us3申请医生乙" + stamp();
+        int liOrder = createOrderWithArchivedNameAndExt(markerA,
+                "门诊内科", "李临床", "2026-11-26 10:00:00");
+        int wangOrder = createOrderWithArchivedNameAndExt(markerB,
+                "急诊科", "王临床", "2026-11-26 11:00:00");
+
+        JsonNode byDoctor = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&hisApplyDoctor=李临床",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(byDoctor, liOrder), "the doctor name matches");
+        assertNull(findRecordByOrderId(byDoctor, wangOrder),
+                "the other doctor's order stays outside the contains set");
+
+        JsonNode byFragment = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&hisApplyDoctor=李",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(byFragment, liOrder),
+                "a fragment contains-matches (LIKE)");
+
+        JsonNode byDept = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&hisApplyDept=急诊",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(byDept, wangOrder),
+                "the department contains-matches");
+        assertNull(findRecordByOrderId(byDept, liOrder),
+                "the other department's order stays outside");
+
+        JsonNode absent = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=100&hisApplyDept=",
+                null, fullPermToken()));
+        assertNotNull(findRecordByOrderId(absent, liOrder),
+                "an empty param applies no condition (A)");
+        assertNotNull(findRecordByOrderId(absent, wangOrder),
+                "an empty param applies no condition (B)");
+
+        // the meter narrows identically (the shared builder parity; the marker makes
+        // the count exact)
+        JsonNode meterHit = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/status-counts?patientName=" + markerA + "&hisApplyDoctor=李",
+                null, fullPermToken()));
+        assertEquals(1L, meterHit.path("data").path("REGISTERED").asLong(-1),
+                "the meter counts the matching doctor's order (parity)");
+        JsonNode meterMiss = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/status-counts?patientName=" + markerA + "&hisApplyDoctor=王",
+                null, fullPermToken()));
+        assertEquals(0L, meterMiss.path("data").path("REGISTERED").asLong(-1),
+                "the meter narrows to zero under the non-matching doctor (parity)");
     }
 
     @Test
@@ -1686,6 +1961,42 @@ class UsRegistrationApiTests extends UsApiTestBase {
                 "the ext create helper must succeed: " + response);
         int orderId = response.path("data").path("orderId").asInt(-1);
         assertTrue(orderId > 0, "the ext create helper returns the order id");
+        UsRegistrationFixtures.registerOrder(orderId);
+        return orderId;
+    }
+
+    /** Creates one REGISTERED order whose DELIVERED archive name is the given marker
+     *  and whose ext row carries the given raw HIS-origin fields (apply_time rides as
+     *  entered - varchar(19) free text, no parse policy; us-order-query-extend-2
+     *  seeding shape). */
+    private int createOrderWithArchivedNameAndExt(String name, String applyDept,
+            String applyDoctor, String applyTime) throws Exception {
+        when(patientApi.resolveOrRegister(any())).thenReturn(
+                org.birdbro.common.core.R.ofSuccess(
+                        PatientResolveOrRegisterResult.builder()
+                                .result(PatientResolveOrRegisterResult.RESULT_MATCHED)
+                                .identity(PatientIdentityResponse.builder()
+                                        .patUid(STUB_UID_BASE + 601
+                                                + Math.abs(name.hashCode()) % 500)
+                                        .patId("US3-APPLY")
+                                        .name(name)
+                                        .gender(1)
+                                        .state("RESOLVED")
+                                        .build())
+                                .build()));
+        long ts = stamp();
+        String body = "{\"idType\":\"01\",\"idNo\":\"US3APPLY-" + ts + "\","
+                + "\"name\":\"" + name + "\",\"gender\":1,"
+                + "\"roomId\":90307,\"examItems\":[{\"itemId\":1024,\"itemName\":\"申请单项目\"}],"
+                + "\"ext\":{\"applyDept\":\"" + applyDept + "\","
+                + "\"applyDoctor\":\"" + applyDoctor + "\","
+                + "\"applyTime\":\"" + applyTime + "\"}}";
+        JsonNode response = parse(exchangeJson(HttpMethod.POST, ORDERS_URL, body,
+                fullPermToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the archived-name ext create must succeed: " + response);
+        int orderId = response.path("data").path("orderId").asInt(-1);
+        assertTrue(orderId > 0, "the archived-name ext create returns the order id");
         UsRegistrationFixtures.registerOrder(orderId);
         return orderId;
     }
