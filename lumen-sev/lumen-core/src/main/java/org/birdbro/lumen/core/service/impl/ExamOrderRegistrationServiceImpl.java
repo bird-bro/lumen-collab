@@ -40,6 +40,10 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>The accession number (检查号) is issued HERE when the caller did not bring one -
  *       the composition point of the two seams (port + issuer). A caller-provided
  *       accession (e.g. from the HIS confirm path) is kept verbatim.</li>
+ *   <li>申请单号 backfill (EIS alignment, user ruling 2026-11-30): the application
+ *       number and the accession are two INDEPENDENT numbers - when the caller brought
+ *       no apply number, it is stamped = the accession (same VALUE, own column); a
+ *       caller-brought apply number (the HIS two-phase intake) stays verbatim.</li>
  *   <li>The whole registration runs in ONE transaction (the aggregate insert inside
  *       it), so a later-batch hook failure still rolls everything back (task 7.1).</li>
  *   <li>Task 7.1 mounted the ordered registration-hook chain here (the EIS five-step
@@ -91,6 +95,14 @@ public class ExamOrderRegistrationServiceImpl implements ExamOrderRegistrationSe
             // GLOBAL pool platform-side (the legacy single-arg behavior preserved).
             order.setAccessionNo(numberIssuerPort.issue("登记号",
                     firstExamItemModality(order.getExamItems())));
+        }
+        if (StrUtil.isBlank(order.getApplyNo())) {
+            // EIS alignment (user ruling 2026-11-30): 申请单号 and 检查号 are two
+            // INDEPENDENT numbers - on RIS-side orders (no caller-brought apply number)
+            // the application number is stamped = the accession, same VALUE in its own
+            // column (the EIS convention ris开单时申请单=登记单UID). The HIS two-phase
+            // intake brings its own applyNo, which stays verbatim.
+            order.setApplyNo(order.getAccessionNo());
         }
         Integer orderId = examOrderAggregateService.insertWithMembers(order, execution, report);
 

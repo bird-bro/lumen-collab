@@ -162,4 +162,45 @@ class NumberIssuerPortTests extends KernelIntegrationTestBase {
                 "a blank first-item token is NOT a scope - the issue falls back to the "
                 + "family global (null modality on the port wire)");
     }
+
+    // ------------- apply-number backfill (EIS alignment, user ruling 2026-11-30)
+
+    @Test
+    @Transactional
+    void registrationBackfillsTheApplicationNumberFromTheAccession() {
+        ExamOrder order = new ExamOrder();
+        order.setStatus(ExamOrderStatus.REGISTERED);
+        Integer orderId = registrationService.registerOrder(
+                patientRegistryPort.resolveOrRegister(
+                        PatientRegistrationRequest.builder().name("回填测试").build()),
+                order, ExamExecution.builder().build(), ExamReport.builder().build());
+
+        String accession = jdbcTemplate.queryForObject(
+                "SELECT accession_no FROM exam_order WHERE id = ?", String.class, orderId);
+        String applyNo = jdbcTemplate.queryForObject(
+                "SELECT apply_no FROM exam_order WHERE id = ?", String.class, orderId);
+        assertEquals(accession, applyNo,
+                "a RIS-side order (no caller-brought apply number) backfills 申请单号 = "
+                + "检查号 - two INDEPENDENT numbers with the same VALUE (the EIS "
+                + "convention ris开单时申请单=登记单; user ruling 2026-11-30)");
+    }
+
+    @Test
+    @Transactional
+    void callerBroughtApplicationNumberStaysVerbatim() {
+        String brought = "APPLY-" + System.nanoTime();
+        ExamOrder order = new ExamOrder();
+        order.setStatus(ExamOrderStatus.REGISTERED);
+        order.setApplyNo(brought);
+        Integer orderId = registrationService.registerOrder(
+                patientRegistryPort.resolveOrRegister(
+                        PatientRegistrationRequest.builder().name("带单测试").build()),
+                order, ExamExecution.builder().build(), ExamReport.builder().build());
+
+        String stored = jdbcTemplate.queryForObject(
+                "SELECT apply_no FROM exam_order WHERE id = ?", String.class, orderId);
+        assertEquals(brought, stored,
+                "the caller-brought 申请单号 (the HIS two-phase intake) is never "
+                + "overwritten by the backfill");
+    }
 }

@@ -74,7 +74,10 @@ public class ExamOrder extends EntityBase {
      */
     private Integer roomId;
 
-    /** 申请单号 (HIS or manual). */
+    /**
+     * 申请单号 (independent number: HIS-brought verbatim; RIS-side orders backfill
+     * = the accession at registration - same VALUE, own column; EIS-aligned).
+     */
     private String applyNo;
 
     /** HIS 侧单据标识. */
