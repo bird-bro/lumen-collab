@@ -1229,3 +1229,22 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
   HEAD via stash; reproduced 2026-11-30) -> SCHEDULED as task 5.0 into batch 5 (one-assertion fix;
   otherwise the batch-6 verify gate eats a month-end red)
 - TDD: RED 5F -> batch-4 green; file-scoped 85P/1F (the landmine only); tsc 0
+### Verify: us-order-edit-web (2026-11-30)
+- Verdict: PASS - L1 build exit=0; L2 6/6 IMPLEMENTED (全场景 web 侧 file:line 实证); L3 572/572 绿 (36 文件, 09:46 新鲜); verify.md 已写
+- 外来热修 bd8a26e(用户授权): 预约弹窗日历月界时间炸弹 - 弹窗开明天月, 月末今天不在展示月, 既有测试无条件断言今天格 -> 加展示月限定; 页面行为本就正确
+- 双栈 verify 齐 PASS -> 下一步按协调文档批量归档 us-order-edit-sev/-web
+### Archive: us-order-edit-sev + us-order-edit-web (2026-11-30)
+- Verdict: 双栈批量归档 commit 0cba5d0 (26 files, 路径隔离 add + staged 清单核对; 含 UI 权威原型 + 协调文档 + 三条 ADDED 需求同步进主规格)
+- 同步: kernel +Order Amendment(4 场景) / us-station +Registration Order Amendment(6) / web-us-station +Registration Order Edit Mode(6) — 逐字并入, 无 delta 头残留
+- 护士改单全链路收口: 提案->双栈实现(SDD/BatchInline)->双 verify PASS->批量归档; 后续挂账 = 患者档案修正页(患者域提案) + slot dance 双处合并(未来触碰建单路径时)
+
+### Batch 5: icon 扫尾 + 预设标签 + D+1 floor (tasks 5.0-5.2)
+- Status: Complete + Approved (coordinator commit this batch)
+- Review: APPROVED - rotate via inline transition (prototype idiom, no keyframe lib); preset
+  array 2-line change to the compact form; test diff pure-append (+117); zero literal glyphs in
+  index.tsx incl. comments (grep exit 1); batch-1 commit-cycle jsdom pattern replicated
+- Deviations ruled: 5.0 overlap via the parallel session's bd8a26e ACCEPTED (the exact
+  month-gate form, meaning preserved); the scan test's document.body superset kept (stricter
+  than the anchor); pnpm filter quirk noted for batch 6 (the --run passthrough runs all 36
+  files/572 tests; the honest affected set = pnpm exec vitest run <file>)
+- TDD: RED -> GREEN 89/89 file-scoped + tsc 0; the landmine gone (fully green)

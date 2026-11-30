@@ -428,8 +428,8 @@ export default function UsRegistrationPage() {
   const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
     { label: '今天', value: [dayjs(), dayjs()] },
     { label: '昨天', value: [dayjs().subtract(1, 'day'), dayjs().subtract(1, 'day')] },
-    { label: '近 7 天', value: [dayjs().subtract(6, 'day'), dayjs()] },
-    { label: '近 30 天', value: [dayjs().subtract(29, 'day'), dayjs()] },
+    { label: '近7天', value: [dayjs().subtract(6, 'day'), dayjs()] },
+    { label: '近30天', value: [dayjs().subtract(29, 'day'), dayjs()] },
   ]
   // D1: the range completes FULL-DAY bounds into the landed applyTimeStart/End
   // filter fields (the param names never change; the backend anchors
@@ -1899,7 +1899,17 @@ export default function UsRegistrationPage() {
                     style={{ color: token.colorPrimary, cursor: 'pointer', whiteSpace: 'nowrap', userSelect: 'none' }}
                     onClick={() => setExtrasOpen((prev) => !prev)}
                   >
-                    {extrasOpen ? '收起更多 ▴' : '更多条件 ▾'}
+                    {extrasOpen ? '收起条件' : '更多条件'}
+                    {/* D6: the chevron rides a rotating DownOutlined (the prototype's
+                        .xmore-link.open idiom — 180° flip when open, no keyframes) */}
+                    <DownOutlined
+                      style={{
+                        fontSize: 11,
+                        marginLeft: 4,
+                        transition: 'transform .2s',
+                        transform: extrasOpen ? 'rotate(180deg)' : undefined,
+                      }}
+                    />
                   </span>
                 </span>
               </div>

@@ -2994,3 +2994,120 @@ describe('我的查询 popover (us-registration-wide-web batch 4)', () => {
     })
   })
 })
+
+describe('wide-state icon discipline + preset labels (us-registration-wide-web batch 5)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    useAuthStore.getState().setSession({ perms: FULL_PERMS })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
+      { id: 1, name: '1 号诊室' },
+      { id: 2, name: '2 号诊室' },
+    ])
+    localStorage.setItem('us-last-room', '2')
+    // the 1031 catalog drives the status cells (the flows here read the query-zone
+    // chrome, not the dict-heavy cells — the stub keeps the wide render honest)
+    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === 1031) {
+        return [
+          { code: 103101, value: '已登记', tag: 'blue' },
+          { code: 103102, value: '检查中', tag: 'amber' },
+          { code: 103103, value: '诊断中', tag: 'amber' },
+          { code: 103104, value: '已完成', tag: 'green' },
+          { code: 103105, value: '已打印', tag: 'green' },
+          { code: 103106, value: '已取消', tag: 'gray' },
+        ]
+      }
+      return []
+    })
+    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
+      records: US_ITEMS,
+      total: US_ITEMS.length,
+      size: 20,
+      current: 1,
+      pages: 1,
+    } as never)
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
+      pageFixture([orderView({ orderId: 81, status: 'REGISTERED' })]) as never,
+    )
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue(ZERO_COUNTS)
+    // the mount effect pre-queries the D+1 slot options (index.tsx mount effect) —
+    // the flows here never open the booking dialog, the stub just keeps it callable
+    vi.mocked(usOrdersApi.listSlotOptions).mockResolvedValue({ configured: true, slots: [] })
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([])
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  /** The wide-state mount: render, wait for the seed, toggle to the wide state. */
+  async function openWide() {
+    renderPage()
+    await screen.findAllByLabelText('日期导航')
+    fireEvent.click(screen.getByLabelText('工作台切换'))
+    await screen.findByText(/更多条件/)
+  }
+
+  /** The icon-discipline scan: any TEXT NODE carrying the ⚙/★/▾/▴ literals —
+   *  the delta retires the glyphs to @ant-design/icons components while the
+   *  word-tags 急/占位/预约 stay text. Attributes (aria-label/title) don't count. */
+  function literalGlyphHosts(): HTMLElement[] {
+    return Array.from(document.body.querySelectorAll<HTMLElement>('*')).filter((el) =>
+      Array.from(el.childNodes).some(
+        (node) => node.nodeType === Node.TEXT_NODE && /[⚙★▾▴]/.test(node.textContent ?? ''),
+      ),
+    )
+  }
+
+  it('no wide-state control carries a literal glyph (the DOM-wide icon scan)', async () => {
+    await openWide()
+    // closed state: the whole rendered tree is glyph-free
+    expect(literalGlyphHosts().map((el) => (el.textContent ?? '').trim())).toEqual([])
+    // the toggle's open label swaps in on click — scan again so both labels are covered
+    fireEvent.click(screen.getByLabelText('更多条件'))
+    expect(literalGlyphHosts().map((el) => (el.textContent ?? '').trim())).toEqual([])
+  })
+
+  it('the 更多条件 toggle rides a rotating DownOutlined (the 更多条件/收起条件 pair)', async () => {
+    await openWide()
+    const toggle = screen.getByLabelText('更多条件')
+    // closed: a real anticon-down component and the plain label text — no chevron glyph
+    const closedIcon = toggle.querySelector('.anticon-down')
+    expect(closedIcon).toBeTruthy()
+    expect(toggle.textContent).toBe('更多条件')
+    expect(closedIcon?.getAttribute('style')).not.toMatch(/rotate\(180deg\)/)
+    // open: the icon flips 180° (the prototype .xmore-link.open idiom) and the
+    // label swaps to 收起条件 while the aria-label stays stable for the callers
+    fireEvent.click(toggle)
+    const openToggle = screen.getByLabelText('更多条件')
+    const openIcon = openToggle.querySelector('.anticon-down')
+    expect(openIcon).toBeTruthy()
+    expect(openToggle.textContent).toBe('收起条件')
+    expect(openIcon?.getAttribute('style')).toMatch(/rotate\(180deg\)/)
+    // the extra row opened behind the flipped toggle
+    expect(screen.getByLabelText('影像号条件')).toBeInTheDocument()
+  })
+
+  it('the range presets read the compact delta form 近7天/近30天 (no spaced labels)', async () => {
+    await openWide()
+    // the house picker idiom: a commit cycle (mouseDown + focus + type + Enter per
+    // side) arms the panel — the fresh-picker open alone does not engage in jsdom
+    const [startInput, endInput] = screen.getAllByLabelText('检查时间条件') as HTMLInputElement[]
+    fireEvent.mouseDown(startInput)
+    fireEvent.focus(startInput)
+    fireEvent.change(startInput, { target: { value: '2026-11-01' } })
+    fireEvent.keyDown(startInput, { key: 'Enter', keyCode: 13 })
+    fireEvent.change(endInput, { target: { value: '2026-11-03' } })
+    fireEvent.keyDown(endInput, { key: 'Enter', keyCode: 13 })
+    // reopen and read the preset row
+    const reopen = screen.getAllByLabelText('检查时间条件')[0]
+    fireEvent.mouseDown(reopen)
+    fireEvent.focus(reopen)
+    // the compact delta text form — the prototype's spaced 近 7 天/近 30 天 lose
+    expect(await screen.findByText('近7天')).toBeInTheDocument()
+    expect(screen.getByText('近30天')).toBeInTheDocument()
+    expect(screen.queryByText('近 7 天')).toBeNull()
+    expect(screen.queryByText('近 30 天')).toBeNull()
+  })
+})

@@ -26,9 +26,9 @@
 
 ## 5. icon 组件化 (叁节表, TDD)
 
-- [ ] 5.0 carry-over (batch-4 review ruling): fix the booking-dialog 「D+1 floor」 test's date-boundary landmine — assert the tomorrow cell as the D+1 floor anchor (or gate the today-cell assert on the calendar's anchor month containing today); deterministic month-end red would block the batch-6 verify gate (proven 2026-11-30: 85P/1F `Unable to find … name "2026-11-30"`)
-- [ ] 5.1 Red: no wide-state control carries ⚙/★/▾/▴ literals; 查询/重置/更多条件/列设置/我的查询/保存当前条件 render the mapped icon components (design D6); the 更多条件 chevron rotates when open
-- [ ] 5.2 Green: swap the glyphs; extend the DOM assertions
+- [x] 5.0 carry-over (batch-4 review ruling): fix the booking-dialog 「D+1 floor」 test's date-boundary landmine — assert the tomorrow cell as the D+1 floor anchor (or gate the today-cell assert on the calendar's anchor month containing today); deterministic month-end red would block the batch-6 verify gate (proven 2026-11-30: 85P/1F `Unable to find … name "2026-11-30"`) — DONE by the parallel us-order-edit verify session (bd8a26e, the same month-gated form, coordinator-verified; my batch-5 verify-only)
+- [x] 5.1 Red: no wide-state control carries ⚙/★/▾/▴ literals; 查询/重置/更多条件/列设置/我的查询/保存当前条件 render the mapped icon components (design D6); the 更多条件 chevron rotates when open
+- [x] 5.2 Green: swap the glyphs; extend the DOM assertions
 
 ## 6. Verify
 
