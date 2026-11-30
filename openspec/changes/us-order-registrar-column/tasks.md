@@ -13,4 +13,4 @@
 
 ## 3. Verify
 
-- [ ] 3.1 `openspec verify` L1/L2/L3 — the lumen-us + lumen-system suites green (JDK 11 reactor); verify.md overall PASS
+- [x] 3.1 `openspec verify` L1/L2/L3 — the lumen-us + lumen-system suites green (JDK 11 reactor); verify.md overall PASS
