@@ -72,3 +72,21 @@ interactions (query-zone toggle, column drag/toggle/reset, presets) pin the DOM 
 - **Page size**: the file is already large; the wide branches stay in place (no split
   refactor in this change) — a follow-up extraction proposal may come if the desk grows
   the page further.
+
+- **D8 — horizontal scroll + pinned ops (2026-11-30 visual review)**: the wide table
+  scrolls horizontally when narrow (per-column min-widths; never squeeze-to-fit) and the
+  ops column pins via `position: sticky; right: 0` + opaque backdrop + a left shadow
+  divider (the RCP `fixed: 'right'` pattern). The house table's `borderCollapse:
+  collapse` blurs sticky borders — the pin styles ride `stickyHeadStyle`'s opaque
+  composite + a `boxShadow` divider on the pinned CELLS (th + td), not table-level
+  surgery. The drag set already excludes ops; nothing changes for batch 3's popover.
+- **D9 — EIS column layout + the drawer edit (2026-11-30 拍板)**: the 检查项目 column
+  narrows (max-width + ellipsis); the column set gains 检查医生 (`registrarName` —
+  us-order-registrar-column's backend join; em dash when unresolvable) and the 报告医生/
+  报告时间 placeholders ("—" until the report workflow lands; the 2026-11-27 verdict is
+  OVERRIDDEN by the user's review — recorded in the coordination doc); the default order
+  follows EIS. The wide state's 修改 opens the 1200px drawer hosting the SHARED edit
+  surface: the bench form's editable sections extract into one component serving BOTH
+  hosts (the compact bench in-place + the wide drawer), the us-order-edit PUT/lock
+  semantics byte-preserved, the drawer closes per the house rulings (closable end +
+  maskClosable false), and `openEdit` stops flipping the mode when already wide.

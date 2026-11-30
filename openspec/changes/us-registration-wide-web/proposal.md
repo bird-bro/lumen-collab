@@ -68,3 +68,16 @@ key this change consumes.
   layering (常驻 3 keys + 更多条件 toggle), the two time columns, the patient two-line cell,
   the stripe, column-settings drag/toggle/reset, the my-queries popover entry. The icon
   discipline (no literal glyphs in controls) rides the existing DOM assertions.
+
+## Amendment (2026-11-30, the user's visual review)
+
+After the verify credential (11/11 PASS) the review ruled three reworks, absorbed as
+tasks 7-8: (a) the wide table scrolls horizontally with the ops column pinned right (RCP
+`fixed: 'right'`); (b) the columns follow the EIS layout — 检查项目 narrows, the set gains
+检查医生 (the backend `registrarName` join, change `us-order-registrar-column`) and the
+报告医生/报告时间 placeholders (the 2026-11-27 "report pairs stay out" verdict OVERRIDDEN
+— they render "—" until the report workflow proposal lands their data source); (c) the
+wide state's 修改 opens the 1200px edit drawer (RCP 同款) instead of switching to the
+compact state — the workbench form's editable sections extract into a shared surface
+serving the bench (in-place) and the drawer, us-order-edit semantics byte-preserved.
+The verify.md credential REGENERATES after batches 7-8 (the spec grew first).

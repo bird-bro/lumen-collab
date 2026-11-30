@@ -59,7 +59,23 @@ show/hide-only record). The wide-state controls' icons SHALL be `@ant-design/ico
 components only (查询 `SearchOutlined`, 重置 `UndoOutlined`, 更多条件/收起 `DownOutlined`
 rotating, 列设置 `SettingOutlined`) — the literal ⚙ ★ ▾ ▴ glyphs are retired from every
 control (user ruling 2026-11-27; word-tags 急/占位/预约 stay text). The compact rail and
-the autorefresh mini switch follow the prototype's 紧凑化对照.
+the autorefresh mini switch follow the prototype's 紧凑化对照. The 2026-11-30 visual review reworks the WIDE table's geometry and
+columns (us-registration-wide-list amendment): the table scrolls HORIZONTALLY when narrow
+(data columns carry min-widths — never squeeze-to-fit) with the 操作 column pinned right
+via `position: sticky; right: 0` + an opaque backdrop + a left shadow divider (the RCP
+`fixed: 'right'` pattern; the pinned column never joins the drag set); the 检查项目 column
+narrows; the column set gains 检查医生 (`registrarName` — the backend registrar join per
+us-order-registrar-column; an unresolvable registrar renders the em dash) and the
+报告医生 / 报告时间 placeholder columns (the EIS 诊断 pair's position — they render "—"
+until the report workflow proposal lands their data source; the 2026-11-27 "report pairs
+stay out" verdict is OVERRIDDEN by the user's visual review, recorded in the coordination
+doc), with the DEFAULT order following the EIS layout. The wide state's 修改 opens the
+1200px EDIT DRAWER (the RCP drawer form, the user's 2026-11-30 拍板) INSTEAD of switching
+to the compact state — the mode never flips: the workbench form's editable sections
+extract into a SHARED edit-surface component used by BOTH the compact bench (in-place,
+us-order-edit semantics byte-preserved) and the wide drawer; the drawer closes per the
+house drawer rulings (closable end + maskClosable false) and cancels without side
+effects.
 
 #### Scenario: List renders with state and identity
 
@@ -216,3 +232,46 @@ chip) survives only in this comment for history -->
   条件 `SaveOutlined`, 列设置 `SettingOutlined`, 拖拽把手 `HolderOutlined`, 固定列
   `LockOutlined`; 取消登记 stays the landed ConsoleAction `cancel`) and no control carries
   the literal ⚙ ★ ▾ ▴ glyphs (word-tags 急/占位/预约 remain text)
+
+#### Scenario: The wide table scrolls horizontally with the ops column pinned
+
+<!-- us-registration-wide-list 2026-11-30 amendment: the RCP fixed-right pattern -->
+
+- **WHEN** the wide table renders narrower than its columns' min-widths
+- **THEN** the table scrolls HORIZONTALLY (the columns keep their min-widths and never
+  squeeze), and the 操作 column pins to the right edge via `position: sticky; right: 0`
+  over an opaque backdrop with a left shadow divider — the pinned ops header cell keeps
+  the 列设置 trigger usable while scrolled
+- **AND** the pinned column never joins the 列设置 drag set (the batch-3 invariant holds
+  through the scroll)
+
+#### Scenario: The wide columns follow the EIS layout with the registrar pair
+
+<!-- us-registration-wide-list 2026-11-30 amendment: EIS column order + the registrar
+     join + the report pair placeholders -->
+
+- **WHEN** the wide table renders
+- **THEN** the 检查项目 column reads narrowed (max-width + ellipsis) and the column set
+  gains 检查医生 (the row's `registrarName`; an unresolvable registrar renders the em
+  dash) plus 报告医生 / 报告时间 rendering "—" until the report workflow proposal lands
+  their data source, with the DEFAULT order following the EIS layout (患者/检查项目/
+  检查室/状态/检查号/检查医生/检查时间/报告医生/报告时间/创建时间/临床诊断/操作)
+- **AND** all columns stay 列设置 manageable (the drag order + visibility include the new
+  keys; the placeholders hide like any column)
+
+#### Scenario: Editing from the wide state never flips the mode
+
+<!-- us-registration-wide-list 2026-11-30 拍板: RCP 同款 drawer; the landed
+     setMode('compact') yield inside openEdit is retired for the wide state -->
+
+- **WHEN** the operator clicks 修改登记单 on a wide-state row
+- **THEN** a 1200px edit drawer opens over the table (title 修改登记单 + 检查号) hosting
+  the SHARED edit surface (the edit banner + the locked patient block + the editable
+  请检/检查 sections + the amendment submit) — the mode STAYS wide and the list never
+  switches away
+- **AND** the drawer closes per the house drawer rulings (closable at the end, mask not
+  closable) and a cancel leaves NO side effects; a successful submit toasts, closes the
+  drawer, and refreshes the list
+- **AND** the compact state's in-place bench editing keeps its landed behavior (the shared
+  surface serves both hosts; the us-order-edit PUT body and the identity lock are
+  byte-preserved)

@@ -12,11 +12,11 @@ retry_count: 0
 debt_count: 0
 debug_attempts: 0
 workflow_mode: null
-artifacts_hash: e3935fa6d6dc97d126d7370695b49683ac9f465ebb2f03e91f11a700aef28752
+artifacts_hash: 6529bec59b491f9ba73a18faafed6aa920cbbae2977f70755704f62f951228e8
 contract_hash: null
 execution_mode: SDD
 batches_completed: 0
 last_updated: null
 
 workflow_mode: full
-phase: applying
+phase: proposing
