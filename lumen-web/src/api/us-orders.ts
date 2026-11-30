@@ -152,25 +152,51 @@ export interface UsOrderView {
   applyDoctorId: string | null;
 }
 
-/** The wide-table query (us-registration-redesign-api 拍板 03-B, the RCP∪EIS union).
- * `status` rides as the comma-joined IN string (the Spring list binder); the apply-time
- * range bounds create_time (the registration moment). */
+/** The wide-table query (us-registration-redesign-api 拍板 03-B, the RCP∪EIS union;
+ * widened by us-order-query-extend-2). `status`/`roomId`/`patientSource` are IN-sets:
+ * the client object carries ARRAYS and the serializer joins them comma-style for the
+ * wire (the Spring list binder; an EMPTY array = 不过滤 — the serializer drops it).
+ * The apply-time range bounds the exam-time anchor COALESCE(booking_time, create_time)
+ * (the 检查时间 param names are unchanged); the 登记时间 pair bounds create_time; the
+ * report pair is a truthful-empty placeholder (no order carries a report source yet —
+ * the report-workflow proposal swaps the predicate, names unchanged); the apply family
+ * rides the `hisApply*` names because `applyTime*` stays owned by the 检查时间 anchor
+ * (the ext apply_time free text is cast server-side; 申请医生/申请科室 are contains). */
 export interface UsOrderPageQuery {
   status?: UsOrderStatus[];
   accessionNo?: string | null;
   patientName?: string | null;
   patientId?: string | null;
-  patientSource?: string | null;
+  /** 来源 IN-set (us-order-query-extend-2): the multi-select's array joins
+   * comma-style on the wire; empty = 全部. */
+  patientSource?: string[] | null;
   cardNo?: string | null;
   examItemName?: string | null;
   /** The rail quick-search (user ruling 2026-11-26): ONE text box OR-matching
    * name / accession (检查号-影像号 family) / snapshot patId/cardNo server-side. */
   keyword?: string | null;
-  /** 检查室 filter (us-registration-wide-web task 1.2): the station room id rides
-   * the number param (backend us-order-query-extend). */
-  roomId?: number | null;
+  /** 检查室 IN-set (us-order-query-extend 拍板 04-A widened to the multi-select
+   * set): the room ids join comma-style on the wire; empty = 全部. */
+  roomId?: number[] | null;
   applyTimeStart?: string | null;
   applyTimeEnd?: string | null;
+  /** 登记时间 range (us-order-query-extend-2 D5): bounds create_time. */
+  createTimeStart?: string | null;
+  createTimeEnd?: string | null;
+  /** 报告医生 contains filter (the truthful-empty placeholder — any report
+   * condition honestly matches 0 rows until the report workflow lands). */
+  reportDoc?: string | null;
+  /** 报告时间 range (the truthful-empty placeholder pair). */
+  reportTimeStart?: string | null;
+  reportTimeEnd?: string | null;
+  /** 申请时间 range (ext apply_time date-level cast server-side; the `hisApply*`
+   * family — `applyTime*` stays the 检查时间 anchor). */
+  hisApplyTimeStart?: string | null;
+  hisApplyTimeEnd?: string | null;
+  /** 申请医生 contains filter (ext.apply_doctor, HIS free text). */
+  hisApplyDoctor?: string | null;
+  /** 申请科室 contains filter (ext.apply_dept, HIS free text). */
+  hisApplyDept?: string | null;
 }
 
 /** The resolve passthrough outcome (patient decision #2 chain, no side effect). */
@@ -278,31 +304,41 @@ export function statusCounts(query: UsOrderPageQuery): Promise<Record<UsOrderSta
   });
 }
 
-/** The query serializer: the status array joins into the comma-separated IN string
- * (the client's query record carries no arrays - the Spring list binder reads the
- * joined value), blanks drop out. */
-function serializeOrderQuery(
+/** The query serializer: the IN-set arrays (status/roomId/patientSource) join into
+ * the comma-separated IN strings (the client's query record carries no arrays - the
+ * Spring list binder reads the joined value; an EMPTY array drops the key = 不过滤),
+ * blanks drop out. Exported for the test seam (us-order-query-extend-2). */
+export function serializeOrderQuery(
   query: { pageNum?: number; pageSize?: number } & UsOrderPageQuery,
 ): Record<string, string | number | boolean> {
   const params: Record<string, string | number | boolean> = {};
   if (query.pageNum != null) params.pageNum = query.pageNum;
   if (query.pageSize != null) params.pageSize = query.pageSize;
   if (query.status?.length) params.status = query.status.join(',');
+  if (query.roomId?.length) params.roomId = query.roomId.join(',');
+  if (query.patientSource?.length) params.patientSource = query.patientSource.join(',');
   const texts: Array<[string, string | null | undefined]> = [
     ['accessionNo', query.accessionNo],
     ['patientName', query.patientName],
     ['patientId', query.patientId],
-    ['patientSource', query.patientSource],
     ['cardNo', query.cardNo],
     ['examItemName', query.examItemName],
     ['applyTimeStart', query.applyTimeStart],
     ['applyTimeEnd', query.applyTimeEnd],
+    ['createTimeStart', query.createTimeStart],
+    ['createTimeEnd', query.createTimeEnd],
+    ['reportDoc', query.reportDoc],
+    ['reportTimeStart', query.reportTimeStart],
+    ['reportTimeEnd', query.reportTimeEnd],
+    ['hisApplyTimeStart', query.hisApplyTimeStart],
+    ['hisApplyTimeEnd', query.hisApplyTimeEnd],
+    ['hisApplyDoctor', query.hisApplyDoctor],
+    ['hisApplyDept', query.hisApplyDept],
   ];
   for (const [key, value] of texts) {
     const trimmed = value?.trim();
     if (trimmed) params[key] = trimmed;
   }
-  if (query.roomId != null) params.roomId = query.roomId;
   return params;
 }
 

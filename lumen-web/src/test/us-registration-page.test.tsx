@@ -232,8 +232,8 @@ describe('US workstation two-state workbench (spec: web-us-station)', () => {
     renderPage()
     await screen.findByLabelText('日期导航')
     fireEvent.click(screen.getByLabelText('工作台切换'))
-    // the wide state exposes the query row (the RCP∪EIS union, 更多条件 collapse)
-    expect(await screen.findByText(/更多条件/)).toBeInTheDocument()
+    // the wide state exposes the always-visible query row (the RCP∪EIS union)
+    expect(await screen.findByLabelText('影像号条件')).toBeInTheDocument()
     expect(screen.getByLabelText('检查号条件')).toBeInTheDocument()
     // the datenav hides in the wide state (time owned by the apply-time range)
     expect(screen.queryByLabelText('日期导航')).not.toBeInTheDocument()
@@ -1252,14 +1252,13 @@ describe('wide state + saved searches (us-registration-redesign batches 3-4)', (
     renderPage()
     await screen.findAllByLabelText('日期导航')
     fireEvent.click(screen.getByLabelText('工作台切换'))
-    await screen.findByText(/更多条件/)
+    await screen.findByLabelText('影像号条件')
   }
 
   it('the wide conditions compose into the page query (primary + collapsed extras)', async () => {
     await openWide()
     fireEvent.change(screen.getByLabelText('检查号条件'), { target: { value: 'US2600' } })
     fireEvent.change(screen.getByLabelText('患者姓名条件'), { target: { value: '张' } })
-    fireEvent.click(screen.getByRole('button', { name: '更多条件' }) ?? screen.getByLabelText('更多条件'))
     fireEvent.change(screen.getByLabelText('影像号条件'), { target: { value: 'P00000100' } })
     fireEvent.change(screen.getByLabelText('就诊卡号条件'), { target: { value: 'CARD-9' } })
     fireEvent.change(screen.getByLabelText('项目名称条件'), { target: { value: '胆囊' } })
@@ -1336,6 +1335,28 @@ describe('wide state + saved searches (us-registration-redesign batches 3-4)', (
     fireEvent.click(within(row).getByRole('button', { name: '设默认' }))
     await waitFor(() => expect(searchFiltersApi.setDefaultFilter).toHaveBeenCalledWith(502))
   })
+
+  it('applySavedSearch normalizes legacy scalar roomId/patientSource into arrays (us-order-query-extend-2)', async () => {
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([
+      {
+        id: 601,
+        pageKey: 'us-registration',
+        name: 'legacy scalars',
+        // the OLD saved-search shape: scalars predate the IN-set arrays
+        query: { roomId: 2, patientSource: '门诊' },
+        isDefault: false,
+        updateTime: '2026-11-30 09:00:00',
+      },
+    ])
+    await openWide()
+    fireEvent.click(screen.getByRole('button', { name: '我的查询' }))
+    fireEvent.click(await screen.findByText('legacy scalars'))
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.roomId).toEqual([2])
+      expect(call?.patientSource).toEqual(['门诊'])
+    })
+  })
   // (the landed show/hide-only 列设置 Dropdown tests retired with the Dropdown in
   // us-registration-wide-web batch 3 — the drag-popover coverage lives in the
   // 列设置 drag popover describe below)
@@ -1394,13 +1415,15 @@ describe('wide query zone two-layer rework (us-registration-wide-web batch 1)', 
     renderPage()
     await screen.findAllByLabelText('日期导航')
     fireEvent.click(screen.getByLabelText('工作台切换'))
-    await screen.findByText(/更多条件/)
+    await screen.findByLabelText('影像号条件')
   }
 
   /** The house range commit: open the panel (mouseDown + focus — jsdom needs the
-   *  focus event for the range picker to activate), type both ISO dates, Enter each. */
-  function commitRange(startIso: string, endIso: string) {
-    const [startInput, endInput] = screen.getAllByLabelText('检查时间条件') as HTMLInputElement[]
+   *  focus event for the range picker to activate), type both ISO dates, Enter each.
+   *  The aria-label defaults to the 检查时间 anchor; the us-order-query-extend-2
+   *  pairs (登记时间/报告时间/申请时间) pass their own. */
+  function commitRange(startIso: string, endIso: string, label = '检查时间条件') {
+    const [startInput, endInput] = screen.getAllByLabelText(label) as HTMLInputElement[]
     fireEvent.mouseDown(startInput)
     fireEvent.focus(startInput)
     fireEvent.change(startInput, { target: { value: startIso } })
@@ -1409,35 +1432,42 @@ describe('wide query zone two-layer rework (us-registration-wide-web batch 1)', 
     fireEvent.keyDown(endInput, { key: 'Enter', keyCode: 13 })
   }
 
-  it('the 常驻 row renders the three keys + the fixed button slots; 更多条件 swaps the extra row without moving the buttons', async () => {
+  it('the wide row renders ALL conditions always visible in the user-fixed order (2026-11-30)', async () => {
     await openQueryZone()
+    // every wired condition shows WITHOUT any toggle — the 更多条件 collapse retired
     expect(screen.getAllByLabelText('检查时间条件')).toHaveLength(2)
-    expect(screen.getByLabelText('患者姓名条件')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '检查室条件' })).toBeInTheDocument()
     expect(screen.getByLabelText('检查号条件')).toBeInTheDocument()
+    expect(screen.getByLabelText('影像号条件')).toBeInTheDocument()
+    expect(screen.getByLabelText('就诊卡号条件')).toBeInTheDocument()
+    expect(screen.getByLabelText('患者姓名条件')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '来源条件' })).toBeInTheDocument()
+    expect(screen.getByLabelText('项目名称条件')).toBeInTheDocument()
+    // the six us-order-query-extend-2 fields (each range pair renders TWO inputs —
+    // the start and the end bound)
+    expect(screen.getAllByLabelText('登记时间条件')).toHaveLength(2)
+    expect(screen.getByLabelText('报告医生条件')).toBeInTheDocument()
+    expect(screen.getAllByLabelText('报告时间条件')).toHaveLength(2)
+    expect(screen.getAllByLabelText('申请时间条件')).toHaveLength(2)
+    expect(screen.getByLabelText('申请医生条件')).toBeInTheDocument()
+    expect(screen.getByLabelText('申请科室条件')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '查询' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '重置条件' })).toBeInTheDocument()
     expect(screen.getByLabelText('我的查询')).toBeInTheDocument()
-    // collapsed: the five extra keys hidden (the two selects ride role queries —
-    // the antd Select puts aria-label on BOTH the root and the inner input)
-    expect(screen.queryByLabelText('影像号条件')).not.toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: '患者类型条件' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: '检查室条件' })).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('项目名称条件')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('就诊卡号条件')).not.toBeInTheDocument()
-    const queryBtn = screen.getByRole('button', { name: '查询' })
-    const resetBtn = screen.getByRole('button', { name: '重置条件' })
-    fireEvent.click(screen.getByLabelText('更多条件'))
-    // expanded: the five extras show (影像号/患者类型/检查室/检查项目/就诊卡号)
-    expect(screen.getByLabelText('影像号条件')).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: '患者类型条件' })).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: '检查室条件' })).toBeInTheDocument()
-    expect(screen.getByLabelText('项目名称条件')).toBeInTheDocument()
-    expect(screen.getByLabelText('就诊卡号条件')).toBeInTheDocument()
-    // collapsing does not move the buttons: the SAME DOM nodes persist in the row
-    fireEvent.click(screen.getByLabelText('更多条件'))
-    expect(screen.queryByLabelText('影像号条件')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '查询' })).toBe(queryBtn)
-    expect(screen.getByRole('button', { name: '重置条件' })).toBe(resetBtn)
+    // the user's fixed field order (检查时间 → 检查室 → 检查号 → 影像号 → 就诊卡号 →
+    // 患者姓名 → 来源 → 检查项目 → 登记时间 → 报告医生 → 报告时间 → 申请时间 →
+    // 申请医生 → 申请科室) rides the label spans' document order inside the query
+    // band (the table headers live OUTSIDE the band, so the label texts are unique there)
+    const band = screen.getByLabelText('患者姓名条件').closest('div')!.parentElement!
+    const orderedLabels = [
+      '检查时间', '检查室', '检查号', '影像号', '就诊卡号', '患者姓名', '来源', '检查项目',
+      '登记时间', '报告医生', '报告时间', '申请时间', '申请医生', '申请科室',
+    ].map((text) => within(band).getByText(text))
+    orderedLabels.forEach((el, i) => {
+      if (i > 0) {
+        expect(orderedLabels[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      }
+    })
   })
 
   it('the range picker defaults to today; a committed pair fires the full-day bounds; a preset sets the range', async () => {
@@ -1468,27 +1498,88 @@ describe('wide query zone two-layer rework (us-registration-wide-web batch 1)', 
     expect((screen.getAllByLabelText('检查时间条件')[0] as HTMLInputElement).value).toBe(yesterday)
   })
 
-  it('setting 检查室 rides roomId (number) into the page query', async () => {
+  it('检查室 multi-select rides the roomId ARRAY into the page query (us-order-query-extend-2)', async () => {
     await openQueryZone()
-    fireEvent.click(screen.getByLabelText('更多条件'))
     const user = userEvent.setup()
     await user.click(screen.getByRole('combobox', { name: '检查室条件' }))
+    fireEvent.click(await pickOption('1 号诊室'))
     fireEvent.click(await pickOption('2 号诊室'))
+    // the CLIENT query object carries the array (the wire's comma join is pinned
+    // separately by the serializer unit describe)
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
-      expect(call?.roomId).toBe(2)
+      expect(call?.roomId).toEqual([1, 2])
     })
   })
 
-  it('重置 clears the extra keys and restores the default-today range', async () => {
+  it('来源 multi-select rides the patientSource ARRAY and the meter parity holds (us-order-query-extend-2)', async () => {
     await openQueryZone()
-    fireEvent.click(screen.getByLabelText('更多条件'))
-    fireEvent.change(screen.getByLabelText('影像号条件'), { target: { value: 'P00000100' } })
-    fireEvent.change(screen.getByLabelText('就诊卡号条件'), { target: { value: 'CARD-9' } })
-    commitRange('2026-11-01', '2026-11-03')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: '来源条件' }))
+    fireEvent.click(await pickOption('门诊'))
+    fireEvent.click(await pickOption('住院'))
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
-      expect(call?.applyTimeStart).toBe('2026-11-01 00:00:00')
+      expect(call?.patientSource).toEqual(['门诊', '住院'])
+      // meter parity (D9): the status-count call carries the SAME keys
+      const counts = vi.mocked(usOrdersApi.statusCounts).mock.calls.at(-1)?.[0]
+      expect(counts?.patientSource).toEqual(['门诊', '住院'])
+    })
+  })
+
+  it('the three new range pairs default EMPTY and 登记时间 commits full-day bounds (us-order-query-extend-2)', async () => {
+    await openQueryZone()
+    const today = dayjs().format('YYYY-MM-DD')
+    // the anchor keeps its default-today; the three new pairs open with NO date
+    expect((screen.getAllByLabelText('检查时间条件')[0] as HTMLInputElement).value).toBe(today)
+    for (const label of ['登记时间条件', '报告时间条件', '申请时间条件']) {
+      const [start, end] = screen.getAllByLabelText(label) as HTMLInputElement[]
+      expect(start.value).toBe('')
+      expect(end.value).toBe('')
+    }
+    // committing a 登记时间 pair completes the full-day bounds into createTimeStart/End
+    commitRange('2026-11-01', '2026-11-05', '登记时间条件')
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.createTimeStart).toBe('2026-11-01 00:00:00')
+      expect(call?.createTimeEnd).toBe('2026-11-05 23:59:59')
+      // the anchor pair stays untouched (the shared-date default, byte-identical)
+      expect(call?.applyTimeStart).toBe(`${today} 00:00:00`)
+      expect(call?.applyTimeEnd).toBe(`${today} 23:59:59`)
+    })
+  })
+
+  it('报告医生/申请医生/申请科室 ride the query as text params (us-order-query-extend-2)', async () => {
+    await openQueryZone()
+    fireEvent.change(screen.getByLabelText('报告医生条件'), { target: { value: '王医' } })
+    fireEvent.change(screen.getByLabelText('申请医生条件'), { target: { value: '李医' } })
+    fireEvent.change(screen.getByLabelText('申请科室条件'), { target: { value: '超声科' } })
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.reportDoc).toBe('王医')
+      expect(call?.hisApplyDoctor).toBe('李医')
+      expect(call?.hisApplyDept).toBe('超声科')
+      // meter parity (D9): the same keys narrow the chips
+      const counts = vi.mocked(usOrdersApi.statusCounts).mock.calls.at(-1)?.[0]
+      expect(counts?.reportDoc).toBe('王医')
+      expect(counts?.hisApplyDept).toBe('超声科')
+    })
+  })
+
+  it('重置 clears the extra keys, the IN-set arrays, and the new keys, restoring the default-today range', async () => {
+    await openQueryZone()
+    fireEvent.change(screen.getByLabelText('影像号条件'), { target: { value: 'P00000100' } })
+    fireEvent.change(screen.getByLabelText('就诊卡号条件'), { target: { value: 'CARD-9' } })
+    fireEvent.change(screen.getByLabelText('报告医生条件'), { target: { value: '王医' } })
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('combobox', { name: '检查室条件' }))
+    fireEvent.click(await pickOption('2 号诊室'))
+    commitRange('2026-11-01', '2026-11-03')
+    commitRange('2026-11-02', '2026-11-04', '登记时间条件')
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.roomId).toEqual([2])
+      expect(call?.createTimeStart).toBe('2026-11-02 00:00:00')
     })
     fireEvent.click(screen.getByRole('button', { name: '重置条件' }))
     const today = dayjs().format('YYYY-MM-DD')
@@ -1496,7 +1587,13 @@ describe('wide query zone two-layer rework (us-registration-wide-web batch 1)', 
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
       expect(call?.patientId).toBe('')
       expect(call?.cardNo).toBe('')
-      expect(call?.roomId).toBeUndefined()
+      expect(call?.reportDoc).toBe('')
+      // the arrays reset to [] (empty = no filter; the wire drops it)
+      expect(call?.roomId).toEqual([])
+      expect(call?.patientSource).toEqual([])
+      // the new range pairs clear with no default fallback
+      expect(call?.createTimeStart).toBe('')
+      expect(call?.createTimeEnd).toBe('')
       // the range restores the default-today bounds (the shared date state untouched)
       expect(call?.applyTimeStart).toBe(`${today} 00:00:00`)
       expect(call?.applyTimeEnd).toBe(`${today} 23:59:59`)
@@ -1778,10 +1875,12 @@ describe('登记单检查室展示 (us-order-exam-room-web task 4.1)', () => {
     renderPage()
     await screen.findByLabelText('日期导航')
     fireEvent.click(screen.getByRole('button', { name: '工作台切换' }))
-    await screen.findByText('检查室')
+    // scope to the COLUMN HEADER (the query band now carries its own 检查室 label,
+    // so the bare getByText would match both)
+    await screen.findByRole('columnheader', { name: '检查室' })
     // the room-bearing row shows the name; the legacy row renders the honest '—'
     // (column-indexed via the header row - several columns render '—' for nulls)
-    const headerRow = screen.getByText('检查室').closest('tr') as HTMLElement
+    const headerRow = screen.getByRole('columnheader', { name: '检查室' }).closest('tr') as HTMLElement
     const roomCol = Array.from(headerRow.children).findIndex(
       (th) => th.textContent === '检查室',
     )
@@ -2002,7 +2101,7 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     renderPage()
     await screen.findAllByLabelText('日期导航')
     fireEvent.click(screen.getByLabelText('工作台切换'))
-    await screen.findByText(/更多条件/)
+    await screen.findByLabelText('影像号条件')
   }
 
   /** The table-column index of a header label (the header row is the anchor —
@@ -2024,16 +2123,17 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
       expect(first?.applyTimeEnd).toBe(`${today} 23:59:59`)
     })
     // compose the wide conditions — the meter must carry the SAME keys the list
-    // query sends (检查号 + the five snapshot/jsonb keys + roomId + the set range)
+    // query sends (检查号 + the five snapshot/jsonb keys + the roomId IN-set array
+    // + the set range; us-order-query-extend-2 adds one report/apply key per D9)
     fireEvent.click(screen.getByLabelText('工作台切换'))
     fireEvent.change(screen.getByLabelText('检查号条件'), { target: { value: 'US2600' } })
-    fireEvent.click(screen.getByLabelText('更多条件'))
     fireEvent.change(screen.getByLabelText('患者姓名条件'), { target: { value: '张' } })
     fireEvent.change(screen.getByLabelText('影像号条件'), { target: { value: 'P00000100' } })
     fireEvent.change(screen.getByLabelText('就诊卡号条件'), { target: { value: 'CARD-9' } })
     fireEvent.change(screen.getByLabelText('项目名称条件'), { target: { value: '胆囊' } })
+    fireEvent.change(screen.getByLabelText('报告医生条件'), { target: { value: '王医' } })
     const user = userEvent.setup()
-    await user.click(screen.getByRole('combobox', { name: '患者类型条件' }))
+    await user.click(screen.getByRole('combobox', { name: '来源条件' }))
     fireEvent.click(await pickOption('住院'))
     await user.click(screen.getByRole('combobox', { name: '检查室条件' }))
     fireEvent.click(await pickOption('2 号诊室'))
@@ -2050,10 +2150,11 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
       expect(call?.accessionNo).toBe('US2600')
       expect(call?.patientName).toBe('张')
       expect(call?.patientId).toBe('P00000100')
-      expect(call?.patientSource).toBe('住院')
+      expect(call?.patientSource).toEqual(['住院'])
       expect(call?.cardNo).toBe('CARD-9')
       expect(call?.examItemName).toBe('胆囊')
-      expect(call?.roomId).toBe(2)
+      expect(call?.reportDoc).toBe('王医')
+      expect(call?.roomId).toEqual([2])
       expect(call?.applyTimeStart).toBe('2026-11-01 00:00:00')
       expect(call?.applyTimeEnd).toBe('2026-11-03 23:59:59')
     })
@@ -2299,7 +2400,7 @@ describe('护士改单 · edit state entry (us-order-edit-web task 1.3)', () => 
     expect(within(card).queryByRole('button', { name: /^修改/ })).not.toBeInTheDocument()
     // the wide ops column too
     fireEvent.click(screen.getByLabelText('工作台切换'))
-    await screen.findByText(/更多条件/)
+    await screen.findByLabelText('影像号条件')
     expect(screen.queryByRole('button', { name: /^修改/ })).not.toBeInTheDocument()
   })
 
@@ -2317,7 +2418,7 @@ describe('护士改单 · edit state entry (us-order-edit-web task 1.3)', () => 
     // the mode NEVER flips: the datenav (compact marker) stays hidden and the
     // wide query zone keeps living behind the drawer
     expect(screen.queryByLabelText('日期导航')).not.toBeInTheDocument()
-    expect(screen.getByText(/更多条件/)).toBeInTheDocument()
+    expect(screen.getByLabelText('影像号条件')).toBeInTheDocument()
   })
 })
 
@@ -2715,7 +2816,7 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
     renderPage()
     await screen.findAllByLabelText('日期导航')
     fireEvent.click(screen.getByLabelText('工作台切换'))
-    await screen.findByText(/更多条件/)
+    await screen.findByLabelText('影像号条件')
   }
 
   /** The popover root (the .clist content div rides an antd portal). */
@@ -2952,7 +3053,7 @@ describe('我的查询 popover (us-registration-wide-web batch 4)', () => {
     renderPage()
     await screen.findAllByLabelText('日期导航')
     fireEvent.click(screen.getByLabelText('工作台切换'))
-    await screen.findByText(/更多条件/)
+    await screen.findByLabelText('影像号条件')
   }
 
   /** The popover root (the .myq-pop content div rides an antd portal). */
@@ -3088,7 +3189,7 @@ describe('wide-state icon discipline + preset labels (us-registration-wide-web b
     renderPage()
     await screen.findAllByLabelText('日期导航')
     fireEvent.click(screen.getByLabelText('工作台切换'))
-    await screen.findByText(/更多条件/)
+    await screen.findByLabelText('影像号条件')
   }
 
   /** The icon-discipline scan: any TEXT NODE carrying the ⚙/★/▾/▴ literals —
@@ -3104,31 +3205,9 @@ describe('wide-state icon discipline + preset labels (us-registration-wide-web b
 
   it('no wide-state control carries a literal glyph (the DOM-wide icon scan)', async () => {
     await openWide()
-    // closed state: the whole rendered tree is glyph-free
+    // the whole rendered tree is glyph-free (the toggle retired with the
+    // always-visible query row — one scan covers everything)
     expect(literalGlyphHosts().map((el) => (el.textContent ?? '').trim())).toEqual([])
-    // the toggle's open label swaps in on click — scan again so both labels are covered
-    fireEvent.click(screen.getByLabelText('更多条件'))
-    expect(literalGlyphHosts().map((el) => (el.textContent ?? '').trim())).toEqual([])
-  })
-
-  it('the 更多条件 toggle rides a rotating DownOutlined (the 更多条件/收起条件 pair)', async () => {
-    await openWide()
-    const toggle = screen.getByLabelText('更多条件')
-    // closed: a real anticon-down component and the plain label text — no chevron glyph
-    const closedIcon = toggle.querySelector('.anticon-down')
-    expect(closedIcon).toBeTruthy()
-    expect(toggle.textContent).toBe('更多条件')
-    expect(closedIcon?.getAttribute('style')).not.toMatch(/rotate\(180deg\)/)
-    // open: the icon flips 180° (the prototype .xmore-link.open idiom) and the
-    // label swaps to 收起条件 while the aria-label stays stable for the callers
-    fireEvent.click(toggle)
-    const openToggle = screen.getByLabelText('更多条件')
-    const openIcon = openToggle.querySelector('.anticon-down')
-    expect(openIcon).toBeTruthy()
-    expect(openToggle.textContent).toBe('收起条件')
-    expect(openIcon?.getAttribute('style')).toMatch(/rotate\(180deg\)/)
-    // the extra row opened behind the flipped toggle
-    expect(screen.getByLabelText('影像号条件')).toBeInTheDocument()
   })
 
   it('the range presets read the compact delta form 近7天/近30天 (no spaced labels)', async () => {
@@ -3232,7 +3311,7 @@ describe('wide horizontal scroll + pinned ops + EIS columns (us-registration-wid
     renderPage()
     await screen.findAllByLabelText('日期导航')
     fireEvent.click(screen.getByLabelText('工作台切换'))
-    await screen.findByText(/更多条件/)
+    await screen.findByLabelText('影像号条件')
   }
 
   it('the narrow viewport scrolls horizontally: every data column carries its min-width', async () => {
@@ -3469,7 +3548,7 @@ describe('宽表内编辑抽屉 (us-registration-wide-web batch 8, 拍板 2026-1
     renderPage()
     await screen.findByLabelText('日期导航')
     fireEvent.click(screen.getByLabelText('工作台切换'))
-    await screen.findByText(/更多条件/)
+    await screen.findByLabelText('影像号条件')
     const wideRow = screen.getByText('US26000051').closest('tr') as HTMLElement
     fireEvent.click(within(wideRow).getByRole('button', { name: /^修改/ }))
     await waitFor(() => expect(document.querySelector('.ant-drawer.ant-drawer-open')).not.toBeNull())
@@ -3554,7 +3633,7 @@ describe('宽表内编辑抽屉 (us-registration-wide-web batch 8, 拍板 2026-1
     // nothing posts; the drawer closes; the mode NEVER flipped
     expect(usOrdersApi.amendOrder).not.toHaveBeenCalled()
     await waitFor(() => expect(document.querySelector('.ant-drawer.ant-drawer-open')).toBeNull())
-    expect(screen.getByText(/更多条件/)).toBeInTheDocument()
+    expect(screen.getByLabelText('影像号条件')).toBeInTheDocument()
   })
 
   it('the X close cancels without side effects (close = cancel)', async () => {
@@ -3562,7 +3641,7 @@ describe('宽表内编辑抽屉 (us-registration-wide-web batch 8, 拍板 2026-1
     fireEvent.click(document.querySelector('.ant-drawer .ant-drawer-close') as HTMLElement)
     expect(usOrdersApi.amendOrder).not.toHaveBeenCalled()
     await waitFor(() => expect(document.querySelector('.ant-drawer.ant-drawer-open')).toBeNull())
-    expect(screen.getByText(/更多条件/)).toBeInTheDocument()
+    expect(screen.getByLabelText('影像号条件')).toBeInTheDocument()
   })
 
   it('保存修改 posts the identical landed amendment body, toasts, closes and refreshes', async () => {
@@ -3591,7 +3670,7 @@ describe('宽表内编辑抽屉 (us-registration-wide-web batch 8, 拍板 2026-1
     })
     // success = toast + drawer close + list refresh; the mode stays wide
     await waitFor(() => expect(document.querySelector('.ant-drawer.ant-drawer-open')).toBeNull())
-    expect(screen.getByText(/更多条件/)).toBeInTheDocument()
+    expect(screen.getByLabelText('影像号条件')).toBeInTheDocument()
     await waitFor(() => expect(vi.mocked(usOrdersApi.pageOrders).mock.calls.length).toBeGreaterThanOrEqual(2))
   })
 
@@ -3623,5 +3702,33 @@ describe('宽表内编辑抽屉 (us-registration-wide-web batch 8, 拍板 2026-1
     // the edit banner renders IN PLACE in the bench; no drawer mounts
     expect(await screen.findByLabelText('编辑横条')).toBeInTheDocument()
     expect(document.querySelector('.ant-drawer-content-wrapper')).toBeNull()
+  })
+})
+
+describe('the order query serializer (us-order-query-extend-2 D8 wire shapes)', () => {
+  it('joins the IN-sets comma-style and drops empty arrays and blank texts on the wire', async () => {
+    // the page describes mock the whole client module — the REAL serializer is
+    // asserted through importActual (the seam the join semantics belong to)
+    const real = await vi.importActual<typeof import('@/api/us-orders')>('@/api/us-orders')
+    const params = real.serializeOrderQuery({
+      pageNum: 1,
+      pageSize: 20,
+      status: ['REGISTERED', 'COMPLETED'],
+      roomId: [],
+      patientSource: [],
+      accessionNo: '  ',
+      reportDoc: '王医',
+      createTimeStart: '',
+    })
+    // empty arrays and blank texts drop out; the text key rides trimmed
+    expect(params).toEqual({
+      pageNum: 1,
+      pageSize: 20,
+      status: 'REGISTERED,COMPLETED',
+      reportDoc: '王医',
+    })
+    const joined = real.serializeOrderQuery({ roomId: [1, 2], patientSource: ['门诊', '住院'] })
+    expect(joined.roomId).toBe('1,2')
+    expect(joined.patientSource).toBe('门诊,住院')
   })
 })

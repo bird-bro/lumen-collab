@@ -241,13 +241,29 @@ interface WorkbenchFilters {
   accessionNo: string
   patientName: string
   patientId: string
-  patientSource: string
+  /** 来源 IN-set (us-order-query-extend-2): the multi-select's array; empty = 全部. */
+  patientSource: string[]
   cardNo: string
   examItemName: string
-  /** 检查室 filter (us-registration-wide-web task 1.2): null = 全部. */
-  roomId: number | null
+  /** 检查室 IN-set (us-order-query-extend 拍板 04-A, multi-select): empty = 全部. */
+  roomId: number[]
   applyTimeStart: string
   applyTimeEnd: string
+  /** 登记时间 range (us-order-query-extend-2): bounds create_time; '' = 不过滤. */
+  createTimeStart: string
+  createTimeEnd: string
+  /** 报告医生 contains filter (the truthful-empty placeholder pair's text half). */
+  reportDoc: string
+  /** 报告时间 range (the truthful-empty placeholder — backend honestly answers 0). */
+  reportTimeStart: string
+  reportTimeEnd: string
+  /** 申请时间 range (the hisApply* family — applyTime* stays the 检查时间 anchor). */
+  hisApplyTimeStart: string
+  hisApplyTimeEnd: string
+  /** 申请医生 contains filter (ext.apply_doctor, HIS free text). */
+  hisApplyDoctor: string
+  /** 申请科室 contains filter (ext.apply_dept, HIS free text). */
+  hisApplyDept: string
 }
 
 const PAGE_KEY = 'us-registration'
@@ -259,7 +275,38 @@ const SAVED_FILTER_KEYS = [
   'patientSource',
   'cardNo',
   'examItemName',
+  'roomId',
 ] as const
+/** The IN-set keys (us-order-query-extend-2): saved-search values ride ARRAYS;
+ * legacy scalar rows normalize on restore (below). */
+const MULTI_FILTER_KEYS: ReadonlySet<string> = new Set(['roomId', 'patientSource'])
+
+/** The saved-search JSON value → the typed filter value: IN-set keys carry arrays
+ * (a legacy scalar wraps into a one-element array; null/'' degrades to the empty
+ * set), the text keys stay strings. */
+function savedFilterValue<K extends keyof WorkbenchFilters>(key: K, raw: unknown): WorkbenchFilters[K] {
+  if (MULTI_FILTER_KEYS.has(key)) {
+    if (Array.isArray(raw)) return raw as WorkbenchFilters[K]
+    return (raw != null && raw !== '' ? [raw] : []) as WorkbenchFilters[K]
+  }
+  return (typeof raw === 'string' ? raw : '') as WorkbenchFilters[K]
+}
+
+/** The saved-search query → the next filters state (us-order-query-extend-2): every
+ * SAVED_FILTER_KEYS entry normalizes through savedFilterValue. onlyPresent=true
+ * keeps absent/empty keys untouched (the mount default's merge semantics), false
+ * resets them to the normalized defaults (the explicit apply's full-replace); keys
+ * outside the list (status) always stay. The Record write bridges TS's
+ * union-key limitation (the per-key type is enforced by savedFilterValue). */
+function applySavedQuery(target: WorkbenchFilters, query: Record<string, unknown>, onlyPresent: boolean): WorkbenchFilters {
+  const restored: WorkbenchFilters = { ...target }
+  const bridge = restored as unknown as Record<string, unknown>
+  for (const key of SAVED_FILTER_KEYS) {
+    const value = savedFilterValue(key, query[key])
+    if (!onlyPresent || (Array.isArray(value) ? value.length > 0 : value)) bridge[key] = value
+  }
+  return restored
+}
 
 // ── the column-preference model (us-registration-wide-web D3, 拍板 07-A) ────────
 // The localStorage record under COLUMNS_KEY is {order, hidden}: `order` = the
@@ -438,14 +485,22 @@ export default function UsRegistrationPage() {
     accessionNo: '',
     patientName: '',
     patientId: '',
-    patientSource: '',
+    patientSource: [],
     cardNo: '',
     examItemName: '',
-    roomId: null,
+    roomId: [],
     applyTimeStart: '',
     applyTimeEnd: '',
+    createTimeStart: '',
+    createTimeEnd: '',
+    reportDoc: '',
+    reportTimeStart: '',
+    reportTimeEnd: '',
+    hisApplyTimeStart: '',
+    hisApplyTimeEnd: '',
+    hisApplyDoctor: '',
+    hisApplyDept: '',
   })
-  const [extrasOpen, setExtrasOpen] = useState(false)
   // the rail quick-search (us rail-search, user ruling 2026-11-26): ONE box OR-
   // matching name/accession/patId/cardNo server-side; debounced so typing does not
   // fire a wire call per keystroke
@@ -504,6 +559,33 @@ export default function UsRegistrationPage() {
     }
   }
 
+  // us-order-query-extend-2 D7: the three NON-anchor range pairs (登记时间/报告时间/
+  // 申请时间) complete the SAME full-day bounds, parameterized over the filter keys —
+  // but carry NO default (empty filters = 不过滤; only the 检查时间 anchor falls back
+  // to the shared date, whose handler above stays byte-identical).
+  const onFilterRangeChange =
+    (startKey: 'createTimeStart' | 'reportTimeStart' | 'hisApplyTimeStart', endKey: 'createTimeEnd' | 'reportTimeEnd' | 'hisApplyTimeEnd') =>
+    (values: [Dayjs | null, Dayjs | null] | null) => {
+      const start = values?.[0]
+      const end = values?.[1]
+      if (start && end) {
+        setFilters((prev) => ({
+          ...prev,
+          [startKey]: start.format('YYYY-MM-DD 00:00:00'),
+          [endKey]: end.format('YYYY-MM-DD 23:59:59'),
+        }))
+      } else {
+        setFilters((prev) => ({ ...prev, [startKey]: '', [endKey]: '' }))
+      }
+    }
+  // the non-anchor pickers derive from the SAME filter fields (the D1 no-drift rule)
+  // but an empty pair renders an EMPTY picker — no shared-date fallback
+  const filterRangeValue = (start: string, end: string): [Dayjs, Dayjs] | null =>
+    start && end ? [dayjs(start), dayjs(end)] : null
+  const createTimeRangeValue = filterRangeValue(filters.createTimeStart, filters.createTimeEnd)
+  const reportTimeRangeValue = filterRangeValue(filters.reportTimeStart, filters.reportTimeEnd)
+  const hisApplyTimeRangeValue = filterRangeValue(filters.hisApplyTimeStart, filters.hisApplyTimeEnd)
+
   const load = useCallback(
     async (page: { pageNum: number; pageSize: number }) => {
       setLoading(true)
@@ -519,10 +601,20 @@ export default function UsRegistrationPage() {
           patientSource: filters.patientSource,
           cardNo: filters.cardNo,
           examItemName: filters.examItemName,
-          roomId: filters.roomId ?? undefined,
+          // the IN-set arrays ride raw — the serializer drops an empty set (不过滤)
+          roomId: filters.roomId,
           keyword: railSearchDebounced.trim() || undefined,
           applyTimeStart: filters.applyTimeStart || dateDefaults.applyTimeStart,
           applyTimeEnd: filters.applyTimeEnd || dateDefaults.applyTimeEnd,
+          createTimeStart: filters.createTimeStart,
+          createTimeEnd: filters.createTimeEnd,
+          reportDoc: filters.reportDoc,
+          reportTimeStart: filters.reportTimeStart,
+          reportTimeEnd: filters.reportTimeEnd,
+          hisApplyTimeStart: filters.hisApplyTimeStart,
+          hisApplyTimeEnd: filters.hisApplyTimeEnd,
+          hisApplyDoctor: filters.hisApplyDoctor,
+          hisApplyDept: filters.hisApplyDept,
         })
         setRows(result.records)
         setTotal(result.total)
@@ -537,8 +629,9 @@ export default function UsRegistrationPage() {
 
   const loadCounts = useCallback(async () => {
     try {
-      // the meter parity (task 1.4): the SAME composed conditions the page query
-      // sends — the five snapshot/jsonb keys + roomId + the effective anchor range
+      // the meter parity (task 1.4 + us-order-query-extend-2 D9): the SAME composed
+      // conditions the page query sends — the five snapshot/jsonb keys + the roomId/
+      // patientSource IN-sets + the new 报告/申请 keys + the effective anchor range
       // (the same empty-fields fallback: the set applyTime bounds, else the shared
       // date's full-day) — so the chips narrow identically with the list. The
       // keyword behavior is kept; no status filter rides (the meter IS per-status).
@@ -550,10 +643,19 @@ export default function UsRegistrationPage() {
         patientSource: filters.patientSource,
         cardNo: filters.cardNo,
         examItemName: filters.examItemName,
-        roomId: filters.roomId ?? undefined,
+        roomId: filters.roomId,
         keyword: railSearchDebounced.trim() || undefined,
         applyTimeStart: filters.applyTimeStart || dateDefaults.applyTimeStart,
         applyTimeEnd: filters.applyTimeEnd || dateDefaults.applyTimeEnd,
+        createTimeStart: filters.createTimeStart,
+        createTimeEnd: filters.createTimeEnd,
+        reportDoc: filters.reportDoc,
+        reportTimeStart: filters.reportTimeStart,
+        reportTimeEnd: filters.reportTimeEnd,
+        hisApplyTimeStart: filters.hisApplyTimeStart,
+        hisApplyTimeEnd: filters.hisApplyTimeEnd,
+        hisApplyDoctor: filters.hisApplyDoctor,
+        hisApplyDept: filters.hisApplyDept,
       }))
     } catch {
       setCounts(null)
@@ -656,14 +758,9 @@ export default function UsRegistrationPage() {
         setSavedFilters(list)
         const myDefault = list.find((item) => item.isDefault)
         if (myDefault?.query) {
-          setFilters((prev) => {
-            const restored = { ...prev }
-            for (const key of SAVED_FILTER_KEYS) {
-              const value = myDefault.query[key]
-              if (typeof value === 'string' && value) restored[key] = value
-            }
-            return restored
-          })
+          // the same non-empty merge as before: present values only (arrays present
+          // when non-empty), legacy scalars normalize via the shared helper
+          setFilters((prev) => applySavedQuery(prev, myDefault.query, true))
         }
       } catch {
         if (alive) setSavedFilters([])
@@ -770,9 +867,12 @@ export default function UsRegistrationPage() {
       return
     }
     try {
-      const query: Record<string, string> = {}
+      // us-order-query-extend-2 (D8): the IN-set keys persist their ARRAYS natively
+      // (the search-filters jsonb passes through verbatim); an empty set skips
+      const query: Record<string, unknown> = {}
       for (const key of SAVED_FILTER_KEYS) {
-        if (filters[key]) query[key] = filters[key]
+        const value = filters[key]
+        if (Array.isArray(value) ? value.length > 0 : value) query[key] = value
       }
       await createFilter({ pageKey: PAGE_KEY, name, query })
       messageApi.success('已保存')
@@ -785,12 +885,9 @@ export default function UsRegistrationPage() {
   }
 
   const applySavedSearch = (filter: SearchFilterView) => {
-    const restored: Partial<WorkbenchFilters> = {}
-    for (const key of SAVED_FILTER_KEYS) {
-      const value = filter.query[key]
-      restored[key] = typeof value === 'string' ? value : ''
-    }
-    setFilters((prev) => ({ ...prev, ...restored }))
+    // the full-replace apply: every listed key resets to the normalized value —
+    // legacy scalar rows ride the same helper (roomId: 2 → [2], '门诊' → ['门诊'])
+    setFilters((prev) => applySavedQuery(prev, filter.query, false))
     setMyQueriesOpen(false)
   }
 
@@ -1360,7 +1457,10 @@ export default function UsRegistrationPage() {
     const pair = hueChipColors(hue, token)
     return {
     display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px',
-    borderRadius: 999, cursor: 'pointer', userSelect: 'none' as const, fontSize: 16,
+    borderRadius: 999, cursor: 'pointer', userSelect: 'none' as const,
+    // 18px = token.fontSize (user ruling 2026-11-30): the chip labels sit on the
+    // same ink scale as the query labels and the table headers
+    fontSize: token.fontSize,
     lineHeight: 1.2, whiteSpace: 'nowrap' as const,
     border: `1px solid ${active ? pair.color : token.colorBorder}`,
     background: active ? pair.background : token.colorBgContainer,
@@ -1378,12 +1478,21 @@ export default function UsRegistrationPage() {
     }
   }
   const inputStyle: React.CSSProperties = {}
-  // the wide query band's field chrome (D2): the 12.5px label span + the nowrap
-  // label+control wrapper (the prototype's .lb/.qf)
-  const qLabelStyle: React.CSSProperties = { flex: 'none', fontSize: 12.5, color: token.colorTextSecondary }
+  // the wide query band's field chrome (D2): the label span + the nowrap
+  // label+control wrapper (the prototype's .lb/.qf). User ruling 2026-11-30:
+  // the prototype's 12.5px read too small, 16px still read small next to the
+  // table header — labels ride token.fontSize (18, the console antd-Table
+  // header scale) and the wide th pins the SAME token so they match exactly
+  // (the raw <th> otherwise inherits the browser's default, which drifts
+  // with the user's browser font settings)
+  const qLabelStyle: React.CSSProperties = { flex: 'none', fontSize: token.fontSize, color: token.colorTextSecondary }
   const qFieldStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }
   const thStyle: React.CSSProperties = {
     textAlign: 'left', fontWeight: 500, color: token.colorTextSecondary,
+    // pinned to token.fontSize (user ruling 2026-11-30): the query labels ride
+    // the same token so the band's labels and the table headers always match
+    // (the raw <th> otherwise inherits the browser's default font scale)
+    fontSize: token.fontSize,
     background: token.colorFillQuaternary, borderBottom: `1px solid ${line}`, padding: '6px 8px', whiteSpace: 'nowrap',
   }
   const tdStyle: React.CSSProperties = {
@@ -1807,13 +1916,15 @@ export default function UsRegistrationPage() {
             </div>
           )}
 
-          {/* the wide query zone (rail-xhead — wide mode only; us-registration-wide-web
-              D2: ONE white band with two rows — the 常驻 row keeps the fixed button
-              slots (查询/重置 directly after the three keys, the meta cluster pinned
-              right) so wrapping can never move the buttons; the 更多条件 row renders
-              only when open) */}
+          {/* the wide query zone (rail-xhead — wide mode only). ONE white band,
+              ONE wrapping flow (user ruling 2026-11-30, supersedes the D2 fixed
+              two-row split AND the 更多条件 toggle): ALL conditions ride the same
+              always-visible flex-wrap row in the user's fixed order — a big
+              screen shows ONE line, a second line appears only when the row
+              genuinely cannot fit. The 查询/重置 buttons trail the last field;
+              the meta cluster keeps marginLeft:auto (pinned right of its line). */}
           {mode === 'wide' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '9px 10px', borderBottom: `1px solid ${line}`, background: token.colorBgContainer }}>
+            <div style={{ padding: '9px 10px', borderBottom: `1px solid ${line}`, background: token.colorBgContainer }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                 <span style={qFieldStyle}>
                   {/* the 检查时间 anchor range (D1): the backend anchors
@@ -1826,19 +1937,101 @@ export default function UsRegistrationPage() {
                     aria-label="检查时间条件"
                     size="small"
                     allowClear={false}
-                    style={{ width: 224 }}
+                    // user ruling 2026-11-30: 224 clipped the two dates at the
+                    // small controls' 16px ink — 280 holds both bounds + icons
+                    style={{ width: 280 }}
                     value={applyRangeValue}
                     presets={rangePresets}
                     onChange={onApplyRangeChange}
                   />
                 </span>
                 <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>患者姓名</span>
-                  <Input aria-label="患者姓名条件" style={{ ...inputStyle, width: 140 }} size="small" value={filters.patientName} placeholder="请输入" onChange={(e) => setFilters((p) => ({ ...p, patientName: e.target.value }))} allowClear />
+                  <span style={qLabelStyle}>检查室</span>
+                  {/* the IN-set multi-select (us-order-query-extend-2): the onChange
+                      commits the ARRAY — empty = 不过滤 (the serializer drops it) */}
+                  <Select aria-label="检查室条件" style={{ width: 180 }} size="small" allowClear placeholder="全部" mode="multiple" value={filters.roomId}
+                    options={stationRooms.map((r) => ({ value: r.id, label: r.name }))}
+                    onChange={(value) => setFilters((p) => ({ ...p, roomId: value }))} />
                 </span>
                 <span style={qFieldStyle}>
                   <span style={qLabelStyle}>检查号</span>
-                  <Input aria-label="检查号条件" style={{ ...inputStyle, width: 140, fontFamily: 'monospace' }} size="small" value={filters.accessionNo} placeholder="US…" onChange={(e) => setFilters((p) => ({ ...p, accessionNo: e.target.value }))} allowClear />
+                  <Input aria-label="检查号条件" style={{ ...inputStyle, width: 180, fontFamily: 'monospace' }} size="small" value={filters.accessionNo} onChange={(e) => setFilters((p) => ({ ...p, accessionNo: e.target.value }))} allowClear />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>影像号</span>
+                  <Input aria-label="影像号条件" style={{ ...inputStyle, width: 180, fontFamily: 'monospace' }} size="small" value={filters.patientId} onChange={(e) => setFilters((p) => ({ ...p, patientId: e.target.value }))} allowClear />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>就诊卡号</span>
+                  <Input aria-label="就诊卡号条件" style={{ ...inputStyle, width: 180, fontFamily: 'monospace' }} size="small" value={filters.cardNo} onChange={(e) => setFilters((p) => ({ ...p, cardNo: e.target.value }))} allowClear />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>患者姓名</span>
+                  {/* no placeholder hints on the query inputs (user ruling
+                      2026-11-30): the label names the field already; 180px after
+                      the second width complaint (140 read too tight at 16px) */}
+                  <Input aria-label="患者姓名条件" style={{ ...inputStyle, width: 180 }} size="small" value={filters.patientName} onChange={(e) => setFilters((p) => ({ ...p, patientName: e.target.value }))} allowClear />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>来源</span>
+                  <Select aria-label="来源条件" style={{ width: 180 }} size="small" allowClear placeholder="全部" mode="multiple" value={filters.patientSource}
+                    options={valueKeyedOptions(patientSourceItems)}
+                    onChange={(value) => setFilters((p) => ({ ...p, patientSource: value }))} />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>检查项目</span>
+                  <Input aria-label="项目名称条件" style={{ ...inputStyle, width: 180 }} size="small" value={filters.examItemName} onChange={(e) => setFilters((p) => ({ ...p, examItemName: e.target.value }))} allowClear />
+                </span>
+                {/* the six us-order-query-extend-2 fields (登记时间/报告医生/报告时间/
+                    申请时间/申请医生/申请科室): the three range pairs complete the
+                    full-day bounds via the shared onFilterRangeChange idiom with NO
+                    default (only the 检查时间 anchor falls back to the shared date);
+                    the report pair rides the params as plain filters — the backend
+                    truthfully answers 0 rows until the report workflow lands */}
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>登记时间</span>
+                  <DatePicker.RangePicker
+                    aria-label="登记时间条件"
+                    size="small"
+                    allowClear
+                    style={{ width: 280 }}
+                    value={createTimeRangeValue}
+                    onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
+                  />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>报告医生</span>
+                  <Input aria-label="报告医生条件" style={{ ...inputStyle, width: 180 }} size="small" value={filters.reportDoc} onChange={(e) => setFilters((p) => ({ ...p, reportDoc: e.target.value }))} allowClear />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>报告时间</span>
+                  <DatePicker.RangePicker
+                    aria-label="报告时间条件"
+                    size="small"
+                    allowClear
+                    style={{ width: 280 }}
+                    value={reportTimeRangeValue}
+                    onChange={onFilterRangeChange('reportTimeStart', 'reportTimeEnd')}
+                  />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>申请时间</span>
+                  <DatePicker.RangePicker
+                    aria-label="申请时间条件"
+                    size="small"
+                    allowClear
+                    style={{ width: 280 }}
+                    value={hisApplyTimeRangeValue}
+                    onChange={onFilterRangeChange('hisApplyTimeStart', 'hisApplyTimeEnd')}
+                  />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>申请医生</span>
+                  <Input aria-label="申请医生条件" style={{ ...inputStyle, width: 180 }} size="small" value={filters.hisApplyDoctor} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDoctor: e.target.value }))} allowClear />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>申请科室</span>
+                  <Input aria-label="申请科室条件" style={{ ...inputStyle, width: 180 }} size="small" value={filters.hisApplyDept} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDept: e.target.value }))} allowClear />
                 </span>
                 <Button type="primary" aria-label="查询" size="small" icon={<SearchOutlined />} onClick={refreshAll}>查询</Button>
                 <Button
@@ -1846,7 +2039,9 @@ export default function UsRegistrationPage() {
                   size="small"
                   icon={<UndoOutlined />}
                   onClick={() => {
-                    setFilters((prev) => ({ ...prev, accessionNo: '', patientName: '', patientId: '', patientSource: '', cardNo: '', examItemName: '', roomId: null, applyTimeStart: '', applyTimeEnd: '' }))
+                    // us-order-query-extend-2: the arrays reset to [] and the new
+                    // keys to '' — the anchor range falls back to the shared date
+                    setFilters((prev) => ({ ...prev, accessionNo: '', patientName: '', patientId: '', patientSource: [], cardNo: '', examItemName: '', roomId: [], applyTimeStart: '', applyTimeEnd: '', createTimeStart: '', createTimeEnd: '', reportDoc: '', reportTimeStart: '', reportTimeEnd: '', hisApplyTimeStart: '', hisApplyTimeEnd: '', hisApplyDoctor: '', hisApplyDept: '' }))
                   }}
                 >
                   重置
@@ -1922,54 +2117,8 @@ export default function UsRegistrationPage() {
                       <DownOutlined style={{ fontSize: 10, color: token.colorTextTertiary }} />
                     </Button>
                   </Popover>
-                  <span
-                    role="button"
-                    aria-label="更多条件"
-                    style={{ color: token.colorPrimary, cursor: 'pointer', whiteSpace: 'nowrap', userSelect: 'none' }}
-                    onClick={() => setExtrasOpen((prev) => !prev)}
-                  >
-                    {extrasOpen ? '收起条件' : '更多条件'}
-                    {/* D6: the chevron rides a rotating DownOutlined (the prototype's
-                        .xmore-link.open idiom — 180° flip when open, no keyframes) */}
-                    <DownOutlined
-                      style={{
-                        fontSize: 11,
-                        marginLeft: 4,
-                        transition: 'transform .2s',
-                        transform: extrasOpen ? 'rotate(180deg)' : undefined,
-                      }}
-                    />
-                  </span>
                 </span>
               </div>
-              {extrasOpen && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                  <span style={qFieldStyle}>
-                    <span style={qLabelStyle}>影像号</span>
-                    <Input aria-label="影像号条件" style={{ ...inputStyle, width: 140, fontFamily: 'monospace' }} size="small" value={filters.patientId} placeholder="P…" onChange={(e) => setFilters((p) => ({ ...p, patientId: e.target.value }))} allowClear />
-                  </span>
-                  <span style={qFieldStyle}>
-                    <span style={qLabelStyle}>患者类型</span>
-                    <Select aria-label="患者类型条件" style={{ width: 140 }} size="small" allowClear placeholder="全部" value={filters.patientSource || undefined}
-                      options={valueKeyedOptions(patientSourceItems)}
-                      onChange={(value) => setFilters((p) => ({ ...p, patientSource: value ?? '' }))} />
-                  </span>
-                  <span style={qFieldStyle}>
-                    <span style={qLabelStyle}>检查室</span>
-                    <Select aria-label="检查室条件" style={{ width: 150 }} size="small" allowClear placeholder="全部" value={filters.roomId ?? undefined}
-                      options={stationRooms.map((r) => ({ value: r.id, label: r.name }))}
-                      onChange={(value) => setFilters((p) => ({ ...p, roomId: value ?? null }))} />
-                  </span>
-                  <span style={qFieldStyle}>
-                    <span style={qLabelStyle}>检查项目</span>
-                    <Input aria-label="项目名称条件" style={{ ...inputStyle, width: 140 }} size="small" value={filters.examItemName} placeholder="模糊匹配" onChange={(e) => setFilters((p) => ({ ...p, examItemName: e.target.value }))} allowClear />
-                  </span>
-                  <span style={qFieldStyle}>
-                    <span style={qLabelStyle}>就诊卡号</span>
-                    <Input aria-label="就诊卡号条件" style={{ ...inputStyle, width: 140, fontFamily: 'monospace' }} size="small" value={filters.cardNo} placeholder="M…" onChange={(e) => setFilters((p) => ({ ...p, cardNo: e.target.value }))} allowClear />
-                  </span>
-                </div>
-              )}
             </div>
           )}
 
@@ -2183,7 +2332,13 @@ export default function UsRegistrationPage() {
                     <th
                       key={col.key}
                       data-col={col.key}
-                      style={{ ...thStyle, ...stickyHeadStyle, ...(col.head ?? {}) }}
+                      style={{
+                        ...thStyle,
+                        // user ruling 2026-11-30: the wide list's headers center
+                        textAlign: 'center',
+                        ...stickyHeadStyle,
+                        ...(col.head ?? {}),
+                      }}
                     >
                       {col.label}
                     </th>
@@ -2191,8 +2346,10 @@ export default function UsRegistrationPage() {
                   {/* batch 7 (D8): the ops column pins right — the vertical sticky
                       (batch 2) composes with the horizontal pin (both offsets) over
                       the opaque head composite + the left shadow divider */}
-                  <th data-col="ops" style={{ ...thStyle, ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, minWidth: 76 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <th data-col="ops" style={{ ...thStyle, textAlign: 'center', ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, minWidth: 76 }}>
+                    {/* centered with the other headers — the gear rides the label
+                        instead of pinning the right edge */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                       操作
                       {/* 列设置 (us-registration-wide-web batch 3, 拍板 07-A): the RCP
                           TableHeader isomorph — the landed show/hide-only Dropdown
@@ -3459,6 +3616,9 @@ function RegistrationEditForm({
   const inputStyle: React.CSSProperties = {}
   const thStyle: React.CSSProperties = {
     textAlign: 'left', fontWeight: 500, color: token.colorTextSecondary,
+    // unified with the page chrome (user ruling 2026-11-30): same token.fontSize
+    // pin as the main component's thStyle — every table header sits at 18
+    fontSize: token.fontSize,
     background: token.colorFillQuaternary, borderBottom: `1px solid ${line}`, padding: '6px 8px', whiteSpace: 'nowrap',
   }
   const tdStyle: React.CSSProperties = {
