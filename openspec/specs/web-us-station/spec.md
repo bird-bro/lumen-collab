@@ -13,6 +13,7 @@ extension) and state actions, and the order list. Every request goes through the
 <!-- synced from: web-us-station-redesign 2026-11-24 -->
 
 <!-- synced from: us-nav-calendar-day-counts 2026-11-26 -->
+
 ### Requirement: Registration Page Shell
 
 The US workstation SHALL keep the 登记 page at route `us/registration` (component key
@@ -58,7 +59,6 @@ never blocks the day pick.
   number; days with no orders carry no badge; picking a day still jumps the rail and
   closes the popover unchanged
 
-
 ### Requirement: Patient Resolution Flow
 
 Order creation SHALL drive the patient resolution chain (patient decision #2) through the
@@ -90,6 +90,7 @@ data outside the us endpoints.
   empty-name rule — no client switch)
 
 <!-- synced from: us-order-exam-room-web 2026-11-26 -->
+
 ### Requirement: Order Form and Actions
 
 <!-- synced from: number-rule-modality-scope 2026-11-23 (item modality token rides the create payload) -->
@@ -173,12 +174,12 @@ confirmation is retired; the scenario pins its absence -->
 - **WHEN** a transition the backend state machine forbids is attempted
 - **THEN** the backend refusal message renders verbatim and the row is unchanged
 
-
 <!-- synced from: us-rail-card-v2 2026-11-27 (supersedes the us-order-exam-room-web
      2026-11-26 sync): the compact card carries the v2 anatomy (variant A, user pick
      2026-11-26); the retired compact-card facts — the four-row meta-line room carriage
      and the 预登记时间 wide reading — leave the spec, and the 类别 chip leaves the card
      while staying server-stamped on `registrationType` in the wide table -->
+
 ### Requirement: Order List
 
 The registration workbench SHALL present orders in BOTH states from the real page endpoint:
@@ -186,33 +187,73 @@ the COMPACT rail renders the day's 今日登记单 as the v2 card anatomy (user-
 `docs/prototypes/us-rail-card-v2.html` variant A, approved 2026-11-26): identity band,
 hairline separator, time band, items row, ids row, the left state stripe — with the visit
 source in the head lead and ONE 检查时间 anchor — under the status chips; the WIDE state
-renders the full paged table (accession 检查号, patient identity name + pat_id, 检查项目
-summary, state tags, the 急诊 marker, the 创建时间 audit column). The 类别 tag stays the
-server-stamped `registrationType` business fact and the WIDE table keeps it beside the
-status chip; the compact card drops the chip chrome (the 2026-11-26 v2 ruling — the
-`bookingTime` NULL/NOT NULL inference retirement stands). The rows SHALL additionally carry
+renders the full paged table (us-registration-wide-list 9 columns: 患者 / 检查项目 / 检查室 /
+状态 / 检查号 / 检查时间 / 创建时间 / 临床诊断 / 操作 — prototype authority
+`docs/prototypes/us-registration-wide-list.html`, 拍板 01-07 settled 2026-11-27). The 类别
+column is RETIRED (拍板 01, user: 没有类别这个字段 — the server-stamped `registrationType`
+fact reads through the 检查时间 column: a 预登记单 renders its slot range, a 现场单 its
+registration moment; the compact card's chip retirement stands). The patient cell renders
+TWO LINES (user ruling 2026-11-27): line 1 = 姓名 性别 年龄, line 2 = 就诊卡号 来源
+急诊标识 — the red 急 rides line 2 AFTER the source, never a name prefix; the 影像号(patId)
+leaves the cell (it stays a query key). The 孕检 column is retired into the 检查项目 cell's
+cyan pregnancy suffix (拍板 02, card-flow isomorphism). The rows SHALL additionally carry
 the exam room: the compact card renders the room's `roomName` as the time band's pin
 segment (rendered only when a room is set), the wide table keeps its 检查室 column; a null
-room (legacy rows, dangling id) renders '—' in the wide column. The status chips (拍板 03-B: not a dropdown — the chips are the desk workload meter)
-SHALL render the SIX machine statuses (已登记/检查中/诊断中/已完成/已打印/已取消, user ruling
-2026-11-26) with labels AND colors resolved from dict catalog 1031 「登记单状态」 through
-the id-anchored session-cached lookup (`dictItemsById` + the recorded enum-name→code
-bridge; chip order follows the dict `sort`; the DB-configured `tag` color token maps
-through the design-token hue map — blue/green/amber/red/gray, unknown/absent → the
-neutral fills, never ad-hoc hex — user ruling 2026-11-26), carry the
-`/orders/status-counts` counts, support multi-select-toggle semantics with the default
-已登记, and feed the status IN-filter (the former 预登记 zero chip is retired with its
-state — the machine no longer defines it; the hard-coded `STATUS_LABELS` map is retired
-with it). The state tags on the compact cards and the wide table resolve their labels
-and colors through the same catalog-1031 lookup with the bridge's 中文 labels and the
-neutral tint as the failure fallback. The wide state SHALL expose the wide query row (拍板 03-B, the
-RCP∪EIS union: accession/patient-name/patient-id/patient-source/card-no/exam-item name/创建时间
-range — the time filter binds `create_time` and is LABELED 创建时间, not 申请时间, so it never
-collides with the form's ext 申请时间 field; uniform 150px controls, the 更多条件 toggle; the
-compact state carries NO query row) and 我的查询 (拍板 07-A): saved searches persisted through
-the search-filters REST (create/set-default/delete; the default auto-applies on load) with
-column settings kept in localStorage (the EIS useHeaderColumn pattern, frontend-only). The
-compact rail and the autorefresh mini switch follow the prototype's 紧凑化对照.
+room (legacy rows, dangling id) renders '—' in the wide column. The wide table rows carry a
+3px left stripe riding the dict-1031 tag hue (the card stripe grammar: CANCELLED hatch +
+0.55 dim), a sticky header, and a hover fill. The status chips (拍板 03-B: not a dropdown —
+the chips are the desk workload meter) SHALL render the SIX machine statuses
+(已登记/检查中/诊断中/已完成/已打印/已取消, user ruling 2026-11-26) with labels AND colors
+resolved from dict catalog 1031 「登记单状态」 through the id-anchored session-cached lookup
+(`dictItemsById` + the recorded enum-name→code bridge; chip order follows the dict `sort`;
+the DB-configured `tag` color token maps through the design-token hue map — blue/green/
+amber/red/gray, unknown/absent → the neutral fills, never ad-hoc hex — user ruling
+2026-11-26), carry the `/orders/status-counts` counts, support multi-select-toggle
+semantics with the default 已登记, and feed the status IN-filter (the former 预登记 zero
+chip is retired with its state — the machine no longer defines it; the hard-coded
+`STATUS_LABELS` map is retired with it). The state tags on the compact cards and the wide
+table resolve their labels and colors through the same catalog-1031 lookup with the
+bridge's 中文 labels and the neutral tint as the failure fallback. The wide state SHALL
+expose the TWO-LAYER query zone (拍板 03∪04, RCP PlusSearch ∪ EIS ultrasonic SearchForm; ONE
+white band — the two stacked tinted bands are retired): the 常驻 row = 检查时间 RangePicker
+(date granularity, presets 今天/昨天/近7天/近30天, default today; the frontend completes the
+00:00:00–23:59:59 bounds into `applyTimeStart`/`applyTimeEnd` — the params keep their names,
+the backend anchors `COALESCE(booking_time, create_time)` per us-order-query-extend 拍板
+05-A, and the filter is LABELED 检查时间, never 申请时间) / 患者姓名 / 检查号 + the
+查询/重置 buttons directly after the fields; the collapsible 更多条件 row = 影像号 /
+患者类型 / 检查室 (NEW — the backend `roomId`) / 检查项目 / 就诊卡号; the meta actions
+(我的查询, the 更多条件 toggle) pin the row's right edge so buttons never drift with wrap
+(user: 按钮随换行漂移 is the mess). The compact state carries NO query row (unchanged). 我的
+查询 (拍板 06-A) SHALL open as a popover dropdown under its `StarOutlined` trigger (NOT a
+Modal; the distant Modal entry is retired) with 保存当前条件 absorbed into the popover
+footer (`SaveOutlined`) — persistence stays the landed search-filters REST
+(create/set-default/delete; the default auto-applies on load). 列设置 (拍板 07-A, RCP
+TableHeader isomorph) SHALL render as a popover off the ops header's `SettingOutlined`
+icon-button with a 显示段 (drag-reorder rows via `HolderOutlined` handles; the 患者 row
+fixed with `LockOutlined`; the 操作 column never listed) + a 隐藏段 + per-row visibility
+toggles + 重置, persisted to localStorage under the existing columns key as `{order,
+hidden}` (absent `order` = the default order — a free migration from the landed
+show/hide-only record). The wide-state controls' icons SHALL be `@ant-design/icons`
+components only (查询 `SearchOutlined`, 重置 `UndoOutlined`, 更多条件/收起 `DownOutlined`
+rotating, 列设置 `SettingOutlined`) — the literal ⚙ ★ ▾ ▴ glyphs are retired from every
+control (user ruling 2026-11-27; word-tags 急/占位/预约 stay text). The compact rail and
+the autorefresh mini switch follow the prototype's 紧凑化对照. The 2026-11-30 visual review reworks the WIDE table's geometry and
+columns (us-registration-wide-list amendment): the table scrolls HORIZONTALLY when narrow
+(data columns carry min-widths — never squeeze-to-fit) with the 操作 column pinned right
+via `position: sticky; right: 0` + an opaque backdrop + a left shadow divider (the RCP
+`fixed: 'right'` pattern; the pinned column never joins the drag set); the 检查项目 column
+narrows; the column set gains 检查医生 (`registrarName` — the backend registrar join per
+us-order-registrar-column; an unresolvable registrar renders the em dash) and the
+报告医生 / 报告时间 placeholder columns (the EIS 诊断 pair's position — they render "—"
+until the report workflow proposal lands their data source; the 2026-11-27 "report pairs
+stay out" verdict is OVERRIDDEN by the user's visual review, recorded in the coordination
+doc), with the DEFAULT order following the EIS layout. The wide state's 修改 opens the
+1200px EDIT DRAWER (the RCP drawer form, the user's 2026-11-30 拍板) INSTEAD of switching
+to the compact state — the mode never flips: the workbench form's editable sections
+extract into a SHARED edit-surface component used by BOTH the compact bench (in-place,
+us-order-edit semantics byte-preserved) and the wide drawer; the drawer closes per the
+house drawer rulings (closable end + maskClosable false) and cancels without side
+effects.
 
 #### Scenario: List renders with state and identity
 
@@ -224,9 +265,10 @@ compact rail and the autorefresh mini switch follow the prototype's 紧凑化对
 - **AND** the compact card head reads the patient name (the card's only bold text),
   the gender·age pair, and the visit source as plain tertiary text behind a dot
   separator — the 现场/预约 category chip is dropped from the card (the fact stays
-  server-stamped on `registrationType`; the wide table keeps the tag beside the status
-  chip), and the head tail carries the cancel action alone (a cancelled row's tail
-  renders the em-dash placeholder instead)
+  server-stamped on `registrationType`; the wide table's 类别 column is retired —
+  us-registration-wide-list 拍板 01 — the fact reads through the 检查时间 column), and
+  the head tail carries the cancel action alone (a cancelled row's tail renders the
+  em-dash placeholder instead)
 - **AND** the time band reads ONE 检查时间 anchor under the clock glyph — the booked
   slot datetime for 预约单, the registration moment (当天 + 时分) for 现场单 — the
   full 年月日时分 at regular weight in the normal ink (NOT the order-log semantics;
@@ -260,6 +302,60 @@ compact rail and the autorefresh mini switch follow the prototype's 紧凑化对
 - **AND** the 20px patient name is the card's only bold text (the time value and room
   read regular weight in the normal ink)
 
+#### Scenario: The wide table carries the 9-column rework
+
+<!-- us-registration-wide-list: the wide-state column anatomy (prototype 壹 Band C) -->
+
+- **WHEN** the workbench is in the wide state
+- **THEN** the table renders the rework column set — as landed by the 9-column rework
+  (患者 / 检查项目 / 检查室 / 状态 / 检查号 / 检查时间 / 创建时间 / 临床诊断 / 操作, the
+  急诊/孕检/类别 columns retired: 急诊 rides the patient cell line 2 after the source,
+  孕检 rides the items cell's cyan suffix, 类别 reads through the 检查时间 column) and
+  grown by the 2026-11-30 amendment to the EIS layout (the 检查医生/报告医生/报告时间
+  columns join — the「The wide columns follow the EIS layout with the registrar pair」
+  scenario owns the final set)
+- **AND** the patient cell renders two lines — line 1 = 姓名 性别 年龄, line 2 = 就诊卡号
+  来源 急诊标识 (the red 急 after the source; a 占位 row renders the dashed 占位 tag on
+  line 1 and the red 急 on line 2)
+- **AND** the 检查时间 column reads the anchor (预约单 = the slot range, 现场单 = the
+  registration moment) and the 创建时间 column reads the audit timestamp (拍板 03-C; a
+  现场单 row legitimately shows the same value in both — the v1 data model has no separate
+  exam-start timestamp)
+- **AND** each row's first cell carries a 3px left stripe riding the dict-1031 tag hue;
+  CANCELLED rows render the diagonal hatch with the row dimmed (the card stripe grammar);
+  the header is sticky and rows hover-fill
+
+#### Scenario: The wide query zone layers 常驻 and 更多条件
+
+<!-- us-registration-wide-list 拍板 03∪04: RCP PlusSearch ∪ EIS SearchForm two-layer
+     structure; the landed single flex-wrap row with drifting buttons is retired -->
+
+- **WHEN** the workbench is in the wide state
+- **THEN** ONE white query band renders the 常驻 row — 检查时间 RangePicker (date
+  granularity, the 今天/昨天/近7天/近30天 presets, defaulting to today and completing the
+  full-day bounds into `applyTimeStart`/`applyTimeEnd`), 患者姓名, 检查号 — followed by the
+  查询/重置 buttons, with 我的查询 and the 更多条件 toggle pinned to the row's right edge
+- **AND** expanding 更多条件 reveals 影像号 / 患者类型 / 检查室 (the backend `roomId`) /
+  检查项目 / 就诊卡号; collapsing hides them; the buttons never change position
+- **AND** the query rides the real page endpoint with every composed condition (the anchor
+  semantics live backend-side per us-order-query-extend)
+
+#### Scenario: Column settings drag-sort, hide, and reset
+
+<!-- us-registration-wide-list 拍板 07-A: RCP TableHeader isomorph; the landed
+     show/hide-only dropdown is retired -->
+
+- **WHEN** the operator opens 列设置 from the ops header's `SettingOutlined` icon-button
+- **THEN** the popover lists the hideable columns in a draggable 显示段 (each row a
+  `HolderOutlined` handle + label + visibility toggle; the 患者 row fixed with
+  `LockOutlined`; the 操作 column never listed) and a 隐藏段 for the hidden ones
+- **AND** dragging a row reorders the table columns live; toggling a row's visibility
+  moves it between the sections and hides/shows the column; 重置 restores the default
+  order and visibility
+- **AND** the state persists to localStorage under the existing columns key as
+  `{order, hidden}` and rehydrates on load (an absent/legacy `order` falls back to the
+  default order)
+
 #### Scenario: Status chips carry the meter and multi-select
 
 <!-- scenario superseded in place by the 2026-11-26 six-state ruling: the retired
@@ -285,20 +381,81 @@ chip) survives only in this comment for history -->
 
 #### Scenario: Wide conditions compose through the query row
 
-- **WHEN** the operator fills any wide condition (including the 更多条件 extras) in the wide
-  state
-- **THEN** the list queries the page endpoint with the composed parameters and the results
-  reflect every condition
+<!-- name carried from the main spec for delta-superset integrity; the landed single
+     flex-wrap row is re-scoped to the two-layer query zone (us-registration-wide-list
+     拍板 03∪04) -->
+
+- **WHEN** the operator fills any condition in the wide query zone (常驻 or 更多条件)
+- **THEN** the list queries the page endpoint with the composed parameters (the anchor
+  range, the room filter, the snapshot/jsonb conditions) and the results reflect every
+  condition; the meter narrows identically
 
 #### Scenario: 我的查询 persists and auto-applies the default
 
-- **WHEN** the operator saves the current conditions as a named search and later sets one
-  as the page default
-- **THEN** the searches persist through the search-filters REST for this user only, and
-  reloading the page auto-applies the default search's conditions
+<!-- name carried from the main spec for delta-superset integrity; the landed distant
+     Modal + scattered save button are retired (us-registration-wide-list 拍板 06-A);
+     persistence unchanged (v2 拍板 07-A, already landed) -->
 
-<!-- synced from: us-rail-card-v2 2026-11-27 (ADDED requirement - the 2026-11-26
-     single-anchor semantic ruling, recorded by the v2 card reconciliation) -->
+- **WHEN** the operator opens 我的查询 from its `StarOutlined` trigger
+- **THEN** a popover lists the saved searches for this page (default marked, per-row
+  设默认/删除, footer ＋保存当前条件) and clicking one applies its conditions; saving and
+  defaulting persist through the search-filters REST exactly as landed, and reloading the
+  page auto-applies the default search's conditions
+
+#### Scenario: The wide state keeps the icon discipline
+
+<!-- us-registration-wide-list: the literal-glyph retirement (prototype 叁 icon table) -->
+
+- **WHEN** any wide-state control renders (query buttons, toggles, popovers, the ops
+  header)
+- **THEN** every icon is an `@ant-design/icons` component (查询 `SearchOutlined`, 重置
+  `UndoOutlined`, 更多条件/收起 `DownOutlined` rotating, 我的查询 `StarOutlined`, 保存当前
+  条件 `SaveOutlined`, 列设置 `SettingOutlined`, 拖拽把手 `HolderOutlined`, 固定列
+  `LockOutlined`; 取消登记 stays the landed ConsoleAction `cancel`) and no control carries
+  the literal ⚙ ★ ▾ ▴ glyphs (word-tags 急/占位/预约 remain text)
+
+#### Scenario: The wide table scrolls horizontally with the ops column pinned
+
+<!-- us-registration-wide-list 2026-11-30 amendment: the RCP fixed-right pattern -->
+
+- **WHEN** the wide table renders narrower than its columns' min-widths
+- **THEN** the table scrolls HORIZONTALLY (the columns keep their min-widths and never
+  squeeze), and the 操作 column pins to the right edge via `position: sticky; right: 0`
+  over an opaque backdrop with a left shadow divider — the pinned ops header cell keeps
+  the 列设置 trigger usable while scrolled
+- **AND** the pinned column never joins the 列设置 drag set (the batch-3 invariant holds
+  through the scroll)
+
+#### Scenario: The wide columns follow the EIS layout with the registrar pair
+
+<!-- us-registration-wide-list 2026-11-30 amendment: EIS column order + the registrar
+     join + the report pair placeholders -->
+
+- **WHEN** the wide table renders
+- **THEN** the 检查项目 column reads narrowed (max-width + ellipsis) and the column set
+  gains 检查医生 (the row's `registrarName`; an unresolvable registrar renders the em
+  dash) plus 报告医生 / 报告时间 rendering "—" until the report workflow proposal lands
+  their data source, with the DEFAULT order following the EIS layout (患者/检查项目/
+  检查室/状态/检查号/检查医生/检查时间/报告医生/报告时间/创建时间/临床诊断/操作)
+- **AND** all columns stay 列设置 manageable (the drag order + visibility include the new
+  keys; the placeholders hide like any column)
+
+#### Scenario: Editing from the wide state never flips the mode
+
+<!-- us-registration-wide-list 2026-11-30 拍板: RCP 同款 drawer; the landed
+     setMode('compact') yield inside openEdit is retired for the wide state -->
+
+- **WHEN** the operator clicks 修改登记单 on a wide-state row
+- **THEN** a 1200px edit drawer opens over the table (title 修改登记单 + 检查号) hosting
+  the SHARED edit surface (the edit banner + the locked patient block + the editable
+  请检/检查 sections + the amendment submit) — the mode STAYS wide and the list never
+  switches away
+- **AND** the drawer closes per the house drawer rulings (closable at the end, mask not
+  closable) and a cancel leaves NO side effects; a successful submit toasts, closes the
+  drawer, and refreshes the list
+- **AND** the compact state's in-place bench editing keeps its landed behavior (the shared
+  surface serves both hosts; the us-order-edit PUT body and the identity lock are
+  byte-preserved)
 
 ### Requirement: Card Rail Anchor Semantics
 
@@ -317,7 +474,6 @@ present `create_time` as a booked slot's exam time or as audit metadata on the c
 - **AND** the raw `create_time` clock appears as audit metadata only in the wide
   table's 创建时间 column; on the compact card `create_time` surfaces only as the
   walk-in's registration-moment anchor, never labeled as a creation/audit time
-
 
 ### Requirement: Apply Origin Fields
 
@@ -343,6 +499,7 @@ external). The workbench SHALL NOT render them on the list rows in this change.
   normally (the origin is optional)
 
 <!-- synced from: us-order-exam-room-web 2026-11-26 -->
+
 ### Requirement: Booking Slot Dialog
 
 The 预约时间 cell SHALL collapse the inline date picker + slot select into ONE
@@ -423,7 +580,6 @@ slot START `HH:mm` (the bookingTime composition is unchanged).
 
 - **WHEN** the slot-options fetch fails or answers configured=false
 - **THEN** the trigger renders disabled (未开通预约) and the walk-in path still works
-
 
 ### Requirement: Registration Workbench Dict-Resolved Vocabularies
 
@@ -509,6 +665,7 @@ stays required (岁 or 月 or 天) and the birth date stays optional.
 - **THEN** dates after today are disabled and cannot be committed
 
 <!-- synced from: us-order-edit-web 2026-11-30 -->
+
 ### Requirement: Registration Order Edit Mode
 
 The registration workbench SHALL open an EDIT state for a `REGISTERED` order — the

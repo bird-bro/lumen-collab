@@ -1286,3 +1286,13 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
   the path-scoped split verified: zero chip markers in the remaining diff)
 - TDD: RED 10F -> GREEN 104/104 + tsc 0; the landed bench-host body test + the new
   drawer-host body test pin both hosts
+
+### Batch 9: re-verify after the rework (tasks 6.1 done / 6.2 visual pending)
+- Status: verify.md regenerated, overall PASS (14/14)
+- L1: pnpm build exit 0; L3: the loaded full run 1F/589P (the KNOWN 带载抖动 family, named
+  in the batch-4 review) -> the file isolated-green 104/104 -> the quiet-machine full-suite
+  rerun 36 files / 590 tests exit 0 (the honest-record pattern)
+- L2: 14/14 (the 11 original + the 3 amendment scenarios); the 9-column scenario's column
+  list synced to the EIS evolution pre-archive (internal supersession)
+- Cross-change note: the parallel session's landed commits (16977bf/36bbba0) alter the
+  card-anatomy facts — THEIR spec territory, recorded in verify.md issues
