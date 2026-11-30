@@ -25,11 +25,16 @@ CREATE TABLE role_info_v24 (
     update_time timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Fresh-replay fix (2026-11-30, local-base migration): the pre-V24 role_info has no
+-- enable column - the old SELECT referenced a hand-added column that only ever
+-- existed on the hand-tended shared server (same family as the seed-reexec
+-- pollution lesson). The rebuild's own DEFAULT 1 supplies the flag, exactly the
+-- "existing rows inherit the default (born enabled)" intent of the header.
 INSERT INTO role_info_v24 (
-    id, name, type, remark, enable, deleted, create_by, create_time, update_by, update_time
+    id, name, type, remark, deleted, create_by, create_time, update_by, update_time
 )
 SELECT
-    id, name, type, remark, enable, deleted, create_by, create_time, update_by, update_time
+    id, name, type, remark, deleted, create_by, create_time, update_by, update_time
   FROM role_info
  ORDER BY id;
 

@@ -96,9 +96,18 @@ class AuthUserAgentResilienceTests extends AuthIntegrationTestBase {
                 "a @Log write endpoint must survive an unversioned UA: " + createBody);
         int createdId = createBody.path("data").asInt(-1);
         assertTrue(createdId > 0, "the created org id must come back");
-        Integer logRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM public.log_info WHERE uid = ? AND name = 'create'",
-                Integer.class, runUserId());
+        // the @Log write rides AsyncManager (the OPS async-record lineage) - the row
+        // lands AFTER the response, and on the local base (RTT ~1ms vs the remote's
+        // ~30ms masking delay) the bare read raced the async insert. Poll, never assume.
+        Integer logRows = null;
+        for (int i = 0; i < 60 && (logRows == null || logRows < 1); i++) {
+            logRows = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM public.log_info WHERE uid = ? AND name = 'create'",
+                    Integer.class, runUserId());
+            if (logRows == null || logRows < 1) {
+                Thread.sleep(50L);
+            }
+        }
         assertTrue(logRows != null && logRows >= 1,
                 "the @Log row must land even with an unversioned UA");
         jdbcTemplate.update("DELETE FROM system.org_info WHERE id = ?", createdId);
