@@ -1258,12 +1258,18 @@ class UsRegistrationApiTests extends UsApiTestBase {
         String markerOk = "us3申请日历甲" + stamp();
         String markerM1 = "us3申请日历乙" + stamp();
         String markerM2 = "us3申请日历丙" + stamp();
+        String markerM3 = "us3申请日历丁" + stamp();
         int wellFormed = createOrderWithArchivedNameAndExt(markerOk,
                 "门诊内科", "李临床", "2026-11-26 10:00:00");
         int month13 = createOrderWithArchivedNameAndExt(markerM1,
                 "急诊科", "王临床", "2026-13-01 10:00:00");
         int feb31 = createOrderWithArchivedNameAndExt(markerM2,
                 "健康管理科", "赵体检", "2026-02-31 09:30:00");
+        // year 0000: the server's date input rejects it outright ("date/time field
+        // value out of range") - a loose \d{4} year segment would let the construction
+        // throw, so the guard bounds the year to [1-9]\d{3} (contemporary HIS dates)
+        int yearZero = createOrderWithArchivedNameAndExt(markerM3,
+                "康复科", "钱康复", "0000-01-01 00:00:00");
 
         JsonNode wide = parse(exchangeJson(HttpMethod.GET,
                 ORDERS_URL + "?pageNum=1&pageSize=100"
@@ -1281,6 +1287,9 @@ class UsRegistrationApiTests extends UsApiTestBase {
         assertNull(findRecordByOrderId(wide, feb31),
                 "2026-02-31 rolls under the lenient cast - the round-trip rejects it "
                         + "(silently excluded)");
+        assertNull(findRecordByOrderId(wide, yearZero),
+                "0000-01-01 never reaches the date construction (the year-bounded "
+                        + "guard excludes it like any malformed value)");
     }
 
     @Test

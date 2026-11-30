@@ -533,23 +533,25 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
      * The ext reach for the 申请时间 date-level bound (us-order-query-extend-2; round-trip
      * hardening per design D3, batch-1 review): a 1:1 EXISTS over us_registration_ext
      * (order_id is the PK). The bare shape regex alone would admit calendar-invalid
-     * dates ({@code 2026-13-01}, {@code 2026-02-31}) whose date conversion THROWS - and
-     * the suite's calendar-invalid proof found {@code to_date} itself throws on THIS
-     * server for both month 13 AND day overflow ({@code date/time field value out of
-     * range}), so the "lenient to_date" premise does not hold and the parse must never
-     * run on unproven input. The zero-throw construction instead: a MONTH/DAY-BOUNDED
-     * shape regex ({@code \d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])} - every string
-     * reaching the arithmetic has month 01-12, day 01-31), then the date built by
-     * ALWAYS-VALID arithmetic ({@code (YYYY-MM-01)::date + (day-1)} - day 01 of any
-     * guarded month casts fine and +30 days never overflows), bounded, and validated by
-     * a {@code to_char} round-trip equality that rejects every day-rolled date ({@code
-     * 2026-02-31} constructs {@code 2026-03-03}, the round-trip mismatches, the row
-     * silently excludes). A null, blank, malformed, or calendar-invalid value never
-     * matches and the construction never errors (the "cast never errors" clause).
-     * {@link #HIS_APPLY_DATE_REACH} carries the EXISTS opening + guard + the constructed
-     * date up to the comparison operator; the caller appends the bound ({@code
-     * BETWEEN}/{@code >=}/{@code <=} against the valid Date param) and {@link
-     * #HIS_APPLY_ROUNDTRIP} closes the EXISTS with the round-trip equality.
+     * dates ({@code 2026-13-01}, {@code 2026-02-31}, {@code 0000-01-01}) whose date
+     * conversion THROWS - and the suite's calendar-invalid proof found {@code to_date}
+     * itself throws on THIS server for month 13, day overflow AND year 0000 ({@code
+     * date/time field value out of range}), so the "lenient to_date" premise does not
+     * hold and the parse must never run on unproven input. The zero-throw construction
+     * instead: a YEAR/MONTH/DAY-BOUNDED shape regex ({@code [1-9]\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])}
+     * - years 1000-9999 (the server rejects year 0000 outright, and year 000x strings
+     * then exclude by regex mismatch like any malformed value), month 01-12, day
+     * 01-31), then the date built by ALWAYS-VALID arithmetic ({@code (YYYY-MM-01)::date
+     * + (day-1)} - day 01 of any guarded month casts fine and +30 days never
+     * overflows), bounded, and validated by a {@code to_char} round-trip equality that
+     * rejects every day-rolled date ({@code 2026-02-31} constructs {@code 2026-03-03},
+     * the round-trip mismatches, the row silently excludes). A null, blank, malformed,
+     * or calendar-invalid value never matches and the construction never errors (the
+     * "cast never errors" clause). {@link #HIS_APPLY_DATE_REACH} carries the EXISTS
+     * opening + guard + the constructed date up to the comparison operator; the caller
+     * appends the bound ({@code BETWEEN}/{@code >=}/{@code <=} against the valid Date
+     * param) and {@link #HIS_APPLY_ROUNDTRIP} closes the EXISTS with the round-trip
+     * equality.
      */
     private static final String HIS_APPLY_CONSTRUCTED =
             "(SUBSTRING(e.apply_time FROM 1 FOR 7) || '-01')::date"
@@ -557,7 +559,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
 
     private static final String HIS_APPLY_DATE_REACH =
             "EXISTS (SELECT 1 FROM us_registration_ext e WHERE e.order_id = exam_order.id"
-            + " AND e.apply_time ~ '^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])'"
+            + " AND e.apply_time ~ '^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])'"
             + " AND " + HIS_APPLY_CONSTRUCTED;
 
     private static final String HIS_APPLY_ROUNDTRIP =
@@ -644,10 +646,11 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                         || query.getReportTimeEnd() != null,
                 "1 = 0");
         // us-order-query-extend-2: the 申请时间 range bounds the ext apply_time varchar
-        // free text at DATE level - the first 10 characters, guarded by the month/day-
-        // bounded shape regex, parsed by ALWAYS-VALID arithmetic ((YYYY-MM-01)::date +
-        // day-1 - to_date/::date THROW on this server for month 13 AND day overflow,
-        // the suite's calendar-invalid proof), bounded, and validated by the to_char
+        // free text at DATE level - the first 10 characters, guarded by the year/month/
+        // day-bounded shape regex (years 1000-9999: the server rejects year 0000), the
+        // date parsed by ALWAYS-VALID arithmetic ((YYYY-MM-01)::date + day-1 - to_date/
+        // ::date THROW on this server for month 13, day overflow AND year 0000, the
+        // suite's calendar-invalid proof), bounded, and validated by the to_char
         // round-trip equality that rejects every day-rolled date; malformed/blank/
         // calendar-invalid rows silently exclude and the construction never errors.
         // The param family hisApply* - the applyTime* names stay owned by the 检查时间
