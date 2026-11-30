@@ -13,5 +13,5 @@
 
 ## 2. Verify
 
-- [ ] 2.1 The affected page test file green (`pnpm test -- us-registration-page`); the
+- [x] 2.1 The affected page test file green (`pnpm test -- us-registration-page`); the
       full suite rides /opsx:verify
