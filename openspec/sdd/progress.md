@@ -1216,3 +1216,16 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 - Minors: gear-in-comment cleaned by the coordinator (prose only); normalizeOrder dedupe guard
   DECLINED per HERO scope (reviewer: not blocking, speculative)
 - TDD: RED 9F/562P -> GREEN 83/83 targeted; tsc 0
+
+### Batch 4: 我的查询 Popover 化 (tasks 4.1-4.2)
+- Status: Complete + Approved (coordinator commit this batch)
+- Review: APPROVED - persistence byte-identical (zero diff lines on the REST calls + auto-apply
+  effect; prefetch moved into onOpenChange guarded by if(open), every open refetches); both
+  deletions real (保存条件 button + searchListOpen Modal, zero dead refs); jsdom presence/behavior
+  only; hunk scan clean incl. the parallel us-order-edit surfaces
+- Minors (no action): report hunk-count 7 vs actual 9; applySavedSearch row aria-label consistent
+  with the retired Modal pattern
+- Deviation ruling: D+1 floor booking-dialog test = deterministic month-end landmine (proven on
+  HEAD via stash; reproduced 2026-11-30) -> SCHEDULED as task 5.0 into batch 5 (one-assertion fix;
+  otherwise the batch-6 verify gate eats a month-end red)
+- TDD: RED 5F -> batch-4 green; file-scoped 85P/1F (the landmine only); tsc 0

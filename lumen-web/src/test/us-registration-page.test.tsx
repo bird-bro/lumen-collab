@@ -1276,7 +1276,10 @@ describe('wide state + saved searches (us-registration-redesign batches 3-4)', (
       expect(call?.accessionNo).toBe('US2600')
       expect(call?.patientName).toBe('张三')
     })
-    fireEvent.click(screen.getByRole('button', { name: '保存条件' }))
+    // batch 4 (D5): the save entry lives in the 我的查询 popover footer — the
+    // standalone 保存条件 button retired with the Modal-list (batch 4 describe)
+    fireEvent.click(screen.getByRole('button', { name: '我的查询' }))
+    fireEvent.click(await screen.findByText('保存当前条件'))
     const nameInput = await screen.findByLabelText('筛选项名称')
     fireEvent.change(nameInput, { target: { value: 'us3新筛选项' } })
     fireEvent.click(screen.getByRole('button', { name: /^确\s*定$/ }))
@@ -1299,8 +1302,8 @@ describe('wide state + saved searches (us-registration-redesign batches 3-4)', (
         updateTime: '2026-11-23 10:05:00',
       },
     ])
+    // the 设默认 full-replace rides the popover row (the row itself applies)
     fireEvent.click(screen.getByRole('button', { name: '我的查询' }))
-    // the 设默认 full-replace: the row's button, not the row (the row applies)
     const row = (await screen.findByText('us3新筛选项')).closest('div') as HTMLElement
     fireEvent.click(within(row).getByRole('button', { name: '设默认' }))
     await waitFor(() => expect(searchFiltersApi.setDefaultFilter).toHaveBeenCalledWith(502))
@@ -2851,6 +2854,138 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
     expect(JSON.parse(localStorage.getItem('us-registration.columns') ?? 'null')).toEqual({
       order: DEFAULT_ORDER,
       hidden: [],
+    })
+  })
+})
+
+describe('我的查询 popover (us-registration-wide-web batch 4)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    useAuthStore.getState().setSession({ perms: FULL_PERMS })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
+      { id: 1, name: '1 号诊室' },
+      { id: 2, name: '2 号诊室' },
+    ])
+    localStorage.setItem('us-last-room', '2')
+    // the 1031 catalog drives the status cells (the flows here read the my-queries
+    // surfaces, not the dict-heavy cells — the stub keeps the wide render honest)
+    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === 1031) {
+        return [
+          { code: 103101, value: '已登记', tag: 'blue' },
+          { code: 103102, value: '检查中', tag: 'amber' },
+          { code: 103103, value: '诊断中', tag: 'amber' },
+          { code: 103104, value: '已完成', tag: 'green' },
+          { code: 103105, value: '已打印', tag: 'green' },
+          { code: 103106, value: '已取消', tag: 'gray' },
+        ]
+      }
+      return []
+    })
+    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
+      records: US_ITEMS,
+      total: US_ITEMS.length,
+      size: 20,
+      current: 1,
+      pages: 1,
+    } as never)
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
+      pageFixture([orderView({ orderId: 71, status: 'REGISTERED' })]) as never,
+    )
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue(ZERO_COUNTS)
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([])
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  async function openWide() {
+    renderPage()
+    await screen.findAllByLabelText('日期导航')
+    fireEvent.click(screen.getByLabelText('工作台切换'))
+    await screen.findByText(/更多条件/)
+  }
+
+  /** The popover root (the .myq-pop content div rides an antd portal). */
+  function myqPop(): HTMLElement {
+    return document.querySelector('.myq-pop') as HTMLElement
+  }
+
+  it('the trigger swaps to the StarOutlined popover and the 保存条件 button retires (D5)', async () => {
+    await openWide()
+    // the standalone 保存条件 button retired — its entry moved into the popover footer
+    expect(screen.queryByRole('button', { name: '保存条件' })).toBeNull()
+    // the ★/▾ literal glyphs die: icon components + the plain text (the caret may
+    // ride DownOutlined — an icon, never a literal ▾)
+    const trigger = screen.getByRole('button', { name: '我的查询' })
+    expect(trigger.querySelector('.anticon-star')).toBeTruthy()
+    expect(trigger.querySelector('.anticon-down')).toBeTruthy()
+    expect(trigger.textContent).toBe('我的查询')
+    // the empty state renders inside the popover; the footer entry exists even when
+    // empty; no my-queries Modal mounts behind the click
+    fireEvent.click(trigger)
+    expect(await screen.findByText('暂无保存的查询')).toBeInTheDocument()
+    expect(document.querySelector('.ant-modal')).toBeNull()
+    expect(within(myqPop()).getByText('保存当前条件')).toBeInTheDocument()
+  })
+
+  it('the popover lists saved filters (默认 marker, per-row 设默认/删除) and the footer opens the save-name Modal', async () => {
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([
+      {
+        id: 501,
+        pageKey: 'us-registration',
+        name: 'us4默认筛选',
+        query: { accessionNo: 'US2600' },
+        isDefault: true,
+        updateTime: '2026-11-23 10:00:00',
+      },
+      {
+        id: 502,
+        pageKey: 'us-registration',
+        name: 'us4普通筛选',
+        query: { patientName: '李四' },
+        isDefault: false,
+        updateTime: '2026-11-23 10:05:00',
+      },
+    ])
+    await openWide()
+    fireEvent.click(screen.getByRole('button', { name: '我的查询' }))
+    await screen.findByText('us4默认筛选')
+    const pop = myqPop()
+    // the default marker rides the default row; only the non-default row offers 设默认
+    expect(within(pop).getByText('默认')).toBeInTheDocument()
+    expect(within(pop).getByRole('button', { name: '设默认' })).toBeInTheDocument()
+    expect(within(pop).getAllByRole('button', { name: '删除' })).toHaveLength(2)
+    // the footer is the save entry (SaveOutlined), not a bare ＋ glyph
+    const footer = within(pop).getByText('保存当前条件')
+    expect(footer.querySelector('.anticon-save')).toBeTruthy()
+    // the Modal-list stays gone: the popover is the only surface while it is open
+    expect(document.querySelector('.ant-modal')).toBeNull()
+    // the surviving save-name Modal opens behind the footer
+    fireEvent.click(footer)
+    expect(await screen.findByLabelText('筛选项名称')).toBeInTheDocument()
+  })
+
+  it('applying a saved search composes the filters into the page query', async () => {
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([
+      {
+        id: 503,
+        pageKey: 'us-registration',
+        name: 'us4应用筛选',
+        query: { accessionNo: 'US4KEY', patientName: '李四' },
+        isDefault: false,
+        updateTime: '2026-11-23 10:00:00',
+      },
+    ])
+    await openWide()
+    fireEvent.click(screen.getByRole('button', { name: '我的查询' }))
+    fireEvent.click(await screen.findByText('us4应用筛选'))
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.accessionNo).toBe('US4KEY')
+      expect(call?.patientName).toBe('李四')
     })
   })
 })

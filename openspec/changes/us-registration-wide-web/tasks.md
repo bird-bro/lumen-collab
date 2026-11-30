@@ -21,11 +21,12 @@
 
 ## 4. 我的查询 Popover 化 (拍板 06-A, TDD)
 
-- [ ] 4.1 Red: the trigger is `StarOutlined`-iconed; clicking opens a popover listing saved filters (default star, 设默认/删除, ＋保存当前条件 footer with `SaveOutlined`); applying a saved search composes the conditions; the landed Modal-list entry and the top-level 保存条件 button are gone; the save-name Modal survives behind the footer
-- [ ] 4.2 Green: swap the Modal-list for the popover (design D5); persistence calls unchanged
+- [x] 4.1 Red: the trigger is `StarOutlined`-iconed; clicking opens a popover listing saved filters (default star, 设默认/删除, ＋保存当前条件 footer with `SaveOutlined`); applying a saved search composes the conditions; the landed Modal-list entry and the top-level 保存条件 button are gone; the save-name Modal survives behind the footer
+- [x] 4.2 Green: swap the Modal-list for the popover (design D5); persistence calls unchanged
 
 ## 5. icon 组件化 (叁节表, TDD)
 
+- [ ] 5.0 carry-over (batch-4 review ruling): fix the booking-dialog 「D+1 floor」 test's date-boundary landmine — assert the tomorrow cell as the D+1 floor anchor (or gate the today-cell assert on the calendar's anchor month containing today); deterministic month-end red would block the batch-6 verify gate (proven 2026-11-30: 85P/1F `Unable to find … name "2026-11-30"`)
 - [ ] 5.1 Red: no wide-state control carries ⚙/★/▾/▴ literals; 查询/重置/更多条件/列设置/我的查询/保存当前条件 render the mapped icon components (design D6); the 更多条件 chevron rotates when open
 - [ ] 5.2 Green: swap the glyphs; extend the DOM assertions
 

@@ -19,7 +19,7 @@ import {
   message,
   theme,
 } from 'antd'
-import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, EnvironmentOutlined, HolderOutlined, IdcardOutlined, InfoCircleOutlined, LockOutlined, PlusOutlined, ReloadOutlined, SearchOutlined, SettingOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
+import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, EnvironmentOutlined, HolderOutlined, IdcardOutlined, InfoCircleOutlined, LockOutlined, PlusOutlined, ReloadOutlined, SaveOutlined, SearchOutlined, SettingOutlined, StarOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -400,7 +400,9 @@ export default function UsRegistrationPage() {
   const [savedFilters, setSavedFilters] = useState<SearchFilterView[]>([])
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
   const [saveName, setSaveName] = useState('')
-  const [searchListOpen, setSearchListOpen] = useState(false)
+  // the 我的查询 popover open state (us-registration-wide-web batch 4, D5): replaces
+  // the landed searchListOpen Modal flag (the Modal-list retired for the popover)
+  const [myQueriesOpen, setMyQueriesOpen] = useState(false)
   // the column prefs (us-registration-wide-web batch 3, D3): the {order, hidden}
   // record rehydrates through the backward-compatible reader (legacy flat map
   // migrates free — default order + derived hidden)
@@ -735,7 +737,7 @@ export default function UsRegistrationPage() {
       restored[key] = typeof value === 'string' ? value : ''
     }
     setFilters((prev) => ({ ...prev, ...restored }))
-    setSearchListOpen(false)
+    setMyQueriesOpen(false)
   }
 
   const markDefaultSearch = async (filter: SearchFilterView) => {
@@ -1821,23 +1823,76 @@ export default function UsRegistrationPage() {
                   重置
                 </Button>
                 <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 12, whiteSpace: 'nowrap' }}>
-                  {hasPerm('us:order:list') && (
-                    <Button aria-label="保存条件" size="small" onClick={() => setSaveDialogOpen(true)}>
-                      保存条件
-                    </Button>
-                  )}
-                  <Button aria-label="我的查询" size="small" onClick={() => {
-                    void (async () => {
-                      try {
-                        setSavedFilters(await listFilters(PAGE_KEY))
-                      } catch {
-                        setSavedFilters([])
+                  {/* 我的查询 (us-registration-wide-web batch 4, D5): the Modal-list
+                      retires for the RCP SearchFilter isomorph popover — the star-iconed
+                      trigger opens the saved list (apply / 设默认 / 删除 rows + the save
+                      entry riding the footer; the standalone 保存条件 button retired).
+                      The landed pre-fetch on open moved here from the Modal's onClick.
+                      Persistence stays untouched (拍板 07-A). */}
+                  <Popover
+                    trigger="click"
+                    placement="bottomLeft"
+                    open={myQueriesOpen}
+                    onOpenChange={(open) => {
+                      setMyQueriesOpen(open)
+                      if (open) {
+                        void (async () => {
+                          try {
+                            setSavedFilters(await listFilters(PAGE_KEY))
+                          } catch {
+                            setSavedFilters([])
+                          }
+                        })()
                       }
-                      setSearchListOpen(true)
-                    })()
-                  }}>
-                    ★ 我的查询 ▾
-                  </Button>
+                    }}
+                    content={
+                      <div className="myq-pop" style={{ width: 250 }}>
+                        {savedFilters.length === 0 && (
+                          <div style={{ color: token.colorTextTertiary, padding: '12px 0' }}>暂无保存的查询</div>
+                        )}
+                        {savedFilters.map((filter) => (
+                          <div
+                            key={filter.id}
+                            style={{
+                              display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4,
+                              padding: '6px 8px', borderRadius: 6, borderBottom: `1px solid ${token.colorFillSecondary}`,
+                            }}
+                          >
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              style={{ cursor: 'pointer', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                              onClick={() => applySavedSearch(filter)}
+                              onKeyDown={(event) => event.key === 'Enter' && applySavedSearch(filter)}
+                            >
+                              {filter.name}
+                            </span>
+                            {filter.isDefault && <Tag color="orange" style={{ flex: 'none', marginInlineEnd: 0 }}>默认</Tag>}
+                            <span style={{ display: 'inline-flex', gap: 4, flex: 'none' }}>
+                              {!filter.isDefault && (
+                                <Button size="small" type="text" style={{ color: token.colorTextTertiary }} onClick={() => void markDefaultSearch(filter)}>
+                                  设默认
+                                </Button>
+                              )}
+                              <Button size="small" type="text" danger onClick={() => void removeSavedSearch(filter)}>
+                                删除
+                              </Button>
+                            </span>
+                          </div>
+                        ))}
+                        <div style={{ borderTop: `1px solid ${line}`, marginTop: 4, paddingTop: 6, color: token.colorPrimary }}>
+                          <span role="button" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => { setMyQueriesOpen(false); setSaveDialogOpen(true) }}>
+                            <SaveOutlined /> 保存当前条件
+                          </span>
+                        </div>
+                      </div>
+                    }
+                  >
+                    <Button aria-label="我的查询" size="small" icon={<StarOutlined />}>
+                      我的查询
+                      <DownOutlined style={{ fontSize: 10, color: token.colorTextTertiary }} />
+                    </Button>
+                  </Popover>
                   <span
                     role="button"
                     aria-label="更多条件"
@@ -3024,7 +3079,8 @@ export default function UsRegistrationPage() {
         />
       </Modal>
 
-      {/* the save-search modal */}
+      {/* the save-search modal (the 我的查询 entry moved into the batch-4 popover
+          footer; the Modal itself survives verbatim) */}
       <Modal
         title="保存当前条件"
         open={saveDialogOpen}
@@ -3039,54 +3095,6 @@ export default function UsRegistrationPage() {
           value={saveName}
           onChange={(event) => setSaveName(event.target.value)}
         />
-      </Modal>
-
-      {/* the saved-search list modal */}
-      <Modal
-        title="我的查询"
-        open={searchListOpen}
-        onCancel={() => setSearchListOpen(false)}
-        footer={null}
-        width={420}
-      >
-        {savedFilters.length === 0 && (
-          <div style={{ color: token.colorTextTertiary, padding: '12px 0' }}>暂无保存的查询</div>
-        )}
-        {savedFilters.map((filter) => (
-          <div
-            key={filter.id}
-            style={{
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-              padding: '6px 8px', borderRadius: 6, borderBottom: `1px solid ${token.colorFillSecondary}`,
-            }}
-          >
-            <span
-              role="button"
-              tabIndex={0}
-              style={{ cursor: 'pointer', flex: 1 }}
-              onClick={() => applySavedSearch(filter)}
-              onKeyDown={(event) => event.key === 'Enter' && applySavedSearch(filter)}
-            >
-              {filter.name}
-              {filter.isDefault && <Tag color="orange" style={{ marginLeft: 6 }}>默认</Tag>}
-            </span>
-            <span style={{ display: 'inline-flex', gap: 4 }}>
-              {!filter.isDefault && (
-                <Button size="small" type="text" style={{ color: token.colorTextTertiary }} onClick={() => void markDefaultSearch(filter)}>
-                  设默认
-                </Button>
-              )}
-              <Button size="small" type="text" danger onClick={() => void removeSavedSearch(filter)}>
-                删除
-              </Button>
-            </span>
-          </div>
-        ))}
-        <div style={{ borderTop: `1px solid ${line}`, marginTop: 4, paddingTop: 6, color: token.colorPrimary }}>
-          <span role="button" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => { setSearchListOpen(false); setSaveDialogOpen(true) }}>
-            ＋ 保存当前条件
-          </span>
-        </div>
       </Modal>
 
       {/* the booking slot dialog (us-booking-slot-picker, the 2026-11-24 redesign):
