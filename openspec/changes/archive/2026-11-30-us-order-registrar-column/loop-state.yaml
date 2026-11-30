@@ -1,11 +1,11 @@
 # Per-change workflow state (parallel-safe: each change owns its own file).
-phase: verifying
+phase: archived
 change: us-order-registrar-column
 execution_mode: SDD
 tasks_total: 12
 tasks_done: 12
 workflow_mode: full
-artifacts_hash: cfe4628a24928423cd42733994723df4f2878fd2cd4e79e8250f7e8622db12bf
+artifacts_hash: 5bc47dadf928ae3795d5f0f8efc2e3867d36f328c863ba010938025afbd812b6
 execution_mode: Batch Inline
 workflow_mode: full
-phase: verifying
+phase: archived

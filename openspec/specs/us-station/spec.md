@@ -66,7 +66,10 @@ server refuses a roomless body): the create body's `roomId` is validated to exis
 enabled, and belong to the station's department, then stamped onto the order for BOTH
 entry branches (预约时选房 for pre-registered, 现场选房 for walk-ins). The page view rows
 SHALL carry `roomId` + `roomName` (the name joined at read time; a dangling id yields a
-null name).
+null name) and `registrarName` (us-order-registrar-column: the 检查医生 column reads the
+EIS 登记医生 position — the order's `create_by` uid batched-resolved to the user's
+display name through the system service's internal user directory; an unresolvable uid
+yields a null name, rendered "—" frontend-side).
 
 #### Scenario: Create a booked order
 
@@ -146,6 +149,18 @@ comment for history -->
 - **WHEN** the create body's first item reference carries modality `US`
 - **THEN** the kernel port receives the 登记号 family together with that modality token and
   the order stores the item references with their modality intact
+
+#### Scenario: The page rows carry the registrar's display name
+
+<!-- us-order-registrar-column: the 检查医生 column's data source (EIS 登记医生
+     position, us-registration-wide-list 2026-11-30 ruling) -->
+
+- **WHEN** the page query returns rows
+- **THEN** each row carries `registrarName` — the row's `create_by` uid resolved through the
+  system service's internal user directory in ONE batched lookup per page (the room-name join
+  precedent), never one call per row
+- **AND** an unresolvable uid (deleted/foreign user) yields a null `registrarName` (the
+  frontend renders the em dash), never a failed page
 
 ### Requirement: Patient Registry Adapter
 
