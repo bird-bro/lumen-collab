@@ -1357,6 +1357,47 @@ describe('wide state + saved searches (us-registration-redesign batches 3-4)', (
       expect(call?.patientSource).toEqual(['门诊'])
     })
   })
+
+  it('保存当前条件 persists the report/apply text keys in the created query (review batch 2)', async () => {
+    await openWide()
+    fireEvent.change(screen.getByLabelText('报告医生条件'), { target: { value: '王医' } })
+    fireEvent.change(screen.getByLabelText('申请医生条件'), { target: { value: '李医' } })
+    fireEvent.change(screen.getByLabelText('申请科室条件'), { target: { value: '超声科' } })
+    fireEvent.click(screen.getByRole('button', { name: '我的查询' }))
+    fireEvent.click(await screen.findByText('保存当前条件'))
+    const nameInput = await screen.findByLabelText('筛选项名称')
+    fireEvent.change(nameInput, { target: { value: 'us2报告申请' } })
+    fireEvent.click(screen.getByRole('button', { name: /^确\s*定$/ }))
+    await waitFor(() => expect(searchFiltersApi.createFilter).toHaveBeenCalled())
+    const body = vi.mocked(searchFiltersApi.createFilter).mock.calls.at(-1)?.[0]
+    // the text-keys-are-persisted precedent (patientName/cardNo/examItemName) extends
+    // to the three us-order-query-extend-2 text keys; the range pairs stay excluded
+    expect(body?.query?.reportDoc).toBe('王医')
+    expect(body?.query?.hisApplyDoctor).toBe('李医')
+    expect(body?.query?.hisApplyDept).toBe('超声科')
+  })
+
+  it('the mount default auto-apply normalizes arrays and legacy scalars (review batch 2)', async () => {
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([
+      {
+        id: 602,
+        pageKey: 'us-registration',
+        name: 'array default',
+        // the NEW saved-search shape: array roomId + a LEGACY scalar patientSource
+        query: { roomId: [1, 2], patientSource: '门诊' },
+        isDefault: true,
+        updateTime: '2026-11-30 09:00:00',
+      },
+    ])
+    await openWide()
+    // the default auto-applied on mount through the merge branch (onlyPresent=true):
+    // the array rides verbatim, the legacy scalar wraps into a one-element array
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.roomId).toEqual([1, 2])
+      expect(call?.patientSource).toEqual(['门诊'])
+    })
+  })
   // (the landed show/hide-only 列设置 Dropdown tests retired with the Dropdown in
   // us-registration-wide-web batch 3 — the drag-popover coverage lives in the
   // 列设置 drag popover describe below)
@@ -1468,6 +1509,23 @@ describe('wide query zone two-layer rework (us-registration-wide-web batch 1)', 
         expect(orderedLabels[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       }
     })
+  })
+
+  it('no query-band input renders a placeholder hint (the 全部 selects stay allowed)', async () => {
+    await openQueryZone()
+    const band = screen.getByLabelText('患者姓名条件').closest('div')!.parentElement!
+    const inputs = Array.from(band.querySelectorAll('input'))
+    // the skip family: the two multi-select comboboxes (the informative 全部 stays
+    // allowed per ruling) + the four range pickers' inner inputs (antd locale
+    // 开始日期/结束日期 defaults — informative, never label duplicates; the anchor
+    // picker's chrome is byte-identical-pinned)
+    const scanned = inputs.filter((el) => !el.closest('.ant-select') && !el.closest('.ant-picker'))
+    // the scan covers EXACTLY the band's eight text inputs — the skip list cannot
+    // silently swallow a future text field
+    expect(scanned).toHaveLength(8)
+    for (const el of scanned) {
+      expect(el).not.toHaveAttribute('placeholder')
+    }
   })
 
   it('the range picker defaults to today; a committed pair fires the full-day bounds; a preset sets the range', async () => {
@@ -3730,5 +3788,16 @@ describe('the order query serializer (us-order-query-extend-2 D8 wire shapes)', 
     const joined = real.serializeOrderQuery({ roomId: [1, 2], patientSource: ['门诊', '住院'] })
     expect(joined.roomId).toBe('1,2')
     expect(joined.patientSource).toBe('门诊,住院')
+  })
+
+  it('the rail quick-search keyword rides the wire (the dead-filter fix, review batch 2)', async () => {
+    const real = await vi.importActual<typeof import('@/api/us-orders')>('@/api/us-orders')
+    // the page passes keyword into BOTH pageOrders and statusCounts — the serializer
+    // dropping it meant the quick-search never filtered server-side (since 9ca86f4)
+    const params = real.serializeOrderQuery({ keyword: '  US2600  ' })
+    expect(params.keyword).toBe('US2600')
+    // an absent/blank keyword drops the key
+    expect(real.serializeOrderQuery({})).not.toHaveProperty('keyword')
+    expect(real.serializeOrderQuery({ keyword: '   ' })).not.toHaveProperty('keyword')
   })
 })

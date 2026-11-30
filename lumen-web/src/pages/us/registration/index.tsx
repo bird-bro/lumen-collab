@@ -276,6 +276,11 @@ const SAVED_FILTER_KEYS = [
   'cardNo',
   'examItemName',
   'roomId',
+  // the us-order-query-extend-2 TEXT keys persist like the other text keys (review
+  // batch 2 ruling); the four RANGE pairs stay excluded per the applyTime* precedent
+  'reportDoc',
+  'hisApplyDoctor',
+  'hisApplyDept',
 ] as const
 /** The IN-set keys (us-order-query-extend-2): saved-search values ride ARRAYS;
  * legacy scalar rows normalize on restore (below). */

@@ -323,6 +323,10 @@ export function serializeOrderQuery(
     ['patientId', query.patientId],
     ['cardNo', query.cardNo],
     ['examItemName', query.examItemName],
+    // the rail quick-search (user ruling 2026-11-26) — the review-batch-2 fix: the
+    // page passes keyword into BOTH pageOrders and statusCounts; a missing entry
+    // here silently dropped it, dead-filtering the quick-search since 9ca86f4
+    ['keyword', query.keyword],
     ['applyTimeStart', query.applyTimeStart],
     ['applyTimeEnd', query.applyTimeEnd],
     ['createTimeStart', query.createTimeStart],
