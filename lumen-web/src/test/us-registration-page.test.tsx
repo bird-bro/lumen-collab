@@ -894,8 +894,13 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     await user.click(bookingTrigger)
     const dialog = await screen.findByRole('dialog')
     // the always-visible calendar: today disabled (D+1 floor), tomorrow carries
-    // the client-aggregated day badge (stub: 12 cap - 7 booked = 余 5)
-    expect(within(dialog).getByRole('button', { name: dayjs().format('YYYY-MM-DD') })).toBeDisabled()
+    // the client-aggregated day badge (stub: 12 cap - 7 booked = 余 5).
+    // MONTH-BOUNDARY GUARD (hotfix 2026-11-30, user-authorized): the dialog opens
+    // on TOMORROW's month — on a month's last day today renders in the PREVIOUS
+    // month's grid and the today-cell assertion is meaningless there.
+    if (dayjs().isSame(dayjs().add(1, 'day'), 'month')) {
+      expect(within(dialog).getByRole('button', { name: dayjs().format('YYYY-MM-DD') })).toBeDisabled()
+    }
     const tomorrowCell = within(dialog).getByRole('button', { name: TOMORROW })
     expect(tomorrowCell).toBeEnabled()
     await waitFor(() => expect(tomorrowCell).toHaveTextContent('余 5'))
