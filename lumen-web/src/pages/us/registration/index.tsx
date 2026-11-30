@@ -2024,6 +2024,11 @@ export default function UsRegistrationPage() {
                   data-stripe={cancelled ? 'hatch' : statusHue(row.status) ?? 'none'}
                   style={{
                     position: 'relative', overflow: 'hidden',
+                    // flexShrink: 0 (user report 2026-11-30): the card's own
+                    // overflow:hidden zeroes its automatic flex minimum — without
+                    // this the short-height rail COMPRESSES every card instead of
+                    // the list scrolling (the viewport-lock chain's last link)
+                    flexShrink: 0,
                     // the emergency border (user ruling 2026-11-26): LIVE emergency
                     // cards read a red frame — the clinical-alarm case where red is
                     // the right semantics; the left stripe stays the STATE channel

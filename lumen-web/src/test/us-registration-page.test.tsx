@@ -594,6 +594,20 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     expect(emgMark.compareDocumentPosition(statusChipEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('the card flow SCROLLS when the rail runs out of height (no card compression)', async () => {
+    // the viewport-lock chain (2026-11-25 ruling: scroll swallows into the card):
+    // the list container is the flex column with overflowY auto + minHeight 0, and
+    // each card opts OUT of flex shrinking — the .us-ocard's own overflow:hidden
+    // zeroes its automatic flex minimum, so without flexShrink: 0 the short-height
+    // rail COMPRESSES every card into the visible band instead of scrolling
+    // (user report 2026-11-30).
+    renderPage()
+    const card = (await screen.findAllByText('张三'))[0].closest('.us-ocard') as HTMLElement
+    const list = card.parentElement as HTMLElement
+    expect(list.style.overflowY).toBe('auto')
+    expect(card.style.flexShrink).toBe('0')
+  })
+
   it('the items line collapses to one row behind a click-to-expand chevron', async () => {
     // user ruling 2026-11-26: the items row defaults to ONE line; the chevron on
     // its right expands to the full list on CLICK — hover tooltips jitter the
