@@ -32,5 +32,5 @@
 
 ## 6. Verify
 
-- [ ] 6.1 `pnpm test` green (page family + the full suite); `pnpm build` green
+- [x] 6.1 `pnpm test` green (page family + the full suite); `pnpm build` green
 - [ ] 6.2 Visual pass against the prototype (1366×768 included); `openspec verify` L1/L2/L3 — verify.md overall PASS

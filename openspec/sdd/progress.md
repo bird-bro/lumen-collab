@@ -1248,3 +1248,11 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
   than the anchor); pnpm filter quirk noted for batch 6 (the --run passthrough runs all 36
   files/572 tests; the honest affected set = pnpm exec vitest run <file>)
 - TDD: RED -> GREEN 89/89 file-scoped + tsc 0; the landmine gone (fully green)
+
+### Batch 6: verify (tasks 6.1-6.2)
+- Status: verify.md overall PASS (6.1 done; 6.2's visual half awaits the user per the house rule)
+- L1: pnpm build exit 0 (2.07s); L3: full configured suite exit 0, 36 files / 575 tests, zero
+  flakes (the month-end landmine stayed green via bd8a26e)
+- L2: 11/11 IMPLEMENTED (coordinator audit on the SDD trail: 5 implementer batches + 5 reviewer
+  verdicts + one verified fix round)
+- Next: user visual pass -> tick 6.2 -> guard applying->verifying -> batch archive both changes
