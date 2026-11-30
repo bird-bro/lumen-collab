@@ -1272,3 +1272,17 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
   the pinned td rides positioned-element paint order (attribution corrected); the hover
   !important priority untestable in jsdom (cause-assertion discipline holds)
 - TDD: RED 14F/80P -> GREEN 94/94 + tsc 0
+
+### Batch 8: 宽表内编辑抽屉 (tasks 8.1-8.3, the final rework batch)
+- Status: Complete + Approved (coordinator commit after the parallel-session split)
+- Review: APPROVED - byte-preservation VERIFIED via whitespace-normalized diffs (banner /
+  locked block / sections 2+3 / item dialog / slot dialog / saveAmend body byte-identical
+  modulo editingOrder->order; gates REGISTERED-only + us:order:update intact; the prefill
+  carries every row-derived fact); the drawer rulings all present; mode never flips
+  (setMode('compact') 0 occurrences); state isolation tested
+- Minors (no action): the create-lookup wipes dropped from openEdit (documented D9 delta);
+  the surface refetches slot options per mount (one extra mocked GET); the commit-coupling
+  note resolved by coordinating the parallel session first (16977bf + 36bbba0 landed, then
+  the path-scoped split verified: zero chip markers in the remaining diff)
+- TDD: RED 10F -> GREEN 104/104 + tsc 0; the landed bench-host body test + the new
+  drawer-host body test pin both hosts

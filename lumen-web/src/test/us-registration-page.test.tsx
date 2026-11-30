@@ -2279,16 +2279,21 @@ describe('护士改单 · edit state entry (us-order-edit-web task 1.3)', () => 
     expect(screen.queryByRole('button', { name: /^修改/ })).not.toBeInTheDocument()
   })
 
-  it('the wide-state ops column opens the edit state and switches back to compact', async () => {
+  it('the wide-state ops column opens the edit drawer and the mode stays wide (batch 8 拍板)', async () => {
     renderPage()
     await screen.findByLabelText('日期导航')
     fireEvent.click(screen.getByLabelText('工作台切换'))
     const wideRow = screen.getByText('US26000011').closest('tr') as HTMLElement
     fireEvent.click(within(wideRow).getByRole('button', { name: /^修改/ }))
-    expect(await screen.findByText('修改登记单')).toBeInTheDocument()
-    // the wide state yielded: the datenav (compact marker) is back
-    expect(screen.getByLabelText('日期导航')).toBeInTheDocument()
-    expect(screen.queryByText(/更多条件/)).not.toBeInTheDocument()
+    // the 1200px edit drawer opens instead of flipping to the compact state
+    await waitFor(() => expect(document.querySelector('.ant-drawer.ant-drawer-open')).not.toBeNull())
+    const titleEl = document.querySelector('.ant-drawer-title') as HTMLElement
+    expect(within(titleEl).getByText('修改登记单')).toBeInTheDocument()
+    expect(within(titleEl).getByText('US26000011')).toBeInTheDocument()
+    // the mode NEVER flips: the datenav (compact marker) stays hidden and the
+    // wide query zone keeps living behind the drawer
+    expect(screen.queryByLabelText('日期导航')).not.toBeInTheDocument()
+    expect(screen.getByText(/更多条件/)).toBeInTheDocument()
   })
 })
 
@@ -3406,5 +3411,193 @@ describe('compact rail width bounds (us-rail-chip-bounded-width)', () => {
     act(() => media.flip(false))
     expect(rail.style.maxWidth).toBe('480px')
     expect(rail.style.minWidth).toBe('400px')
+  })
+})
+
+describe('宽表内编辑抽屉 (us-registration-wide-web batch 8, 拍板 2026-11-30 RCP 同款)', () => {
+  /** The REGISTERED 预约单 edit fixture — the task-1.3 family shape, orderId 51. */
+  const editRow = orderView({
+    orderId: 51,
+    accessionNo: 'US26000051',
+    status: 'REGISTERED',
+    registrationType: 'PRE_REGISTERED',
+    bookingTime: '2026-11-28 09:00:00',
+    roomId: 2,
+    roomName: '超声2号室',
+    patientSnapshot: {
+      patId: 'P00000511', cardNo: 'M0001130021', name: '李慕青', gender: 100402,
+      phone: '13800001111', age: '28岁', patientSource: '住院',
+    },
+    examItems: [{ itemId: 1, itemName: '腹部彩超', modality: 'US' }],
+    emgFlag: 0,
+    note: '附件包块待查',
+    applyDept: '妇科门诊',
+    applyDoctor: '周明',
+    applyTime: '2026-11-26 14:32',
+    pregnancyStatus: '未孕',
+    createTime: '2026-11-27 08:12:00',
+    createBy: 501,
+  })
+  const updatedView = { ...editRow, registrationType: 'WALK_IN' as const, bookingTime: null }
+
+  /** The wide-state entry: toggle wide, click the row's 修改, wait for the drawer. */
+  const openDrawer = async () => {
+    renderPage()
+    await screen.findByLabelText('日期导航')
+    fireEvent.click(screen.getByLabelText('工作台切换'))
+    await screen.findByText(/更多条件/)
+    const wideRow = screen.getByText('US26000051').closest('tr') as HTMLElement
+    fireEvent.click(within(wideRow).getByRole('button', { name: /^修改/ }))
+    await waitFor(() => expect(document.querySelector('.ant-drawer.ant-drawer-open')).not.toBeNull())
+    return document.querySelector('.ant-drawer-content') as HTMLElement
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    useAuthStore.getState().setSession({ perms: FULL_PERMS })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([{ id: 2, name: '超声2号室' }])
+    vi.mocked(usOrdersApi.listSlotOptions).mockResolvedValue({ configured: true, slots: [] })
+    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
+      records: US_ITEMS.map((item, index) => ({ id: item.id, exam: item.exam, modality: 'US', code: null, externalCode: null, bodyId: 0, price: 180, rate: null, tag: null, scoreRep: null, scoreAud: null, isCommon: true, sort: index, enable: 1, remark: null, bodyName: item.bodyName ?? null })),
+      total: US_ITEMS.length, size: 200, current: 1, pages: 1,
+    })
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([editRow]))
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS, REGISTERED: 1 })
+    vi.mocked(usOrdersApi.resolvePatients).mockResolvedValue({ result: 'NONE', identity: null, candidates: null })
+    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === 1004) {
+        return [
+          { code: 100401, value: '男' },
+          { code: 100402, value: '女' },
+          { code: 100403, value: '未知' },
+        ]
+      }
+      if (catalId === 1023) {
+        return [
+          { code: 1, value: '门诊' },
+          { code: 2, value: '住院' },
+          { code: 3, value: '急诊' },
+          { code: 4, value: '体检' },
+        ]
+      }
+      if (catalId === 1031) {
+        return [
+          { code: 103101, value: '已登记', tag: 'blue' },
+          { code: 103102, value: '检查中', tag: 'amber' },
+          { code: 103103, value: '诊断中', tag: 'amber' },
+          { code: 103104, value: '已完成', tag: 'green' },
+          { code: 103105, value: '已打印', tag: 'green' },
+          { code: 103106, value: '已取消', tag: 'gray' },
+        ]
+      }
+      return []
+    })
+  })
+
+  it('the drawer carries the landed title 修改登记单+检查号, width 1200, the banner and the locked identity', async () => {
+    const drawer = await openDrawer()
+    // the title: 修改登记单 + the accession (检查号)
+    const titleEl = document.querySelector('.ant-drawer-title') as HTMLElement
+    expect(within(titleEl).getByText('修改登记单')).toBeInTheDocument()
+    expect(within(titleEl).getByText('US26000051')).toBeInTheDocument()
+    // RCP 同款: 1200px wide
+    expect((document.querySelector('.ant-drawer-content-wrapper') as HTMLElement).style.width).toBe('1200px')
+    // the shared edit surface rides the drawer top: the landed edit banner +
+    // the LOCKED patient block (the create resolve bar never renders here)
+    expect(within(drawer).getByLabelText('编辑横条')).toBeInTheDocument()
+    expect(within(drawer).getByTestId('locked-patient-section')).toBeInTheDocument()
+    expect(within(drawer).queryByLabelText('解析字段')).not.toBeInTheDocument()
+    // the landed cancel/submit pair sits at the drawer bottom
+    expect(within(drawer).getByRole('button', { name: /退出修改/ })).toBeInTheDocument()
+    expect(within(drawer).getByRole('button', { name: '恢复原值' })).toBeInTheDocument()
+    expect(within(drawer).getByRole('button', { name: '保存修改' })).toBeInTheDocument()
+  })
+
+  it('house drawer rulings: closable end + maskClosable false (mask click is inert)', async () => {
+    await openDrawer()
+    // the end-side close button exists (closable={{ placement: 'end' }})
+    expect(document.querySelector('.ant-drawer .ant-drawer-close')).not.toBeNull()
+    // maskClosable={false}: clicking the mask does NOT close the drawer
+    fireEvent.click(document.querySelector('.ant-drawer-mask') as HTMLElement)
+    expect(document.querySelector('.ant-drawer.ant-drawer-open')).not.toBeNull()
+  })
+
+  it('退出修改 cancels without side effects and the mode stays wide', async () => {
+    vi.mocked(usOrdersApi.amendOrder).mockResolvedValue(updatedView)
+    const drawer = await openDrawer()
+    fireEvent.click(within(drawer).getByRole('button', { name: /退出修改/ }))
+    // nothing posts; the drawer closes; the mode NEVER flipped
+    expect(usOrdersApi.amendOrder).not.toHaveBeenCalled()
+    await waitFor(() => expect(document.querySelector('.ant-drawer.ant-drawer-open')).toBeNull())
+    expect(screen.getByText(/更多条件/)).toBeInTheDocument()
+  })
+
+  it('the X close cancels without side effects (close = cancel)', async () => {
+    await openDrawer()
+    fireEvent.click(document.querySelector('.ant-drawer .ant-drawer-close') as HTMLElement)
+    expect(usOrdersApi.amendOrder).not.toHaveBeenCalled()
+    await waitFor(() => expect(document.querySelector('.ant-drawer.ant-drawer-open')).toBeNull())
+    expect(screen.getByText(/更多条件/)).toBeInTheDocument()
+  })
+
+  it('保存修改 posts the identical landed amendment body, toasts, closes and refreshes', async () => {
+    vi.mocked(usOrdersApi.amendOrder).mockResolvedValue(updatedView)
+    const drawer = await openDrawer()
+    fireEvent.click(within(drawer).getByRole('button', { name: '保存修改' }))
+    await waitFor(() => expect(usOrdersApi.amendOrder).toHaveBeenCalled())
+    expect(await screen.findByText(/已保存修改/)).toBeInTheDocument()
+    // the PUT body is byte-identical to the landed bench edit (us-order-edit D6):
+    // items-with-tokens + roomId + bookingTime + emgFlag + ext IN FULL, no identity keys
+    const [id, body] = vi.mocked(usOrdersApi.amendOrder).mock.calls[0]
+    expect(id).toBe(51)
+    expect(body).toEqual({
+      examItems: [{ itemId: 1, itemName: '腹部彩超', modality: 'US' }],
+      roomId: 2,
+      bookingTime: '2026-11-28 09:00:00',
+      emgFlag: 0,
+      ext: {
+        pregnancyStatus: '未孕',
+        gestationalWeeks: null,
+        note: '附件包块待查',
+        applyDept: '妇科门诊',
+        applyDoctor: '周明',
+        applyTime: '2026-11-26 14:32',
+      },
+    })
+    // success = toast + drawer close + list refresh; the mode stays wide
+    await waitFor(() => expect(document.querySelector('.ant-drawer.ant-drawer-open')).toBeNull())
+    expect(screen.getByText(/更多条件/)).toBeInTheDocument()
+    await waitFor(() => expect(vi.mocked(usOrdersApi.pageOrders).mock.calls.length).toBeGreaterThanOrEqual(2))
+  })
+
+  it('the drawer edit state never leaks into the bench create form', async () => {
+    const drawer = await openDrawer()
+    // edit two fields inside the drawer
+    fireEvent.change(within(drawer).getByLabelText('临床诊断'), { target: { value: '抽屉内备注' } })
+    fireEvent.change(within(drawer).getByLabelText('申请科室'), { target: { value: '抽屉科室' } })
+    fireEvent.click(within(drawer).getByRole('button', { name: /退出修改/ }))
+    await waitFor(() => expect(document.querySelector('.ant-drawer.ant-drawer-open')).toBeNull())
+    // back to the compact bench create form
+    fireEvent.click(screen.getByLabelText('工作台切换'))
+    expect(await screen.findByLabelText('解析字段')).toBeInTheDocument()
+    // the drawer's edits never appear in the bench create form (the ghost drawer
+    // content lingers through jsdom motion — filter it by the .ant-drawer ancestor)
+    const benchNote = screen.getAllByLabelText('临床诊断').filter((el) => !el.closest('.ant-drawer'))[0] as HTMLTextAreaElement
+    expect(benchNote).toBeDefined()
+    expect(benchNote.value).toBe('')
+    const benchDept = screen.getAllByLabelText('申请科室').filter((el) => !el.closest('.ant-drawer'))[0] as HTMLInputElement
+    expect(benchDept).toBeDefined()
+    expect(benchDept.value).toBe('')
+  })
+
+  it('the compact card 修改 keeps the in-place bench edit via the same surface (no drawer)', async () => {
+    renderPage()
+    await screen.findByLabelText('日期导航')
+    const card = (await screen.findAllByText('李慕青'))[0].closest('.us-ocard') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: /^修改/ }))
+    // the edit banner renders IN PLACE in the bench; no drawer mounts
+    expect(await screen.findByLabelText('编辑横条')).toBeInTheDocument()
+    expect(document.querySelector('.ant-drawer-content-wrapper')).toBeNull()
   })
 })

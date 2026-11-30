@@ -43,6 +43,6 @@
 
 ## 8. 宽表内编辑抽屉 (2026-11-30 拍板 RCP 同款, TDD)
 
-- [ ] 8.1 Red: the wide state's 修改 opens the 1200px EDIT DRAWER (title 修改登记单 + 检查号) instead of switching to the compact state — the mode NEVER flips (openEdit no longer calls setMode('compact') when already wide); the drawer closes per the house rulings (closable end + maskClosable false) and CANCELS without side effects
-- [ ] 8.2 Green: the workbench form's editable sections (2 请检信息 / 3 检查信息 + the edit banner + the amendment submit) extract into a SHARED edit-surface component used by BOTH the compact bench (in-place, unchanged behavior) and the wide drawer (RCP 同款); the parallel us-order-edit semantics byte-preserved (the identity block stays locked; the PUT body unchanged)
-- [ ] 8.3 The drawer submits via the landed amendment flow (success = toast + drawer close + list refresh) and the drawer's form state never leaks into the bench create form
+- [x] 8.1 Red: the wide state's 修改 opens the 1200px EDIT DRAWER (title 修改登记单 + 检查号) instead of switching to the compact state — the mode NEVER flips (openEdit no longer calls setMode('compact') when already wide); the drawer closes per the house rulings (closable end + maskClosable false) and CANCELS without side effects
+- [x] 8.2 Green: the workbench form's editable sections (2 请检信息 / 3 检查信息 + the edit banner + the amendment submit) extract into a SHARED edit-surface component used by BOTH the compact bench (in-place, unchanged behavior) and the wide drawer (RCP 同款); the parallel us-order-edit semantics byte-preserved (the identity block stays locked; the PUT body unchanged)
+- [x] 8.3 The drawer submits via the landed amendment flow (success = toast + drawer close + list refresh) and the drawer's form state never leaks into the bench create form
