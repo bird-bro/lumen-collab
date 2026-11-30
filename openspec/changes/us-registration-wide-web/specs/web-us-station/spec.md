@@ -129,10 +129,13 @@ effects.
 <!-- us-registration-wide-list: the wide-state column anatomy (prototype 壹 Band C) -->
 
 - **WHEN** the workbench is in the wide state
-- **THEN** the table renders exactly 患者 / 检查项目 / 检查室 / 状态 / 检查号 / 检查时间 /
-  创建时间 / 临床诊断 / 操作 — the 急诊 and 孕检 and 类别 columns of the landed shape are
-  retired (急诊 rides the patient cell line 2 after the source; 孕检 rides the items cell's
-  cyan suffix; 类别 reads through the 检查时间 column)
+- **THEN** the table renders the rework column set — as landed by the 9-column rework
+  (患者 / 检查项目 / 检查室 / 状态 / 检查号 / 检查时间 / 创建时间 / 临床诊断 / 操作, the
+  急诊/孕检/类别 columns retired: 急诊 rides the patient cell line 2 after the source,
+  孕检 rides the items cell's cyan suffix, 类别 reads through the 检查时间 column) and
+  grown by the 2026-11-30 amendment to the EIS layout (the 检查医生/报告医生/报告时间
+  columns join — the「The wide columns follow the EIS layout with the registrar pair」
+  scenario owns the final set)
 - **AND** the patient cell renders two lines — line 1 = 姓名 性别 年龄, line 2 = 就诊卡号
   来源 急诊标识 (the red 急 after the source; a 占位 row renders the dashed 占位 tag on
   line 1 and the red 急 on line 2)
