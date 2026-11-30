@@ -1454,7 +1454,17 @@ export default function UsRegistrationPage() {
     </div>
   )
 
-  const emgTag = <span style={{ padding: '0 6px', lineHeight: '20px', borderRadius: 3, background: token.colorWarningBg, color: token.colorWarning, fontWeight: 600 }}>急</span>
+  // The emergency chip (user pick 2026-11-30, unified RED across surfaces): the
+  // compact card's time-band cluster AND the wide table's patient line 2 render
+  // this one const — the red family matches the live-emergency frame; the bare
+  // bold glyph (round 1 trial) and the amber emgTag are both retired.
+  const emgChip = (
+    <Tooltip title="急诊">
+      <span role="img" aria-label="急诊" style={{ flex: 'none', padding: '0 6px', lineHeight: '20px', borderRadius: 3, background: token.colorErrorBg, color: token.colorError, fontWeight: 600, fontSize: 14 }}>
+        急
+      </span>
+    </Tooltip>
+  )
   // the visit source renders as PLAIN tertiary text (user ruling 2026-11-26: no
   // background chip) — the fill stays reserved for the status chip. The optional
   // size pins the card-head instance to the gender·age 16px (user ruling: source
@@ -1512,7 +1522,7 @@ export default function UsRegistrationPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, fontFamily: 'monospace', marginTop: 2 }}>
             {snap?.cardNo ? <span>{snap.cardNo}</span> : null}
             {sourceTag(snap?.patientSource)}
-            {row.emgFlag === 1 && emgTag}
+            {row.emgFlag === 1 && emgChip}
           </div>
         )
         return (
@@ -2038,21 +2048,10 @@ export default function UsRegistrationPage() {
                           the gender·age size */}
                       {row.patientSnapshot?.patientSource && <span style={{ flex: 'none', color: token.colorTextQuaternary }}>·</span>}
                       {sourceTag(row.patientSnapshot?.patientSource, 16)}
-                      {/* the emergency mark rides the HEAD lead AFTER the source
-                          (user trial 2026-11-30): the ids-row right-edge anchor
-                          retires — the mark reads beside the identity facts */}
-                      {row.emgFlag === 1 && (
-                        <Tooltip title="急诊">
-                          <span role="img" aria-label="急诊" style={{ flex: 'none', fontSize: 16, fontWeight: 700, color: token.colorError }}>
-                            急
-                          </span>
-                        </Tooltip>
-                      )}
                     </span>
                     {/* the head tail carries the cancel action ONLY (user layout
                         2026-11-26): the status chip + visit source moved down to the
-                        time band's right edge; the emergency mark rides the head
-                        lead after the source (trial 2026-11-30) */}
+                        time band's right edge */}
                     <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto', flex: 'none' }}>
                       {railRowActions(row, openEdit)}
                     </span>
@@ -2091,6 +2090,10 @@ export default function UsRegistrationPage() {
                       </Tooltip>
                     )}
                     <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, flex: 'none' }}>
+                      {/* the emergency chip joins the band's right edge LEFT of the
+                          status chip (user pick 2026-11-30): one cluster answers
+                          性质+进度; long names can never reach it */}
+                      {row.emgFlag === 1 && emgChip}
                       {statusChip(row)}
                     </span>
                   </div>

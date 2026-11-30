@@ -575,7 +575,8 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     // the user-layout band (us-rail-card-v2 final): the status chip owns the time
     // band's right edge; the visit source (plain text, no chip chrome) rides the
     // HEAD lead beside the name/gender·age (user final ruling 2026-11-26); the
-    // emergency mark rides the HEAD lead AFTER the source (user trial 2026-11-30)
+    // emergency chip rides the band's right edge LEFT of the status chip (user
+    // pick 2026-11-30 — round 1's bare head-lead glyph was judged unattractive)
     const timeBand = booked.querySelector('[aria-label="检查时间"]')!.closest('div') as HTMLElement
     expect(within(timeBand).getByText('已登记')).toBeInTheDocument()
     expect(within(timeBand).queryByText('门诊')).not.toBeInTheDocument()
@@ -583,10 +584,14 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     const emgCard = (await screen.findAllByText('王五'))[0].closest('.us-ocard') as HTMLElement
     const idsRow = emgCard.querySelector('.anticon-barcode')!.closest('div') as HTMLElement
     expect(within(idsRow).queryByText('急')).not.toBeInTheDocument()
-    const emgMark = within(emgCard).getByLabelText('急诊')
-    const lead = emgMark.parentElement as HTMLElement
-    const source = within(lead).getByText('门诊')
-    expect(source.compareDocumentPosition(emgMark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // round 2: a CONTAINED chip (the red family, matching the live-emergency
+    // frame) at the band's right edge, immediately LEFT of the status chip — the
+    // identity lead stays fact-only, the right edge answers 性质+进度 in one cluster
+    const emgBand = emgCard.querySelector('[aria-label="检查时间"]')!.closest('div') as HTMLElement
+    const emgMark = within(emgBand).getByLabelText('急诊')
+    expect(emgMark.style.background).toBeTruthy()
+    const statusChipEl = within(emgBand).getByText('已登记')
+    expect(emgMark.compareDocumentPosition(statusChipEl) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('the items line collapses to one row behind a click-to-expand chevron', async () => {
@@ -2075,6 +2080,11 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     const emgAt = emgLines[1].textContent.indexOf('急')
     expect(sourceAt).toBeGreaterThanOrEqual(0)
     expect(sourceAt).toBeLessThan(emgAt)
+    // the chip unification (user ruling 2026-11-30): BOTH surfaces render the
+    // emergency mark as the contained chip (the shared emgChip const, red family
+    // matching the live-emergency frame) — the amber emgTag retires
+    const wideEmg = within(emgCell).getByLabelText('急诊')
+    expect(wideEmg.style.background).toBeTruthy()
   })
 
   it('a 占位 row renders 无名氏 dimmed + the dashed 占位 tag, line 2 without cardNo', async () => {
