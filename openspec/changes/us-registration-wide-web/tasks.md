@@ -33,7 +33,7 @@
 ## 6. Verify
 
 - [x] 6.1 `pnpm test` green (page family + the full suite); `pnpm build` green
-- [ ] 6.2 Visual pass against the prototype (1366×768 included); `openspec verify` L1/L2/L3 — verify.md overall PASS
+- [x] 6.2 Visual pass against the prototype (1366×768 included); `openspec verify` L1/L2/L3 — verify.md overall PASS
 
 ## 7. 宽表横向滚动 + 操作列钉右 + EIS 列序 (2026-11-30 视觉评审, TDD)
 
