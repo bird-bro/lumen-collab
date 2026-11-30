@@ -45,6 +45,7 @@ function orderView(partial: Partial<UsOrderView> & { orderId: number }): UsOrder
     cancelReason: null,
     createTime: '2026-11-20 15:00:00',
     createBy: null,
+    registrarName: null,
     registrationType: null,
     bookingTime: null,
     // the exam-room pair (us-order-exam-room-web): null band by default - the
@@ -2036,13 +2037,15 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     })
   })
 
-  it('the wide table renders exactly the NINE reworked headers (类别/孕检/急诊 retired)', async () => {
+  it('the wide table renders exactly the TWELVE EIS-ordered headers (类别/孕检/急诊 retired)', async () => {
     await openWide()
     const headers = Array.from(document.querySelectorAll('thead th')).map(
       (th) => th.textContent ?? '', // the 列设置 icon svg contributes no text (batch 3 swapped the gear)
     )
+    // batch 7 (D8): the EIS layout — the registrar join slots after 检查号, the
+    // report pair rides before 创建时间 (placeholders until the report workflow)
     expect(headers).toEqual([
-      '患者', '检查项目', '检查室', '状态', '检查号', '检查时间', '创建时间', '临床诊断', '操作',
+      '患者', '检查项目', '检查室', '状态', '检查号', '检查医生', '检查时间', '报告医生', '报告时间', '创建时间', '临床诊断', '操作',
     ])
     expect(screen.queryByRole('columnheader', { name: '孕检' })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: '急诊' })).not.toBeInTheDocument()
@@ -2244,13 +2247,13 @@ describe('护士改单 · edit state entry (us-order-edit-web task 1.3)', () => 
     expect(within(card).getByRole('button', { name: /^取消/ })).toBeInTheDocument()
     fireEvent.click(within(card).getByRole('button', { name: /^修改/ }))
     // the edit banner replaces the resolve bar (identity reported, not resolved)
-    expect(await screen.findByText('正在修改登记单')).toBeInTheDocument()
+    expect(await screen.findByText('修改登记单')).toBeInTheDocument()
     expect(screen.queryByLabelText('解析字段')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /退出修改/ })).toBeInTheDocument()
     // exiting restores the create workbench without posting
     fireEvent.click(screen.getByRole('button', { name: /退出修改/ }))
     expect(await screen.findByLabelText('解析字段')).toBeInTheDocument()
-    expect(screen.queryByText('正在修改登记单')).not.toBeInTheDocument()
+    expect(screen.queryByText('修改登记单')).not.toBeInTheDocument()
   })
 
   it('non-REGISTERED rows render no 修改 (检查中 keeps cancel only)', async () => {
@@ -2279,7 +2282,7 @@ describe('护士改单 · edit state entry (us-order-edit-web task 1.3)', () => 
     fireEvent.click(screen.getByLabelText('工作台切换'))
     const wideRow = screen.getByText('US26000011').closest('tr') as HTMLElement
     fireEvent.click(within(wideRow).getByRole('button', { name: /^修改/ }))
-    expect(await screen.findByText('正在修改登记单')).toBeInTheDocument()
+    expect(await screen.findByText('修改登记单')).toBeInTheDocument()
     // the wide state yielded: the datenav (compact marker) is back
     expect(screen.getByLabelText('日期导航')).toBeInTheDocument()
     expect(screen.queryByText(/更多条件/)).not.toBeInTheDocument()
@@ -2357,29 +2360,33 @@ describe('护士改单 · edit banner chrome (us-order-edit-web task 2.1)', () =
     })
   })
 
-  it('the banner reports identity + status chip + the live category preview + the 急诊 switch', async () => {
+  it('the banner reports accession + status chip + the registration stamp + the 急诊 switch', async () => {
     renderPage()
     await screen.findByLabelText('日期导航')
     const card = (await screen.findAllByText('李慕青'))[0].closest('.us-ocard') as HTMLElement
     fireEvent.click(within(card).getByRole('button', { name: /^修改/ }))
     const banner = await screen.findByLabelText('编辑横条')
-    // the identity summary: accession + the joined patient facts (name · gender ·
-    // age · source — the gender label rides the dict-1004 resolver)
+    // the banner carries the accession only — the joined patient facts are
+    // retired (the locked section right below shows them, ruling 2026-11-30)
     expect(within(banner).getAllByText('US26000021').length).toBeGreaterThan(0)
-    expect(within(banner).getByText(/李慕青 · 女 · 28岁 · 住院/)).toBeInTheDocument()
+    expect(within(banner).queryByText(/李慕青 · 女 · 28岁 · 住院/)).not.toBeInTheDocument()
     // the status chip rides the dict-1031 hue resolver
     expect(within(banner).getByText('已登记').getAttribute('data-status-hue')).toBe('blue')
-    // the category chip previews from the CURRENT booking state (预约单 while the
-    // anchor stands; the server re-derives on save)
-    expect(within(banner).getByText('预约单')).toBeInTheDocument()
+    // the registration stamp rides the preview chip's former slot (the chip is
+    // retired — ruling 2026-11-30; bare datetime + creator, the banner's 15px tier)
+    expect(within(banner).getByText(/2026-11-27 08:12/)).toBeInTheDocument()
+    expect(within(banner).queryByText(/现场单|预约单/)).not.toBeInTheDocument()
     // the 急诊 switch rides the banner's right edge with the alarm-red class and
     // loads the ROW's flag (0 → unchecked)
     const emgSwitch = within(banner).getByLabelText('急诊')
     expect(emgSwitch.className).toContain('lumen-switch-emg')
     expect(emgSwitch.getAttribute('aria-checked')).toBe('false')
-    // clearing the booking flips the preview chip 现场单 immediately (the × affordance)
+    // the 退出修改 button lives in the bench foot, not the banner (ruling 2026-11-30)
+    expect(within(banner).queryByRole('button', { name: /退出修改/ })).not.toBeInTheDocument()
+    // clearing the booking collapses the band's clear affordance (the band
+    // itself is the booking evidence — no preview chip anymore)
     fireEvent.click(screen.getByLabelText('清除预约时段'))
-    expect(within(banner).getByText('现场单')).toBeInTheDocument()
+    expect(screen.queryByLabelText('清除预约时段')).not.toBeInTheDocument()
   })
 })
 
@@ -2447,7 +2454,7 @@ describe('护士改单 · locked patient section (us-order-edit-web task 2.3)', 
     })
   })
 
-  it('the patient section locks: snapshot values read-only, archive-only facts em-dash, entry inert', async () => {
+  it('the patient section locks: snapshot values read-only, archive-only facts em-dash, hint row retired', async () => {
     renderPage()
     await screen.findByLabelText('日期导航')
     const card = (await screen.findAllByText('李慕青'))[0].closest('.us-ocard') as HTMLElement
@@ -2463,10 +2470,10 @@ describe('护士改单 · locked patient section (us-order-edit-web task 2.3)', 
     expect(within(locked).getByText('住院')).toBeInTheDocument()
     // the archive-only facts (birth date / 证件 / 床号 / 身高体重) render the em dash
     expect(within(locked).getAllByText('—').length).toBeGreaterThanOrEqual(4)
-    // the archive-correction entry: surfaces the pending-page message (inert until
-    // the patient-domain proposal lands its route — coordination ruling 4)
-    fireEvent.click(within(locked).getByRole('button', { name: /去修正档案/ }))
-    expect(await screen.findByText(/患者档案修正页待开放/)).toBeInTheDocument()
+    // the identity-lock hint row is retired (user ruling 2026-11-30): no lock
+    // prose, no archive-correction entry — the grid is a pure read-only projection
+    expect(within(locked).queryByText(/身份锁定/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /去修正档案/ })).not.toBeInTheDocument()
   })
 })
 
@@ -2499,7 +2506,7 @@ describe('护士改单 · edit foot + submit path (us-order-edit-web tasks 2.4/3
     await screen.findByLabelText('日期导航')
     const card = (await screen.findAllByText('李慕青'))[0].closest('.us-ocard') as HTMLElement
     fireEvent.click(within(card).getByRole('button', { name: /^修改/ }))
-    await screen.findByText('正在修改登记单')
+    await screen.findByText('修改登记单')
   }
 
   beforeEach(() => {
@@ -2545,16 +2552,18 @@ describe('护士改单 · edit foot + submit path (us-order-edit-web tasks 2.4/3
     })
   })
 
-  it('the foot swaps to 恢复原值/保存修改 with the audit stamp and the hint band rides above it', async () => {
+  it('the foot swaps to 退出修改/恢复原值/保存修改, buttons only (hint bands retired)', async () => {
     await enterEdit()
-    // the hint band (edit-mode only — the create form keeps its removed-hint posture)
-    expect(screen.getByText(/保存即生效/)).toBeInTheDocument()
+    // the hint bands are retired (user ruling 2026-11-30)
+    expect(screen.queryByText(/保存即生效/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/保存后审计列记/)).not.toBeInTheDocument()
     // the foot buttons swapped; the create buttons are gone
     expect(screen.queryByRole('button', { name: '提交登记' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '退出修改' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '恢复原值' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '保存修改' })).toBeInTheDocument()
-    // the registration audit stamp rides the foot's left
-    expect(screen.getByText(/登记 2026-11-27 08:12/)).toBeInTheDocument()
+    // the registration stamp rides the edit banner now (the foot is buttons only)
+    expect(screen.getByText(/2026-11-27 08:12/)).toBeInTheDocument()
   })
 
   it('保存修改 posts the identity-less amendment and exits with a refresh', async () => {
@@ -2582,7 +2591,7 @@ describe('护士改单 · edit foot + submit path (us-order-edit-web tasks 2.4/3
       },
     })
     // success exits to the create workbench and refreshes the list
-    expect(screen.queryByText('正在修改登记单')).not.toBeInTheDocument()
+    expect(screen.queryByText('修改登记单')).not.toBeInTheDocument()
     expect(await screen.findByLabelText('解析字段')).toBeInTheDocument()
     // the refresh: the initial mount load + the post-save refreshAll (the re-derived
     // category rides the refreshed row)
@@ -2596,23 +2605,22 @@ describe('护士改单 · edit foot + submit path (us-order-edit-web tasks 2.4/3
     await enterEdit()
     fireEvent.click(screen.getByRole('button', { name: '保存修改' }))
     expect(await screen.findByText('该时段已满')).toBeInTheDocument()
-    expect(screen.getByText('正在修改登记单')).toBeInTheDocument()
+    expect(screen.getByText('修改登记单')).toBeInTheDocument()
   })
 
   it('恢复原值 resets the editable sections to the loaded row; 退出修改 exits without posting', async () => {
     await enterEdit()
-    // clear the booking (the preview chip flips 现场单 — scoped to the banner:
-    // the hint band's prose mentions 现场单 too, so strict text targets the chip)
-    const banner = screen.getByLabelText('编辑横条')
+    // clear the booking; the band's clear affordance collapses
     fireEvent.click(screen.getByLabelText('清除预约时段'))
-    expect(within(banner).getByText('现场单')).toBeInTheDocument()
+    expect(screen.queryByLabelText('清除预约时段')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '恢复原值' }))
-    expect(await within(banner).findByText('预约单')).toBeInTheDocument()
+    // the restore reloads the row: the booking (and its clear affordance) returns
+    expect(await screen.findByLabelText('清除预约时段')).toBeInTheDocument()
     expect(usOrdersApi.amendOrder).not.toHaveBeenCalled()
     // 退出修改 closes without posting
     fireEvent.click(screen.getByRole('button', { name: /退出修改/ }))
     expect(await screen.findByLabelText('解析字段')).toBeInTheDocument()
-    expect(screen.queryByText('正在修改登记单')).not.toBeInTheDocument()
+    expect(screen.queryByText('修改登记单')).not.toBeInTheDocument()
     expect(usOrdersApi.amendOrder).not.toHaveBeenCalled()
   })
 })
@@ -2704,8 +2712,10 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
     fireEvent(row, event)
   }
 
-  const DEFAULT_HEAD = ['patient', 'items', 'examRoom', 'status', 'accessionNo', 'examTime', 'createTime', 'note', 'ops']
-  const DEFAULT_ORDER = ['patient', 'items', 'examRoom', 'status', 'accessionNo', 'examTime', 'createTime', 'note']
+  // batch 7: the 11 keyed columns in the EIS order (the ops column stays the
+  // pinned last <th> and never joins either section)
+  const DEFAULT_HEAD = ['patient', 'items', 'examRoom', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'ops']
+  const DEFAULT_ORDER = ['patient', 'items', 'examRoom', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note']
 
   it('the ops header swaps the ⚙ Dropdown for the SettingOutlined popover (D6 trigger)', async () => {
     await openWide()
@@ -2755,8 +2765,8 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
     fireEvent.click(within(colRow('shown', 'status')).getByRole('switch'))
     // the row crosses sections AND the column leaves the table live
     expect(sectionKeys('hidden')).toEqual(['status'])
-    expect(sectionKeys('shown')).toEqual(['patient', 'items', 'examRoom', 'accessionNo', 'examTime', 'createTime', 'note'])
-    expect(headerKeys()).toEqual(['patient', 'items', 'examRoom', 'accessionNo', 'examTime', 'createTime', 'note', 'ops'])
+    expect(sectionKeys('shown')).toEqual(['patient', 'items', 'examRoom', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note'])
+    expect(headerKeys()).toEqual(['patient', 'items', 'examRoom', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'ops'])
     // the record rides the new {order, hidden} shape — the order keeps every slot
     expect(JSON.parse(localStorage.getItem('us-registration.columns') ?? 'null')).toEqual({
       order: DEFAULT_ORDER,
@@ -2767,19 +2777,19 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
   it('toggling a hidden row returns it at its stored order slot', async () => {
     localStorage.setItem(
       'us-registration.columns',
-      JSON.stringify({ order: ['patient', 'examRoom', 'status', 'items', 'accessionNo', 'examTime', 'createTime', 'note'], hidden: ['status'] }),
+      JSON.stringify({ order: ['patient', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note'], hidden: ['status'] }),
     )
     await openWide()
-    expect(headerKeys()).toEqual(['patient', 'examRoom', 'items', 'accessionNo', 'examTime', 'createTime', 'note', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'examRoom', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'ops'])
     fireEvent.click(screen.getByRole('button', { name: '列设置' }))
     await screen.findByText('表头设置')
     fireEvent.click(within(colRow('hidden', 'status')).getByRole('switch'))
     // 状态 re-enters BETWEEN 检查室 and 检查项目 — its stored slot
-    expect(sectionKeys('shown')).toEqual(['patient', 'examRoom', 'status', 'items', 'accessionNo', 'examTime', 'createTime', 'note'])
+    expect(sectionKeys('shown')).toEqual(['patient', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note'])
     expect(sectionKeys('hidden')).toEqual([])
-    expect(headerKeys()).toEqual(['patient', 'examRoom', 'status', 'items', 'accessionNo', 'examTime', 'createTime', 'note', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'ops'])
     expect(JSON.parse(localStorage.getItem('us-registration.columns') ?? 'null')).toEqual({
-      order: ['patient', 'examRoom', 'status', 'items', 'accessionNo', 'examTime', 'createTime', 'note'],
+      order: ['patient', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note'],
       hidden: [],
     })
   })
@@ -2792,28 +2802,28 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
     fireEvent.dragStart(colRow('shown', 'status'))
     dragOver(colRow('shown', 'items'), 0)
     fireEvent.dragEnd(colRow('shown', 'status'))
-    expect(headerKeys()).toEqual(['patient', 'status', 'items', 'examRoom', 'accessionNo', 'examTime', 'createTime', 'note', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'status', 'items', 'examRoom', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'ops'])
     expect(JSON.parse(localStorage.getItem('us-registration.columns') ?? 'null')).toEqual({
-      order: ['patient', 'status', 'items', 'examRoom', 'accessionNo', 'examTime', 'createTime', 'note'],
+      order: ['patient', 'status', 'items', 'examRoom', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note'],
       hidden: [],
     })
     // 临床诊断 onto the BOTTOM half of 检查室 → inserts AFTER it
     fireEvent.dragStart(colRow('shown', 'note'))
     dragOver(colRow('shown', 'examRoom'), 10)
     fireEvent.dragEnd(colRow('shown', 'note'))
-    expect(headerKeys()).toEqual(['patient', 'status', 'items', 'examRoom', 'note', 'accessionNo', 'examTime', 'createTime', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'status', 'items', 'examRoom', 'note', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'ops'])
   })
 
   it('the record rehydrates: the stored order and hidden drive the render', async () => {
     localStorage.setItem(
       'us-registration.columns',
-      JSON.stringify({ order: ['patient', 'note', 'items', 'examRoom', 'status', 'accessionNo', 'examTime', 'createTime'], hidden: ['accessionNo'] }),
+      JSON.stringify({ order: ['patient', 'note', 'items', 'examRoom', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime'], hidden: ['accessionNo'] }),
     )
     await openWide()
-    expect(headerKeys()).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'examTime', 'createTime', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'ops'])
     fireEvent.click(screen.getByRole('button', { name: '列设置' }))
     await screen.findByText('表头设置')
-    expect(sectionKeys('shown')).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'examTime', 'createTime'])
+    expect(sectionKeys('shown')).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime'])
     expect(sectionKeys('hidden')).toEqual(['accessionNo'])
     const hiddenRow = colRow('hidden', 'accessionNo')
     expect((within(hiddenRow).getByRole('switch') as HTMLButtonElement).getAttribute('aria-checked')).toBe('false')
@@ -2823,10 +2833,10 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
     localStorage.setItem('us-registration.columns', JSON.stringify({ note: true, examRoom: true, patient: true, pregnancy: true }))
     await openWide()
     // the default order holds; examRoom/note hide; a 患者 truthy entry is inert
-    expect(headerKeys()).toEqual(['patient', 'items', 'status', 'accessionNo', 'examTime', 'createTime', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'items', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'ops'])
     fireEvent.click(screen.getByRole('button', { name: '列设置' }))
     await screen.findByText('表头设置')
-    expect(sectionKeys('shown')).toEqual(['patient', 'items', 'status', 'accessionNo', 'examTime', 'createTime'])
+    expect(sectionKeys('shown')).toEqual(['patient', 'items', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime'])
     expect(sectionKeys('hidden')).toEqual(['examRoom', 'note'])
     // the first NEW write lands the new shape (a free migration, no data rewrite)
     fireEvent.click(within(colRow('shown', 'items')).getByRole('switch'))
@@ -2839,16 +2849,16 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
   it('an absent order with the new hidden half falls back to the default order', async () => {
     localStorage.setItem('us-registration.columns', JSON.stringify({ hidden: ['note'] }))
     await openWide()
-    expect(headerKeys()).toEqual(['patient', 'items', 'examRoom', 'status', 'accessionNo', 'examTime', 'createTime', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'items', 'examRoom', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'ops'])
   })
 
   it('重置 restores the default order and visibility and re-renders (3.3)', async () => {
     localStorage.setItem(
       'us-registration.columns',
-      JSON.stringify({ order: ['patient', 'note', 'examRoom', 'status', 'items', 'accessionNo', 'examTime', 'createTime'], hidden: ['items'] }),
+      JSON.stringify({ order: ['patient', 'note', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime'], hidden: ['items'] }),
     )
     await openWide()
-    expect(headerKeys()).toEqual(['patient', 'note', 'examRoom', 'status', 'accessionNo', 'examTime', 'createTime', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'note', 'examRoom', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'ops'])
     fireEvent.click(screen.getByRole('button', { name: '列设置' }))
     await screen.findByText('表头设置')
     fireEvent.click(within(colPop()).getByRole('button', { name: /重置/ }))
@@ -3109,5 +3119,190 @@ describe('wide-state icon discipline + preset labels (us-registration-wide-web b
     expect(screen.getByText('近30天')).toBeInTheDocument()
     expect(screen.queryByText('近 7 天')).toBeNull()
     expect(screen.queryByText('近 30 天')).toBeNull()
+  })
+})
+
+describe('wide horizontal scroll + pinned ops + EIS columns (us-registration-wide-web batch 7)', () => {
+  // D8: the EIS-ish proportions — every data column a min-width (never
+  // squeeze-to-fit), 检查项目 narrowed by the cell cap instead
+  const EIS_MIN_WIDTHS: Record<string, number> = {
+    patient: 150,
+    items: 120,
+    examRoom: 90,
+    status: 78,
+    accessionNo: 110,
+    registrar: 90,
+    examTime: 118,
+    reportDoc: 70,
+    reportTime: 70,
+    createTime: 90,
+    note: 120,
+  }
+  const EIS_DEFAULT_ORDER = ['patient', 'items', 'examRoom', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note']
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    useAuthStore.getState().setSession({ perms: FULL_PERMS })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
+      { id: 1, name: '1 号诊室' },
+      { id: 2, name: '2 号诊室' },
+    ])
+    localStorage.setItem('us-last-room', '2')
+    localStorage.removeItem('us-registration.columns')
+    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === 1031) {
+        return [
+          { code: 103101, value: '已登记', tag: 'blue' },
+          { code: 103102, value: '检查中', tag: 'amber' },
+          { code: 103103, value: '诊断中', tag: 'amber' },
+          { code: 103104, value: '已完成', tag: 'green' },
+          { code: 103105, value: '已打印', tag: 'green' },
+          { code: 103106, value: '已取消', tag: 'gray' },
+        ]
+      }
+      return []
+    })
+    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
+      records: US_ITEMS,
+      total: US_ITEMS.length,
+      size: 20,
+      current: 1,
+      pages: 1,
+    } as never)
+    // the registrar join is LIVE on the wire (us-order-registrar-column): the
+    // named row carries the display name, the second row leaves it null (em dash)
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
+      pageFixture([
+        orderView({
+          orderId: 71,
+          status: 'REGISTERED',
+          registrarName: '陈医生',
+          roomId: 1,
+          roomName: '1 号诊室',
+        }),
+        orderView({
+          orderId: 72,
+          status: 'REGISTERED',
+          patientSnapshot: { name: '李四', patId: 'P00000200', gender: 2, phone: '13800000002' },
+        }),
+      ]) as never,
+    )
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue(ZERO_COUNTS)
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([])
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  async function openWide() {
+    renderPage()
+    await screen.findAllByLabelText('日期导航')
+    fireEvent.click(screen.getByLabelText('工作台切换'))
+    await screen.findByText(/更多条件/)
+  }
+
+  it('the narrow viewport scrolls horizontally: every data column carries its min-width', async () => {
+    await openWide()
+    for (const [key, min] of Object.entries(EIS_MIN_WIDTHS)) {
+      const th = document.querySelector(`thead th[data-col="${key}"]`) as HTMLElement
+      expect(th, key).toBeTruthy()
+      expect(th.style.minWidth, key).toBe(`${min}px`)
+    }
+    // the pinned ops column keeps its own floor (the design's 操作 76)
+    const opsTh = document.querySelector('thead th[data-col="ops"]') as HTMLElement
+    expect(opsTh.style.minWidth).toBe('76px')
+    // the overflow lives on the scroll wrapper (the sticky-header container) —
+    // the min-widths + this overflow are the styles that CAUSE the horizontal
+    // scroll; the scroll itself is not jsdom-testable
+    const table = document.querySelector('table.us-otable') as HTMLElement
+    expect(table.parentElement!.style.overflowX).toBe('auto')
+  })
+
+  it('the ops column pins right over an opaque backdrop on BOTH the header and body cells', async () => {
+    await openWide()
+    // cssstyle normalizes tokens through the DOM (hex -> rgb()) — the detached
+    // probe precedent from the batch-2 sticky-header test
+    const dt = theme.getDesignToken(themeConfig)
+    const bgProbe = document.createElement('span')
+    bgProbe.style.backgroundColor = dt.colorBgContainer
+    const shadowProbe = document.createElement('span')
+    shadowProbe.style.boxShadow = `-1px 0 0 ${dt.colorBorderSecondary}`
+    // the pinned th composes the vertical sticky (batch 2) WITH the right pin
+    const opsTh = document.querySelector('thead th[data-col="ops"]') as HTMLElement
+    expect(opsTh.style.position).toBe('sticky')
+    expect(opsTh.style.top).toBe('0px')
+    expect(opsTh.style.right).toBe('0px')
+    expect(opsTh.style.zIndex).toBe('2')
+    expect(opsTh.style.backgroundImage).toContain('linear-gradient')
+    expect(opsTh.style.backgroundColor.toLowerCase()).toBe(bgProbe.style.backgroundColor.toLowerCase())
+    expect(opsTh.style.boxShadow).toBe(shadowProbe.style.boxShadow)
+    // the body cells pin too — the row's own opaque background family, so
+    // scrolling row content never bleeds through the pinned cell
+    const opsTd = screen.getByText('张三').closest('tr')!.querySelector('td[data-col="ops"]') as HTMLElement
+    expect(opsTd.style.position).toBe('sticky')
+    expect(opsTd.style.right).toBe('0px')
+    expect(opsTd.style.backgroundImage).toContain('linear-gradient')
+    expect(opsTd.style.backgroundColor.toLowerCase()).toBe(bgProbe.style.backgroundColor.toLowerCase())
+    expect(opsTd.style.boxShadow).toBe(shadowProbe.style.boxShadow)
+    // the pinned cell composes with the row hover (antd fixed-column semantics):
+    // the injected sheet carries the ops override that beats the inline backdrop
+    expect(
+      Array.from(document.querySelectorAll('style')).some((s) => s.textContent?.includes('td[data-col="ops"]')),
+    ).toBe(true)
+  })
+
+  it('the 检查医生 join reads the row name and the report pair rides constant em dashes', async () => {
+    await openWide()
+    const cellOf = (tr: HTMLElement, key: string) => tr.querySelector(`td[data-col="${key}"]`) as HTMLElement
+    // the LIVE wire field (us-order-registrar-column): the joined display name
+    const named = screen.getByText('张三').closest('tr') as HTMLElement
+    expect(cellOf(named, 'registrar').textContent).toBe('陈医生')
+    // an unresolvable registrar renders the em dash
+    const unnamed = screen.getByText('李四').closest('tr') as HTMLElement
+    expect(cellOf(unnamed, 'registrar').textContent).toBe('—')
+    // the report pair: CONSTANT placeholders — no wire field until the report
+    // workflow proposal lands their source; they hold the EIS slots visible
+    for (const tr of [named, unnamed]) {
+      expect(cellOf(tr, 'reportDoc').textContent).toBe('—')
+      expect(cellOf(tr, 'reportTime').textContent).toBe('—')
+    }
+  })
+
+  it('the 检查项目 value narrows: the cell caps at 150 with the ellipsis + title affordance', async () => {
+    await openWide()
+    const cell = screen.getByText('张三').closest('tr')!.querySelector('td[data-col="items"]') as HTMLElement
+    const span = cell.querySelector('span[title]') as HTMLElement
+    expect(span).toBeTruthy()
+    expect(span.style.display).toBe('inline-block')
+    expect(span.style.maxWidth).toBe('150px')
+    expect(span.style.overflow).toBe('hidden')
+    expect(span.style.textOverflow).toBe('ellipsis')
+    expect(span.style.whiteSpace).toBe('nowrap')
+    // the full value rides the title (the examRoom precedent)
+    expect(span.getAttribute('title')).toBe('腹部彩超')
+  })
+
+  it('the 列设置 trigger rides the pinned ops header; the new keys drag, the pin never lists', async () => {
+    await openWide()
+    // 7.3: the trigger lives INSIDE the sticky-right ops th — usable while scrolled
+    const trigger = screen.getByRole('button', { name: '列设置' })
+    const th = trigger.closest('th') as HTMLElement
+    expect(th.getAttribute('data-col')).toBe('ops')
+    expect(th.style.position).toBe('sticky')
+    expect(th.style.right).toBe('0px')
+    // usable while pinned: the trigger still opens the popover
+    fireEvent.click(trigger)
+    await screen.findByText('表头设置')
+    const shown = document.querySelector('[data-section="shown"]') as HTMLElement
+    const keys = Array.from(shown.querySelectorAll('[data-col]')).map((el) => el.getAttribute('data-col'))
+    expect(keys).toEqual(EIS_DEFAULT_ORDER)
+    // the three new keys are draggable rows like any column
+    for (const key of ['registrar', 'reportDoc', 'reportTime']) {
+      expect(shown.querySelector(`[data-col="${key}"]`)?.getAttribute('draggable')).toBe('true')
+    }
+    // the batch-3 invariant holds through the pin: the ops column never joins
+    expect(document.querySelector('.clist [data-col="ops"]')).toBeNull()
   })
 })

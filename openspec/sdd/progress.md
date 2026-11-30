@@ -1256,3 +1256,19 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 - L2: 11/11 IMPLEMENTED (coordinator audit on the SDD trail: 5 implementer batches + 5 reviewer
   verdicts + one verified fix round)
 - Next: user visual pass -> tick 6.2 -> guard applying->verifying -> batch archive both changes
+
+### Batch 7: 宽表横向滚动 + 操作列钉右 + EIS 列序 (tasks 7.1-7.3)
+- Status: Complete + Approved (coordinator commit this batch)
+- Review: APPROVED - the scroll CAUSE pinned (per-column min-widths + wrapper overflowX/Y
+  longhands, the cssstyle shorthand caveat documented); the pin composes (th double-sticky +
+  td opaque composite + left shadow; stripes/hover never bleed through the pinned cells);
+  检查医生 reads the live registrarName (null = em dash, no fabricated wire value); the
+  placeholders carry NO wire field; EIS order verbatim vs the spec; the 列设置 DEFAULT_ORDER
+  derives from WIDE_COLUMNS (auto-sync); landed order tests strengthened (toEqual exact
+  arrays, no membership weakening)
+- Parallel hunks: CLEAN (the us-order-edit session's import/roValueStyle/edit-banner hunks
+  zero-overlap with batch-7 territory)
+- Minors (accepted): 创建时间 min-90 wraps under extreme squeeze (visual-review record);
+  the pinned td rides positioned-element paint order (attribution corrected); the hover
+  !important priority untestable in jsdom (cause-assertion discipline holds)
+- TDD: RED 14F/80P -> GREEN 94/94 + tsc 0

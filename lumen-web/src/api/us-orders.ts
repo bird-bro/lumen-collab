@@ -128,6 +128,10 @@ export interface UsOrderView {
    * BOTH kinds - the 登记 act happens at creation for walk-ins and pre-registrations
    * alike). */
   createBy: number | null;
+  /** 检查医生 = the create operator's DISPLAY name (us-order-registrar-column:
+   * the page read batch-resolves create_by; an unresolvable uid renders null and
+   * the UI em dash). */
+  registrarName: string | null;
   /** The server-stamped entry category (us-prereg-as-registered). */
   registrationType: UsRegistrationType | null;
   /** 预登记时段锚点 (null = 现场单/无预约; 拍板 02-B). */

@@ -19,7 +19,7 @@ import {
   message,
   theme,
 } from 'antd'
-import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, EnvironmentOutlined, HolderOutlined, IdcardOutlined, InfoCircleOutlined, LockOutlined, PlusOutlined, ReloadOutlined, SaveOutlined, SearchOutlined, SettingOutlined, StarOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
+import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, EnvironmentOutlined, HolderOutlined, IdcardOutlined, LockOutlined, PlusOutlined, ReloadOutlined, SaveOutlined, SearchOutlined, SettingOutlined, StarOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -94,22 +94,27 @@ const LIVE_STATES: UsOrderStatus[] = ['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS']
 const PREGNANCY_DISABLE_VALUES = ['未孕', '未知']
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 
-/** The wide table's keyed columns (us-registration-wide-web D3): every column
- *  carries a key and both the header row and the body cells render FROM this list,
- *  so batch 3's drag reorder slots straight in. The landed 急诊/孕检 columns are
- *  retired (急诊 rides the patient cell's line 2 after the source; 孕检 rides the
- *  items cell's cyan suffix) and 类别 reads through the 检查时间 anchor column
- *  (预约单 = the booked slot, 现场单 = the registration moment). 患者 pins first
- *  (never hidden — no guard) and the ops column pins last. */
+/** The wide table's keyed columns (us-registration-wide-web D3 + the batch-7 D8
+ *  amendment): every column carries a key and both the header row and the body
+ *  cells render FROM this list, so batch 3's drag reorder slots straight in. The
+ *  landed 急诊/孕检 columns are retired (急诊 rides the patient cell's line 2 after
+ *  the source; 孕检 rides the items cell's cyan suffix). The order follows the EIS
+ *  layout and every data column carries a min-width (D8) so the narrow viewport
+ *  scrolls HORIZONTALLY instead of squeezing; 检查项目 narrows via the cell cap
+ *  (max-width + ellipsis) instead. 患者 pins first (never hidden — no guard) and
+ *  the ops column pins last (sticky right — never in this list). */
 const WIDE_COLUMNS: { key: string; label: string; head?: React.CSSProperties }[] = [
   { key: 'patient', label: '患者', head: { minWidth: 150 } },
-  { key: 'items', label: '检查项目' },
-  { key: 'examRoom', label: '检查室', head: { width: 96 } },
-  { key: 'status', label: '状态', head: { width: 72 } },
-  { key: 'accessionNo', label: '检查号', head: { width: 108 } },
-  { key: 'examTime', label: '检查时间', head: { width: 118 } },
-  { key: 'createTime', label: '创建时间', head: { width: 118 } },
-  { key: 'note', label: '临床诊断' },
+  { key: 'items', label: '检查项目', head: { minWidth: 120 } },
+  { key: 'examRoom', label: '检查室', head: { minWidth: 90 } },
+  { key: 'status', label: '状态', head: { minWidth: 78 } },
+  { key: 'accessionNo', label: '检查号', head: { minWidth: 110 } },
+  { key: 'registrar', label: '检查医生', head: { minWidth: 90 } },
+  { key: 'examTime', label: '检查时间', head: { minWidth: 118 } },
+  { key: 'reportDoc', label: '报告医生', head: { minWidth: 70 } },
+  { key: 'reportTime', label: '报告时间', head: { minWidth: 70 } },
+  { key: 'createTime', label: '创建时间', head: { minWidth: 90 } },
+  { key: 'note', label: '临床诊断', head: { minWidth: 120 } },
 ]
 
 /** The exact elapsed years/months/days between two dates (us-registration-birthdate-web
@@ -151,11 +156,22 @@ const examItemFromRef = (ref: UsExamItemRef): ExamItem => ({
   remark: null,
 })
 
-/** The locked value style (us-order-edit-web design D4): the read-only snapshot
- * projection renders as plain ink — no input chrome, nothing to focus or type. */
-const roValueStyle: React.CSSProperties = {
-  fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-}
+/** The locked value chip (us-order-edit-web design D4): the read-only snapshot
+ * projection renders as plain ink on a recessed fill — a fact chip, NOT a
+ * disabled control (user ruling 2026-11-30: disabled greys the ink past
+ * readability, blocks copy/selection of cardNo/phone, and fakes an editable
+ * affordance; token-driven fill stays dark-theme safe). Uniform 16px echo. */
+const roValueStyle = (token: ReturnType<typeof theme.useToken>['token']): React.CSSProperties => ({
+  fontSize: 16,
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  whiteSpace: 'nowrap',
+  display: 'inline-block',
+  maxWidth: '100%',
+  padding: '1px 8px',
+  borderRadius: 4,
+  background: token.colorFillQuaternary,
+})
 
 /** Birth date -> the age form fields; zero-leading 岁/月 parts render empty.
  *  null leaves the fields untouched (the matched-identity backfill no-ops when
@@ -1492,12 +1508,16 @@ export default function UsRegistrationPage() {
       ? `repeating-linear-gradient(45deg, ${token.colorTextQuaternary} 0 3px, transparent 3px 6px)`
       : ({ blue: token.colorPrimary, green: token.colorSuccess, amber: token.colorWarning, red: token.colorError } as Record<string, string>)[statusHue(row.status) ?? ''] ?? 'transparent'
 
-  // the per-key cell base style (D3): the landed cell styles keyed by column
+  // the per-key cell base style (D3 + the batch-7 columns): the landed cell
+  // styles keyed by column
   const wideCellStyle = (key: string): React.CSSProperties => {
     switch (key) {
       case 'items':
       case 'examRoom':
       case 'createTime':
+      case 'registrar':
+      case 'reportDoc':
+      case 'reportTime':
         return { ...tdStyle, color: token.colorTextSecondary }
       case 'accessionNo':
       case 'examTime':
@@ -1548,9 +1568,17 @@ export default function UsRegistrationPage() {
         )
       }
       case 'items':
+        // batch 7 (D8): the column narrows — the value caps at 150 with the
+        // ellipsis affordance and the full text rides the title (the examRoom
+        // precedent); the pregnancy suffix stays OUTSIDE the cap
         return (
           <>
-            {rowItemsText(row) || '—'}
+            <span
+              style={{ display: 'inline-block', maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+              title={rowItemsText(row) || undefined}
+            >
+              {rowItemsText(row) || '—'}
+            </span>
             {rowPregnancy(row) && <span style={{ color: token.colorInfo }}> · {rowPregnancy(row)}</span>}
           </>
         )
@@ -1568,6 +1596,15 @@ export default function UsRegistrationPage() {
         // D7: the anchor — bookingTime when set else createTime (the card's read;
         // the real VO carries only the booking START, no slot range on the wire)
         return formatStamp(row.bookingTime || row.createTime, 'YYYY-MM-DD HH:mm')
+      case 'registrar':
+        // batch 7 (D8): the LIVE wire field (us-order-registrar-column) — the
+        // joined display name; an unresolvable registrar renders the em dash
+        return row.registrarName ?? '—'
+      case 'reportDoc':
+      case 'reportTime':
+        // batch 7 (D8): CONSTANT placeholders — no wire field until the report
+        // workflow proposal lands their source; they hold the EIS slots visible
+        return '—'
       case 'createTime':
         // D7: the audit timestamp
         return formatStamp(row.createTime, 'YYYY-MM-DD HH:mm')
@@ -1598,6 +1635,20 @@ export default function UsRegistrationPage() {
     backgroundImage: `linear-gradient(${token.colorFillQuaternary}, ${token.colorFillQuaternary})`,
     backgroundColor: token.colorBgContainer,
   }
+
+  // the pinned ops BODY cells (batch 7, D8): the same composite pattern as the
+  // sticky head but with the row's own background family — solid colorBgContainer
+  // under the gradient overlay, so scrolling row content (stripes/hover) never
+  // bleeds through the horizontally pinned cell
+  const stickyBodyStyle: React.CSSProperties = {
+    position: 'sticky', right: 0,
+    backgroundImage: `linear-gradient(${token.colorBgContainer}, ${token.colorBgContainer})`,
+    backgroundColor: token.colorBgContainer,
+  }
+
+  // the left divider of the pinned ops column (batch 7, D8): a crisp 1px shadow
+  // line riding the table's own border token
+  const opsPinShadow = `-1px 0 0 ${line}`
 
   // the rail chips render shared by BOTH states: the compact rail-chips block (white,
   // under the tinted datenav band) and the wide head row
@@ -1649,7 +1700,7 @@ export default function UsRegistrationPage() {
             position: 'relative',
             flex: mode === 'wide' ? '1 1 0%' : '1 0 30%',
             width: mode === 'wide' ? 'auto' : undefined,
-            minWidth: mode === 'wide' ? undefined : 340,
+            minWidth: mode === 'wide' ? 0 : 340,
             maxWidth: mode === 'wide' ? undefined : 480,
             display: 'flex',
             flexDirection: 'column',
@@ -2142,12 +2193,16 @@ export default function UsRegistrationPage() {
           {/* the WIDE xtable (us-registration-wide-web batch 2, D3/D7: the 9-column
               rework — keyed columns render from WIDE_COLUMNS so batch 3's drag
               reorder slots in; the row stripe rides the dict hue with the CANCELLED
-              hatch + dim; the header pins sticky and rows hover-fill) */}
+              hatch + dim; the header pins sticky and rows hover-fill).
+              Batch 7 (D8): overflow on BOTH axes — the columns' min-widths force
+              the table past the card and THIS container scrolls horizontally */}
           {mode === 'wide' && (
-            <div style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}>
+            <div style={{ flex: 1, overflowX: 'auto', overflowY: 'auto', minHeight: 0 }}>
             {/* the row hover fill (the prototype's tr:hover) rides the page's own
-                token-interpolated style injection — no new global file */}
-            <style>{`.us-otable > tbody > tr:hover > td { background: ${token.colorPrimaryBg}; }`}</style>
+                token-interpolated style injection — no new global file; the ops
+                override (!important) lets the pinned cell fill with its row — its
+                inline opaque backdrop would otherwise win over the plain rule */}
+            <style>{`.us-otable > tbody > tr:hover > td { background: ${token.colorPrimaryBg}; }\n.us-otable > tbody > tr:hover > td[data-col="ops"] { background: ${token.colorPrimaryBg} !important; }`}</style>
             <table className="us-otable" style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
@@ -2160,7 +2215,10 @@ export default function UsRegistrationPage() {
                       {col.label}
                     </th>
                   ))}
-                  <th data-col="ops" style={{ ...thStyle, ...stickyHeadStyle, width: 64 }}>
+                  {/* batch 7 (D8): the ops column pins right — the vertical sticky
+                      (batch 2) composes with the horizontal pin (both offsets) over
+                      the opaque head composite + the left shadow divider */}
+                  <th data-col="ops" style={{ ...thStyle, ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, minWidth: 76 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       操作
                       {/* 列设置 (us-registration-wide-web batch 3, 拍板 07-A): the RCP
@@ -2245,7 +2303,9 @@ export default function UsRegistrationPage() {
                           {wideCellContent(row, col.key)}
                         </td>
                       ))}
-                      <td data-col="ops" style={tdStyle}>{railRowActions(row)}</td>
+                      {/* the horizontally pinned ops cell (batch 7, D8): the row's
+                          opaque background family + the left shadow divider */}
+                      <td data-col="ops" style={{ ...tdStyle, ...stickyBodyStyle, boxShadow: opsPinShadow }}>{railRowActions(row)}</td>
                     </tr>
                   )
                 })}
@@ -2278,12 +2338,13 @@ export default function UsRegistrationPage() {
             }}
           >
             {/* the edit banner (us-order-edit-web design D3): the resolve bar's
-                edit-mode twin — the identity is REPORTED (accession + name · gender
-                · age · source), never resolved; the 急诊 switch keeps its right-edge
-                home and the category chip is the operator's live preview (derived
-                from the CURRENT booking state — the server re-derives on save).
-                Batch 2.1 completes the chips/switch; this skeleton carries the
-                identity + the exit. */}
+                edit-mode twin — the identity is REPORTED (accession only here;
+                the patient facts live in the locked section right below — the
+                banner summary is retired, user ruling 2026-11-30); the 急诊
+                switch keeps its right-edge home and the registration stamp rides
+                after the status chip (the 预约单/现场单 preview chip is retired,
+                same ruling — the server re-derives the category on save). The
+                退出修改 button lives in the bench foot with the other actions. */}
             {editingOrder ? (
               <div
                 aria-label="编辑横条"
@@ -2292,20 +2353,16 @@ export default function UsRegistrationPage() {
                 <span style={{ width: 26, height: 26, borderRadius: 6, background: token.colorPrimary, color: token.colorBgContainer, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
                   <EditOutlined style={{ fontSize: 14 }} />
                 </span>
-                <span style={{ fontSize: 13.5, fontWeight: 600 }}>正在修改登记单</span>
-                <span style={{ fontFamily: 'monospace', fontSize: 12.5, color: token.colorPrimary }}>{editingOrder.accessionNo}</span>
-                <span style={{ fontSize: 12.5, color: token.colorTextSecondary }}>
-                  {[editingOrder.patientSnapshot?.name, editingOrder.patientSnapshot?.gender != null ? resolveDictLabel(genderItems, editingOrder.patientSnapshot.gender) : '', editingOrder.patientSnapshot?.age, editingOrder.patientSnapshot?.patientSource].filter(Boolean).join(' · ')}
-                </span>
+                <span style={{ fontSize: 16, fontWeight: 600 }}>修改登记单</span>
+                <span style={{ fontFamily: 'monospace', fontSize: 16, color: token.colorText }}>{editingOrder.accessionNo}</span>
                 {statusChip(editingOrder)}
-                {/* the category chip = the operator's LIVE preview, derived from the
-                    CURRENT booking state (not the stored registrationType): 清约 flips
-                    it 现场单 immediately, 补约 flips it 预约单 — the server re-derives
-                    on save (us-order-edit ruling 3); the chip merely previews it */}
-                <span
-                  style={{ display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 8px', borderRadius: 999, fontWeight: 500, ...(booking ? { background: token.cyan1, color: token.cyan6 } : { background: token.colorFillTertiary, color: token.colorTextSecondary }) }}
-                >
-                  {booking ? '预约单' : '现场单'}
+                {/* the registration stamp rides the preview chip's former slot
+                    (user ruling 2026-11-30: the chip retired — the server
+                    re-derives the category on save; no 登记 prefix — the banner
+                    title already says it — and the stamp rides the banner's
+                    uniform 15px secondary-ink tier) */}
+                <span style={{ fontSize: 16, color: token.colorTextSecondary }}>
+                  {formatStamp(editingOrder.createTime, 'YYYY-MM-DD HH:mm')} · {editingOrder.createBy ?? '—'}
                 </span>
                 <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 14 }}>
                   {/* the 急诊 switch keeps its create-mode home (the operator bar's
@@ -2315,7 +2372,6 @@ export default function UsRegistrationPage() {
                     急诊
                     <Switch aria-label="急诊" className="lumen-switch-emg" size="small" checked={emg} onChange={(v) => setEmg(v)} />
                   </span>
-                  <Button aria-label="退出修改" onClick={exitEdit}>退出修改</Button>
                 </span>
               </div>
             ) : (
@@ -2390,8 +2446,8 @@ export default function UsRegistrationPage() {
                     the former header row's height budget goes to the fields.
                     EDIT MODE (us-order-edit-web): the spine greys out and the fields
                     yield to the LOCKED read-only projection of the row's snapshot —
-                    identity corrections ride the patient domain (ruling 4); the
-                    archive-correction entry lands with the full grid (task 2.3). */}
+                    identity corrections ride the patient domain (the hint row with
+                    the archive-correction entry is retired, user ruling 2026-11-30). */}
                 <div style={{ display: 'flex', alignItems: 'stretch', gap: 10, marginBottom: 10 }}>
                   <div style={{ flex: 'none', width: 24, alignSelf: 'flex-start', borderRadius: 6, background: editingOrder ? token.colorFillTertiary : token.colorPrimaryBg, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, padding: '7px 0 9px' }}>
                     <span style={{ width: 16, height: 16, borderRadius: '50%', background: editingOrder ? token.colorTextTertiary : token.colorPrimary, color: token.colorBgContainer, fontSize: 11, fontWeight: 600, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>1</span>
@@ -2399,58 +2455,42 @@ export default function UsRegistrationPage() {
                   </div>
                   {editingOrder ? (
                     <div data-testid="locked-patient-section" style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: token.colorTextTertiary, marginBottom: 6, flexWrap: 'wrap' }}>
-                        <LockOutlined style={{ fontSize: 12 }} />
-                        身份锁定（单一事实源 = 患者档案）
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          aria-label="去修正档案"
-                          style={{ color: token.colorPrimary, cursor: 'pointer', userSelect: 'none' }}
-                          onClick={() => messageApi.info('患者档案修正页待开放——档案修正后，快照经 outbox 自动刷新回本单')}
-                        >
-                          患者信息有误？去修正档案 →
-                        </span>
-                        <span style={{ color: token.colorTextQuaternary }}>
-                          档案改完，快照自动刷回本单（报告已出的单不刷）
-                        </span>
-                      </div>
                       <Row gutter={[14, 9]} style={{ margin: 0 }}>
                         <Col xs={24} md={12} xl={8}>
-                          <FieldRow label="就诊卡号"><span style={roValueStyle}>{editingOrder.patientSnapshot?.cardNo ?? '—'}</span></FieldRow>
+                          <FieldRow label="就诊卡号"><span style={roValueStyle(token)}>{editingOrder.patientSnapshot?.cardNo ?? '—'}</span></FieldRow>
                         </Col>
                         <Col xs={24} md={12} xl={8}>
-                          <FieldRow label="姓名"><span style={roValueStyle}>{editingOrder.patientSnapshot?.name ?? '—'}</span></FieldRow>
+                          <FieldRow label="姓名"><span style={roValueStyle(token)}>{editingOrder.patientSnapshot?.name ?? '—'}</span></FieldRow>
                         </Col>
                         <Col xs={24} md={12} xl={8}>
                           <FieldRow label="性别">
-                            <span style={{ ...roValueStyle, flex: 1, minWidth: 0 }}>
+                            <span style={{ ...roValueStyle(token), flex: 1, minWidth: 0 }}>
                               {editingOrder.patientSnapshot?.gender != null ? resolveDictLabel(genderItems, editingOrder.patientSnapshot.gender) : '—'}
                             </span>
-                            <span style={{ flex: 'none', color: token.colorTextSecondary, fontSize: 12.5 }}>来源</span>
-                            <span style={{ ...roValueStyle, flex: 1, minWidth: 0 }}>{editingOrder.patientSnapshot?.patientSource ?? '—'}</span>
+                            <span style={{ flex: 'none', color: token.colorTextSecondary, fontSize: 14 }}>来源</span>
+                            <span style={{ ...roValueStyle(token), flex: 1, minWidth: 0 }}>{editingOrder.patientSnapshot?.patientSource ?? '—'}</span>
                           </FieldRow>
                         </Col>
                         <Col xs={24} md={12} xl={8}>
-                          <FieldRow label="年龄"><span style={roValueStyle}>{editingOrder.patientSnapshot?.age ?? '—'}</span></FieldRow>
+                          <FieldRow label="年龄"><span style={roValueStyle(token)}>{editingOrder.patientSnapshot?.age ?? '—'}</span></FieldRow>
                         </Col>
                         {/* the archive-only facts render the em dash — the order snapshot
                             stays age-only (birth date lives on the archive; us-registration-
                             birthdate), and 证件/床号/身高体重 project from the archive too */}
                         <Col xs={24} md={12} xl={8}>
-                          <FieldRow label="出生日期"><span style={roValueStyle}>—</span></FieldRow>
+                          <FieldRow label="出生日期"><span style={roValueStyle(token)}>—</span></FieldRow>
                         </Col>
                         <Col xs={24} md={12} xl={8}>
-                          <FieldRow label="证件"><span style={roValueStyle}>—</span></FieldRow>
+                          <FieldRow label="证件"><span style={roValueStyle(token)}>—</span></FieldRow>
                         </Col>
                         <Col xs={24} md={12} xl={8}>
-                          <FieldRow label="住院/床号"><span style={roValueStyle}>—</span></FieldRow>
+                          <FieldRow label="住院/床号"><span style={roValueStyle(token)}>—</span></FieldRow>
                         </Col>
                         <Col xs={24} md={12} xl={8}>
-                          <FieldRow label="身高/体重"><span style={roValueStyle}>—</span></FieldRow>
+                          <FieldRow label="身高/体重"><span style={roValueStyle(token)}>—</span></FieldRow>
                         </Col>
                         <Col xs={24} md={12} xl={8}>
-                          <FieldRow label="手机号"><span style={roValueStyle}>{editingOrder.patientSnapshot?.phone ?? '—'}</span></FieldRow>
+                          <FieldRow label="手机号"><span style={roValueStyle(token)}>{editingOrder.patientSnapshot?.phone ?? '—'}</span></FieldRow>
                         </Col>
                       </Row>
                     </div>
@@ -2876,38 +2916,20 @@ export default function UsRegistrationPage() {
               </div>
             </Form>
 
-            {/* the edit hint band (us-order-edit-web design D7 — the EDIT-MODE addition;
-                the create form keeps its removed-hint posture, ruling 2026-11-24):
-                pinned above the foot (the family hint-chip standard), info blue */}
-            {editingOrder && (
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, margin: '10px 14px 0', padding: '7px 12px', background: token.colorPrimaryBg, border: `1px solid ${token.colorPrimaryBorder}`, borderRadius: 6, fontSize: 11.5, color: token.colorTextSecondary, lineHeight: 1.7 }}>
-                <InfoCircleOutlined style={{ color: token.colorPrimary, fontSize: 13, marginTop: 3, flex: 'none' }} />
-                <span>
-                  <b style={{ color: token.colorText }}>保存即生效</b>：改期 / 补预约须通过号源校验（该时段已满、不在开台时间窗内等拒绝<b style={{ color: token.colorText }}>原文上浮</b>）；
-                  清空预约时间 → 转<b style={{ color: token.colorText }}>现场单</b>；补上未来时间 → 转<b style={{ color: token.colorText }}>预约单</b>；
-                  <b style={{ color: token.colorText }}>检查号不因改单变化</b>；加减项即时改写检查项目。
-                </span>
-              </div>
-            )}
-
             {/* the bench foot: 重置/提交登记 (the long hint removed, user ruling
-                2026-11-24) — the EDIT mode swaps to 恢复原值/保存修改 with the
-                registration audit stamp on the left (us-order-edit-web design D7) */}
-            <div style={{ display: 'flex', justifyContent: editingOrder ? 'space-between' : 'flex-end', alignItems: 'center', gap: 10, padding: '9px 14px', borderTop: `1px solid ${line}`, background: headBg }}>
+                2026-11-24) — the EDIT mode swaps to 退出修改/恢复原值/保存修改
+                (us-order-edit-web design D7; hint band, audit hint and the left
+                stamp all retired — the stamp rides the edit banner, ruling
+                2026-11-30) */}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, padding: '9px 14px', borderTop: `1px solid ${line}`, background: headBg }}>
               {editingOrder ? (
-                <>
-                  <span style={{ fontSize: 11.5, color: token.colorTextTertiary }}>
-                    登记 {formatStamp(editingOrder.createTime, 'YYYY-MM-DD HH:mm')} · {editingOrder.createBy ?? '—'}
-                    <span style={{ margin: '0 6px', color: token.colorTextQuaternary }}>|</span>
-                    保存后审计列记修改人 / 修改时间
-                  </span>
-                  <span style={{ display: 'flex', gap: 8 }}>
-                    <Button onClick={() => openEdit(editingOrder)}>恢复原值</Button>
-                    <Button type="primary" aria-label="保存修改" loading={saving} onClick={() => void saveAmend()}>
-                      保存修改
-                    </Button>
-                  </span>
-                </>
+                <span style={{ display: 'flex', gap: 8 }}>
+                  <Button aria-label="退出修改" onClick={exitEdit}>退出修改</Button>
+                  <Button onClick={() => openEdit(editingOrder)}>恢复原值</Button>
+                  <Button type="primary" aria-label="保存修改" loading={saving} onClick={() => void saveAmend()}>
+                    保存修改
+                  </Button>
+                </span>
               ) : (
                 <span style={{ display: 'flex', gap: 8 }}>
                   {hasPerm('us:order:create') && (

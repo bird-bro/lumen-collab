@@ -37,9 +37,9 @@
 
 ## 7. 宽表横向滚动 + 操作列钉右 + EIS 列序 (2026-11-30 视觉评审, TDD)
 
-- [ ] 7.1 Red: the wide table scrolls HORIZONTALLY when narrow (data columns carry min-widths; no squeeze-to-fit); the 操作 column pins right via position sticky (right: 0 + opaque backdrop + a left shadow divider) and stays pinned through the scroll; the 列设置 drag popover still works and the ops column never joins the draggable set
-- [ ] 7.2 Green: the column set gains 检查医生 (`registrarName`, the backend join — renders the em dash when null) / 报告医生 (placeholder "—" until the report workflow lands, 拍板 override recorded) / 报告时间 (same placeholder); 检查项目 narrows (max-width + ellipsis); the DEFAULT order follows the EIS layout (患者/检查项目/检查室/状态/检查号/检查医生/检查时间/报告医生/报告时间/创建时间/临床诊断/操作); the 列设置 list syncs
-- [ ] 7.3 The sticky-right ops header cell keeps the 列设置 trigger usable while pinned (no scroll traps)
+- [x] 7.1 Red: the wide table scrolls HORIZONTALLY when narrow (data columns carry min-widths; no squeeze-to-fit); the 操作 column pins right via position sticky (right: 0 + opaque backdrop + a left shadow divider) and stays pinned through the scroll; the 列设置 drag popover still works and the ops column never joins the draggable set
+- [x] 7.2 Green: the column set gains 检查医生 (`registrarName`, the backend join — renders the em dash when null) / 报告医生 (placeholder "—" until the report workflow lands, 拍板 override recorded) / 报告时间 (same placeholder); 检查项目 narrows (max-width + ellipsis); the DEFAULT order follows the EIS layout (患者/检查项目/检查室/状态/检查号/检查医生/检查时间/报告医生/报告时间/创建时间/临床诊断/操作); the 列设置 list syncs
+- [x] 7.3 The sticky-right ops header cell keeps the 列设置 trigger usable while pinned (no scroll traps)
 
 ## 8. 宽表内编辑抽屉 (2026-11-30 拍板 RCP 同款, TDD)
 
