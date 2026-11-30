@@ -2093,10 +2093,21 @@ export default function UsRegistrationPage() {
                           the gender·age size */}
                       {row.patientSnapshot?.patientSource && <span style={{ flex: 'none', color: token.colorTextQuaternary }}>·</span>}
                       {sourceTag(row.patientSnapshot?.patientSource, 16)}
+                      {/* the emergency mark rides the HEAD lead AFTER the source
+                          (user trial 2026-11-30): the ids-row right-edge anchor
+                          retires — the mark reads beside the identity facts */}
+                      {row.emgFlag === 1 && (
+                        <Tooltip title="急诊">
+                          <span role="img" aria-label="急诊" style={{ flex: 'none', fontSize: 16, fontWeight: 700, color: token.colorError }}>
+                            急
+                          </span>
+                        </Tooltip>
+                      )}
                     </span>
                     {/* the head tail carries the cancel action ONLY (user layout
                         2026-11-26): the status chip + visit source moved down to the
-                        time band's right edge; the emergency mark rides the ids row */}
+                        time band's right edge; the emergency mark rides the head
+                        lead after the source (trial 2026-11-30) */}
                     <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto', flex: 'none' }}>
                       {railRowActions(row)}
                     </span>
@@ -2189,20 +2200,6 @@ export default function UsRegistrationPage() {
                         {row.accessionNo}
                       </span>
                     </Tooltip>
-                    {/* the emergency mark rides the ids row's RIGHT edge (user ruling
-                        2026-11-26): a centered head mark collides with long minority
-                        names — the red glyph anchors the card's bottom-right corner */}
-                    {row.emgFlag === 1 && (
-                      <Tooltip title="急诊">
-                        <span
-                          role="img"
-                          aria-label="急诊"
-                          style={{ marginLeft: 'auto', flex: 'none', fontSize: 16, fontWeight: 700, color: token.colorError }}
-                        >
-                          急
-                        </span>
-                      </Tooltip>
-                    )}
                   </div>
                 </div>
                 )

@@ -547,7 +547,7 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
         }),
         orderView({
           orderId: 33,
-          patientSnapshot: { name: '王五', patId: 'P00000300', cardNo: 'M0001120003', gender: 1, phone: '13800000003' },
+          patientSnapshot: { name: '王五', patId: 'P00000300', cardNo: 'M0001120003', gender: 1, phone: '13800000003', patientSource: '门诊' },
           createTime: '2026-11-26 08:40:00',
           emgFlag: 1,
         }),
@@ -575,15 +575,18 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     // the user-layout band (us-rail-card-v2 final): the status chip owns the time
     // band's right edge; the visit source (plain text, no chip chrome) rides the
     // HEAD lead beside the name/gender·age (user final ruling 2026-11-26); the
-    // emergency mark rides the ids row's right edge (long minority names would
-    // collide with a centered head mark)
+    // emergency mark rides the HEAD lead AFTER the source (user trial 2026-11-30)
     const timeBand = booked.querySelector('[aria-label="检查时间"]')!.closest('div') as HTMLElement
     expect(within(timeBand).getByText('已登记')).toBeInTheDocument()
     expect(within(timeBand).queryByText('门诊')).not.toBeInTheDocument()
     expect(within(booked).getByText('门诊')).toBeInTheDocument()
     const emgCard = (await screen.findAllByText('王五'))[0].closest('.us-ocard') as HTMLElement
     const idsRow = emgCard.querySelector('.anticon-barcode')!.closest('div') as HTMLElement
-    expect(within(idsRow).getByText('急')).toBeInTheDocument()
+    expect(within(idsRow).queryByText('急')).not.toBeInTheDocument()
+    const emgMark = within(emgCard).getByLabelText('急诊')
+    const lead = emgMark.parentElement as HTMLElement
+    const source = within(lead).getByText('门诊')
+    expect(source.compareDocumentPosition(emgMark) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('the items line collapses to one row behind a click-to-expand chevron', async () => {
