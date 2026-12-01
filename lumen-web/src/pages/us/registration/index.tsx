@@ -419,8 +419,6 @@ export default function UsRegistrationPage() {
   const [loading, setLoading] = useState(false)
   const [counts, setCounts] = useState<Record<UsOrderStatus, number> | null>(null)
   const [activeDate, setActiveDate] = useState(dayjs())
-  const [datePopOpen, setDatePopOpen] = useState(false)
-  const [navMonth, setNavMonth] = useState(dayjs().startOf('month'))
   const [autoRefresh, setAutoRefresh] = useState(false)
   // the card items-line expand state (user ruling 2026-11-26): ONE line by default,
   // the chevron expands to the full list on CLICK — no hover tooltips (they jitter)
@@ -465,9 +463,6 @@ export default function UsRegistrationPage() {
   const [stationRooms, setStationRooms] = useState<StationRoomRow[]>([])
   const [roomId, setRoomId] = useState<number | null>(null)
   const [roomsFailed, setRoomsFailed] = useState(false)
-  // the datenav popover's per-day counts (us-nav-calendar-day-counts task 1.2):
-  // day 'YYYY-MM-DD' -> order total, prefetched while the popover shows a month
-  const [navCounts, setNavCounts] = useState<Record<string, number>>({})
   // Day-level remaining badges for the ALWAYS-VISIBLE month calendar, aggregated
   // CLIENT-SIDE over the per-date read (user ruling 2026-11-24 mid-apply; a
   // dedicated day-level range endpoint stays a future optimization).
@@ -603,10 +598,6 @@ export default function UsRegistrationPage() {
       : [activeDate, activeDate]
   const reportTimeRangeValue = filterRangeValue(filters.reportTimeStart, filters.reportTimeEnd)
   const hisApplyTimeRangeValue = filterRangeValue(filters.hisApplyTimeStart, filters.hisApplyTimeEnd)
-  // the effective 登记时间 window the narrow rail highlights and labels (the explicit
-  // pair when set, else the shared day) — 2026-12-01 narrow-rail date-range query
-  const effRegStart = filters.createTimeStart && filters.createTimeEnd ? dayjs(filters.createTimeStart) : activeDate
-  const effRegEnd = filters.createTimeStart && filters.createTimeEnd ? dayjs(filters.createTimeEnd) : activeDate
 
   const load = useCallback(
     async (page: { pageNum: number; pageSize: number }) => {
@@ -723,38 +714,6 @@ export default function UsRegistrationPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  // the datenav popover's per-day prefetch (us-nav-calendar-day-counts design D1):
-  // ONE pageOrders call per displayed-month day, pageSize 1, the response `total`
-  // IS the day's count; allSettled so a failed day answers no badge instead of
-  // aborting the month; refetches when the popover opens or the month flips
-  useEffect(() => {
-    if (!datePopOpen) return
-    let cancelled = false
-    const days = Array.from({ length: navMonth.daysInMonth() }, (_, i) => navMonth.date(i + 1))
-    void Promise.allSettled(
-      days.map((day) =>
-        pageOrders({
-          pageNum: 1,
-          pageSize: 1,
-          // the day badge counts the day's REGISTRATIONS (the 2026-12-01 ruling:
-          // the day query is create-time — matches the 今日登记单 semantics)
-          createTimeStart: day.format('YYYY-MM-DD 00:00:00'),
-          createTimeEnd: day.format('YYYY-MM-DD 23:59:59'),
-        }).then((r) => [day.format('YYYY-MM-DD'), r.total] as const),
-      ),
-    ).then((results) => {
-      if (cancelled) return
-      const counts: Record<string, number> = {}
-      for (const result of results) {
-        if (result.status === 'fulfilled') counts[result.value[0]] = result.value[1]
-      }
-      setNavCounts(counts)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [datePopOpen, navMonth])
 
   useEffect(() => {
     if (!autoRefresh) return
@@ -1869,8 +1828,9 @@ export default function UsRegistrationPage() {
                 {/* 2026-12-01: the range picker rides the BAND itself (user ask: the
                     control must be visible on the spot, not popover-buried) — the SAME
                     登记时间 pair as the wide band (one value, one handler) with the
-                    preset group; the per-day badge calendar keeps its own 选择日期
-                    trigger button after 下一日 */}
+                    preset group. The per-day badge calendar retired with it (the
+                    antd panel covers month navigation; the badge prefetch + popover
+                    were the only remaining chrome). */}
                 <DatePicker.RangePicker
                   aria-label="登记时间条件"
                   size="small"
@@ -1881,70 +1841,6 @@ export default function UsRegistrationPage() {
                   onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
                 />
                 <Button size="small" aria-label="下一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<RightOutlined />} onClick={() => shiftDate(1)} />
-                <Popover
-                  open={datePopOpen}
-                  onOpenChange={(open) => { setDatePopOpen(open); if (open) setNavMonth(activeDate.startOf('month')) }}
-                  trigger="click"
-                  placement="bottomLeft"
-                  content={
-                    <div style={{ width: 231 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                        <Button size="small" type="text" aria-label="跳转上一月" icon={<LeftOutlined />} onClick={() => setNavMonth((prev) => prev.subtract(1, 'month'))} />
-                        <span style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.05em' }}>{navMonth.format('YYYY 年 MM 月')}</span>
-                        <Button size="small" type="text" aria-label="跳转下一月" icon={<RightOutlined />} onClick={() => setNavMonth((prev) => prev.add(1, 'month'))} />
-                      </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
-                        {['一', '二', '三', '四', '五', '六', '日'].map((week) => (
-                          <span key={week} style={{ fontSize: 12, color: token.colorTextTertiary, textAlign: 'center', paddingBottom: 2 }}>{week}</span>
-                        ))}
-                        {Array.from({ length: (navMonth.day() + 6) % 7 }, (_, i) => (
-                          <span key={`nav-blank-${i}`} />
-                        ))}
-                        {Array.from({ length: navMonth.daysInMonth() }, (_, i) => navMonth.date(i + 1)).map((day) => {
-                          const today = day.isSame(dayjs(), 'day')
-                          // the highlight rides the EFFECTIVE 登记时间 window (the explicit
-                          // range when set, else the shared day)
-                          const selected = !day.isBefore(effRegStart, 'day') && !day.isAfter(effRegEnd, 'day')
-                          const dayCount = navCounts[day.format('YYYY-MM-DD')] ?? 0
-                          return (
-                            <button
-                              key={day.format('YYYY-MM-DD')}
-                              type="button"
-                              aria-label={day.format('YYYY-MM-DD')}
-                              onClick={() => { setActiveDate(day); setFilters((prev) => ({ ...prev, createTimeStart: '', createTimeEnd: '' })); setDatePopOpen(false) }}
-                              style={{
-                                height: 34, fontFamily: 'monospace', fontSize: 12, borderRadius: 5, border: 'none', padding: 0,
-                                cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1,
-                                background: selected ? token.colorPrimary : 'transparent',
-                                color: selected ? token.colorBgContainer : today ? token.colorPrimary : token.colorText,
-                                fontWeight: selected || today ? 600 : 400,
-                                boxShadow: today && !selected ? `inset 0 0 0 1px ${token.colorPrimaryBorder}` : undefined,
-                              }}
-                            >
-                              <span style={{ lineHeight: 1 }}>{day.date()}</span>
-                              {/* the day's registration count (us-nav-calendar-day-counts):
-                                  the booking-dialog badge family - count > 0 only, the
-                                  selected cell reads it white-on-primary */}
-                              {dayCount > 0 && (
-                                <span
-                                  className="nav-count-badge"
-                                  style={{
-                                    fontSize: 10, lineHeight: 1, fontWeight: 400,
-                                    color: selected ? token.colorBgContainer : token.colorPrimary,
-                                  }}
-                                >
-                                  {dayCount}
-                                </span>
-                              )}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  }
-                >
-                  <Button size="small" type="text" aria-label="选择日期" title="选择日期" style={{ width: 24, height: 28, minWidth: 24, padding: 0 }} icon={<CalendarOutlined />} />
-                </Popover>
               </span>
             )}
             {mode === 'compact' && (

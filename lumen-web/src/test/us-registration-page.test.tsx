@@ -2006,108 +2006,6 @@ describe('登记单检查室展示 (us-order-exam-room-web task 4.1)', () => {
   })
 })
 
-describe('日期弹层日历每日登记量 (us-nav-calendar-day-counts task 1.1)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    invalidateDictItemsCache()
-    useAuthStore.getState().setSession({ perms: FULL_PERMS })
-    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
-      { id: 1, name: '1 号诊室' },
-      { id: 2, name: '2 号诊室' },
-    ])
-    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
-      records: US_ITEMS,
-      total: US_ITEMS.length,
-      size: 20,
-      current: 1,
-      pages: 1,
-    } as never)
-    // the rail load + the per-day prefetch share pageOrders - the implementation
-    // routes by the range bounds: the 15th of the current month carries 3 orders,
-    // every other day answers 0 (the badge discriminator; pageFixture can't express
-    // per-call totals, so the stub answers the body directly)
-    const day15Start = `${dayjs().format('YYYY-MM')}-15 00:00:00`
-    vi.mocked(usOrdersApi.pageOrders).mockImplementation(async (query) => {
-      const q = query as { createTimeStart?: string | null; pageSize?: number }
-      const total = q.createTimeStart === day15Start ? 3 : 0
-      return {
-        records: [],
-        total,
-        size: q.pageSize ?? 20,
-        current: 1,
-        pages: 1,
-      } as never
-    })
-    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS } as never)
-    vi.mocked(usOrdersApi.listSlotOptions).mockResolvedValue({
-      configured: true,
-      slots: [{ start: '09:00', end: '09:30', booked: 0, capacity: 4 }],
-    })
-    vi.mocked(dictsApi.fetchDictItemsById).mockResolvedValue([])
-    localStorage.setItem('us-last-room', '2')
-  })
-
-  afterEach(() => {
-    localStorage.clear()
-  })
-
-  it('the popover prefetches per-day totals and badges the counted day', async () => {
-    renderPage()
-    await screen.findByLabelText('日期导航')
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: '选择日期' }))
-    // the prefetch hits the per-date read with the day's exact bounds + pageSize 1
-    // (the 2026-12-01 ruling: the day badge counts the day's REGISTRATIONS —
-    // create-time bounds)
-    await waitFor(() => {
-      const day15Call = vi.mocked(usOrdersApi.pageOrders).mock.calls.find(
-        (call) => (call[0] as { createTimeStart?: string }).createTimeStart ===
-          `${dayjs().format('YYYY-MM')}-15 00:00:00`,
-      )
-      expect(day15Call).toBeTruthy()
-      const q = day15Call![0] as { createTimeEnd?: string; pageSize?: number }
-      expect(q.createTimeEnd).toBe(`${dayjs().format('YYYY-MM')}-15 23:59:59`)
-      expect(q.pageSize).toBe(1)
-    })
-    // the counted day renders the badge (3) under its number; a zero day stays bare
-    await waitFor(() => {
-      expect(document.querySelector('.nav-count-badge')?.textContent).toBe('3')
-    })
-    const day16Cell = Array.from(document.querySelectorAll('button')).find(
-      (b) => b.textContent === '16',
-    )
-    expect(day16Cell).toBeTruthy()
-    expect(day16Cell!.querySelector('.nav-count-badge')).toBeNull()
-  })
-
-  it('picking a day still jumps the rail and closes the popover', async () => {
-    renderPage()
-    await screen.findByLabelText('日期导航')
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: '选择日期' }))
-    const day16 = await waitFor(() => {
-      const el = Array.from(document.querySelectorAll('button')).find(
-        (b) => b.textContent === '16' && b.closest('.ant-popover'),
-      )
-      if (!el) throw new Error('day 16 not rendered in the popover')
-      return el
-    })
-    fireEvent.click(day16)
-    // the rail's datenav shows the picked day (the inline range picker falls back to
-    // the shared date after the pick clears the explicit pair) and the popover closes
-    await waitFor(() => {
-      expect(
-        (screen.getAllByLabelText('登记时间条件')[0] as HTMLInputElement).value,
-      ).toBe(`${dayjs().format('YYYY-MM')}-16`)
-    })
-    // the close animates - the ghost node lingers in the DOM (the house idiom):
-    // assert antd's hidden band instead of node absence
-    // the close itself is NOT asserted: jsdom never completes rc-motion, so the
-    // overlay node keeps its visible band (the house convention - assert behavior,
-    // not animation); the onClick sets datePopOpen(false) beside the jump
-  })
-})
-
 describe('narrow rail date-range query (us-wide-band-collapse-web follow-up)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -2154,7 +2052,7 @@ describe('narrow rail date-range query (us-wide-band-collapse-web follow-up)', (
     })
   })
 
-  it('下一日 slides an active range whole; a calendar pick resets to the single day', async () => {
+  it('下一日 slides an active range whole; clearing the picker restores the shared day', async () => {
     renderPage()
     await screen.findByLabelText('日期导航')
     commitPopRange('2026-11-01', '2026-11-05')
@@ -2169,21 +2067,27 @@ describe('narrow rail date-range query (us-wide-band-collapse-web follow-up)', (
       expect(call?.createTimeStart).toBe('2026-11-02 00:00:00')
       expect(call?.createTimeEnd).toBe('2026-11-06 23:59:59')
     })
-    // a calendar pick resets to the single-day fallback (the explicit pair clears) —
-    // the badge calendar keeps its 选择日期 trigger (the CalendarOutlined button)
-    const user2 = userEvent.setup()
-    await user2.click(screen.getByRole('button', { name: '选择日期' }))
-    fireEvent.click(screen.getByRole('button', { name: `${dayjs().format('YYYY-MM')}-03` }))
+    // clearing the picker restores the single-day fallback (the shared date, today)
+    const today = dayjs().format('YYYY-MM-DD')
+    const [regStart] = screen.getAllByLabelText('登记时间条件') as HTMLInputElement[]
+    fireEvent.mouseEnter(regStart)
+    const clear = await waitFor(() => {
+      // scoped to the datenav picker — the page mounts several .ant-picker wrappers
+      const el = regStart.closest('.ant-picker')!.querySelector('.ant-picker-clear')
+      expect(el).not.toBeNull()
+      return el as HTMLElement
+    })
+    fireEvent.click(clear)
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
-      expect(call?.createTimeStart).toBe(`${dayjs().format('YYYY-MM')}-03 00:00:00`)
-      expect(call?.createTimeEnd).toBe(`${dayjs().format('YYYY-MM')}-03 23:59:59`)
+      expect(call?.createTimeStart).toBe(`${today} 00:00:00`)
+      expect(call?.createTimeEnd).toBe(`${today} 23:59:59`)
     })
-    // the picker reads the single day again (the fallback pair after the reset)
+    // the picker reads the shared day again (the fallback pair after the clear)
     await waitFor(() => {
       expect(
         (screen.getAllByLabelText('登记时间条件')[0] as HTMLInputElement).value,
-      ).toBe(`${dayjs().format('YYYY-MM')}-03`)
+      ).toBe(today)
     })
   })
 })

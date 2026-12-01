@@ -228,8 +228,8 @@ same field list; the 来源 label reads 患者来源 from 2026-12-01); the extra
 grid in the fixed tail order 检查时间 · 检查项目 · 报告医生 · 报告时间 · 申请科室 ·
 申请医生 · 申请时间. The shared date — the compact datenav day, default today — bounds
 登记时间 (full-day bounds into `createTimeStart`/`createTimeEnd` with the
-今天/昨天/近7天/近30天 presets): the day query IS create-time (2026-12-01 — the page query,
-the status meter, and the datenav per-day badges all bound create time). 检查时间 stays the
+今天/昨天/近7天/近30天 presets): the day query IS create-time (2026-12-01 — the page query
+and the status meter both bound create time). 检查时间 stays the
 date-granularity RangePicker with its preset group but rides EMPTY until the operator sets
 it (no shared-date fallback, 2026-12-01; full-day bounds into
 `applyTimeStart`/`applyTimeEnd` — the backend
@@ -244,11 +244,12 @@ labels pin at a 4em width (tracking `token.fontSize`) so every control starts at
 column offset and a viewport-driven wrap snaps to the column edges (1920 shows four columns
 per row); the labels and the status-chip labels ride `token.fontSize` — the same scale as the table
 headers (user rulings 2026-11-30: the chrome font scale unifies at 18). The compact state
-carries NO query row (unchanged); its datenav popover hosts the SAME 登记时间 pair beside
-the per-day calendar (user ask 2026-12-01, the narrow-rail date-range query — one value
-and one handler with the wide band's pair: the picker + preset group sets an explicit
-range, a calendar pick resets to the single-day fallback, the ‹ › shift slides an
-explicit range whole, and the datenav trigger reads the effective window). 我的查询 (拍板 06-A) SHALL open as a popover dropdown
+carries NO query row (unchanged); the compact datenav band hosts the SAME 登记时间 pair
+INLINE (user ask 2026-12-01, the narrow-rail date-range query — final form: the picker +
+preset group rides the band between the 上一日/下一日 buttons, one value and one handler
+with the wide band's pair; the per-day badge calendar retired with its popover — the antd
+panel covers month navigation; the ‹ › shift slides an explicit range whole; clearing the
+picker restores the shared day). 我的查询 (拍板 06-A) SHALL open as a popover dropdown
 under its `StarOutlined` trigger (NOT a Modal; the distant Modal entry is retired) with
 保存当前条件 absorbed into the popover footer (`SaveOutlined`) — persistence stays the
 landed search-filters REST (create/set-default/delete; the default auto-applies on load;
@@ -372,8 +373,8 @@ effects.
   申请科室, 申请医生, 申请时间 RangePicker — collapse behind the 更多条件 icon-chip
   toggle and share the SAME grid when expanded (fold/expand never reflows the default row)
 - **AND** the shared date (the compact datenav day, default today) bounds 登记时间 — the
-  day query IS create-time (the page query, the status meter, and the datenav per-day
-  badges); the 检查时间 anchor rides EMPTY until the operator sets it
+  day query IS create-time (the page query and the status meter); the 检查时间 anchor
+  rides EMPTY until the operator sets it
 - **AND** 检查室/患者来源 ride `mode="multiple"` selects (empty = 不过滤; the wire carries the
   comma-joined IN-set per us-order-query-extend-2); the query inputs carry no placeholder
   hints; 影像号 renders NOWHERE in the band (2026-12-01 field list)
