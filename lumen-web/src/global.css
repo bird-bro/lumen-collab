@@ -7,3 +7,12 @@
 body {
   margin: 0;
 }
+
+/* The select selection text reads LEFT-aligned (user ask 2026-12-01: the booking
+   dialog footer's 检查室 select showed its value off-left in some environments).
+   Left IS antd's documented default - the rule pins it defensively against the
+   wrap's flex centering and any inherited text-align from the modal footer. */
+.ant-select .ant-select-selection-wrap {
+  justify-content: flex-start;
+  text-align: left;
+}

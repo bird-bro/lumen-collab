@@ -1161,14 +1161,14 @@ export default function UsRegistrationPage() {
         }}
       >
         {selected && (
-          <span style={{ position: 'absolute', top: -7, right: -6, width: 17, height: 17, borderRadius: '50%', background: token.colorPrimary, color: token.colorBgContainer, fontSize: 10, lineHeight: '17px', textAlign: 'center' }}>✓</span>
+          <span style={{ position: 'absolute', top: -7, right: -6, width: 19, height: 19, borderRadius: '50%', background: token.colorPrimary, color: token.colorBgContainer, fontSize: 12, lineHeight: '19px', textAlign: 'center' }}>✓</span>
         )}
-        <div style={{ fontSize: 16, fontWeight: 600, fontFamily: 'monospace', color: selected ? token.colorPrimary : token.colorText, whiteSpace: 'nowrap' }}>
+        <div style={{ fontSize: 18, fontWeight: 600, fontFamily: 'monospace', color: selected ? token.colorPrimary : token.colorText, whiteSpace: 'nowrap' }}>
           {slot.start}
-          <span style={{ fontWeight: 400, fontSize: 13, color: token.colorTextTertiary }}>–{slot.end}</span>
+          <span style={{ fontWeight: 400, fontSize: 15, color: token.colorTextTertiary }}>–{slot.end}</span>
         </div>
         <div style={{ marginTop: 6 }}>{meter}</div>
-        <div style={{ marginTop: 5, fontSize: 13.5, fontFamily: 'monospace', fontWeight: !full && left === 1 ? 700 : 400, color: full ? token.colorTextTertiary : left === 1 ? token.colorWarning : token.colorTextSecondary }}>
+        <div style={{ marginTop: 5, fontSize: 15.5, fontFamily: 'monospace', fontWeight: !full && left === 1 ? 700 : 400, color: full ? token.colorTextTertiary : left === 1 ? token.colorWarning : token.colorTextSecondary }}>
           {full ? '已满' : `余 ${left} / ${slot.capacity}`}
         </div>
       </div>
@@ -3232,8 +3232,8 @@ export default function UsRegistrationPage() {
         title="选择预约时段"
         open={slotDlgOpen}
         onCancel={() => setSlotDlgOpen(false)}
-        width={840}
-        styles={{ body: { maxHeight: '62vh', overflowY: 'auto' } }}
+        width={920}
+        styles={{ body: { maxHeight: '70vh', overflowY: 'auto' }, header: { fontSize: 18 } }}
         footer={
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10 }}>
             {/* the exam-room pick (us-order-exam-room-web task 3.2): REQUIRED in the
@@ -3241,7 +3241,7 @@ export default function UsRegistrationPage() {
                 确定 gates on slot AND room; clearing the booking never clears the
                 room (a per-order decision the walk-in path re-picks anyway) */}
             <span style={{ marginRight: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 13, color: token.colorTextSecondary }}>检查室</span>
+              <span style={{ fontSize: 15, color: token.colorTextSecondary }}>检查室</span>
               <Select
                 aria-label="检查室"
                 style={{ width: 200 }}
@@ -3260,15 +3260,15 @@ export default function UsRegistrationPage() {
         }
       >
         <div style={{ display: 'flex', gap: 14, alignItems: 'stretch' }}>
-          <div style={{ flex: '0 0 250px', display: 'flex', flexDirection: 'column', border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, background: token.colorBgContainer, padding: '10px 10px 8px' }}>
+          <div style={{ flex: '0 0 272px', display: 'flex', flexDirection: 'column', border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, background: token.colorBgContainer, padding: '10px 10px 8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
             <Button size="small" type="text" aria-label="上一月" icon={<LeftOutlined />} onClick={() => setCalMonth((prev) => prev.subtract(1, 'month'))} />
-            <span style={{ fontWeight: 600, fontSize: 14, letterSpacing: '0.05em' }}>{calMonth.format('YYYY 年 MM 月')}</span>
+            <span style={{ fontWeight: 600, fontSize: 16, letterSpacing: '0.05em' }}>{calMonth.format('YYYY 年 MM 月')}</span>
             <Button size="small" type="text" aria-label="下一月" icon={<RightOutlined />} onClick={() => setCalMonth((prev) => prev.add(1, 'month'))} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
             {['一', '二', '三', '四', '五', '六', '日'].map((week) => (
-              <span key={week} style={{ fontSize: 12, color: token.colorTextTertiary, textAlign: 'center', paddingBottom: 2 }}>{week}</span>
+              <span key={week} style={{ fontSize: 14, color: token.colorTextTertiary, textAlign: 'center', paddingBottom: 2 }}>{week}</span>
             ))}
             {Array.from({ length: (calMonth.day() + 6) % 7 }, (_, i) => (
               <span key={`cal-blank-${i}`} />
@@ -3290,7 +3290,7 @@ export default function UsRegistrationPage() {
                     setDlgSlot(null)
                   }}
                   style={{
-                    height: 40, fontFamily: 'monospace', borderRadius: 6, border: 'none', padding: 0,
+                    height: 44, fontFamily: 'monospace', borderRadius: 6, border: 'none', padding: 0,
                     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1,
                     cursor: past ? 'not-allowed' : 'pointer',
                     background: selected ? token.colorPrimary : 'transparent',
@@ -3299,9 +3299,9 @@ export default function UsRegistrationPage() {
                     boxShadow: today && !selected ? `inset 0 0 0 1px ${token.colorPrimaryBorder}` : undefined,
                   }}
                 >
-                  <span style={{ fontSize: 13 }}>{day.date()}</span>
+                  <span style={{ fontSize: 15 }}>{day.date()}</span>
                   {badge != null && (
-                    <span style={{ fontSize: 10, lineHeight: 1, fontWeight: 400, color: selected ? token.colorBgContainer : badge > 0 ? token.colorPrimary : token.colorTextTertiary }}>
+                    <span style={{ fontSize: 12, lineHeight: 1, fontWeight: 400, color: selected ? token.colorBgContainer : badge > 0 ? token.colorPrimary : token.colorTextTertiary }}>
                       {badge > 0 ? `余 ${badge}` : '满'}
                     </span>
                   )}
@@ -3315,10 +3315,10 @@ export default function UsRegistrationPage() {
           dlgGroups.map((group) => (
             <div key={group.label} style={{ marginBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-                <span style={{ fontSize: 14, fontWeight: 700, letterSpacing: '0.12em', padding: '1px 10px', borderRadius: 999, background: group.info ? token.colorInfoBg : token.colorPrimaryBg, color: group.info ? token.colorInfo : token.colorPrimary }}>
+                <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: '0.12em', padding: '1px 10px', borderRadius: 999, background: group.info ? token.colorInfoBg : token.colorPrimaryBg, color: group.info ? token.colorInfo : token.colorPrimary }}>
                   {group.label}
                 </span>
-                <span style={{ fontSize: 13.5, color: token.colorTextTertiary, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                <span style={{ fontSize: 15.5, color: token.colorTextTertiary, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                   {group.list[0].start}–{group.list[group.list.length - 1].end}
                 </span>
               </div>
@@ -3328,7 +3328,7 @@ export default function UsRegistrationPage() {
             </div>
           ))
         ) : (
-          <div style={{ fontSize: 14, color: token.colorTextTertiary, textAlign: 'center', padding: '18px 0' }}>时段加载中…</div>
+          <div style={{ fontSize: 16, color: token.colorTextTertiary, textAlign: 'center', padding: '18px 0' }}>时段加载中…</div>
           )}
           </div>
         </div>
@@ -3589,14 +3589,14 @@ function RegistrationEditForm({
         }}
       >
         {selected && (
-          <span style={{ position: 'absolute', top: -7, right: -6, width: 17, height: 17, borderRadius: '50%', background: token.colorPrimary, color: token.colorBgContainer, fontSize: 10, lineHeight: '17px', textAlign: 'center' }}>✓</span>
+          <span style={{ position: 'absolute', top: -7, right: -6, width: 19, height: 19, borderRadius: '50%', background: token.colorPrimary, color: token.colorBgContainer, fontSize: 12, lineHeight: '19px', textAlign: 'center' }}>✓</span>
         )}
-        <div style={{ fontSize: 16, fontWeight: 600, fontFamily: 'monospace', color: selected ? token.colorPrimary : token.colorText, whiteSpace: 'nowrap' }}>
+        <div style={{ fontSize: 18, fontWeight: 600, fontFamily: 'monospace', color: selected ? token.colorPrimary : token.colorText, whiteSpace: 'nowrap' }}>
           {slot.start}
-          <span style={{ fontWeight: 400, fontSize: 13, color: token.colorTextTertiary }}>–{slot.end}</span>
+          <span style={{ fontWeight: 400, fontSize: 15, color: token.colorTextTertiary }}>–{slot.end}</span>
         </div>
         <div style={{ marginTop: 6 }}>{meter}</div>
-        <div style={{ marginTop: 5, fontSize: 13.5, fontFamily: 'monospace', fontWeight: !full && left === 1 ? 700 : 400, color: full ? token.colorTextTertiary : left === 1 ? token.colorWarning : token.colorTextSecondary }}>
+        <div style={{ marginTop: 5, fontSize: 15.5, fontFamily: 'monospace', fontWeight: !full && left === 1 ? 700 : 400, color: full ? token.colorTextTertiary : left === 1 ? token.colorWarning : token.colorTextSecondary }}>
           {full ? '已满' : `余 ${left} / ${slot.capacity}`}
         </div>
       </div>
@@ -4237,8 +4237,8 @@ function RegistrationEditForm({
         title="选择预约时段"
         open={slotDlgOpen}
         onCancel={() => setSlotDlgOpen(false)}
-        width={840}
-        styles={{ body: { maxHeight: '62vh', overflowY: 'auto' } }}
+        width={920}
+        styles={{ body: { maxHeight: '70vh', overflowY: 'auto' }, header: { fontSize: 18 } }}
         footer={
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10 }}>
             {/* the exam-room pick (us-order-exam-room-web task 3.2): REQUIRED in the
@@ -4246,7 +4246,7 @@ function RegistrationEditForm({
                 确定 gates on slot AND room; clearing the booking never clears the
                 room (a per-order decision the walk-in path re-picks anyway) */}
             <span style={{ marginRight: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 13, color: token.colorTextSecondary }}>检查室</span>
+              <span style={{ fontSize: 15, color: token.colorTextSecondary }}>检查室</span>
               <Select
                 aria-label="检查室"
                 style={{ width: 200 }}
@@ -4265,15 +4265,15 @@ function RegistrationEditForm({
         }
       >
         <div style={{ display: 'flex', gap: 14, alignItems: 'stretch' }}>
-          <div style={{ flex: '0 0 250px', display: 'flex', flexDirection: 'column', border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, background: token.colorBgContainer, padding: '10px 10px 8px' }}>
+          <div style={{ flex: '0 0 272px', display: 'flex', flexDirection: 'column', border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, background: token.colorBgContainer, padding: '10px 10px 8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
             <Button size="small" type="text" aria-label="上一月" icon={<LeftOutlined />} onClick={() => setCalMonth((prev) => prev.subtract(1, 'month'))} />
-            <span style={{ fontWeight: 600, fontSize: 14, letterSpacing: '0.05em' }}>{calMonth.format('YYYY 年 MM 月')}</span>
+            <span style={{ fontWeight: 600, fontSize: 16, letterSpacing: '0.05em' }}>{calMonth.format('YYYY 年 MM 月')}</span>
             <Button size="small" type="text" aria-label="下一月" icon={<RightOutlined />} onClick={() => setCalMonth((prev) => prev.add(1, 'month'))} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
             {['一', '二', '三', '四', '五', '六', '日'].map((week) => (
-              <span key={week} style={{ fontSize: 12, color: token.colorTextTertiary, textAlign: 'center', paddingBottom: 2 }}>{week}</span>
+              <span key={week} style={{ fontSize: 14, color: token.colorTextTertiary, textAlign: 'center', paddingBottom: 2 }}>{week}</span>
             ))}
             {Array.from({ length: (calMonth.day() + 6) % 7 }, (_, i) => (
               <span key={`cal-blank-${i}`} />
@@ -4295,7 +4295,7 @@ function RegistrationEditForm({
                     setDlgSlot(null)
                   }}
                   style={{
-                    height: 40, fontFamily: 'monospace', borderRadius: 6, border: 'none', padding: 0,
+                    height: 44, fontFamily: 'monospace', borderRadius: 6, border: 'none', padding: 0,
                     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1,
                     cursor: past ? 'not-allowed' : 'pointer',
                     background: selected ? token.colorPrimary : 'transparent',
@@ -4304,9 +4304,9 @@ function RegistrationEditForm({
                     boxShadow: today && !selected ? `inset 0 0 0 1px ${token.colorPrimaryBorder}` : undefined,
                   }}
                 >
-                  <span style={{ fontSize: 13 }}>{day.date()}</span>
+                  <span style={{ fontSize: 15 }}>{day.date()}</span>
                   {badge != null && (
-                    <span style={{ fontSize: 10, lineHeight: 1, fontWeight: 400, color: selected ? token.colorBgContainer : badge > 0 ? token.colorPrimary : token.colorTextTertiary }}>
+                    <span style={{ fontSize: 12, lineHeight: 1, fontWeight: 400, color: selected ? token.colorBgContainer : badge > 0 ? token.colorPrimary : token.colorTextTertiary }}>
                       {badge > 0 ? `余 ${badge}` : '满'}
                     </span>
                   )}
@@ -4320,10 +4320,10 @@ function RegistrationEditForm({
           dlgGroups.map((group) => (
             <div key={group.label} style={{ marginBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-                <span style={{ fontSize: 14, fontWeight: 700, letterSpacing: '0.12em', padding: '1px 10px', borderRadius: 999, background: group.info ? token.colorInfoBg : token.colorPrimaryBg, color: group.info ? token.colorInfo : token.colorPrimary }}>
+                <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: '0.12em', padding: '1px 10px', borderRadius: 999, background: group.info ? token.colorInfoBg : token.colorPrimaryBg, color: group.info ? token.colorInfo : token.colorPrimary }}>
                   {group.label}
                 </span>
-                <span style={{ fontSize: 13.5, color: token.colorTextTertiary, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
+                <span style={{ fontSize: 15.5, color: token.colorTextTertiary, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
                   {group.list[0].start}–{group.list[group.list.length - 1].end}
                 </span>
               </div>
@@ -4333,7 +4333,7 @@ function RegistrationEditForm({
             </div>
           ))
         ) : (
-          <div style={{ fontSize: 14, color: token.colorTextTertiary, textAlign: 'center', padding: '18px 0' }}>时段加载中…</div>
+          <div style={{ fontSize: 16, color: token.colorTextTertiary, textAlign: 'center', padding: '18px 0' }}>时段加载中…</div>
           )}
           </div>
         </div>
