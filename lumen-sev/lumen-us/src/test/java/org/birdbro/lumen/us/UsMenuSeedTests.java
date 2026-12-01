@@ -52,9 +52,11 @@ class UsMenuSeedTests extends UsIntegrationTestBase {
         assertEquals(1, wCount.intValue(),
                 "the US workstation W node must exist exactly once (the V22 anchor)");
 
+        // V58 reuses us:order:list on the 诊断列表 page too - the registration page is
+        // anchored by its component (the exact-node semantics), never by the shared perm
         List<Map<String, Object>> page = jdbcTemplate.queryForList(
                 "SELECT title, path, component, sort FROM system.menu_info "
-                + "WHERE type = 'C' AND perms = 'us:order:list' AND deleted = 0 "
+                + "WHERE type = 'C' AND component = 'us/registration/index' AND deleted = 0 "
                 + "AND up_id = (" + W_ANCHOR_SQL + ")");
         assertEquals(1, page.size(),
                 "exactly one 登记 C page must hang under the US workstation W node");
@@ -68,11 +70,15 @@ class UsMenuSeedTests extends UsIntegrationTestBase {
     void buttonFamilyRidesThePage() {
         for (int i = 0; i < US_PERMS.size() - 1; i++) {
             String perms = US_PERMS.get(i + 1);
+            // the F buttons hang under the 登记 page specifically - anchored by its
+            // component, since V58 reuses us:order:list on a second C page (a perms-keyed
+            // scalar subquery would now return two rows and error out)
             List<Map<String, Object>> button = jdbcTemplate.queryForList(
                     "SELECT title, sort FROM system.menu_info "
                     + "WHERE type = 'F' AND perms = ? AND deleted = 0 "
                     + "AND up_id = (SELECT id FROM system.menu_info "
-                    + "WHERE type = 'C' AND perms = 'us:order:list' AND deleted = 0)",
+                    + "WHERE type = 'C' AND component = 'us/registration/index' "
+                    + "AND deleted = 0)",
                     perms);
             assertEquals(1, button.size(),
                     "exactly one F button with perm " + perms + " must hang under the 登记 page");
@@ -93,10 +99,16 @@ class UsMenuSeedTests extends UsIntegrationTestBase {
     @Test
     void adminRoleHoldsEverySeededNode() {
         for (String perms : US_PERMS) {
+            // V58 reuses us:order:list on the 诊断列表 page too - the admin grant on the
+            // 登记 page is counted by its component anchor (the exact-node semantics,
+            // not the shared perm count)
+            String nodeFilter = "us:order:list".equals(perms)
+                    ? " AND m.component = 'us/registration/index'" : "";
             Integer granted = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM system.role_menu rm "
                     + "JOIN system.menu_info m ON m.id = rm.menu_id "
-                    + "WHERE rm.role_id = 1 AND m.perms = ? AND m.deleted = 0 AND rm.deleted = 0",
+                    + "WHERE rm.role_id = 1 AND m.perms = ? AND m.deleted = 0 "
+                    + "AND rm.deleted = 0" + nodeFilter,
                     Integer.class, perms);
             assertEquals(1, granted.intValue(),
                     "the admin role must hold the seeded node " + perms);
