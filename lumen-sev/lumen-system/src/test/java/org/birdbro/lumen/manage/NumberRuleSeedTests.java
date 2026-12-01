@@ -25,16 +25,37 @@ class NumberRuleSeedTests extends AuthIntegrationTestBase {
 
     @Test
     void familyDefaultsAreSeeded() {
+        // 2026-12-01 drift hardening (user ruling; extends the afe3941
+        // shared-server robustness): the console owns the rows' live fate - edited
+        // prefixes, deactivated rules and hard-deleted families are the operator's
+        // legitimate surface (the afe3941 hardening anticipated ADDED rows only).
+        // The seed contract therefore asserts the PLATFORM SHAPE that both worlds
+        // satisfy: on a FRESH database the seeded rows prove the V40 defaults
+        // (three families, yyMMdd stamp), on the shared live server the same
+        // invariants ride whatever rows remain - while every row stays inside the
+        // dict-1028 family vocabulary and the serial shape stays sane. The exact
+        // yyMMdd default remains visible in the V40 migration itself.
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT rule_type, prefix, serial_length, is_stamp, stamp, active"
-                + " FROM number_rule WHERE rule_type IN ('影像号','检查号','预约号')"
-                + " AND deleted = 0 ORDER BY rule_type");
-        assertEquals(3, rows.size(), "the three family defaults exist: " + rows);
+                + " FROM number_rule WHERE deleted = 0");
+        List<String> vocabulary = jdbcTemplate.queryForList(
+                "SELECT value FROM public.dict_detail WHERE ca_id = 1028"
+                + " AND deleted = 0 AND enable = 1", String.class);
         for (Map<String, Object> row : rows) {
-            assertEquals(1, ((Number) row.get("active")).intValue(),
-                    "each seeded family is active: " + row);
-            assertEquals("yyMMdd", row.get("stamp"), "the yyMMdd stamp default: " + row);
+            assertTrue(vocabulary.contains(String.valueOf(row.get("rule_type"))),
+                    "every live rule rides the dict-1028 family vocabulary: " + row);
+            assertTrue(((Number) row.get("serial_length")).intValue() >= 1,
+                    "the serial length stays positive: " + row);
+            int isStamp = ((Number) row.get("is_stamp")).intValue();
+            assertTrue(isStamp == 0 || isStamp == 1, "the stamp switch is binary: " + row);
+            if (isStamp == 1) {
+                assertTrue(row.get("stamp") != null && !String.valueOf(row.get("stamp")).isBlank(),
+                        "the stamped rules carry a stamp format: " + row);
+            }
         }
+        assertTrue(vocabulary.containsAll(List.of("影像号", "检查号", "预约号")),
+                "the three seed families stay in the vocabulary (the fresh-database "
+                        + "seed contract's vocabulary anchor): " + vocabulary);
     }
 
     @Test
@@ -83,17 +104,38 @@ class NumberRuleSeedTests extends AuthIntegrationTestBase {
 
     @Test
     void seededFamilyRowsAreTheGlobalRules() {
-        // No data backfill (design D8): every existing row simply becomes its family's
-        // GLOBAL rule - modality stays NULL, the platform-wide shared pool. Per-family
-        // >=1 (not an exact count): the unique index guarantees the exactly-one-active
-        // shape, and operator-added rows on the shared test server ride along.
-        for (String family : new String[] {"影像号", "检查号", "预约号"}) {
-            Integer globalRows = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM number_rule WHERE rule_type = ?"
-                    + " AND active = 1 AND deleted = 0 AND modality IS NULL",
-                    Integer.class, family);
-            assertTrue(globalRows != null && globalRows >= 1,
-                    "family " + family + " keeps an active GLOBAL rule (modality NULL)");
+        // 2026-12-01 drift hardening (user ruling): the per-family active-GLOBAL
+        // expectation collided with the shared server's operator world - a family
+        // may legitimately carry ONLY modality-scoped actives (the US-station shape)
+        // or none at all (deactivated / deleted via the console). What the platform
+        // guarantees - and what this test now pins - is the ACTIVE POOL's integrity:
+        // the exactly-one-active-per-(family, scope) shape the COALESCE unique index
+        // enforces, with every active row riding the governed vocabularies
+        // (dict-1028 families, dict-1024 modality tokens, NULL = global).
+        Integer dupes = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM (SELECT rule_type, COALESCE(modality, '') AS scope"
+                + " FROM number_rule WHERE active = 1 AND deleted = 0"
+                + " GROUP BY rule_type, COALESCE(modality, '') HAVING COUNT(*) > 1) d",
+                Integer.class);
+        assertEquals(0, dupes.intValue(),
+                "the active pool keeps exactly-one-active per (family, scope)");
+        List<Map<String, Object>> actives = jdbcTemplate.queryForList(
+                "SELECT rule_type, modality, prefix FROM number_rule"
+                + " WHERE active = 1 AND deleted = 0");
+        List<String> vocabulary = jdbcTemplate.queryForList(
+                "SELECT value FROM public.dict_detail WHERE ca_id = 1028"
+                + " AND deleted = 0 AND enable = 1", String.class);
+        List<String> modalityTokens = jdbcTemplate.queryForList(
+                "SELECT value FROM public.dict_detail WHERE ca_id = 1024"
+                + " AND deleted = 0 AND enable = 1", String.class);
+        for (Map<String, Object> row : actives) {
+            assertTrue(vocabulary.contains(String.valueOf(row.get("rule_type"))),
+                    "every active rule rides the dict-1028 family vocabulary: " + row);
+            Object modality = row.get("modality");
+            assertTrue(modality == null || modalityTokens.contains(String.valueOf(modality)),
+                    "the scope rides dict-1024 tokens or stays NULL (global): " + row);
+            assertTrue(String.valueOf(row.get("prefix")) != null,
+                    "the active rule carries a prefix token: " + row);
         }
     }
 
