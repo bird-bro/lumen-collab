@@ -19,7 +19,7 @@ package org.birdbro.lumen.core.number;
 public interface NumberIssuerPort {
 
     /**
-     * Issues one number for the given rule family (the 登记号 and 预约号 families
+     * Issues one number for the given rule family (the 检查号 and 预约号 families
      * among them - the dict 编号类型 1028 tokens; family configuration lives
      * platform-side). Equivalent to {@link #issue(String, String)} with a
      * {@code null} modality: the family's GLOBAL pool (the legacy contract -

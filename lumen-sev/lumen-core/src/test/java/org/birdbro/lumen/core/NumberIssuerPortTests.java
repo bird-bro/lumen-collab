@@ -97,7 +97,7 @@ class NumberIssuerPortTests extends KernelIntegrationTestBase {
     @Test
     @Transactional
     void singleArgIssueDeliversNullModalityOnThePortWire() {
-        String issued = numberIssuerPort.issue("登记号");
+        String issued = numberIssuerPort.issue("检查号");
         assertEquals(FakeNumberIssuerPort.LAST_ISSUED, issued,
                 "the single-arg call still burns the fake's sequential number");
         assertNull(FakeNumberIssuerPort.LAST_ISSUED_MODALITY,

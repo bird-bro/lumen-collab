@@ -87,13 +87,13 @@ public class ExamOrderRegistrationServiceImpl implements ExamOrderRegistrationSe
             order.setPatientSnapshot(identity.getSnapshot());
         }
         if (StrUtil.isBlank(order.getAccessionNo())) {
-            // the 登记号 (dict 编号类型 1028 token - the accession family) comes VERBATIM
+            // the 检查号 (dict 编号类型 1028 token - the accession family) comes VERBATIM
             // from the number-issuer port (platform-owned rule machinery; fail-fast - a
             // port failure rolls the registration back). The modality scope rides the
             // FIRST exam item's token (number-rule-modality-scope design D5) - null when
             // the order carries no items or a blank token, which resolves the family's
             // GLOBAL pool platform-side (the legacy single-arg behavior preserved).
-            order.setAccessionNo(numberIssuerPort.issue("登记号",
+            order.setAccessionNo(numberIssuerPort.issue("检查号",
                     firstExamItemModality(order.getExamItems())));
         }
         if (StrUtil.isBlank(order.getApplyNo())) {

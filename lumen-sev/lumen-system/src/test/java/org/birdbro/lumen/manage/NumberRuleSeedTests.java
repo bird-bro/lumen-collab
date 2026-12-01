@@ -27,7 +27,7 @@ class NumberRuleSeedTests extends AuthIntegrationTestBase {
     void familyDefaultsAreSeeded() {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                 "SELECT rule_type, prefix, serial_length, is_stamp, stamp, active"
-                + " FROM number_rule WHERE rule_type IN ('影像号','登记号','预约号')"
+                + " FROM number_rule WHERE rule_type IN ('影像号','检查号','预约号')"
                 + " AND deleted = 0 ORDER BY rule_type");
         assertEquals(3, rows.size(), "the three family defaults exist: " + rows);
         for (Map<String, Object> row : rows) {
@@ -51,7 +51,7 @@ class NumberRuleSeedTests extends AuthIntegrationTestBase {
         // SUBSET assertion: the vocabulary is operator-maintained beyond the seed
         // (dict UI additions are the feature, not drift) - only the three base
         // families are contractual
-        assertTrue(values.containsAll(List.of("影像号", "登记号", "预约号")),
+        assertTrue(values.containsAll(List.of("影像号", "检查号", "预约号")),
                 "the three base families are seeded (operator additions ride along): " + values);
     }
 
@@ -87,7 +87,7 @@ class NumberRuleSeedTests extends AuthIntegrationTestBase {
         // GLOBAL rule - modality stays NULL, the platform-wide shared pool. Per-family
         // >=1 (not an exact count): the unique index guarantees the exactly-one-active
         // shape, and operator-added rows on the shared test server ride along.
-        for (String family : new String[] {"影像号", "登记号", "预约号"}) {
+        for (String family : new String[] {"影像号", "检查号", "预约号"}) {
             Integer globalRows = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM number_rule WHERE rule_type = ?"
                     + " AND active = 1 AND deleted = 0 AND modality IS NULL",

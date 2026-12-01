@@ -205,7 +205,7 @@ class UsAdapterTests extends UsIntegrationTestBase {
 
     @Test
     void numberIssuerIssuesThePlatformNumber() {
-        String number = numberIssuerPort.issue("登记号");
+        String number = numberIssuerPort.issue("检查号");
         assertNotNull(number, "the platform number rides the envelope's data.number");
         assertTrue(number.startsWith(STUB_ACCESSION_PREFIX),
                 "the stubbed accession rides the distinctive prefix");
@@ -216,7 +216,7 @@ class UsAdapterTests extends UsIntegrationTestBase {
         when(numberApi.issue(any())).thenReturn(R.ofSuccess(
                 NumberIssueResponse.builder().number(null).build()));
         BusinessException refused = assertThrows(BusinessException.class,
-                () -> numberIssuerPort.issue("登记号"),
+                () -> numberIssuerPort.issue("检查号"),
                 "a number-less envelope refuses (the PatientNumberServiceImpl mirror)");
         assertEquals(ExceptionEnum.ERROR_B0001.getCode(), refused.getCode());
     }
@@ -226,7 +226,7 @@ class UsAdapterTests extends UsIntegrationTestBase {
         when(numberApi.issue(any())).thenThrow(new BusinessException(
                 ExceptionEnum.ERROR_C0001, "系统服务不可达（fail-fast，绝不造号）"));
         BusinessException thrown = assertThrows(BusinessException.class,
-                () -> numberIssuerPort.issue("登记号"));
+                () -> numberIssuerPort.issue("检查号"));
         assertEquals(ExceptionEnum.ERROR_C0001.getCode(), thrown.getCode(),
                 "the C0001 code propagates unmasked - numbers are never fabricated");
     }
@@ -236,12 +236,12 @@ class UsAdapterTests extends UsIntegrationTestBase {
     @Test
     void twoArgIssueForwardsTheModalityTokenOnTheWire() {
         AtomicReference<NumberIssueRequest> captured = captureIssue();
-        String number = numberIssuerPort.issue("登记号", "US");
+        String number = numberIssuerPort.issue("检查号", "US");
         assertTrue(number.startsWith(STUB_ACCESSION_PREFIX),
                 "the overload path still issues the platform number");
         NumberIssueRequest request = captured.get();
         assertNotNull(request, "the two-arg issue reached the number contract");
-        assertEquals("登记号", request.getRuleType(),
+        assertEquals("检查号", request.getRuleType(),
                 "the family rides the request exactly as before");
         assertEquals("US", request.getModality(),
                 "the modality token rides the additive contract field verbatim - the "
@@ -251,7 +251,7 @@ class UsAdapterTests extends UsIntegrationTestBase {
     @Test
     void singleArgIssueKeepsNullModalityOnTheWire() {
         AtomicReference<NumberIssueRequest> captured = captureIssue();
-        numberIssuerPort.issue("登记号");
+        numberIssuerPort.issue("检查号");
         assertNotNull(captured.get(), "the single-arg issue reached the number contract");
         assertNull(captured.get().getModality(),
                 "the legacy single-arg signature stays the null-modality GLOBAL contract");
@@ -260,7 +260,7 @@ class UsAdapterTests extends UsIntegrationTestBase {
     @Test
     void twoArgIssueWithNullModalityStaysNullOnTheWire() {
         AtomicReference<NumberIssueRequest> captured = captureIssue();
-        numberIssuerPort.issue("登记号", null);
+        numberIssuerPort.issue("检查号", null);
         assertNotNull(captured.get(), "the null-token overload still reaches the contract");
         assertNull(captured.get().getModality(),
                 "a null token stays null on the wire - never defaulted to a modality");
@@ -271,7 +271,7 @@ class UsAdapterTests extends UsIntegrationTestBase {
         when(numberApi.issue(any())).thenReturn(R.ofSuccess(
                 NumberIssueResponse.builder().number(null).build()));
         BusinessException refused = assertThrows(BusinessException.class,
-                () -> numberIssuerPort.issue("登记号", "US"),
+                () -> numberIssuerPort.issue("检查号", "US"),
                 "the overload path keeps the fail-fast contract: a number-less envelope "
                         + "refuses B0001, never a fabricated number");
         assertEquals(ExceptionEnum.ERROR_B0001.getCode(), refused.getCode());
