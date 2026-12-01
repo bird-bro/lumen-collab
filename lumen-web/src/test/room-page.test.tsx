@@ -134,6 +134,8 @@ const ROOM_BOUND = room({
   devPort: '104',
 })
 const ROOM_FREE = room({ id: 8, name: '会诊室' })
+/** Another room of the org holding device 9 (the exclusive-binding conflict fixture). */
+const ROOM_OTHER = room({ id: 9, name: 'CT 二号室', devId: 9, devName: 'CT 二号机' })
 
 function pageFixture(records: RoomRow[], total = records.length): Page<RoomRow> {
   return { records, total, size: 20, current: 1, pages: 1 }
@@ -177,6 +179,17 @@ function pickDevice(): OrgDevice {
     createTime: '2026-11-12 08:00:00',
     updateBy: null,
     updateTime: '2026-11-12 08:00:00',
+  }
+}
+
+function secondDevice(): OrgDevice {
+  return {
+    ...pickDevice(),
+    id: 9,
+    code: 'DEV-CT-002',
+    name: 'CT 二号机',
+    ae: 'LUMEN_CT2',
+    ip: '192.168.1.51',
   }
 }
 
@@ -263,6 +276,8 @@ beforeEach(() => {
   vi.mocked(roomApi.setRoomStatus).mockResolvedValue(true)
   vi.mocked(roomApi.deleteRoom).mockResolvedValue(true)
   vi.mocked(deviceApi.listDevices).mockResolvedValue([pickDevice()])
+  // The picker's occupancy probe (exclusive binding) defaults to no held devices.
+  vi.mocked(roomApi.listRooms).mockResolvedValue([])
 })
 
 describe('room page - org tree semantics (root = all campuses)', () => {
@@ -537,5 +552,41 @@ describe('room page - drawer shell consistency', () => {
     expect(
       title.compareDocumentPosition(close as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+  })
+})
+
+describe('room page - exclusive device binding (room-device-exclusive-binding)', () => {
+  it('disables a device bound to another room and keeps the own device selectable', async () => {
+    const user = userEvent.setup()
+    vi.mocked(roomApi.listRooms).mockResolvedValue([ROOM_BOUND, ROOM_OTHER])
+    vi.mocked(deviceApi.listDevices).mockResolvedValue([pickDevice(), secondDevice()])
+    renderPage()
+    await waitForTableSettled()
+    const row = (await screen.findByText('CT 一号室')).closest('tr') as HTMLElement
+    await user.click(within(row).getByRole('button', { name: /编辑/ }))
+    await screen.findByRole('dialog', { name: '编辑诊室' })
+    // The picker opens from the unbound state: clear first (existing interaction),
+    // the room's PERSISTED device still counts as its own (exclude-self mirror).
+    await user.click(screen.getByRole('button', { name: /清除绑定/ }))
+    await user.click(screen.getByRole('button', { name: /选择设备/ }))
+    await waitFor(() => expect(document.querySelector('.ant-modal-content')).not.toBeNull())
+    const modal = document.querySelector('.ant-modal-content') as HTMLElement
+
+    // The device held by another room renders disabled with the 已绑定 tag.
+    const heldRow = within(modal).getByText('CT 二号机').closest('[role="button"]') as HTMLElement
+    expect(heldRow).toHaveAttribute('aria-disabled', 'true')
+    expect(within(heldRow).getByText('已绑定')).toBeInTheDocument()
+
+    // The edited room's own bound device stays selectable with the 当前绑定 tag.
+    const ownRow = within(modal).getByText('CT 一号机').closest('[role="button"]') as HTMLElement
+    expect(ownRow).not.toHaveAttribute('aria-disabled', 'true')
+    expect(within(ownRow).getByText('当前绑定')).toBeInTheDocument()
+
+    // Picking the held device is a no-op: confirming leaves the binding cleared.
+    await user.click(heldRow)
+    await user.click(within(modal).getByRole('button', { name: /确定绑定/ }))
+    const drawer = document.querySelector('.ant-drawer-open') as HTMLElement
+    expect(within(drawer).getByText('未绑定设备')).toBeInTheDocument()
+    expect(within(drawer).queryByText('CT 二号机')).not.toBeInTheDocument()
   })
 })

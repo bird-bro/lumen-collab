@@ -303,6 +303,74 @@ class AuthRoomApiTests extends AuthIntegrationTestBase {
         hardDeleteOrg(orgId);
     }
 
+    /**
+     * Exclusive device binding (room-device-exclusive-binding; user ruling 2026-12-01):
+     * one device binds at most ONE live room - create and update reject a held device,
+     * the room's OWN device stays savable (exclude-self), occupancy is enable-blind
+     * (a 停用 holder still occupies), and a freed device binds again.
+     */
+    @Test
+    void roomDeviceBindsExclusively() throws Exception {
+        String token = adminToken();
+        long ts = System.currentTimeMillis();
+        int orgId = createOrg("诊室院区_excl_" + ts);
+        int depId = createDepartment(orgId, "ut_room_dep_e" + ts, "放射科");
+        int deviceId = createDevice("ut_dev_room_e" + ts, "CT-E" + ts, orgId, "AE_E");
+        int holder = createRoom(orgId, depId, "ut_room_excl_h_" + ts, deviceId);
+        int other = createRoom(orgId, depId, "ut_room_excl_o_" + ts, null);
+
+        // Create binding the held device rejects A0400, no row created.
+        ResponseEntity<String> dupCreate = exchangeJson(HttpMethod.POST, ROOMS_URL,
+                buildRoomBody(orgId, depId, "ut_room_excl_c_" + ts, deviceId), token);
+        assertEquals("A0400", parse(dupCreate).path("code").asText(),
+                "a create binding a device held by another room must reject A0400: " + dupCreate);
+        Integer created = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM system.org_room WHERE name = ?",
+                Integer.class, "ut_room_excl_c_" + ts);
+        assertEquals(0, created.intValue(), "the rejected create must not create a row");
+
+        // Update rebinding another room onto the held device rejects A0400, binding unchanged.
+        ResponseEntity<String> dupUpdate = exchangeJson(HttpMethod.PUT, ROOMS_URL + "/" + other,
+                buildRoomBody(orgId, depId, "ut_room_excl_o_" + ts, deviceId), token);
+        assertEquals("A0400", parse(dupUpdate).path("code").asText(),
+                "an update rebinding to an occupied device must reject A0400: " + dupUpdate);
+        Integer bound = jdbcTemplate.queryForObject(
+                "SELECT dev_id FROM system.org_room WHERE id = ?", Integer.class, other);
+        assertNull(bound, "the rejected update must leave the room's binding unchanged");
+
+        // Exclude-self: the holder re-saving its own device succeeds.
+        ResponseEntity<String> selfKeep = exchangeJson(HttpMethod.PUT, ROOMS_URL + "/" + holder,
+                buildRoomBody(orgId, depId, "ut_room_excl_h_" + ts, deviceId), token);
+        assertEquals("200", parse(selfKeep).path("code").asText(),
+                "keeping the room's OWN device must succeed (exclude-self): " + selfKeep);
+
+        // Enable-blind occupancy: a 停用 holder still occupies its device.
+        ResponseEntity<String> disable = exchangeJson(HttpMethod.PUT,
+                ROOMS_URL + "/" + holder + "/status", "{\"enable\":0}", token);
+        assertEquals("200", parse(disable).path("code").asText(),
+                "the holder disable must succeed: " + disable);
+        ResponseEntity<String> dupDisabled = exchangeJson(HttpMethod.POST, ROOMS_URL,
+                buildRoomBody(orgId, depId, "ut_room_excl_d_" + ts, deviceId), token);
+        assertEquals("A0400", parse(dupDisabled).path("code").asText(),
+                "a 停用 holder must still occupy its device: " + dupDisabled);
+
+        // Free the device (unbind), then it binds again.
+        ResponseEntity<String> unbind = exchangeJson(HttpMethod.PUT, ROOMS_URL + "/" + holder,
+                buildRoomBody(orgId, depId, "ut_room_excl_h_" + ts, null), token);
+        assertEquals("200", parse(unbind).path("code").asText(),
+                "the unbind must succeed: " + unbind);
+        ResponseEntity<String> rebind = exchangeJson(HttpMethod.PUT, ROOMS_URL + "/" + other,
+                buildRoomBody(orgId, depId, "ut_room_excl_o_" + ts, deviceId), token);
+        assertEquals("200", parse(rebind).path("code").asText(),
+                "a freed device must bind again: " + rebind);
+
+        hardDeleteRoom(holder);
+        hardDeleteRoom(other);
+        hardDeleteDevice(deviceId);
+        hardDeleteDepartment(depId);
+        hardDeleteOrg(orgId);
+    }
+
     // ===================== fixtures =====================
 
     private String adminToken() throws Exception {

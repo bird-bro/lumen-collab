@@ -112,6 +112,7 @@ public class OrgRoomServiceImpl implements OrgRoomService {
         requireLiveOrg(request.getOid(), "oid");
         requireLiveDepartmentOfOrg(request.getDid(), request.getOid());
         requireLiveDeviceOfOrg(request.getDevId(), request.getOid());
+        rejectDuplicateDeviceBinding(request.getDevId(), null);
         rejectDuplicateName(request.getName(), request.getDid(), null);
 
         OrgRoom room = new OrgRoom();
@@ -138,6 +139,7 @@ public class OrgRoomServiceImpl implements OrgRoomService {
         requireLiveOrg(request.getOid(), "oid");
         requireLiveDepartmentOfOrg(request.getDid(), request.getOid());
         requireLiveDeviceOfOrg(request.getDevId(), request.getOid());
+        rejectDuplicateDeviceBinding(request.getDevId(), id);
         rejectDuplicateName(request.getName(), request.getDid(), id);
 
         // D9 NULL-AWARE full replace: an explicit wrapper writes EVERY editable column,
@@ -228,6 +230,25 @@ public class OrgRoomServiceImpl implements OrgRoomService {
         if (orgRoomMapper.selectCount(wrapper) > 0) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "room name " + name + " already exists in this department");
+        }
+    }
+
+    /**
+     * Exclusive device binding (room-device-exclusive-binding; user ruling 2026-12-01):
+     * one device binds at most ONE live room. Occupancy is enable-blind (a 停用 holder
+     * still occupies) and rides the {@code @TableLogic} deleted filter; the room's own
+     * current binding does not block its update ({@code excludeRoomId}).
+     */
+    private void rejectDuplicateDeviceBinding(Integer devId, Integer excludeRoomId) {
+        if (devId == null) {
+            return;
+        }
+        LambdaQueryWrapper<OrgRoom> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(OrgRoom::getDevId, devId)
+                .ne(excludeRoomId != null, OrgRoom::getId, excludeRoomId);
+        if (orgRoomMapper.selectCount(wrapper) > 0) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "device " + devId + " is already bound to another room");
         }
     }
 

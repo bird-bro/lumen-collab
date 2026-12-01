@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: archived
+change: room-device-exclusive-binding
+execution_mode: batch-inline
+tasks_total: 6
+tasks_done: 6
+workflow_mode: full
+artifacts_hash: 184ead6f73f87b8987a8046aa9f45595da10c804770c73d6fa640b00845d14e2
