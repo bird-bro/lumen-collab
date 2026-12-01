@@ -244,7 +244,11 @@ labels pin at a 4em width (tracking `token.fontSize`) so every control starts at
 column offset and a viewport-driven wrap snaps to the column edges (1920 shows four columns
 per row); the labels and the status-chip labels ride `token.fontSize` — the same scale as the table
 headers (user rulings 2026-11-30: the chrome font scale unifies at 18). The compact state
-carries NO query row (unchanged). 我的查询 (拍板 06-A) SHALL open as a popover dropdown
+carries NO query row (unchanged); its datenav popover hosts the SAME 登记时间 pair beside
+the per-day calendar (user ask 2026-12-01, the narrow-rail date-range query — one value
+and one handler with the wide band's pair: the picker + preset group sets an explicit
+range, a calendar pick resets to the single-day fallback, the ‹ › shift slides an
+explicit range whole, and the datenav trigger reads the effective window). 我的查询 (拍板 06-A) SHALL open as a popover dropdown
 under its `StarOutlined` trigger (NOT a Modal; the distant Modal entry is retired) with
 保存当前条件 absorbed into the popover footer (`SaveOutlined`) — persistence stays the
 landed search-filters REST (create/set-default/delete; the default auto-applies on load;
