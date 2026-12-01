@@ -142,7 +142,9 @@ class AuthDictItemsLookupTests extends AuthIntegrationTestBase {
             assertEquals(2, item.size(), "the slim shape is code+value: " + item);
             values.add(item.path("value").asText());
         }
-        assertTrue(values.containsAll(List.of("影像号", "登记号", "预约号")),
+        // the V57 accession-family rename (edc5881, 2026-11-30): the family token
+        // reads 检查号 end to end - the dict 1028 row renamed with it
+        assertTrue(values.containsAll(List.of("影像号", "检查号", "预约号")),
                 "the three seeded families resolve by id: " + values);
 
         // an unknown id degrades to the empty array (the D2 contract, by-id twin)
