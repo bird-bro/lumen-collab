@@ -917,7 +917,7 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     await user.click(bookingTrigger)
     const dialog = await screen.findByRole('dialog')
     // the always-visible calendar: today disabled (D+1 floor), tomorrow carries
-    // the client-aggregated day badge (stub: 12 cap - 7 booked = 余 5).
+    // the client-aggregated day badge (stub: 12 cap - 7 booked = 余5, no space per the 2026-12-01 ask).
     // MONTH-BOUNDARY GUARD (hotfix 2026-11-30, user-authorized): the dialog opens
     // on TOMORROW's month — on a month's last day today renders in the PREVIOUS
     // month's grid and the today-cell assertion is meaningless there.
@@ -926,7 +926,7 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     }
     const tomorrowCell = within(dialog).getByRole('button', { name: TOMORROW })
     expect(tomorrowCell).toBeEnabled()
-    await waitFor(() => expect(tomorrowCell).toHaveTextContent('余 5'))
+    await waitFor(() => expect(tomorrowCell).toHaveTextContent('余5'))
     // the grouped grid carries the remaining counts and the day summary
     expect(within(dialog).getByText('上午')).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: '预约时段 09:30–10:00，剩余 1 号' })).toBeInTheDocument()

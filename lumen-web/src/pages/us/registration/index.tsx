@@ -1169,7 +1169,7 @@ export default function UsRegistrationPage() {
         </div>
         <div style={{ marginTop: 6 }}>{meter}</div>
         <div style={{ marginTop: 5, fontSize: 15.5, fontFamily: 'monospace', fontWeight: !full && left === 1 ? 700 : 400, color: full ? token.colorTextTertiary : left === 1 ? token.colorWarning : token.colorTextSecondary }}>
-          {full ? '已满' : `余 ${left} / ${slot.capacity}`}
+          {full ? '已满' : `${left}/${slot.capacity}`}
         </div>
       </div>
     )
@@ -3302,7 +3302,7 @@ export default function UsRegistrationPage() {
                   <span style={{ fontSize: 15 }}>{day.date()}</span>
                   {badge != null && (
                     <span style={{ fontSize: 12, lineHeight: 1, fontWeight: 400, color: selected ? token.colorBgContainer : badge > 0 ? token.colorPrimary : token.colorTextTertiary }}>
-                      {badge > 0 ? `余 ${badge}` : '满'}
+                      {badge > 0 ? `余${badge}` : '满'}
                     </span>
                   )}
                 </button>
@@ -3597,7 +3597,7 @@ function RegistrationEditForm({
         </div>
         <div style={{ marginTop: 6 }}>{meter}</div>
         <div style={{ marginTop: 5, fontSize: 15.5, fontFamily: 'monospace', fontWeight: !full && left === 1 ? 700 : 400, color: full ? token.colorTextTertiary : left === 1 ? token.colorWarning : token.colorTextSecondary }}>
-          {full ? '已满' : `余 ${left} / ${slot.capacity}`}
+          {full ? '已满' : `${left}/${slot.capacity}`}
         </div>
       </div>
     )
@@ -4307,7 +4307,7 @@ function RegistrationEditForm({
                   <span style={{ fontSize: 15 }}>{day.date()}</span>
                   {badge != null && (
                     <span style={{ fontSize: 12, lineHeight: 1, fontWeight: 400, color: selected ? token.colorBgContainer : badge > 0 ? token.colorPrimary : token.colorTextTertiary }}>
-                      {badge > 0 ? `余 ${badge}` : '满'}
+                      {badge > 0 ? `余${badge}` : '满'}
                     </span>
                   )}
                 </button>
