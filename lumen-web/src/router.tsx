@@ -47,6 +47,7 @@ const RadiologyPage = lazy(() => import('@/pages/radiology'))
 const UltrasoundPage = lazy(() => import('@/pages/ultrasound'))
 const EndoscopyPage = lazy(() => import('@/pages/endoscopy'))
 const UsRegistrationPage = lazy(() => import('@/pages/us/registration'))
+const UsWorklistPage = lazy(() => import('@/pages/us/worklist'))
 
 /**
  * The `/` index child: redirect to the first menu route the session's tree
@@ -103,6 +104,8 @@ export const appRoutes: RouteObject[] = [
       { path: 'ultrasound', element: <UltrasoundPage /> },
       { path: 'endoscopy', element: <EndoscopyPage /> },
       { path: 'us/registration', element: <UsRegistrationPage /> },
+      { path: 'us/worklist', element: <UsWorklistPage /> },
+      { path: 'us/diagnosis', element: <Result status="info" title="诊断工作台建设中" subTitle="报告书写工作台将在后续提案落地（us-worklist-web 占位）" /> },
     ],
   },
 ]

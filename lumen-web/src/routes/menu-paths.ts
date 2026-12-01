@@ -43,6 +43,9 @@ const CONSOLE_ROUTE_BY_COMPONENT: Record<string, string> = {
   // US 工作站 (us-station-registration-sev V3 seed / us-station-registration-web
   // task 1.1 - the first department-workstation page; promoted W-child click).
   'us/registration/index': '/us/registration',
+  // 诊断列表 (us-worklist-web task 2.1 - component key verbatim from the V58 seed;
+  // the US station's second promoted W-child page).
+  'us/worklist/index': '/us/worklist',
 };
 
 /**

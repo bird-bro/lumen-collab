@@ -109,6 +109,14 @@ describe('resolveMenuRoute (web-foundation-auth-console 5.3)', () => {
     ).toBe('/setting/exam-slots')
   })
 
+  it('maps the V58 诊断列表 leaf to its registered route (us-worklist-web task 2.1)', () => {
+    expect(
+      resolveMenuRoute(
+        node({ mid: 60, title: '诊断列表', upId: 59, type: 'C', path: 'worklist', component: 'us/worklist/index' }),
+      ),
+    ).toBe('/us/worklist')
+  })
+
   it('keeps an absolute department path as-is', () => {
     expect(resolveMenuRoute(node({ mid: 3, title: '放射科', upId: 0, type: 'C', path: '/radiology' }))).toBe('/radiology')
   })
