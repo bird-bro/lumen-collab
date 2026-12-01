@@ -3371,9 +3371,9 @@ export default function UsRegistrationPage() {
         <div style={{ display: 'flex', gap: 14, alignItems: 'stretch' }}>
           <div style={{ flex: '0 0 250px', display: 'flex', flexDirection: 'column', border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, background: token.colorBgContainer, padding: '10px 10px 8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <Button size="small" type="text" aria-label="上一月" onClick={() => setCalMonth((prev) => prev.subtract(1, 'month'))}>‹</Button>
+            <Button size="small" type="text" aria-label="上一月" icon={<LeftOutlined />} onClick={() => setCalMonth((prev) => prev.subtract(1, 'month'))} />
             <span style={{ fontWeight: 600, fontSize: 14, letterSpacing: '0.05em' }}>{calMonth.format('YYYY 年 MM 月')}</span>
-            <Button size="small" type="text" aria-label="下一月" onClick={() => setCalMonth((prev) => prev.add(1, 'month'))}>›</Button>
+            <Button size="small" type="text" aria-label="下一月" icon={<RightOutlined />} onClick={() => setCalMonth((prev) => prev.add(1, 'month'))} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
             {['一', '二', '三', '四', '五', '六', '日'].map((week) => (
@@ -4376,9 +4376,9 @@ function RegistrationEditForm({
         <div style={{ display: 'flex', gap: 14, alignItems: 'stretch' }}>
           <div style={{ flex: '0 0 250px', display: 'flex', flexDirection: 'column', border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, background: token.colorBgContainer, padding: '10px 10px 8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-            <Button size="small" type="text" aria-label="上一月" onClick={() => setCalMonth((prev) => prev.subtract(1, 'month'))}>‹</Button>
+            <Button size="small" type="text" aria-label="上一月" icon={<LeftOutlined />} onClick={() => setCalMonth((prev) => prev.subtract(1, 'month'))} />
             <span style={{ fontWeight: 600, fontSize: 14, letterSpacing: '0.05em' }}>{calMonth.format('YYYY 年 MM 月')}</span>
-            <Button size="small" type="text" aria-label="下一月" onClick={() => setCalMonth((prev) => prev.add(1, 'month'))}>›</Button>
+            <Button size="small" type="text" aria-label="下一月" icon={<RightOutlined />} onClick={() => setCalMonth((prev) => prev.add(1, 'month'))} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
             {['一', '二', '三', '四', '五', '六', '日'].map((week) => (
