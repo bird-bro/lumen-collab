@@ -1296,3 +1296,107 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
   list synced to the EIS evolution pre-archive (internal supersession)
 - Cross-change note: the parallel session's landed commits (16977bf/36bbba0) alter the
   card-anatomy facts — THEIR spec territory, recorded in verify.md issues
+
+### Batch 1: backend query widen (tasks 1.1–1.3) — in progress, resumed
+- implementer dispatched (brief: sdd/reports/us-order-query-extend-2-batch1-brief.md); RED tests
+  landed (+311 lines, 4 @Test, US3/APPLY family) then the user paused mid-RED-run for a DB switch
+- agent killed mid-run; orphan fixture (us.exam_order 2319 US3-PREREG-*) hard-deleted + its ext
+  row, zero US3% leftovers verified; no commit, no prod-code touch, contract hash intact
+- resumed same agent: re-baseline (RED re-run on the fresh DB; NEEDS_CONTEXT if the new
+  connection fails) -> GREEN -> path-scoped commit -> report
+- RESUMED RUN: DONE. RED 113/6F (right reasons) -> GREEN 113/0/0 (14 classes); commit 866fd86
+  (path-scoped, 3 files +442/-23, openspec/ untouched). Deviations: single-ended hisApply range
+  binds one end; room-shape test folded into the UsRegistrationApiTests compose family.
+  Task 1.3 stays OPEN (frontend client half; the api/spec delta half was a verified no-op —
+  openspec/specs/api/spec.md carries no us query contract).
+- REVIEW (batch 1): PASS-WITH-NOTES. Major = D3 cast hole (shape regex admits calendar-invalid
+  dates -> ::date throws -> 500, violates "never errors"); design.md D3 hardened to the
+  zero-throw round-trip shape (loose regex + lenient to_date + to_char equality), fix
+  dispatched back to the implementer with 3 minor test pins (calendar-invalid pair, end-only
+  range, source meter parity). Task 1.3 = batch 2's client half (the api/spec half verified
+  no-op); frontend batch 2 running in parallel against the green wire shape.
+### Batch 2: frontend 14-field band (tasks 2.1–2.3)
+- DONE: commit 9360d00 (path-scoped 3 files); tsc 0 + 109/109; RED 9F (right reasons) -> GREEN
+- notes: brief said 8 new keys, actual 9 (agent verified vs DTO — correct); serializeOrderQuery
+  exported as test seam; beyond-brief = applySavedQuery shared normalization covering the
+  MOUNT-time default apply + roomId in SAVED_FILTER_KEYS (arrays would silently drop from
+  default searches otherwise) — reviewer ruling pending
+- backend review-fix commit b6a25d8 landed (constructed-date zero-throw + 3 pins, 114/0/0);
+  my to_date-lenient premise empirically WRONG on this server (to_date throws) — implementer
+  proved it and replaced with (YYYY-MM-01)::date + (day-1) construction + round-trip
+- residual: '0000-01-01'::date also throws (empirically probed) -> year-segment bound
+  `[1-9]\d{3}` micro-fix dispatched
+- year-0000 micro-fix LANDED: bbdaf64 (path-scoped 2 files +34/-22), RED fixture reproduced the
+  500 then GREEN 114/0/0; year segment bounded [1-9]\d{3} — the cast family is now fully
+  zero-throw (shape-bound digits only reach the arithmetic). Backend line COMPLETE: 866fd86 ->
+  b6a25d8 -> bbdaf64, all review findings addressed. Awaiting batch-2 reviewer verdict.
+- REVIEW (batch 2): PASS-WITH-NOTES. BLOCKER = PRE-EXISTING bug surfaced: keyword never entered
+  serializeOrderQuery -> rail quick-search dead on the real wire since 9ca86f4 (11-26); seam-level
+  tests masked it. Fix dispatch: keyword one-liner (RED-first wire-shape pin) + SAVED_FILTER_KEYS
+  gains the 3 new TEXT keys (reportDoc/hisApplyDoctor/hisApplyDept; range pairs stay excluded per
+  the applyTime* precedent) + 2 test gaps (no-placeholder scan; mount-branch array normalization).
+  Rulings: 9-keys correct (brief miscounted); export seam OK; beyond-brief helper both correct
+  AND necessary (old guard would drop arrays AND numeric scalars at mount).
+- review-fix LANDED: 77c8ad8 (keyword one-liner + 3 text keys into SAVED_FILTER_KEYS + placeholder
+  scan + mount-branch pin), tsc 0, 113/113. ALL 9 tasks' code work complete (1.3's api/spec half =
+  verified no-op; client half = 9360d00). Evidence on final SHAs: backend 114/0/0 @ bbdaf64,
+  frontend tsc 0 + 113/113 @ 77c8ad8 (agents' own gate runs; no ceremonial re-run per the
+  2026-11-26 ruling). Proceeding to the apply->verify gate.
+### Verify (us-order-query-extend-2) — L1/L2 done, L3 rerunning
+- L1: backend compile exit 0; lumen-web pnpm build exit 0 (logs under the change's logs/)
+- L2: 26/26 scenarios IMPLEMENTED (backend 12 + frontend 14; evidence pinned to current lines;
+  the two batch reviews' semantic walks + fresh line-number anchors)
+- L3 r1: frontend 2F/597P = the KNOWN popconfirm tooltip flake family (isolated 31/31 green);
+  backend 326P/1F = AuthDictItemsLookupTests asserting the OLD 登记号 — attributed to the
+  interleaved edc5881 rename commit (kernel token + V57 migration + 3 tests) MISSING that one
+  file; our lumen-us 114 all green
+- cross-change repair: fix(system) 238c1dc aligned the dict-by-id assertion to 检查号 (one line,
+  provenance comment, bypass direct-change) — committed OUTSIDE the verify workflow, suites
+  rerunning (r2) for the honest credential
+- L3 r2: backend exit 0 (full green after 238c1dc); frontend 2F/597P again but DIFFERENT victims
+  (exam-item popconfirm + the birthdate backfill ghost-residue) — four victims/three files across
+  two runs, ALL isolated-green (31/31, 113/113) = the named flake family, disposition per protocol
+- verify.md WRITTEN: overall PASS (backend 12/12 + frontend 14/14, L1 both PASS, the flake trail
+  + the 238c1dc attribution documented). Ready for /opsx:archive (batch-archive discipline).
+### ARCHIVED (2026-12-01): us-order-query-extend-2
+- gate: verify PASS + guard verifying->archived PASS + phase=archived pre-move; 9/9 tasks
+- sync: both deltas merged into the main specs (supersets validated 9/9 content checks, zero
+  delta headers, sync comments in); archive moved to changes/archive/2026-12-01-us-order-query-extend-2
+- auto-commit 1391fbd path-scoped (11 files: the archived change + the two main specs; zero
+  unrelated files — WorkstationChip/us-worklist-web/.baks untouched)
+- change lineage: 866fd86 b6a25d8 bbdaf64 (backend) + 9360d00 77c8ad8 (frontend) + 238c1dc (repair)
+
+## Change: us-worklist-web
+## Execution Mode: SDD
+## Started: 2026-11-30
+## Base: dev-US (shared dirty tree with us-order-query-extend-2 - commits path-scoped per ruling 2026-11-19)
+
+### Batch plan (execution order = 1 -> 3 -> 2 -> 4; 3 before 2 because the
+## router's lazy import needs the page file for the per-batch L1 gate)
+### Batch 1: lumen-us V58 menu seed + seed test (tasks 1.1-1.2) — backend
+- Status: Complete + Approved (commit: batch-1 path-scoped; review APPROVED, 2 Minors:
+  unused PAGE_COMPONENT removed + test-compile exit 0; .bak files exclusion noted)
+- Notes: known cross-impact pre-adjudicated in brief - UsMenuSeedTests exclusivity
+  assertion re-anchors from perms to component (V58 reuses us:order:list)
+
+### Batch 3: worklist page + page tests + console-shell `enter` verb (tasks 3.1-3.3) — web
+- Status: In progress (implementer dispatched 2026-11-30, parallel with batch 1 - zero file overlap)
+- Notes: console-shell ACTION_ICONS gains `enter` (ArrowRightOutlined) - the one
+  allowed existing-file change; scope recorded in proposal.md Impact
+
+### Batch 2: routes + mapping + /us/diagnosis placeholder (tasks 2.1-2.2) — web
+- Status: Pending (dispatches after batch 3 - lazy import dependency)
+
+### Batch 4: full build/tests + WHEN/THEN cross-check (tasks 4.1-4.2)
+- Status: Pending
+### 2c rewind event (2026-12-01, batch 3 mid-flight)
+- Trigger: the parallel session's landed work re-made the registration wide band
+  (2026-12-01 rulings: RCP auto-fill grid minmax(380px,1fr), default six-key field row,
+  restored 更多条件 toggle, IN-set multi-selects, 登记时间 owns the day default) AND
+  archived us-order-query-extend-2 (wire gained createTime pair + hisApply family +
+  truthful-empty report pair). The brief's morning-snapshot band idiom diverged from the
+  live registration band - the user's unify-styling ruling wins.
+- Resolution: spec delta + proposal + design amended (band grammar / field vocabulary /
+  default口径 anchor), contract hash refreshed (c6b55cc1...), batch-3 implementer resumed
+  in place with the realignment instruction. Phase stayed applying (amendment completed
+  within the turn; no scope change beyond following the live idiom).

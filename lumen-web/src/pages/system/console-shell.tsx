@@ -1,4 +1,5 @@
 import {
+  ArrowRightOutlined,
   CloseCircleOutlined,
   DeleteOutlined,
   EditOutlined,
@@ -216,6 +217,11 @@ const ACTION_ICONS = {
    * 已取消 status; the ×-circle is the ecosystem's cancel verb and mirrors the
    * landed status). NOT shared with 删除 verbs - those keep `remove`. */
   cancel: CloseCircleOutlined,
+  /** 诊断/进入工作台类动词 (us-worklist-web) - the arrow-right glyph reads as
+   * "go into": the US worklist row's 诊断 action navigates into the diagnosis
+   * workbench. Declared per the ConsoleAction invariant (non-edit verbs
+   * explicitly declare their icon - `edit` stays the only default). */
+  enter: ArrowRightOutlined,
 } as const
 
 /**

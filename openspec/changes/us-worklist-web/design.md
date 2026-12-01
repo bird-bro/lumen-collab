@@ -3,8 +3,9 @@
 ## Context
 
 - 登记页宽态已确立全部所需 idiom（今日刚落，用户点名对齐）：`qFieldStyle/qLabelStyle/thStyle`
-  （`token.fontSize` 表头、2026-11-30 居中裁决）、单行 flex-wrap 查询带（无「更多条件」）、
-  280 RangePicker / 180 输入 / small 控件密度、`chipsRow`（schip 多选 + 计数 + hue）、
+  （`token.fontSize` 表头、2026-11-30 居中裁决）、RCP auto-fill 栅格查询带（2026-12-01
+  裁决：默认六键字段行 + 更多条件折叠 extras、IN-set 多选、登记时间对接管日默认）、
+  small 控件密度、`chipsRow`（schip 多选 + 计数 + hue）、
   `us-otable`（sticky 表头 / ops 右钉 + 左阴影 / 注入式 hover 填充）、`ConsoleAction`
   icon-only、`ConsolePage` + `ConsolePagination` 壳、dict-1031 id-anchored chips。
 - 在途 `us-order-query-extend-2`（未归档）已把六状态机器模型 + status-counts 六状态零填充

@@ -3,6 +3,6 @@ phase: applying
 change: us-worklist-web
 execution_mode: SDD
 tasks_total: 9
-tasks_done: 0
+tasks_done: 5
 workflow_mode: full
-artifacts_hash: fc004405cbacee2bab5a187ac627d3418f722d79961bc7578ded3e7227c8beb6
+artifacts_hash: 920306b02cc918a25c3817bacf8618359fd45328f5c62004d4ed5772581cf3f9

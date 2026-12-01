@@ -14,27 +14,31 @@ us-worklist 原型评审结论）。诊断页自身的书写工作台是下一�
 - **新增 web 页面「诊断列表」**：路由 `us/worklist`（component key `us/worklist/index`），
   挂在 US 工作站 W 节点下，`us:order:list` 可见。页面 = 状态 chips（六状态 多选叠加 +
   statusCounts 计数，标签/颜色走 dict 1031 id-anchored lookup——us-order-query-extend-2
-  确立的在途约定，本页跟随不另起）+ 登记页宽态同款查询行（检查时间 280 RangePicker /
-  检查室 / 检查号 / 影像号 / 就诊卡号 / 患者姓名 / 来源 / 检查项目 + 查询/重置，单行
-  flex-wrap、无「更多条件」开关）+ 我的查询（search-filters API，PAGE_KEY `us/worklist`）+
-  `us-otable` 宽表（患者复合列 / 状态胶囊 / 操作列固定右缘）+ ConsolePagination。
+  确立的约定，本页跟随不另起）+ **登记页宽态现行查询带**（2026-12-01 裁决后的 RCP
+  auto-fill 栅格 `minmax(380px,1fr)`：默认六键字段行 登记时间·检查室·检查号·患者姓名·
+  就诊卡号·患者来源 + 查询/重置占下一空格 + 我的查询右钉；检查时间·检查项目·申请时间·
+  申请医生·申请科室·报告医生·报告时间 藏「更多条件」默认折叠，检查室/患者来源为 IN-set
+  多选，报告对沿用 truthful-empty 语义——与登记带同词表、全字段有活参数）+ 我的查询
+  （search-filters API，PAGE_KEY `us/worklist`，保存载荷含日期对）+ `us-otable` 宽表
+  （患者复合列 / 状态胶囊 / 操作列固定右缘）+ ConsolePagination。
 - **操作列 = RCP 同款 icon-only**（用户裁决 2026-11-30）：`ConsoleAction` 壳层，icon +
   Tooltip，无文字标签。本提案唯一的行动作 = **诊断**（进 `/us/diagnosis` 占位路由）；
   打印预览 / 解锁 / 呼叫 不在本提案（报告内核 / 抢占锁 / 叫号域未立——报告内核提案时加，
   原型已记位）。
 - **`/us/diagnosis` 占位路由**：router 内联占位（诊断工作台建设中），供诊断动作导航；
   诊断工作台提案会整体替换它。
-- **默认查询口径**（原型拍板 ③ 建议值）：今日 + 已登记（REGISTERED）chip 默认选中；
+- **默认查询口径**（原型拍板 ③ 建议值，随 2026-12-01 日锚裁决适配）：今日（登记时间对，
+  日查询即 create_time）+ 已登记（REGISTERED）chip 默认选中；检查时间锚空置在更多条件里；
   诊断中/已完成/已打印核对走 chips 叠加或我的查询方案。
 - **lumen-us V58 菜单种子**（V3 先例形态，跨 schema 写 system.menu_info；版本号接 us
   台账现役 V57 之后——V 号必须单调，插队号会触发 out-of-order 拒迁移）：C 页
   「诊断列表」path `worklist`、component `us/worklist/index`、perms `us:order:list`
   （复用现有权限族，**无新 API 契约、无新 F 按钮**）、sort 2；admin auto-grant +
   W 祖先 carry-over。
-- 线上参数只用现有 `UsOrderPageQuery`（status IN / applyTime 锚 / accessionNo / patientId /
-  cardNo / patientName / patientSource / examItemName / roomId）——登记页注释里挂起的
-  六个查询字段（登记时间/报告医生/报告时间/申请时间/申请医生/申请科室）继续不上线，
-  等未来的 us-order-query 提案，本页不放死输入。
+- 线上参数只用现役 `UsOrderPageQuery`（us-order-query-extend-2 已归档扩容后的全字段：
+  status/roomId/patientSource 三个 IN-set 数组、createTime 对、applyTime 锚、accessionNo/
+  patientId/cardNo/patientName/examItemName、hisApply* 三元组、报告对 truthful-empty）——
+  带上字段与登记带同词表，全部有活参数，无死输入。
 
 ## Capabilities
 

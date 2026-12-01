@@ -1,0 +1,1144 @@
+import {
+  Button,
+  DatePicker,
+  Input,
+  Modal,
+  Popover,
+  Select,
+  Tag,
+  message,
+  theme,
+} from 'antd'
+import {
+  CheckOutlined,
+  DownOutlined,
+  SaveOutlined,
+  SearchOutlined,
+  StarOutlined,
+  UndoOutlined,
+  UpOutlined,
+} from '@ant-design/icons'
+import dayjs, { Dayjs } from 'dayjs'
+import { useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { listStationRooms, pageOrders, statusCounts } from '@/api/us-orders'
+import type { StationRoomRow, UsOrderStatus, UsOrderView } from '@/api/us-orders'
+import type { DictItem } from '@/api/types'
+import { ApiError } from '@/api/client'
+import {
+  createFilter,
+  deleteFilter,
+  listFilters,
+  setDefaultFilter,
+} from '@/api/search-filters'
+import type { SearchFilterView } from '@/api/search-filters'
+import { ConsoleAction, ConsolePage, ConsolePagination } from '@/pages/system/console-shell'
+import {
+  dictItemsById,
+  GENDER_DICT_ID,
+  PATIENT_SOURCE_DICT_ID,
+  resolveDictLabel,
+  usOrderStatusFallbackLabels,
+  usOrderStatusLabels,
+  type UsOrderStatusLabel,
+} from '@/utils/dict-items'
+
+/**
+ * US 工作站诊断列表页 (us-worklist-web tasks 3.1-3.3; spec delta `web-us-station`
+ * § Worklist Page — the station's second promoted page): the status chips row +
+ * the ONE always-visible white query band mirroring the registration wide band's
+ * CURRENT grammar (the 2026-12-01 rulings, post-us-order-query-extend-2 — this
+ * page rides the LIVE idiom, never a snapshot of it): one RCP-style responsive
+ * field grid (`repeat(auto-fill, minmax(380px, 1fr))`) where the fields AND the
+ * 查询/重置 action cell share the grid, the default six key fields visible and
+ * the extras behind the restored 更多条件 toggle (collapsed by default), + the
+ * wide `us-otable` (sticky header / pinned-right ops / row hover fill) + the
+ * shared ConsolePagination. The UI authority is docs/prototypes/us-worklist.html
+ * AS CORRECTED by the user rulings 2026-11-30: the ops column is ICON-ONLY
+ * (`ConsoleAction`, glyph + Tooltip) and every style value mirrors the
+ * registration wide-state idiom (this page is the registration idiom's mirror
+ * implementation, NOT a shared-component extraction — design D5: the 4000+ line
+ * registration page is a frozen surface, small pure logic repeats rather than
+ * lifts). Every rendered field rides a LIVE wire param — 影像号 stays OFF the
+ * band (the 2026-12-01 row ruling) and the report-domain verbs (报告预览/打印、
+ * 解锁、呼叫) never render as dead buttons (they re-enter with their proposals;
+ * the report PAIR rides the params as a truthful-empty filter, the registration
+ * band's semantics).
+ *
+ * Against the REAL `/api/v1/us/**` backend (no mock layer - ruling 2026-11-05).
+ */
+
+/** The SIX machine statuses (the dict-1031 chips multi-select; the same enum
+ * family the registration surface watches — registration-order-status-dict). */
+const WORKLIST_STATUSES: UsOrderStatus[] = ['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS', 'COMPLETED', 'PRINTED', 'CANCELLED']
+/** The worklist default (拍板 ③ adapted to the 2026-12-01 day-anchor ruling): the
+ * reception view — TODAY's 登记时间 range with the 已登记 chip active; the day
+ * query IS create_time, the 登记时间 pair owns the shared-date default exactly as
+ * the registration band does; the 检查时间 anchor rides EMPTY. Wider scopes ride
+ * the chips, the extras toggle and the saved queries. */
+const DEFAULT_STATUS_FILTER: UsOrderStatus[] = ['REGISTERED']
+
+/** The saved-search page key (the 我的查询 shared search-filters API). */
+const PAGE_KEY = 'us/worklist'
+/** The saved-search keys: the band's text + IN-set fields AND the four range
+ * pairs. The registration desk excludes the range pairs because its day default
+ * rides the EXTERNAL datenav state — this band owns the page's day query (the
+ * 2026-12-01 ruling: 登记时间 pair = the shared-date default), so a saved
+ * payload must reproduce the window. `status` stays OUTSIDE the list (the
+ * registration precedent): the chips own it, neither the band reset nor a saved
+ * apply touches it. */
+const SAVED_FILTER_KEYS = [
+  'accessionNo',
+  'patientName',
+  'patientSource',
+  'cardNo',
+  'examItemName',
+  'roomId',
+  'reportDoc',
+  'hisApplyDoctor',
+  'hisApplyDept',
+  'createTimeStart',
+  'createTimeEnd',
+  'applyTimeStart',
+  'applyTimeEnd',
+  'reportTimeStart',
+  'reportTimeEnd',
+  'hisApplyTimeStart',
+  'hisApplyTimeEnd',
+] as const
+/** The IN-set keys (us-order-query-extend-2): saved-search values ride ARRAYS;
+ * legacy scalar rows normalize on restore (below). */
+const MULTI_FILTER_KEYS: ReadonlySet<string> = new Set(['roomId', 'patientSource'])
+
+interface WorklistFilters {
+  /** The status IN-set (the chips multi-select; empty = 不过滤). */
+  status: UsOrderStatus[]
+  /** 检查室 IN-set (multi-select): empty = 全部. */
+  roomId: number[]
+  /** 检查号 contains. */
+  accessionNo: string
+  /** 患者姓名 contains (jsonb 快照 name). */
+  patientName: string
+  /** 就诊卡号 exact (jsonb 快照 cardNo). */
+  cardNo: string
+  /** 患者来源 IN-set (multi-select): empty = 全部. */
+  patientSource: string[]
+  /** 检查项目 contains (the extras toggle). */
+  examItemName: string
+  /** 登记时间 range (bounds create_time) — the band's lead pair, the DEFAULT
+   * bounds today 00:00:00~23:59:59 (the day query IS create-time). */
+  createTimeStart: string
+  createTimeEnd: string
+  /** 检查时间 anchor (COALESCE(booking_time, create_time)) — rides EMPTY until
+   * the operator sets it (the extras toggle). */
+  applyTimeStart: string
+  applyTimeEnd: string
+  /** 报告医生 contains filter (the truthful-empty placeholder — any report
+   * condition honestly matches 0 rows until the report workflow lands). */
+  reportDoc: string
+  /** 报告时间 range (the truthful-empty placeholder pair). */
+  reportTimeStart: string
+  reportTimeEnd: string
+  /** 申请时间 range (ext apply_time date-level cast server-side; the `hisApply*`
+   * family — `applyTime*` stays the 检查时间 anchor). */
+  hisApplyTimeStart: string
+  hisApplyTimeEnd: string
+  /** 申请医生 contains filter (ext.apply_doctor, HIS free text). */
+  hisApplyDoctor: string
+  /** 申请科室 contains filter (ext.apply_dept, HIS free text). */
+  hisApplyDept: string
+}
+
+/** The default query state, re-derived per call (a midnight rollover never
+ * serves stale anchors — the registration presets' per-render rule): the
+ * 登记时间 pair carries the today default; the 检查时间 anchor rides empty. */
+const defaultFilters = (): WorklistFilters => ({
+  status: [...DEFAULT_STATUS_FILTER],
+  roomId: [],
+  accessionNo: '',
+  patientName: '',
+  cardNo: '',
+  patientSource: [],
+  examItemName: '',
+  createTimeStart: dayjs().format('YYYY-MM-DD 00:00:00'),
+  createTimeEnd: dayjs().format('YYYY-MM-DD 23:59:59'),
+  applyTimeStart: '',
+  applyTimeEnd: '',
+  reportDoc: '',
+  reportTimeStart: '',
+  reportTimeEnd: '',
+  hisApplyTimeStart: '',
+  hisApplyTimeEnd: '',
+  hisApplyDoctor: '',
+  hisApplyDept: '',
+})
+
+/** The saved-search JSON value → the typed filter value: IN-set keys carry arrays
+ * (a legacy scalar wraps into a one-element array; null/'' degrades to the empty
+ * set), the text keys stay strings. (The registration helper's mirror — D5.) */
+function savedFilterValue<K extends keyof WorklistFilters>(key: K, raw: unknown): WorklistFilters[K] {
+  if (MULTI_FILTER_KEYS.has(key)) {
+    if (Array.isArray(raw)) return raw as WorklistFilters[K]
+    return (raw != null && raw !== '' ? [raw] : []) as WorklistFilters[K]
+  }
+  return (typeof raw === 'string' ? raw : '') as WorklistFilters[K]
+}
+
+/** The saved-search query → the next filters state: every SAVED_FILTER_KEYS
+ * entry normalizes through savedFilterValue. onlyPresent=true keeps absent/empty
+ * keys untouched (the mount default's merge semantics), false resets them to the
+ * normalized defaults (the explicit apply's full-replace); keys outside the list
+ * (status) always stay. (The registration helper's mirror — D5.) */
+function applySavedQuery(target: WorklistFilters, query: Record<string, unknown>, onlyPresent: boolean): WorklistFilters {
+  const restored: WorklistFilters = { ...target }
+  const bridge = restored as unknown as Record<string, unknown>
+  for (const key of SAVED_FILTER_KEYS) {
+    const value = savedFilterValue(key, query[key])
+    if (!onlyPresent || (Array.isArray(value) ? value.length > 0 : value)) bridge[key] = value
+  }
+  return restored
+}
+
+/** The row timestamps format defensively through dayjs (the registration's
+ * module-scope bridge — the VO mixes @JsonFormat strings with epoch numbers;
+ * null/absent renders the em dash). */
+const formatStamp = (value?: string | number | null, fmt = 'HH:mm') => {
+  if (value == null || value === '') return '—'
+  const d = dayjs(value)
+  return d.isValid() ? d.format(fmt) : '—'
+}
+
+/** The status pill colors from the DB-configured hue (the dict-1031 tag) through
+ * the design-token map — never ad-hoc hex; an unknown/absent tag degrades to the
+ * neutral fills. (The registration helper's mirror — D5.) */
+function hueChipColors(hue: string | null | undefined, token: {
+  colorPrimaryBg: string; colorPrimary: string; colorSuccessBg: string; colorSuccess: string;
+  colorWarningBg: string; colorWarning: string; colorErrorBg: string; colorError: string;
+  colorFillSecondary: string; colorTextTertiary: string;
+}) {
+  if (hue === 'blue') return { background: token.colorPrimaryBg, color: token.colorPrimary }
+  if (hue === 'green') return { background: token.colorSuccessBg, color: token.colorSuccess }
+  if (hue === 'amber') return { background: token.colorWarningBg, color: token.colorWarning }
+  if (hue === 'red') return { background: token.colorErrorBg, color: token.colorError }
+  return { background: token.colorFillSecondary, color: token.colorTextTertiary }
+}
+
+/** The nine fixed worklist columns (design D6 — no column-set popover in v1; the
+ * registration's drag reorder reuses here through a future proposal if asked).
+ * The ops column stays OUT of this list (pinned last in the table markup, the
+ * registration grammar). */
+const WORKLIST_COLUMNS: { key: string; label: string; head?: React.CSSProperties }[] = [
+  { key: 'patient', label: '患者信息', head: { minWidth: 150 } },
+  { key: 'items', label: '检查项目', head: { minWidth: 120 } },
+  { key: 'accessionNo', label: '检查号', head: { minWidth: 110 } },
+  { key: 'examRoom', label: '检查室', head: { minWidth: 90 } },
+  { key: 'source', label: '来源', head: { minWidth: 70 } },
+  { key: 'createTime', label: '登记时间', head: { minWidth: 118 } },
+  { key: 'diagDoc', label: '诊断医生', head: { minWidth: 70 } },
+  { key: 'status', label: '状态', head: { minWidth: 78 } },
+]
+
+/** The value-keyed dict projection for string-token selects (value = label = the
+ * dict text). (The registration helper's mirror — D5.) */
+const valueKeyedOptions = (dictItems: DictItem[]) =>
+  dictItems
+    .filter((item) => item.value)
+    .map((item) => ({ value: item.value as string, label: item.value as string }))
+
+export default function UsWorklistPage() {
+  const { token } = theme.useToken()
+  const navigate = useNavigate()
+  const [messageApi, contextHolder] = message.useMessage()
+
+  // us-wide-band-collapse-web: the band's extras layer (检查时间 → 申请科室)
+  // collapses by default — the restored D2 伸展 (2026-12-01 ruling supersedes the
+  // 2026-11-30 always-visible single row)
+  const [extrasOpen, setExtrasOpen] = useState(false)
+  // The status labels + colors (dict-1031 through the session resolver): the
+  // state SEEDS with the bridge fallback so the chips render before the wire
+  // lands and survive a dict failure (the registration's display-vocabulary
+  // deviation — never blocks, never blanks).
+  const [statusLabels, setStatusLabels] = useState<UsOrderStatusLabel[]>(usOrderStatusFallbackLabels())
+  // the dict-driven vocabularies: 性别 1004 (the patient cell's 性别 label) and
+  // 患者来源 1023 (the 患者来源 multi-select) — ID-ANCHORED per the
+  // dict-lookup-by-id ruling 2026-11-19; a failed fetch degrades to an empty set
+  // + one error message, never blocking the page.
+  const [genderItems, setGenderItems] = useState<DictItem[]>([])
+  const [patientSourceItems, setPatientSourceItems] = useState<DictItem[]>([])
+  // the exam-room directory (the 检查室 multi-select's data source; the load
+  // runs ONCE on mount, a 403 degrades to the honest empty options + the
+  // notFoundContent flip — the field itself stays live, never a dead input)
+  const [stationRooms, setStationRooms] = useState<StationRoomRow[]>([])
+  const [roomsFailed, setRoomsFailed] = useState(false)
+
+  const [filters, setFilters] = useState<WorklistFilters>(defaultFilters)
+  const [counts, setCounts] = useState<Record<UsOrderStatus, number> | null>(null)
+  const [rows, setRows] = useState<UsOrderView[]>([])
+  const [total, setTotal] = useState(0)
+  const [pageNum, setPageNum] = useState(1)
+  const [pageSize] = useState(20)
+  const [loading, setLoading] = useState(false)
+
+  // the 我的查询 state (the registration batch-4 popover idiom): the saved list +
+  // the save dialog; the mount prefetch also applies the default saved filter
+  // (present keys only — the today defaults survive an absent key)
+  const [savedFilters, setSavedFilters] = useState<SearchFilterView[]>([])
+  const [myQueriesOpen, setMyQueriesOpen] = useState(false)
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false)
+  const [saveName, setSaveName] = useState('')
+
+  // ── the status helpers (the registration chip idiom's mirror) ──────────────
+  const statusHue = (status: UsOrderStatus) =>
+    statusLabels.find((l) => l.status === status)?.hue ?? null
+  const statusLabel = (status: UsOrderStatus) =>
+    statusLabels.find((l) => l.status === status)?.label ?? status
+
+  const toggleStatus = (status: UsOrderStatus) => {
+    setFilters((prev) => ({
+      ...prev,
+      status: prev.status.includes(status)
+        ? prev.status.filter((item) => item !== status)
+        : [...prev.status, status],
+    }))
+  }
+
+  const rowItemsText = (row: UsOrderView) => (row.examItems ?? []).map((item) => item.itemName).join('、')
+
+  // ── the shared wide-table styles (the registration idiom's mirror) ─────────
+  const line = token.colorBorderSecondary
+  const bandSurface: React.CSSProperties = {
+    background: token.colorBgContainer,
+    border: `1px solid ${line}`,
+    borderRadius: 10,
+    boxShadow: token.boxShadowSecondary,
+  }
+  // the chips = the prototype's .schip pill + the checkbox glyph (user ruling
+  // 2026-11-26) + the roomy monospace count; the hue tints the selected state.
+  const schipStyle = (active: boolean, hue: string | null) => {
+    const pair = hueChipColors(hue, token)
+    return {
+      display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px',
+      borderRadius: 999, cursor: 'pointer', userSelect: 'none' as const,
+      fontSize: token.fontSize,
+      lineHeight: 1.2, whiteSpace: 'nowrap' as const,
+      border: `1px solid ${active ? pair.color : token.colorBorder}`,
+      background: active ? pair.background : token.colorBgContainer,
+      color: active ? pair.color : token.colorTextSecondary,
+    }
+  }
+  const chipCheckStyle = (active: boolean, hue: string | null) => {
+    const pair = hueChipColors(hue, token)
+    return {
+      width: 14, height: 14, flex: '0 0 auto', borderRadius: 3,
+      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+      border: `1px solid ${active ? pair.color : token.colorBorder}`,
+      background: active ? pair.color : token.colorBgContainer,
+      color: token.colorBgContainer, fontSize: 10, lineHeight: 1,
+    }
+  }
+  // the band's field chrome (D2): the label span + the nowrap label+control
+  // wrapper (the prototype's .lb/.qf). User ruling 2026-11-30: labels ride
+  // token.fontSize so the band's labels and the table headers match exactly;
+  // the uniform-grid chrome pins the label at a 4-char width (4em — em tracks
+  // the token) so every control starts at the same offset; each field span is a
+  // grid item of the auto-fill band grid — a viewport-driven wrap snaps to
+  // column edges (never the ragged flex flow).
+  const qLabelStyle: React.CSSProperties = { flex: 'none', width: '4em', fontSize: token.fontSize, color: token.colorTextSecondary, whiteSpace: 'nowrap' }
+  const qFieldStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }
+  const thStyle: React.CSSProperties = {
+    textAlign: 'left', fontWeight: 500, color: token.colorTextSecondary,
+    fontSize: token.fontSize,
+    background: token.colorFillQuaternary, borderBottom: `1px solid ${line}`, padding: '6px 8px', whiteSpace: 'nowrap',
+  }
+  const tdStyle: React.CSSProperties = {
+    borderBottom: `1px solid ${token.colorFillSecondary}`, padding: '9px 8px', verticalAlign: 'middle',
+  }
+  // the sticky wide-head cells ride an OPAQUE composite backdrop — the bare
+  // colorFillQuaternary is translucent and scrolled rows bleed through a pinned
+  // cell (the registration's fix round 1).
+  const stickyHeadStyle: React.CSSProperties = {
+    position: 'sticky', top: 0, zIndex: 2,
+    backgroundImage: `linear-gradient(${token.colorFillQuaternary}, ${token.colorFillQuaternary})`,
+    backgroundColor: token.colorBgContainer,
+  }
+  // the pinned ops BODY cells: the row's own solid background family + the left
+  // shadow divider (the registration batch-7 D8 idiom).
+  const stickyBodyStyle: React.CSSProperties = {
+    position: 'sticky', right: 0,
+    backgroundImage: `linear-gradient(${token.colorBgContainer}, ${token.colorBgContainer})`,
+    backgroundColor: token.colorBgContainer,
+  }
+  const opsPinShadow = `-1px 0 0 ${line}`
+
+  const emgChip = (
+    <span role="img" aria-label="急诊" style={{ flex: 'none', padding: '0 6px', lineHeight: '20px', borderRadius: 3, background: token.colorErrorBg, color: token.colorError, fontWeight: 600, fontSize: 14 }}>
+      急
+    </span>
+  )
+  // the visit source renders as PLAIN tertiary text (no background chip — the
+  // 2026-11-26 ruling); the fill stays reserved for the status chip.
+  const sourceTag = (source: string | null | undefined) =>
+    source ? <span style={{ color: token.colorTextTertiary }}>{source}</span> : null
+
+  const statusChip = (row: UsOrderView) => (
+    <span
+      data-status-hue={statusHue(row.status)}
+      style={{
+        display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 8px',
+        borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 500,
+        ...hueChipColors(statusHue(row.status), token),
+      }}
+    >
+      {statusLabel(row.status)}
+    </span>
+  )
+
+  // the per-key cell base style keyed by column (the registration D3 grammar)
+  const wideCellStyle = (key: string): React.CSSProperties => {
+    switch (key) {
+      case 'items':
+      case 'diagDoc':
+        return { ...tdStyle, color: token.colorTextSecondary }
+      case 'accessionNo':
+      case 'createTime':
+        return { ...tdStyle, fontFamily: 'monospace', color: token.colorTextSecondary }
+      default:
+        return tdStyle
+    }
+  }
+
+  // the per-key cell content: the two-line patient cell (the established
+  // wide-table anatomy), the capped text cells, the audit timestamp
+  const wideCellContent = (row: UsOrderView, key: string): ReactNode => {
+    const snap = row.patientSnapshot
+    switch (key) {
+      case 'patient': {
+        // line 1 = 姓名 + 性别·年龄; a 占位 snapshot (name null) renders the
+        // dimmed 无名氏 + the dashed tag. line 2 = 就诊卡号·来源 (mono tertiary)
+        // + the 急 red chip when the live emergency flag rides the row.
+        const genderAge = [
+          snap?.gender != null ? resolveDictLabel(genderItems, snap.gender) : '',
+          snap?.age ?? '',
+        ].filter(Boolean).join(' · ')
+        const placeholder = snap?.name == null
+        const line2 = (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, fontFamily: 'monospace', marginTop: 2 }}>
+            {snap?.cardNo ? <span>{snap.cardNo}</span> : null}
+            {sourceTag(snap?.patientSource)}
+            {row.emgFlag === 1 && emgChip}
+          </div>
+        )
+        return (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+              <span style={{ fontWeight: 600, ...(placeholder ? { color: token.colorTextTertiary } : {}) }}>
+                {snap?.name ?? '无名氏'}
+              </span>
+              {placeholder && (
+                <span style={{ fontSize: 12, padding: '0 6px', lineHeight: '18px', borderRadius: 3, border: `1px dashed ${token.colorBorder}`, color: token.colorTextTertiary, background: token.colorBgContainer }}>
+                  占位
+                </span>
+              )}
+              {genderAge && <span style={{ color: token.colorTextTertiary }}>{genderAge}</span>}
+            </div>
+            {line2}
+          </>
+        )
+      }
+      case 'items':
+        return (
+          <span
+            style={{ display: 'inline-block', maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+            title={rowItemsText(row) || undefined}
+          >
+            {rowItemsText(row) || '—'}
+          </span>
+        )
+      case 'examRoom':
+        return (
+          <span style={{ display: 'inline-block', maxWidth: 88, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.roomName ?? undefined}>
+            {row.roomName ?? '—'}
+          </span>
+        )
+      case 'source':
+        // the snapshot's 来源 rides tertiary text; an absent source renders the
+        // em dash (never a blank cell)
+        return snap?.patientSource ? sourceTag(snap.patientSource) : '—'
+      case 'accessionNo':
+        return row.accessionNo
+      case 'createTime':
+        // 登记时间 = the audit create_time stamp
+        return formatStamp(row.createTime, 'YYYY-MM-DD HH:mm')
+      case 'diagDoc':
+        // 恒 '—' — the report domain is NOT BUILT yet: no order carries a report
+        // doctor, so this column renders the REAL empty state (never fabricated
+        // data). The report-kernel proposal swaps this cell's source; the column
+        // structure stays.
+        return '—'
+      case 'status':
+        return statusChip(row)
+      default:
+        return null
+    }
+  }
+
+  // ── the query-band wiring (the registration D1 idiom's mirror) ─────────────
+  // the band pickers derive from the SAME filter fields the query reads — no
+  // parallel range state can drift (重置 restores the defaults).
+  // D1's preset group (prototype §贰③): re-derived per render so a midnight
+  // rollover never serves stale anchors.
+  const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
+    { label: '今天', value: [dayjs(), dayjs()] },
+    { label: '昨天', value: [dayjs().subtract(1, 'day'), dayjs().subtract(1, 'day')] },
+    { label: '近7天', value: [dayjs().subtract(6, 'day'), dayjs()] },
+    { label: '近30天', value: [dayjs().subtract(29, 'day'), dayjs()] },
+  ]
+  // the 检查时间 anchor range (the extras toggle): the backend anchors
+  // COALESCE(booking_time, create_time) behind the SAME applyTimeStart/End
+  // params — the frontend completes the full-day bounds and never sends the
+  // predicate. The anchor YIELDS the shared-date default to 登记时间 and rides
+  // EMPTY until the operator sets it; the presets stay for the manual sweep.
+  const applyRangeValue: [Dayjs, Dayjs] | null =
+    filters.applyTimeStart && filters.applyTimeEnd
+      ? [dayjs(filters.applyTimeStart), dayjs(filters.applyTimeEnd)]
+      : null
+  // D1: the anchor range completes FULL-DAY bounds into the applyTimeStart/End
+  // filter fields (the param names never change). A cleared value empties the
+  // pair (不过滤).
+  const onApplyRangeChange = (values: [Dayjs | null, Dayjs | null] | null) => {
+    const start = values?.[0]
+    const end = values?.[1]
+    if (start && end) {
+      setFilters((prev) => ({
+        ...prev,
+        applyTimeStart: start.format('YYYY-MM-DD 00:00:00'),
+        applyTimeEnd: end.format('YYYY-MM-DD 23:59:59'),
+      }))
+    } else {
+      setFilters((prev) => ({ ...prev, applyTimeStart: '', applyTimeEnd: '' }))
+    }
+  }
+  // the NON-anchor range pairs (登记时间/报告时间/申请时间) complete the SAME
+  // full-day bounds, parameterized over the filter keys — but carry NO hidden
+  // default: the 登记时间 pair's today default LIVES in the filters state (the
+  // band owns the page's day query — no external datenav to fall back to), so a
+  // user-clear is an honest 不过滤 and 重置 restores the default bounds.
+  const onFilterRangeChange =
+    (startKey: 'createTimeStart' | 'reportTimeStart' | 'hisApplyTimeStart', endKey: 'createTimeEnd' | 'reportTimeEnd' | 'hisApplyTimeEnd') =>
+    (values: [Dayjs | null, Dayjs | null] | null) => {
+      const start = values?.[0]
+      const end = values?.[1]
+      if (start && end) {
+        setFilters((prev) => ({
+          ...prev,
+          [startKey]: start.format('YYYY-MM-DD 00:00:00'),
+          [endKey]: end.format('YYYY-MM-DD 23:59:59'),
+        }))
+      } else {
+        setFilters((prev) => ({ ...prev, [startKey]: '', [endKey]: '' }))
+      }
+    }
+  // the non-anchor pickers derive from the SAME filter fields (the D1 no-drift
+  // rule); the 登记时间 pair DISPLAYS its today default straight from the state.
+  const filterRangeValue = (start: string, end: string): [Dayjs, Dayjs] | null =>
+    start && end ? [dayjs(start), dayjs(end)] : null
+  const createTimeRangeValue = filterRangeValue(filters.createTimeStart, filters.createTimeEnd)
+  const reportTimeRangeValue = filterRangeValue(filters.reportTimeStart, filters.reportTimeEnd)
+  const hisApplyTimeRangeValue = filterRangeValue(filters.hisApplyTimeStart, filters.hisApplyTimeEnd)
+
+  // ── the wire (pageOrders + statusCounts ride the SAME filter state) ────────
+  const load = useCallback(
+    async (page: { pageNum: number; pageSize: number }) => {
+      setLoading(true)
+      try {
+        const result = await pageOrders({
+          pageNum: page.pageNum,
+          pageSize: page.pageSize,
+          status: filters.status,
+          roomId: filters.roomId,
+          accessionNo: filters.accessionNo,
+          patientName: filters.patientName,
+          patientSource: filters.patientSource,
+          cardNo: filters.cardNo,
+          examItemName: filters.examItemName,
+          // the IN-set arrays ride raw — the serializer drops an empty set (不过滤)
+          // 2026-12-01 ruling: the 登记时间 pair (the band's lead, default today)
+          // bounds create time; the anchor pair rides raw (empty = 不过滤)
+          createTimeStart: filters.createTimeStart,
+          createTimeEnd: filters.createTimeEnd,
+          applyTimeStart: filters.applyTimeStart,
+          applyTimeEnd: filters.applyTimeEnd,
+          reportDoc: filters.reportDoc,
+          reportTimeStart: filters.reportTimeStart,
+          reportTimeEnd: filters.reportTimeEnd,
+          hisApplyTimeStart: filters.hisApplyTimeStart,
+          hisApplyTimeEnd: filters.hisApplyTimeEnd,
+          hisApplyDoctor: filters.hisApplyDoctor,
+          hisApplyDept: filters.hisApplyDept,
+        })
+        setRows(result.records)
+        setTotal(result.total)
+      } catch (error) {
+        messageApi.error(error instanceof ApiError ? error.msg : '诊断列表加载失败')
+      } finally {
+        setLoading(false)
+      }
+    },
+    [filters, messageApi],
+  )
+
+  const loadCounts = useCallback(async () => {
+    try {
+      // the meter parity: the SAME composed conditions the page query sends (no
+      // status filter — the meter IS per-status), so the chips narrow identically
+      // with the list (the registration loadCounts idiom).
+      setCounts(await statusCounts({
+        roomId: filters.roomId,
+        accessionNo: filters.accessionNo,
+        patientName: filters.patientName,
+        patientSource: filters.patientSource,
+        cardNo: filters.cardNo,
+        examItemName: filters.examItemName,
+        createTimeStart: filters.createTimeStart,
+        createTimeEnd: filters.createTimeEnd,
+        applyTimeStart: filters.applyTimeStart,
+        applyTimeEnd: filters.applyTimeEnd,
+        reportDoc: filters.reportDoc,
+        reportTimeStart: filters.reportTimeStart,
+        reportTimeEnd: filters.reportTimeEnd,
+        hisApplyTimeStart: filters.hisApplyTimeStart,
+        hisApplyTimeEnd: filters.hisApplyTimeEnd,
+        hisApplyDoctor: filters.hisApplyDoctor,
+        hisApplyDept: filters.hisApplyDept,
+      }))
+    } catch {
+      setCounts(null)
+    }
+  }, [filters])
+
+  useEffect(() => {
+    void load({ pageNum, pageSize })
+    void loadCounts()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageNum, pageSize, filters])
+
+  const refreshAll = useCallback(() => {
+    void load({ pageNum, pageSize })
+    void loadCounts()
+  }, [load, loadCounts])
+
+  // the exam-room directory load: ONCE on mount; failure = empty options + the
+  // notFoundContent flip (the field stays live — a 403 must never dead-input the
+  // band, the registration rooms-effect precedent).
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      try {
+        const rooms = await listStationRooms()
+        if (cancelled) return
+        setStationRooms(Array.isArray(rooms) ? rooms : [])
+        setRoomsFailed(false)
+      } catch {
+        if (cancelled) return
+        setStationRooms([])
+        setRoomsFailed(true)
+        messageApi.error('检查室目录加载失败')
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // the status vocabulary (dict 1031, id-anchored): a failed fetch keeps the
+  // bridge fallback meter + one error message (never blocks the page).
+  useEffect(() => {
+    let alive = true
+    void usOrderStatusLabels()
+      .then((labels) => {
+        if (alive) setStatusLabels(labels)
+      })
+      .catch((error: unknown) => {
+        if (!alive) return
+        messageApi.error(error instanceof ApiError ? error.msg : '状态字典加载失败')
+      })
+    return () => {
+      alive = false
+    }
+  }, [messageApi])
+
+  // the gender + patient-source vocabularies (1004 / 1023, id-anchored)
+  useEffect(() => {
+    let alive = true
+    void dictItemsById(GENDER_DICT_ID)
+      .then((items) => {
+        if (alive) setGenderItems(items)
+      })
+      .catch((error: unknown) => {
+        if (alive) messageApi.error(error instanceof ApiError ? error.msg : '性别字典加载失败')
+      })
+    void dictItemsById(PATIENT_SOURCE_DICT_ID)
+      .then((items) => {
+        if (alive) setPatientSourceItems(items)
+      })
+      .catch((error: unknown) => {
+        if (alive) messageApi.error(error instanceof ApiError ? error.msg : '患者来源字典加载失败')
+      })
+    return () => {
+      alive = false
+    }
+  }, [messageApi])
+
+  // the saved searches (拍板 07-A): the mount prefetch applies the default filter
+  // (present keys only — the today defaults survive an absent key)
+  useEffect(() => {
+    let alive = true
+    void (async () => {
+      try {
+        const list = await listFilters(PAGE_KEY)
+        if (!alive) return
+        setSavedFilters(list)
+        const myDefault = list.find((item) => item.isDefault)
+        if (myDefault?.query) {
+          setFilters((prev) => applySavedQuery(prev, myDefault.query, true))
+        }
+      } catch {
+        if (alive) setSavedFilters([])
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // the band reset restores the DEFAULT query state (the today 登记时间 bounds +
+  // the empty fields, the registration band-reset's full key list); the chips
+  // own the status IN-set — a reset never touches them (the registration
+  // precedent: the chip row sits OUTSIDE the reset field list).
+  const resetFilters = () => {
+    setFilters((prev) => ({ ...defaultFilters(), status: prev.status }))
+  }
+
+  const saveCurrentSearch = async () => {
+    const name = saveName.trim()
+    if (!name) {
+      messageApi.warning('请填写筛选项名称')
+      return
+    }
+    try {
+      // the IN-set keys persist their ARRAYS natively (the search-filters jsonb
+      // passes through verbatim); an empty set skips; the range pairs persist so
+      // the payload reproduces the band window
+      const query: Record<string, unknown> = {}
+      for (const key of SAVED_FILTER_KEYS) {
+        const value = filters[key]
+        if (Array.isArray(value) ? value.length > 0 : value) query[key] = value
+      }
+      await createFilter({ pageKey: PAGE_KEY, name, query })
+      messageApi.success('已保存')
+      setSaveDialogOpen(false)
+      setSaveName('')
+      setSavedFilters(await listFilters(PAGE_KEY))
+    } catch (error) {
+      messageApi.error(error instanceof ApiError ? error.msg : '保存失败')
+    }
+  }
+
+  const applySavedSearch = (filter: SearchFilterView) => {
+    // the full-replace apply: every listed key resets to the normalized value —
+    // legacy scalar rows ride the same helper
+    setFilters((prev) => applySavedQuery(prev, filter.query, false))
+    setMyQueriesOpen(false)
+  }
+
+  const markDefaultSearch = async (filter: SearchFilterView) => {
+    try {
+      await setDefaultFilter(filter.id)
+      setSavedFilters(await listFilters(PAGE_KEY))
+    } catch (error) {
+      messageApi.error(error instanceof ApiError ? error.msg : '默认设置失败')
+    }
+  }
+
+  const removeSavedSearch = async (filter: SearchFilterView) => {
+    try {
+      await deleteFilter(filter.id)
+      setSavedFilters(await listFilters(PAGE_KEY))
+    } catch (error) {
+      messageApi.error(error instanceof ApiError ? error.msg : '删除失败')
+    }
+  }
+
+  // the chips render: the six machine statuses with the multi-select toggle +
+  // the meter counts (the registration chipsRow idiom's mirror).
+  const chipsRow = (
+    <span
+      role="group"
+      aria-label="状态筛选"
+      style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1, minWidth: 0 }}
+    >
+      {WORKLIST_STATUSES.map((status) => {
+        const active = filters.status.includes(status)
+        const hue = statusHue(status)
+        const label = statusLabel(status)
+        return (
+          <span
+            key={status}
+            role="button"
+            aria-pressed={active}
+            data-status-hue={hue}
+            aria-label={`${label} ${counts?.[status] ?? 0}`}
+            style={{ ...schipStyle(active, hue) }}
+            onClick={() => toggleStatus(status)}
+          >
+            <span aria-hidden style={{ ...chipCheckStyle(active, hue) }}>
+              {active && <CheckOutlined />}
+            </span>
+            {label}
+            <span style={{ fontFamily: 'monospace', fontSize: 13, paddingLeft: 1 }}>
+              {counts?.[status] ?? 0}
+            </span>
+          </span>
+        )
+      })}
+    </span>
+  )
+
+  return (
+    <ConsolePage>
+      {contextHolder}
+      {/* band 1: the dict-1031 status chips (the multi-select IN-filter + the
+          /orders/status-counts meter) */}
+      <div style={{ ...bandSurface, padding: '9px 10px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+        {chipsRow}
+      </div>
+
+      {/* band 2: the ONE always-visible white query band, ONE RCP-style
+          responsive field grid (the registration band's CURRENT grammar, the RCP
+          plus-search pattern: the fields AND the action cell share ONE auto-fill
+          grid — the 查询/重置/我的查询/更多条件 cell occupies the next free slot
+          after the fields, so there is no reserved side column and no blank area
+          below the buttons). Cells are generous and uniform: minmax(380px, 1fr)
+          keeps every cell ≥ 380px at ANY viewport; a viewport-driven wrap snaps
+          to the column edges. DEFAULT view = the six key fields (登记时间 ·
+          检查室 · 检查号 · 患者姓名 · 就诊卡号 · 患者来源); the extras (检查时间
+          anchor · 检查项目 → 申请时间) ride behind the restored 更多条件 toggle,
+          collapsed by default. The 登记时间 pair owns the shared-date default
+          (the day query IS create-time — default today); the 检查时间 anchor
+          rides empty until set. 影像号 stays OFF the band (the 2026-12-01 row
+          ruling). Every rendered field rides a live wire param — never a dead
+          input; no placeholder hints on the query inputs (user ruling
+          2026-11-30): the label names the field already. */}
+      <div style={{ ...bandSurface, padding: '9px 10px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', columnGap: 12, rowGap: 8 }}>
+          <span style={qFieldStyle}>
+            {/* the 登记时间 range (the row-1 lead per the 2026-12-01 row ruling
+                AND the owner of the shared-date default: the day query IS
+                create-time — the default today bounds this pair; the 检查时间
+                anchor rides empty in the extras) */}
+            <span style={qLabelStyle}>登记时间</span>
+            <DatePicker.RangePicker
+              aria-label="登记时间条件"
+              size="small"
+              allowClear
+              // the 登记时间 pair carries the SAME preset group as the anchor
+              presets={rangePresets}
+              style={{ flex: 1, minWidth: 0 }}
+              value={createTimeRangeValue}
+              onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
+            />
+          </span>
+          <span style={qFieldStyle}>
+            <span style={qLabelStyle}>检查室</span>
+            {/* the IN-set multi-select (us-order-query-extend-2): the onChange
+                commits the ARRAY — empty = 不过滤 (the serializer drops it) */}
+            <Select
+              aria-label="检查室条件"
+              style={{ flex: 1, minWidth: 0 }}
+              size="small"
+              allowClear
+              placeholder="全部"
+              mode="multiple"
+              value={filters.roomId}
+              options={stationRooms.map((r) => ({ value: r.id, label: r.name }))}
+              notFoundContent={roomsFailed ? '检查室目录加载失败' : undefined}
+              onChange={(value) => setFilters((p) => ({ ...p, roomId: value }))}
+            />
+          </span>
+          <span style={qFieldStyle}>
+            <span style={qLabelStyle}>检查号</span>
+            <Input aria-label="检查号条件" style={{ flex: 1, minWidth: 0, fontFamily: 'monospace' }} size="small" value={filters.accessionNo} onChange={(e) => setFilters((p) => ({ ...p, accessionNo: e.target.value }))} allowClear />
+          </span>
+          <span style={qFieldStyle}>
+            <span style={qLabelStyle}>患者姓名</span>
+            <Input aria-label="患者姓名条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.patientName} onChange={(e) => setFilters((p) => ({ ...p, patientName: e.target.value }))} allowClear />
+          </span>
+          <span style={qFieldStyle}>
+            <span style={qLabelStyle}>就诊卡号</span>
+            <Input aria-label="就诊卡号条件" style={{ flex: 1, minWidth: 0, fontFamily: 'monospace' }} size="small" value={filters.cardNo} onChange={(e) => setFilters((p) => ({ ...p, cardNo: e.target.value }))} allowClear />
+          </span>
+          <span style={qFieldStyle}>
+            {/* 患者来源 (the 2026-12-01 relabel from 来源, the registration band's
+                row ruling) — the IN-set multi-select commits the ARRAY */}
+            <span style={qLabelStyle}>患者来源</span>
+            <Select
+              aria-label="患者来源条件"
+              style={{ flex: 1, minWidth: 0 }}
+              size="small"
+              allowClear
+              placeholder="全部"
+              mode="multiple"
+              value={filters.patientSource}
+              options={valueKeyedOptions(patientSourceItems)}
+              onChange={(value) => setFilters((p) => ({ ...p, patientSource: value }))}
+            />
+          </span>
+          {/* the action cell rides the grid flow (the RCP plus-search pattern):
+              the 查询/重置/我的查询/更多条件 cluster occupies the next free cell
+              after the fields — no reserved side column, no blank area below the
+              buttons */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
+            <Button type="primary" aria-label="查询" size="small" icon={<SearchOutlined />} onClick={refreshAll}>查询</Button>
+            <Button aria-label="重置条件" size="small" icon={<UndoOutlined />} onClick={resetFilters}>重置</Button>
+            {/* 我的查询 (the registration batch-4 popover idiom): the star-iconed
+                trigger rides the action cell (the current band's placement) and
+                opens the saved list (apply / 设默认 / 删除 rows + the save entry
+                riding the footer) over the shared search-filters API with
+                PAGE_KEY us/worklist. */}
+            <Popover
+              trigger="click"
+              placement="bottomLeft"
+              open={myQueriesOpen}
+              onOpenChange={(open) => {
+                setMyQueriesOpen(open)
+                if (open) {
+                  void (async () => {
+                    try {
+                      setSavedFilters(await listFilters(PAGE_KEY))
+                    } catch {
+                      setSavedFilters([])
+                    }
+                  })()
+                }
+              }}
+              content={
+                <div className="myq-pop" style={{ width: 250 }}>
+                  {savedFilters.length === 0 && (
+                    <div style={{ color: token.colorTextTertiary, padding: '12px 0' }}>暂无保存的查询</div>
+                  )}
+                  {savedFilters.map((filter) => (
+                    <div
+                      key={filter.id}
+                      style={{
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4,
+                        padding: '6px 8px', borderRadius: 6, borderBottom: `1px solid ${token.colorFillSecondary}`,
+                      }}
+                    >
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        style={{ cursor: 'pointer', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                        onClick={() => applySavedSearch(filter)}
+                        onKeyDown={(event) => event.key === 'Enter' && applySavedSearch(filter)}
+                      >
+                        {filter.name}
+                      </span>
+                      {filter.isDefault && <Tag color="orange" style={{ flex: 'none', marginInlineEnd: 0 }}>默认</Tag>}
+                      <span style={{ display: 'inline-flex', gap: 4, flex: 'none' }}>
+                        {!filter.isDefault && (
+                          <Button size="small" type="text" style={{ color: token.colorTextTertiary }} onClick={() => void markDefaultSearch(filter)}>
+                            设默认
+                          </Button>
+                        )}
+                        <Button size="small" type="text" danger onClick={() => void removeSavedSearch(filter)}>
+                          删除
+                        </Button>
+                      </span>
+                    </div>
+                  ))}
+                  <div style={{ borderTop: `1px solid ${line}`, marginTop: 4, paddingTop: 6, color: token.colorPrimary }}>
+                    <span role="button" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => { setMyQueriesOpen(false); setSaveDialogOpen(true) }}>
+                      <SaveOutlined /> 保存当前条件
+                    </span>
+                  </div>
+                </div>
+              }
+            >
+              <Button aria-label="我的查询" size="small" icon={<StarOutlined />}>
+                我的查询
+                <DownOutlined style={{ fontSize: 10, color: token.colorTextTertiary }} />
+              </Button>
+            </Popover>
+            {/* us-wide-band-collapse-web: the restored D2 toggle — the icon chip
+                (text + a real @ant-design/icons chevron), never the ▴ ▾ glyph
+                text (the 2026-11-27 glyph retirement) */}
+            <span
+              role="button"
+              aria-label="更多条件"
+              style={{ color: token.colorPrimary, cursor: 'pointer', whiteSpace: 'nowrap', userSelect: 'none', display: 'inline-flex', alignItems: 'center', gap: 2 }}
+              onClick={() => setExtrasOpen((prev) => !prev)}
+            >
+              {extrasOpen ? <>收起更多 <UpOutlined style={{ fontSize: 10 }} /></> : <>更多条件 <DownOutlined style={{ fontSize: 10 }} /></>}
+            </span>
+          </div>
+          {extrasOpen && (
+            <>
+              {/* the extras ride the SAME grid (fixed order holds within the
+                  layer; values live in the filters state, so a fold/unfold
+                  round-trip never loses an entry) */}
+              <span style={qFieldStyle}>
+                {/* the 检查时间 anchor range (D1): the backend anchors
+                    COALESCE(booking_time, create_time) behind the SAME
+                    applyTimeStart/applyTimeEnd params (the old create_time-only
+                    binding is gone) — the frontend completes the full-day bounds
+                    and never sends the predicate. 2026-12-01 ruling: the anchor
+                    YIELDS the shared-date default to 登记时间 and rides EMPTY
+                    until the operator sets it; the presets stay for the manual
+                    exam-time sweep */}
+                <span style={qLabelStyle}>检查时间</span>
+                <DatePicker.RangePicker
+                  aria-label="检查时间条件"
+                  size="small"
+                  allowClear={false}
+                  style={{ flex: 1, minWidth: 0 }}
+                  value={applyRangeValue}
+                  presets={rangePresets}
+                  onChange={onApplyRangeChange}
+                />
+              </span>
+              {/* the report pair rides the params as plain filters — the backend
+                  truthfully answers 0 rows until the report workflow lands */}
+              <span style={qFieldStyle}>
+                <span style={qLabelStyle}>报告医生</span>
+                <Input aria-label="报告医生条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.reportDoc} onChange={(e) => setFilters((p) => ({ ...p, reportDoc: e.target.value }))} allowClear />
+              </span>
+              <span style={qFieldStyle}>
+                <span style={qLabelStyle}>报告时间</span>
+                <DatePicker.RangePicker
+                  aria-label="报告时间条件"
+                  size="small"
+                  allowClear
+                  style={{ flex: 1, minWidth: 0 }}
+                  value={reportTimeRangeValue}
+                  onChange={onFilterRangeChange('reportTimeStart', 'reportTimeEnd')}
+                />
+              </span>
+              <span style={qFieldStyle}>
+                <span style={qLabelStyle}>申请科室</span>
+                <Input aria-label="申请科室条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDept} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDept: e.target.value }))} allowClear />
+              </span>
+              <span style={qFieldStyle}>
+                <span style={qLabelStyle}>申请医生</span>
+                <Input aria-label="申请医生条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDoctor} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDoctor: e.target.value }))} allowClear />
+              </span>
+              <span style={qFieldStyle}>
+                <span style={qLabelStyle}>申请时间</span>
+                <DatePicker.RangePicker
+                  aria-label="申请时间条件"
+                  size="small"
+                  allowClear
+                  style={{ flex: 1, minWidth: 0 }}
+                  value={hisApplyTimeRangeValue}
+                  onChange={onFilterRangeChange('hisApplyTimeStart', 'hisApplyTimeEnd')}
+                />
+              </span>
+              {/* the worklist-only extra (registration's 2026-12-01 rework dropped
+                  the exam-name filter; the worklist keeps it — live examItemName) */}
+              <span style={qFieldStyle}>
+                <span style={qLabelStyle}>检查项目</span>
+                <Input aria-label="项目名称条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.examItemName} onChange={(e) => setFilters((p) => ({ ...p, examItemName: e.target.value }))} allowClear />
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* band 3: the wide table card — sticky header, the pinned-right ops column,
+          the injected row hover fill; the body scrolls INSIDE the card (the
+          workstation viewport-lock convention — the page owns no document
+          scrollbar). The ops column renders ONE icon-only action: 诊断 = pure
+          navigation to the workbench placeholder (design D3: no list mutation, no
+          lock change — the exam-start/lock semantics belong to the report kernel).
+          The report-domain verbs (报告预览/打印、解锁、呼叫) NEVER render — their
+          domains are not built (the spec's dead-button prohibition). */}
+      <div style={{ ...bandSurface, flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ flex: 1, minHeight: 0, overflowX: 'auto', overflowY: 'auto' }}>
+          <style>{`.us-otable > tbody > tr:hover > td { background: ${token.colorPrimaryBg}; }\n.us-otable > tbody > tr:hover > td[data-col="ops"] { background: ${token.colorPrimaryBg} !important; }`}</style>
+          <table className="us-otable" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead>
+              <tr>
+                {WORKLIST_COLUMNS.map((col) => (
+                  <th
+                    key={col.key}
+                    data-col={col.key}
+                    style={{
+                      ...thStyle,
+                      // user ruling 2026-11-30: the wide list's headers center
+                      textAlign: 'center',
+                      ...stickyHeadStyle,
+                      ...(col.head ?? {}),
+                    }}
+                  >
+                    {col.label}
+                  </th>
+                ))}
+                <th data-col="ops" style={{ ...thStyle, textAlign: 'center', ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, minWidth: 76 }}>
+                  操作
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.orderId}>
+                  {WORKLIST_COLUMNS.map((col) => (
+                    <td key={col.key} data-col={col.key} style={{ ...wideCellStyle(col.key) }}>
+                      {wideCellContent(row, col.key)}
+                    </td>
+                  ))}
+                  <td data-col="ops" style={{ ...tdStyle, ...stickyBodyStyle, boxShadow: opsPinShadow }}>
+                    <ConsoleAction
+                      label="诊断"
+                      icon="enter"
+                      onClick={() => navigate('/us/diagnosis?orderId=' + row.orderId)}
+                    />
+                  </td>
+                </tr>
+              ))}
+              {rows.length === 0 && !loading && (
+                <tr><td colSpan={WORKLIST_COLUMNS.length + 1} style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>当日暂无诊断单</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* the shared pager: 共 N 条 + the antd pager — renders nothing at 0 单 */}
+      <ConsolePagination
+        total={total}
+        current={pageNum}
+        pageSize={pageSize}
+        showSizeChanger={false}
+        onChange={(next) => setPageNum(next)}
+      />
+
+      {/* the save-search modal (the 我的查询 popover's footer entry) */}
+      <Modal
+        title="保存当前条件"
+        open={saveDialogOpen}
+        onOk={() => void saveCurrentSearch()}
+        onCancel={() => setSaveDialogOpen(false)}
+        okText="确定"
+        cancelText="返回"
+      >
+        <Input
+          aria-label="筛选项名称"
+          placeholder="筛选项名称"
+          value={saveName}
+          onChange={(event) => setSaveName(event.target.value)}
+        />
+      </Modal>
+    </ConsolePage>
+  )
+}

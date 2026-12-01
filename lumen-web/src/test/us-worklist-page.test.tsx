@@ -1,0 +1,364 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { ConfigProvider } from 'antd'
+import dayjs from 'dayjs'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import UsWorklistPage from '@/pages/us/worklist'
+import * as usOrdersApi from '@/api/us-orders'
+import type { UsOrderStatus, UsOrderView } from '@/api/us-orders'
+import * as searchFiltersApi from '@/api/search-filters'
+import * as dictsApi from '@/api/dicts'
+import { useNavigate } from 'react-router-dom'
+import { invalidateDictItemsCache } from '@/utils/dict-items'
+import { themeConfig } from '@/theme'
+
+/**
+ * US 诊断列表页 (us-worklist-web tasks 3.1-3.2; spec delta `web-us-station` §
+ * Worklist Page — the FOUR scenarios, the 2026-12-01 band-grammar revision): the
+ * page opens on the TODAY 登记时间 range (the day query IS create-time) with the
+ * 已登记 chip active, the dict-1031 six-status chips filter the list through the
+ * IN-set, the band mirrors the registration grid (default six fields + the
+ * 更多条件 extras), and the row's 诊断 icon action navigates to the workbench
+ * placeholder route — no list mutation, no lock change. The api seam is mocked -
+ * no page data flows through a mock at runtime (ruling 2026-11-05).
+ */
+vi.mock('@/api/us-orders')
+vi.mock('@/api/search-filters')
+vi.mock('@/api/dicts')
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  useNavigate: vi.fn(),
+}))
+
+function orderView(partial: Partial<UsOrderView> & { orderId: number }): UsOrderView {
+  return {
+    accessionNo: 'US26000001',
+    status: 'REGISTERED',
+    patientUid: 101,
+    patientSnapshot: {
+      name: '张三',
+      patId: 'P00000100',
+      gender: 100401,
+      age: '45岁',
+      cardNo: 'C0001',
+      patientSource: '门诊',
+    },
+    examItems: [{ itemId: 1, itemName: '腹部彩超' }],
+    emgFlag: 0,
+    cancelReason: null,
+    createTime: '2026-11-20 15:00:00',
+    createBy: null,
+    registrarName: null,
+    registrationType: null,
+    bookingTime: null,
+    roomId: null,
+    roomName: null,
+    pregnancyStatus: null,
+    gestationalWeeks: null,
+    note: null,
+    applyDept: null,
+    applyDoctor: null,
+    applyTime: null,
+    applyDeptId: null,
+    applyDoctorId: null,
+    ...partial,
+  }
+}
+
+function pageFixture(records: UsOrderView[]) {
+  return { records, total: records.length, size: 20, current: 1, pages: 1 }
+}
+
+const ZERO_COUNTS: Record<UsOrderStatus, number> = {
+  REGISTERED: 0,
+  IN_EXAM: 0,
+  IN_DIAGNOSIS: 0,
+  COMPLETED: 0,
+  PRINTED: 0,
+  CANCELLED: 0,
+}
+
+const TODAY_START = () => dayjs().format('YYYY-MM-DD 00:00:00')
+const TODAY_END = () => dayjs().format('YYYY-MM-DD 23:59:59')
+
+function renderPage() {
+  return render(
+    <ConfigProvider theme={themeConfig}>
+      <UsWorklistPage />
+    </ConfigProvider>,
+  )
+}
+
+const navigateFn = vi.fn()
+
+/** The house combobox option picker: the rc-select dropdown renders the option
+ *  nodes with title attributes - retry until present, take the LAST (the antd
+ *  closing-animation keeps the previous dropdown in the DOM). */
+async function pickOption(title: string): Promise<HTMLElement> {
+  return waitFor(() => {
+    const els = Array.from(document.querySelectorAll(`.ant-select-item-option[title="${title}"]`))
+    if (els.length === 0) throw new Error(`option ${title} not found`)
+    return els.at(-1) as HTMLElement
+  })
+}
+
+describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    vi.mocked(useNavigate).mockReturnValue(navigateFn)
+    // the exam-room seam (the 检查室 multi-select's data source)
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
+      { id: 1, name: '1 号诊室' },
+      { id: 2, name: '超声2室' },
+    ])
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
+      pageFixture([
+        orderView({ orderId: 11, roomName: '超声1室' }),
+        orderView({
+          orderId: 12,
+          accessionNo: 'US26000002',
+          createTime: '2026-11-20 16:30:00',
+          patientSnapshot: { name: '李四', patId: 'P00000200', gender: 100402, age: '30岁' },
+          examItems: [{ itemId: 2, itemName: '心脏彩超' }],
+        }),
+      ]) as never,
+    )
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({
+      ...ZERO_COUNTS,
+      REGISTERED: 2,
+      IN_DIAGNOSIS: 1,
+    })
+    // the saved-search seam: the 我的查询 list answers empty (per-test overrides)
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([])
+    // the dict transport stub: 1004 性别 / 1023 患者来源 / 1031 登记单状态 (the
+    // dict-1031 id-anchored lookup rides the real dict-items resolver)
+    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === 1004) {
+        return [
+          { code: 100401, value: '男' },
+          { code: 100402, value: '女' },
+          { code: 100403, value: '未知' },
+        ]
+      }
+      if (catalId === 1023) {
+        return [
+          { code: 1, value: '门诊' },
+          { code: 2, value: '住院' },
+          { code: 3, value: '急诊' },
+          { code: 4, value: '体检' },
+        ]
+      }
+      if (catalId === 1031) {
+        return [
+          { code: 103101, value: '已登记', tag: 'blue' },
+          { code: 103102, value: '检查中', tag: 'amber' },
+          { code: 103103, value: '诊断中', tag: 'amber' },
+          { code: 103104, value: '已完成', tag: 'green' },
+          { code: 103105, value: '已打印', tag: 'green' },
+          { code: 103106, value: '已取消', tag: 'gray' },
+        ]
+      }
+      return []
+    })
+  })
+
+  // Scenario: Worklist opens on today's pending queue
+  it('opens on the TODAY 登记时间 range with the 已登记 chip active, the six-field band, and the two-line patient rows', async () => {
+    renderPage()
+    expect(await screen.findByText('张三')).toBeInTheDocument()
+    // the default query = the 登记时间 pair bounded to today (the day query IS
+    // create-time) + status REGISTERED; the 检查时间 anchor rides EMPTY
+    const call = vi.mocked(usOrdersApi.pageOrders).mock.calls[0]?.[0]
+    expect(call?.status).toEqual(['REGISTERED'])
+    expect(call?.createTimeStart).toBe(TODAY_START())
+    expect(call?.createTimeEnd).toBe(TODAY_END())
+    expect(call?.applyTimeStart).toBe('')
+    expect(call?.applyTimeEnd).toBe('')
+    // the chips meter rides /orders/status-counts with the same scope
+    expect(usOrdersApi.statusCounts).toHaveBeenCalled()
+    // the 已登记 chip is the ONLY active chip; the others sit inactive
+    expect(await screen.findByRole('button', { name: '已登记 2' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '检查中 0' })).toHaveAttribute('aria-pressed', 'false')
+    // the band's default six fields + the action cluster render (the registration
+    // band's vocabulary — 患者来源/登记时间, NOT 来源/影像号; a RangePicker's
+    // aria-label rides BOTH its start/end inputs — query all)
+    expect(screen.getAllByLabelText('登记时间条件').length).toBeGreaterThan(0)
+    expect(screen.getAllByLabelText('检查室条件').length).toBeGreaterThan(0)
+    expect(screen.getByLabelText('检查号条件')).toBeInTheDocument()
+    expect(screen.getByLabelText('患者姓名条件')).toBeInTheDocument()
+    expect(screen.getByLabelText('就诊卡号条件')).toBeInTheDocument()
+    expect(screen.getAllByLabelText('患者来源条件').length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: '查询' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重置条件' })).toBeInTheDocument()
+    expect(screen.getByLabelText('我的查询')).toBeInTheDocument()
+    expect(screen.getByLabelText('更多条件')).toBeInTheDocument()
+    // the extras ride collapsed by default — the anchor/extras fields stay off
+    expect(screen.queryAllByLabelText('检查时间条件')).toHaveLength(0)
+    expect(screen.queryByLabelText('项目名称条件')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('报告医生条件')).not.toBeInTheDocument()
+    expect(screen.queryAllByLabelText('报告时间条件')).toHaveLength(0)
+    expect(screen.queryAllByLabelText('申请时间条件')).toHaveLength(0)
+    expect(screen.queryByLabelText('申请医生条件')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('申请科室条件')).not.toBeInTheDocument()
+    // the two-line patient cell: L1 姓名 + 性别·年龄, L2 就诊卡号·来源 (the visit
+    // source also rides its own 来源 column — two renders are the contract)
+    expect(screen.getByText('男 · 45岁')).toBeInTheDocument()
+    expect(screen.getByText('C0001')).toBeInTheDocument()
+    expect(screen.getAllByText('门诊').length).toBeGreaterThanOrEqual(1)
+    // the wide columns render the wire facts: 检查项目 / 检查号 / 检查室 / 登记时间
+    expect(screen.getByText('腹部彩超')).toBeInTheDocument()
+    expect(screen.getByText('US26000001')).toBeInTheDocument()
+    expect(screen.getByText('超声1室')).toBeInTheDocument()
+    expect(screen.getByText('2026-11-20 15:00')).toBeInTheDocument()
+    // the second row renders (its null room/source/doctor degrade to the em dash)
+    expect(screen.getByText('李四')).toBeInTheDocument()
+    expect(screen.getByText('2026-11-20 16:30')).toBeInTheDocument()
+    const row2 = screen.getByText('李四').closest('tr') as HTMLElement
+    expect(within(row2).getAllByText('—').length).toBeGreaterThanOrEqual(2)
+  })
+
+  // Scenario: Status chips filter the list
+  it('renders the SIX dict-1031 chips with the status-counts meter; toggling 诊断中 refetches with the status IN-set', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    // the six machine statuses, each with its /orders/status-counts count
+    await screen.findByRole('button', { name: '已登记 2' })
+    expect(screen.getByRole('button', { name: '检查中 0' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '诊断中 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '已完成 0' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '已打印 0' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '已取消 0' })).toBeInTheDocument()
+    // the multi-select toggle ADDS 诊断中 onto the default 已登记 → the status IN-filter
+    fireEvent.click(screen.getByRole('button', { name: '诊断中 1' }))
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.status).toEqual(['REGISTERED', 'IN_DIAGNOSIS'])
+    })
+    // the meter re-runs with the current query scope
+    await waitFor(() => {
+      expect(vi.mocked(usOrdersApi.statusCounts).mock.calls.length).toBeGreaterThan(1)
+    })
+  })
+
+  it('the IN-set multi-selects commit ARRAYS on the wire (检查室 roomId / 患者来源 patientSource)', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    // the 检查室 multi-select: open + click the option (the house jsdom recipe)
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '检查室条件' }))
+    fireEvent.click(await pickOption('超声2室'))
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.roomId).toEqual([2])
+    })
+    // the 患者来源 multi-select: the same ARRAY semantics
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '患者来源条件' }))
+    fireEvent.click(await pickOption('门诊'))
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.patientSource).toEqual(['门诊'])
+      // both IN-sets ride together on the refetch
+      expect(call?.roomId).toEqual([2])
+    })
+  })
+
+  it('the 更多条件 toggle expands/collapses the extras layer without losing entries', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    // expand: the extras fields appear (the anchor leads them, EMPTY by default)
+    fireEvent.click(screen.getByLabelText('更多条件'))
+    expect(screen.getAllByLabelText('检查时间条件').length).toBeGreaterThan(0)
+    expect(screen.getByLabelText('项目名称条件')).toBeInTheDocument()
+    expect(screen.getByLabelText('报告医生条件')).toBeInTheDocument()
+    expect(screen.getAllByLabelText('报告时间条件').length).toBeGreaterThan(0)
+    expect(screen.getAllByLabelText('申请时间条件').length).toBeGreaterThan(0)
+    expect(screen.getByLabelText('申请医生条件')).toBeInTheDocument()
+    expect(screen.getByLabelText('申请科室条件')).toBeInTheDocument()
+    // the extras are LIVE inputs — 检查项目 rides the examItemName wire param
+    fireEvent.change(screen.getByLabelText('项目名称条件'), { target: { value: '腹部' } })
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.examItemName).toBe('腹部')
+    })
+    // collapse: the extras leave the DOM, the value survives the round-trip
+    fireEvent.click(screen.getByLabelText('更多条件'))
+    expect(screen.queryByLabelText('项目名称条件')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('更多条件'))
+    expect((screen.getByLabelText('项目名称条件') as HTMLInputElement).value).toBe('腹部')
+  })
+
+  // Scenario: Diagnosis action navigates to the workbench placeholder
+  it('the row 诊断 icon action navigates to /us/diagnosis?orderId={id} (no list mutation)', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    // one icon-only action per row (the ConsoleAction chrome: glyph + Tooltip)
+    const diagButtons = screen.getAllByLabelText('诊断')
+    expect(diagButtons).toHaveLength(2)
+    fireEvent.click(diagButtons[0])
+    expect(navigateFn).toHaveBeenCalledWith('/us/diagnosis?orderId=11')
+    // no refetch, no lock side effect — pure navigation
+    expect(vi.mocked(usOrdersApi.pageOrders).mock.calls.length).toBe(1)
+  })
+
+  it('重置 clears the typed filters back to the defaults (today 登记时间 + empty fields, chips untouched)', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    fireEvent.change(screen.getByLabelText('检查号条件'), { target: { value: 'US26000009' } })
+    fireEvent.change(screen.getByLabelText('患者姓名条件'), { target: { value: '王五' } })
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '检查室条件' }))
+    fireEvent.click(await pickOption('1 号诊室'))
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.roomId).toEqual([1])
+    })
+    fireEvent.click(screen.getByRole('button', { name: '重置条件' }))
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.accessionNo).toBe('')
+      expect(call?.patientName).toBe('')
+    })
+    const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+    // the IN-sets clear to the empty arrays (不过滤)
+    expect(call?.roomId).toEqual([])
+    expect(call?.patientSource).toEqual([])
+    // the 登记时间 pair falls back to the TODAY default bounds; the 检查时间
+    // anchor stays EMPTY
+    expect(call?.createTimeStart).toBe(TODAY_START())
+    expect(call?.createTimeEnd).toBe(TODAY_END())
+    expect(call?.applyTimeStart).toBe('')
+    expect(call?.applyTimeEnd).toBe('')
+    // the chips own the status filter — the default state rides unchanged
+    expect(call?.status).toEqual(['REGISTERED'])
+  })
+
+  it('renders NO dead verbs and no removed field: 打印/解锁/呼叫/列设置/影像号 never appear', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    // the verbs whose domains are not yet built SHALL NOT render (the spec's
+    // dead-button prohibition) — they re-enter with the report-kernel proposals
+    expect(screen.queryByLabelText('打印')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('解锁')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('呼叫')).not.toBeInTheDocument()
+    // v1 fixes the nine columns — no column-set affordance
+    expect(screen.queryByLabelText('列设置')).not.toBeInTheDocument()
+    // 影像号 left the band per the 2026-12-01 row ruling — the field AND its
+    // patientId wire key stay off this page
+    expect(screen.queryByLabelText('影像号条件')).not.toBeInTheDocument()
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls[0]?.[0]
+      expect(call?.patientId).toBeUndefined()
+    })
+    // the pager rides the shared ConsolePagination shape
+    expect(screen.getByText('共 2 条')).toBeInTheDocument()
+  })
+
+  it('the 我的查询 popover renders over PAGE_KEY us/worklist (apply/设默认/删除/保存)', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    // the saved-search rides the shared search-filters API with the page key
+    expect(searchFiltersApi.listFilters).toHaveBeenCalledWith('us/worklist')
+    fireEvent.click(screen.getByLabelText('我的查询'))
+    // the empty list state confirms the popover opened
+    expect(await screen.findByText('暂无保存的查询')).toBeInTheDocument()
+    expect(screen.getByText('保存当前条件')).toBeInTheDocument()
+  })
+})
