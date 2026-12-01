@@ -38,18 +38,18 @@ export function WorkstationChip({ active: activeOverride }: { active?: number | 
   const items: MenuProps['items'] = stations.map((node) => ({
     key: String(node.mid),
     label: (
-      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minWidth: 200 }}>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, minWidth: 230 }}>
         <span
           style={{
-            width: 30, height: 30, borderRadius: 8, display: 'inline-flex',
+            width: 36, height: 36, borderRadius: 8, display: 'inline-flex',
             alignItems: 'center', justifyContent: 'center', flexShrink: 0,
             background: node.mid === active ? token.colorPrimary : token.colorFillSecondary,
             color: node.mid === active ? token.colorTextLightSolid : token.colorPrimary,
           }}
         >
-          <MenuIcon name={node.icon} size={16} />
+          <MenuIcon name={node.icon} size={22} />
         </span>
-        <span style={{ fontWeight: 600, fontSize: 13 }}>{node.title}</span>
+        <span style={{ fontWeight: 600, fontSize: 15 }}>{node.title}</span>
         {node.mid === active ? (
           <CheckOutlined style={{ marginLeft: 'auto', color: token.colorSuccess }} />
         ) : null}
@@ -90,16 +90,14 @@ export function WorkstationChip({ active: activeOverride }: { active?: number | 
         type="button"
         aria-label="工作站切换"
         style={{
-          display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 12px',
+          display: 'inline-flex', alignItems: 'center', gap: 8, padding: '6px 14px',
           border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 999,
           background: 'transparent', cursor: 'pointer',
         }}
       >
-        <span style={{ fontSize: 14 }}>
-          <MenuIcon name={activeNode.icon} size={16} />
-        </span>
-        <span style={{ fontSize: 13, fontWeight: 600 }}>{activeNode.title}</span>
-        <CaretDownOutlined style={{ fontSize: 10, color: token.colorTextSecondary }} />
+        <MenuIcon name={activeNode.icon} size={22} />
+        <span style={{ fontSize: 15, fontWeight: 600 }}>{activeNode.title}</span>
+        <CaretDownOutlined style={{ fontSize: 12, color: token.colorTextSecondary }} />
       </button>
     </Dropdown>
   )
