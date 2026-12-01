@@ -85,13 +85,22 @@ class AuthWorkstationSeedTests extends AuthIntegrationTestBase {
 
     @Test
     void legacyMarkerColumnDataIsGoneButConsoleL1Stays() {
-        // the V21 placeholder L1s (放射科/超声科/内镜科 with the marker column) were
-        // deleted by V22 - the console root stays
-        Integer placeholders = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM system.menu_info "
-                        + "WHERE id IN (298, 299, 300) AND deleted = 0",
-                Integer.class);
-        assertEquals(0, placeholders, "the V21 placeholder L1s must be gone");
+        // The V21 placeholder L1s (放射科/超声科/内镜科 with the marker column) must be
+        // gone BY SHAPE, not by V22's hard-coded ids 298-300: a fresh replay re-rolls
+        // the serial, so the 2026-11-30 rebuild re-created the same rows on ids
+        // 40/41/42 and the id-based delete missed them (they survived as empty
+        // 目录-type entries in 菜单管理 until the 2026-12-01 cleanup - V21 unseeded
+        // them by user ruling). The console root stays.
+        String[][] placeholderFingerprints = {
+                {"放射科", "radiology"}, {"超声科", "us"}, {"内镜科", "endo"}};
+        for (String[] node : placeholderFingerprints) {
+            Integer count = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM system.menu_info "
+                            + "WHERE up_id = 0 AND type = 'M' AND title = ? AND path = ? "
+                            + "AND component IS NULL AND perms IS NULL AND icon IS NULL",
+                    Integer.class, node[0], node[1]);
+            assertEquals(0, count, "the V21 placeholder L1 must be gone by shape: " + node[0]);
+        }
         Integer console = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM system.menu_info WHERE id = 1 AND deleted = 0",
                 Integer.class);
