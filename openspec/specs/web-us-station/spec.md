@@ -215,23 +215,34 @@ chip is retired with its state — the machine no longer defines it; the hard-co
 `STATUS_LABELS` map is retired with it). The state tags on the compact cards and the wide
 table resolve their labels and colors through the same catalog-1031 lookup with the
 bridge's 中文 labels and the neutral tint as the failure fallback. The wide state SHALL
-expose the query zone as ONE always-visible white band with a SINGLE wrapping row (user
-ruling 2026-11-30: the 更多条件 two-layer split and the toggle RETIRE — a big screen shows
-one line, a second line only when the row genuinely cannot fit), every field riding the
-user-fixed order 检查时间 · 检查室 · 检查号 · 影像号 · 就诊卡号 · 患者姓名 · 来源 ·
-检查项目 · 登记时间 · 报告医生 · 报告时间 · 申请时间 · 申请医生 · 申请科室 with the
-查询/重置 buttons trailing the last field and the 我的查询 trigger pinned to its line's
-right edge (the former fixed-button-slots guarantee retires with the toggle — buttons flow
-with the fields). 检查时间 stays the date-granularity RangePicker (今天/昨天/近7天/近30天
-presets, default today, full-day bounds into `applyTimeStart`/`applyTimeEnd` — the backend
+expose the query zone as ONE white band hosting ONE auto-fill field GRID (user ruling
+2026-12-01, superseding the 2026-11-30 always-visible single row and its toggle retirement:
+the D2 fold RETURNS and the band adopts the RCP plus-search pattern — the fields AND the
+action cell share ONE auto-fill grid of ≥380px cells so every full-date range control
+always clears the 2026-11-30 280px evidence floor; the extras collapse behind a restored
+更多条件 icon-chip toggle, and the 查询/重置/我的查询/更多条件 cluster occupies the next
+free grid cell after the fields — no reserved side column, no blank area below the
+buttons). The default view carries the six key fields in the user's 2026-12-01 fixed order
+登记时间 · 检查室 · 检查号 · 患者姓名 · 就诊卡号 · 患者来源 (影像号 LEFT the band per the
+same field list; the 来源 label reads 患者来源 from 2026-12-01); the extras ride the same
+grid in the fixed tail order 检查时间 · 检查项目 · 报告医生 · 报告时间 · 申请科室 ·
+申请医生 · 申请时间. The shared date — the compact datenav day, default today — bounds
+登记时间 (full-day bounds into `createTimeStart`/`createTimeEnd` with the
+今天/昨天/近7天/近30天 presets): the day query IS create-time (2026-12-01 — the page query,
+the status meter, and the datenav per-day badges all bound create time). 检查时间 stays the
+date-granularity RangePicker with its preset group but rides EMPTY until the operator sets
+it (no shared-date fallback, 2026-12-01; full-day bounds into
+`applyTimeStart`/`applyTimeEnd` — the backend
 anchors `COALESCE(booking_time, create_time)` per us-order-query-extend 拍板 05-A, and the
-filter is LABELED 检查时间, never 申请时间); 检查室 and 来源 (relabeled from 患者类型,
-2026-11-30) render `mode="multiple"` selects (empty = 不过滤, comma-IN wire semantics per
-us-order-query-extend-2); 登记时间/报告时间/申请时间 render date-granularity RangePickers
-(full-day bounds into `createTimeStart`/`createTimeEnd`, `reportTimeStart`/`reportTimeEnd`,
-`hisApplyTimeStart`/`hisApplyTimeEnd` respectively); 报告医生/申请医生/申请科室 render text
+filter is LABELED 检查时间, never 申请时间); 检查室 and 患者来源 render `mode="multiple"`
+selects (empty = 不过滤, comma-IN wire semantics per us-order-query-extend-2); 报告时间/
+申请时间 render date-granularity RangePickers (full-day bounds into
+`reportTimeStart`/`reportTimeEnd`, `hisApplyTimeStart`/`hisApplyTimeEnd` respectively);
+报告医生/申请医生/申请科室 render text
 inputs; the query inputs carry NO placeholder hints (user ruling 2026-11-30). The query
-labels and the status-chip labels ride `token.fontSize` — the same scale as the table
+labels pin at a 4em width (tracking `token.fontSize`) so every control starts at the same
+column offset and a viewport-driven wrap snaps to the column edges (1920 shows four columns
+per row); the labels and the status-chip labels ride `token.fontSize` — the same scale as the table
 headers (user rulings 2026-11-30: the chrome font scale unifies at 18). The compact state
 carries NO query row (unchanged). 我的查询 (拍板 06-A) SHALL open as a popover dropdown
 under its `StarOutlined` trigger (NOT a Modal; the distant Modal entry is retired) with
@@ -245,8 +256,11 @@ toggles + 重置, persisted to localStorage under the existing columns key as `{
 hidden}` (absent `order` = the default order — a free migration from the landed
 show/hide-only record). The wide-state controls' icons SHALL be `@ant-design/icons`
 components only (查询 `SearchOutlined`, 重置 `UndoOutlined`, 我的查询 `StarOutlined`,
-列设置 `SettingOutlined`) — the literal ⚙ ★ ▾ ▴ glyphs are retired from every control
-(user ruling 2026-11-27; word-tags 急/占位/预约 stay text). The compact rail and
+列设置 `SettingOutlined`, the 更多条件 toggle `DownOutlined`/`UpOutlined`) — the literal
+⚙ ★ ▾ ▴ glyphs are retired from every control
+(user ruling 2026-11-27; the 2026-12-01 pass extends the discipline to the compact datenav:
+the ‹ › punctuation-glyph buttons — 上一日/下一日/跳转上一月/下一月 — render
+`LeftOutlined`/`RightOutlined`; word-tags 急/占位/预约 stay text). The compact rail and
 the autorefresh mini switch follow the prototype's 紧凑化对照. The 2026-11-30 visual review reworks the WIDE table's geometry and
 columns (us-registration-wide-list amendment): the table scrolls HORIZONTALLY when narrow
 (data columns carry min-widths — never squeeze-to-fit) with the 操作 column pinned right
@@ -337,24 +351,30 @@ effects.
 
 #### Scenario: The wide query zone layers 常驻 and 更多条件
 
-<!-- scenario superseded in place by us-order-query-extend-2 (user ruling 2026-11-30):
-     the two-layer split and the 更多条件 toggle RETIRE for ONE always-visible wrapping
-     row in the fixed field order; the NAME stays for delta-superset integrity, the
-     structure moves — history survives in this comment -->
+<!-- scenario superseded in place twice: us-order-query-extend-2 (user ruling 2026-11-30)
+     retired the toggle for ONE always-visible wrapping row; us-wide-band-collapse-web
+     (user ruling 2026-12-01) restores the fold and rebuilds the band as the RCP
+     plus-search grid — the NAME stays for delta-superset integrity, the structure
+     moves, history survives in this comment -->
 
 - **WHEN** the workbench is in the wide state
-- **THEN** ONE white query band renders ONE flex-wrap row of ALWAYS-VISIBLE fields in the
-  fixed order 检查时间 RangePicker (date granularity, the 今天/昨天/近7天/近30天 presets,
-  defaulting to today and completing the full-day bounds into
-  `applyTimeStart`/`applyTimeEnd`), 检查室 (multi-select), 检查号, 影像号, 就诊卡号,
-  患者姓名, 来源 (multi-select), 检查项目, 登记时间 RangePicker, 报告医生, 报告时间
-  RangePicker, 申请时间 RangePicker, 申请医生, 申请科室 — followed by the 查询/重置
-  buttons, with 我的查询 pinned to its line's right edge
-- **AND** 检查室/来源 ride `mode="multiple"` selects (empty = 不过滤; the wire carries the
+- **THEN** ONE white query band renders ONE auto-fill grid of ≥380px cells in the fixed
+  order 登记时间 RangePicker (the shared-date default — today — completing the full-day
+  bounds into `createTimeStart`/`createTimeEnd`, the 今天/昨天/近7天/近30天 presets),
+  检查室 (multi-select), 检查号, 患者姓名, 就诊卡号, 患者来源 (multi-select) — followed by
+  the ACTION CELL (查询/重置/我的查询/更多条件) riding the same grid flow (no reserved
+  side column, no blank area below the buttons); the extras — 检查时间 RangePicker (the
+  今天/昨天/近7天/近30天 presets, NO default), 检查项目, 报告医生, 报告时间 RangePicker,
+  申请科室, 申请医生, 申请时间 RangePicker — collapse behind the 更多条件 icon-chip
+  toggle and share the SAME grid when expanded (fold/expand never reflows the default row)
+- **AND** the shared date (the compact datenav day, default today) bounds 登记时间 — the
+  day query IS create-time (the page query, the status meter, and the datenav per-day
+  badges); the 检查时间 anchor rides EMPTY until the operator sets it
+- **AND** 检查室/患者来源 ride `mode="multiple"` selects (empty = 不过滤; the wire carries the
   comma-joined IN-set per us-order-query-extend-2); the query inputs carry no placeholder
-  hints
-- **AND** the row wraps naturally — a wide screen shows ONE line, a second line appears
-  only when the row cannot fit (no fixed row count, no toggle)
+  hints; 影像号 renders NOWHERE in the band (2026-12-01 field list)
+- **AND** a viewport-driven wrap snaps to the column edges (1920 → four columns per row;
+  the labels pin at a 4em width so the controls align per column)
 - **AND** the query rides the real page endpoint with every composed condition (the anchor
   semantics live backend-side per us-order-query-extend; the new conditions per
   us-order-query-extend-2)
