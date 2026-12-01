@@ -20,7 +20,7 @@ import {
   message,
   theme,
 } from 'antd'
-import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, EnvironmentOutlined, HolderOutlined, IdcardOutlined, LockOutlined, PlusOutlined, ReloadOutlined, SaveOutlined, SearchOutlined, SettingOutlined, StarOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
+import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, EnvironmentOutlined, HolderOutlined, IdcardOutlined, LeftOutlined, LockOutlined, PlusOutlined, ReloadOutlined, RightOutlined, SaveOutlined, SearchOutlined, SettingOutlined, StarOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -398,6 +398,10 @@ export default function UsRegistrationPage() {
   const [messageApi, contextHolder] = message.useMessage()
 
   const [mode, setMode] = useState<'compact' | 'wide'>('compact')
+  // us-wide-band-collapse-web: the wide band's second layer (来源 → 申请科室)
+  // collapses by default — the restored D2 伸展 (2026-12-01 ruling supersedes the
+  // 2026-11-30 always-visible single row)
+  const [extrasOpen, setExtrasOpen] = useState(false)
   // the wide-viewport cap (us-rail-chip-bounded-width D2): the initializer reads the
   // media query once; the effect subscribes `change` so a window dragged across
   // monitors flips the cap live (no reload)
@@ -522,21 +526,25 @@ export default function UsRegistrationPage() {
   // migrates free — default order + derived hidden)
   const [columnPrefs, setColumnPrefs] = useState<ColumnPrefs>(readColumnPrefs)
 
+  // 2026-12-01 ruling: the day query IS the create-time query — the shared date
+  // (the datenav day / the wide band's default) bounds 登记时间, never 检查时间
   const dateRange = useCallback(
-    (date: dayjs.Dayjs): Pick<UsOrderPageQuery, 'applyTimeStart' | 'applyTimeEnd'> => ({
-      applyTimeStart: date.format('YYYY-MM-DD 00:00:00'),
-      applyTimeEnd: date.format('YYYY-MM-DD 23:59:59'),
+    (date: dayjs.Dayjs): Pick<UsOrderPageQuery, 'createTimeStart' | 'createTimeEnd'> => ({
+      createTimeStart: date.format('YYYY-MM-DD 00:00:00'),
+      createTimeEnd: date.format('YYYY-MM-DD 23:59:59'),
     }),
     [],
   )
 
-  // us-registration-wide-web D1: the wide picker's value derives from the SAME
-  // filter fields the query reads — no parallel range state can drift (the datenav
-  // shift + 重置 clear the fields and the picker falls back to the shared date).
-  const applyRangeValue: [Dayjs, Dayjs] =
+  // us-registration-wide-web D1: the wide pickers derive from the SAME filter
+  // fields the query reads — no parallel range state can drift (the datenav shift
+  // + 重置 clear the fields). 2026-12-01 ruling: the 检查时间 anchor rides EMPTY
+  // until the operator sets it (no shared-date fallback) — the empty picker shows
+  // exactly that; the 登记时间 pair owns the shared-date default below.
+  const applyRangeValue: [Dayjs, Dayjs] | null =
     filters.applyTimeStart && filters.applyTimeEnd
       ? [dayjs(filters.applyTimeStart), dayjs(filters.applyTimeEnd)]
-      : [activeDate, activeDate]
+      : null
   // D1's preset group (prototype §贰③): re-derived per render so a midnight
   // rollover never serves stale anchors.
   const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
@@ -584,10 +592,15 @@ export default function UsRegistrationPage() {
       }
     }
   // the non-anchor pickers derive from the SAME filter fields (the D1 no-drift rule)
-  // but an empty pair renders an EMPTY picker — no shared-date fallback
+  // but an empty pair renders an EMPTY picker — no shared-date fallback, EXCEPT the
+  // 登记时间 pair which owns the shared-date default (2026-12-01 ruling: the day
+  // query is create-time — the datenav day / the default today bounds 登记时间)
   const filterRangeValue = (start: string, end: string): [Dayjs, Dayjs] | null =>
     start && end ? [dayjs(start), dayjs(end)] : null
-  const createTimeRangeValue = filterRangeValue(filters.createTimeStart, filters.createTimeEnd)
+  const createTimeRangeValue: [Dayjs, Dayjs] =
+    filters.createTimeStart && filters.createTimeEnd
+      ? [dayjs(filters.createTimeStart), dayjs(filters.createTimeEnd)]
+      : [activeDate, activeDate]
   const reportTimeRangeValue = filterRangeValue(filters.reportTimeStart, filters.reportTimeEnd)
   const hisApplyTimeRangeValue = filterRangeValue(filters.hisApplyTimeStart, filters.hisApplyTimeEnd)
 
@@ -609,10 +622,12 @@ export default function UsRegistrationPage() {
           // the IN-set arrays ride raw — the serializer drops an empty set (不过滤)
           roomId: filters.roomId,
           keyword: railSearchDebounced.trim() || undefined,
-          applyTimeStart: filters.applyTimeStart || dateDefaults.applyTimeStart,
-          applyTimeEnd: filters.applyTimeEnd || dateDefaults.applyTimeEnd,
-          createTimeStart: filters.createTimeStart,
-          createTimeEnd: filters.createTimeEnd,
+          // 2026-12-01 ruling: the shared-date default bounds 登记时间 (create time)
+          // — the anchor pair rides raw (empty = 不过滤; the serializer drops it)
+          applyTimeStart: filters.applyTimeStart,
+          applyTimeEnd: filters.applyTimeEnd,
+          createTimeStart: filters.createTimeStart || dateDefaults.createTimeStart,
+          createTimeEnd: filters.createTimeEnd || dateDefaults.createTimeEnd,
           reportDoc: filters.reportDoc,
           reportTimeStart: filters.reportTimeStart,
           reportTimeEnd: filters.reportTimeEnd,
@@ -636,10 +651,11 @@ export default function UsRegistrationPage() {
     try {
       // the meter parity (task 1.4 + us-order-query-extend-2 D9): the SAME composed
       // conditions the page query sends — the five snapshot/jsonb keys + the roomId/
-      // patientSource IN-sets + the new 报告/申请 keys + the effective anchor range
-      // (the same empty-fields fallback: the set applyTime bounds, else the shared
-      // date's full-day) — so the chips narrow identically with the list. The
-      // keyword behavior is kept; no status filter rides (the meter IS per-status).
+      // patientSource IN-sets + the new 报告/申请 keys + the effective 登记时间 range
+      // (the 2026-12-01 ruling: the shared-date default bounds create time; the
+      // anchor pair rides raw, empty = 不过滤) — so the chips narrow identically with
+      // the list. The keyword behavior is kept; no status filter rides (the meter
+      // IS per-status).
       const dateDefaults = dateRange(activeDate)
       setCounts(await statusCounts({
         accessionNo: filters.accessionNo,
@@ -650,10 +666,10 @@ export default function UsRegistrationPage() {
         examItemName: filters.examItemName,
         roomId: filters.roomId,
         keyword: railSearchDebounced.trim() || undefined,
-        applyTimeStart: filters.applyTimeStart || dateDefaults.applyTimeStart,
-        applyTimeEnd: filters.applyTimeEnd || dateDefaults.applyTimeEnd,
-        createTimeStart: filters.createTimeStart,
-        createTimeEnd: filters.createTimeEnd,
+        applyTimeStart: filters.applyTimeStart,
+        applyTimeEnd: filters.applyTimeEnd,
+        createTimeStart: filters.createTimeStart || dateDefaults.createTimeStart,
+        createTimeEnd: filters.createTimeEnd || dateDefaults.createTimeEnd,
         reportDoc: filters.reportDoc,
         reportTimeStart: filters.reportTimeStart,
         reportTimeEnd: filters.reportTimeEnd,
@@ -717,8 +733,10 @@ export default function UsRegistrationPage() {
         pageOrders({
           pageNum: 1,
           pageSize: 1,
-          applyTimeStart: day.format('YYYY-MM-DD 00:00:00'),
-          applyTimeEnd: day.format('YYYY-MM-DD 23:59:59'),
+          // the day badge counts the day's REGISTRATIONS (the 2026-12-01 ruling:
+          // the day query is create-time — matches the 今日登记单 semantics)
+          createTimeStart: day.format('YYYY-MM-DD 00:00:00'),
+          createTimeEnd: day.format('YYYY-MM-DD 23:59:59'),
         }).then((r) => [day.format('YYYY-MM-DD'), r.total] as const),
       ),
     ).then((results) => {
@@ -853,7 +871,7 @@ export default function UsRegistrationPage() {
         ) : (
           <HolderOutlined style={{ color: token.colorTextTertiary, cursor: shown ? 'grab' : undefined, flex: 'none' }} />
         )}
-        <span style={{ flex: 1, fontSize: 13 }}>{COLUMN_LABELS[key]}</span>
+        <span style={{ flex: 1, fontSize: 16 }}>{COLUMN_LABELS[key]}</span>
         <Switch
           size="small"
           aria-label={COLUMN_LABELS[key]}
@@ -1490,8 +1508,13 @@ export default function UsRegistrationPage() {
   // header scale) and the wide th pins the SAME token so they match exactly
   // (the raw <th> otherwise inherits the browser's default, which drifts
   // with the user's browser font settings)
-  const qLabelStyle: React.CSSProperties = { flex: 'none', fontSize: token.fontSize, color: token.colorTextSecondary }
-  const qFieldStyle: React.CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }
+  // the wide band's uniform-grid chrome (user ask 2026-12-01): the label pinned at
+  // a 4-char width (4em — em tracks token.fontSize, the 18px theme token: a 56px
+  // pin squeezed the 4-char labels) so every control starts at the same offset;
+  // each field span is a grid item of the auto-fill band grid — a viewport-driven
+  // wrap snaps to column edges (never the ragged flex flow)
+  const qLabelStyle: React.CSSProperties = { flex: 'none', width: '4em', fontSize: token.fontSize, color: token.colorTextSecondary, whiteSpace: 'nowrap' }
+  const qFieldStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }
   const thStyle: React.CSSProperties = {
     textAlign: 'left', fontWeight: 500, color: token.colorTextSecondary,
     // pinned to token.fontSize (user ruling 2026-11-30): the query labels ride
@@ -1823,7 +1846,9 @@ export default function UsRegistrationPage() {
           <div style={railHeadStyle}>
             {mode === 'compact' && (
               <span role="group" aria-label="日期导航" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 20 }}>
-                <Button size="small" aria-label="上一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 20 }} onClick={() => shiftDate(-1)}>‹</Button>
+                {/* us-wide-band-collapse-web: real chevron icons — the ‹ › punctuation
+                    glyphs read too small and hang below the optical center (2026-12-01) */}
+                <Button size="small" aria-label="上一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<LeftOutlined />} onClick={() => shiftDate(-1)} />
                 <Popover
                   open={datePopOpen}
                   onOpenChange={(open) => { setDatePopOpen(open); if (open) setNavMonth(activeDate.startOf('month')) }}
@@ -1832,9 +1857,9 @@ export default function UsRegistrationPage() {
                   content={
                     <div style={{ width: 231 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                        <Button size="small" type="text" aria-label="跳转上一月" onClick={() => setNavMonth((prev) => prev.subtract(1, 'month'))}>‹</Button>
+                        <Button size="small" type="text" aria-label="跳转上一月" icon={<LeftOutlined />} onClick={() => setNavMonth((prev) => prev.subtract(1, 'month'))} />
                         <span style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.05em' }}>{navMonth.format('YYYY 年 MM 月')}</span>
-                        <Button size="small" type="text" aria-label="跳转下一月" onClick={() => setNavMonth((prev) => prev.add(1, 'month'))}>›</Button>
+                        <Button size="small" type="text" aria-label="跳转下一月" icon={<RightOutlined />} onClick={() => setNavMonth((prev) => prev.add(1, 'month'))} />
                       </div>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
                         {['一', '二', '三', '四', '五', '六', '日'].map((week) => (
@@ -1886,7 +1911,7 @@ export default function UsRegistrationPage() {
                 >
                   <span role="button" aria-label="选择日期" style={{ cursor: 'pointer' }} title="选择日期">{activeDate.format('YYYY-MM-DD')}</span>
                 </Popover>
-                <Button size="small" aria-label="下一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 20 }} onClick={() => shiftDate(1)}>›</Button>
+                <Button size="small" aria-label="下一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<RightOutlined />} onClick={() => shiftDate(1)} />
               </span>
             )}
             {mode === 'compact' && (
@@ -1922,123 +1947,149 @@ export default function UsRegistrationPage() {
           )}
 
           {/* the wide query zone (rail-xhead — wide mode only). ONE white band,
-              ONE wrapping flow (user ruling 2026-11-30, supersedes the D2 fixed
-              two-row split AND the 更多条件 toggle): ALL conditions ride the same
-              always-visible flex-wrap row in the user's fixed order — a big
-              screen shows ONE line, a second line appears only when the row
-              genuinely cannot fit. The 查询/重置 buttons trail the last field;
-              the meta cluster keeps marginLeft:auto (pinned right of its line). */}
+              ONE RCP-style responsive field grid (user ask 2026-12-01, the RCP
+              plus-search pattern: the fields AND the action cell share ONE
+              auto-fill grid — the 查询/重置/更多条件 cell occupies the next free
+              slot after the fields, so there is no reserved side column and no
+              blank area below the buttons). Cells are generous and uniform:
+              minmax(380px, 1fr) keeps every cell ≥ 380px at ANY viewport, so the
+              full-date range controls always clear the 2026-11-30 280px evidence
+              floor — no span-2 tracks, and a viewport-driven wrap snaps to the
+              column edges (1920 shows the RCP xl rhythm: 4 fields per row).
+              DEFAULT view = the user's six key fields (登记时间 · 检查室 · 检查号 ·
+              患者姓名 · 就诊卡号 · 患者来源 — the 2026-12-01 row ruling, 影像号 left
+              the band per the same ruling's field list) + the action cell; the
+              extras (检查时间 · 检查项目 → 申请时间) ride behind the restored
+              更多条件 toggle, collapsed by default. The shared date defaults the
+              登记时间 pair (the day query IS create-time) — the 检查时间 anchor
+              rides empty until set. */}
           {mode === 'wide' && (
             <div style={{ padding: '9px 10px', borderBottom: `1px solid ${line}`, background: token.colorBgContainer }}>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', columnGap: 12, rowGap: 8 }}>
                 <span style={qFieldStyle}>
-                  {/* the 检查时间 anchor range (D1): the backend anchors
-                      COALESCE(booking_time, create_time) behind the SAME
-                      applyTimeStart/applyTimeEnd params (us-order-query-extend;
-                      the old create_time-only binding is gone) — the frontend
-                      completes the full-day bounds and never sends the predicate */}
-                  <span style={qLabelStyle}>检查时间</span>
-                  <DatePicker.RangePicker
-                    aria-label="检查时间条件"
-                    size="small"
-                    allowClear={false}
-                    // user ruling 2026-11-30: 224 clipped the two dates at the
-                    // small controls' 16px ink — 280 holds both bounds + icons
-                    style={{ width: 280 }}
-                    value={applyRangeValue}
-                    presets={rangePresets}
-                    onChange={onApplyRangeChange}
-                  />
-                </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>检查室</span>
-                  {/* the IN-set multi-select (us-order-query-extend-2): the onChange
-                      commits the ARRAY — empty = 不过滤 (the serializer drops it) */}
-                  <Select aria-label="检查室条件" style={{ width: 180 }} size="small" allowClear placeholder="全部" mode="multiple" value={filters.roomId}
-                    options={stationRooms.map((r) => ({ value: r.id, label: r.name }))}
-                    onChange={(value) => setFilters((p) => ({ ...p, roomId: value }))} />
-                </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>检查号</span>
-                  <Input aria-label="检查号条件" style={{ ...inputStyle, width: 180, fontFamily: 'monospace' }} size="small" value={filters.accessionNo} onChange={(e) => setFilters((p) => ({ ...p, accessionNo: e.target.value }))} allowClear />
-                </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>影像号</span>
-                  <Input aria-label="影像号条件" style={{ ...inputStyle, width: 180, fontFamily: 'monospace' }} size="small" value={filters.patientId} onChange={(e) => setFilters((p) => ({ ...p, patientId: e.target.value }))} allowClear />
-                </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>就诊卡号</span>
-                  <Input aria-label="就诊卡号条件" style={{ ...inputStyle, width: 180, fontFamily: 'monospace' }} size="small" value={filters.cardNo} onChange={(e) => setFilters((p) => ({ ...p, cardNo: e.target.value }))} allowClear />
-                </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>患者姓名</span>
-                  {/* no placeholder hints on the query inputs (user ruling
-                      2026-11-30): the label names the field already; 180px after
-                      the second width complaint (140 read too tight at 16px) */}
-                  <Input aria-label="患者姓名条件" style={{ ...inputStyle, width: 180 }} size="small" value={filters.patientName} onChange={(e) => setFilters((p) => ({ ...p, patientName: e.target.value }))} allowClear />
-                </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>来源</span>
-                  <Select aria-label="来源条件" style={{ width: 180 }} size="small" allowClear placeholder="全部" mode="multiple" value={filters.patientSource}
-                    options={valueKeyedOptions(patientSourceItems)}
-                    onChange={(value) => setFilters((p) => ({ ...p, patientSource: value }))} />
-                </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>检查项目</span>
-                  <Input aria-label="项目名称条件" style={{ ...inputStyle, width: 180 }} size="small" value={filters.examItemName} onChange={(e) => setFilters((p) => ({ ...p, examItemName: e.target.value }))} allowClear />
-                </span>
-                {/* the six us-order-query-extend-2 fields (登记时间/报告医生/报告时间/
-                    申请时间/申请医生/申请科室): the three range pairs complete the
-                    full-day bounds via the shared onFilterRangeChange idiom with NO
-                    default (only the 检查时间 anchor falls back to the shared date);
-                    the report pair rides the params as plain filters — the backend
-                    truthfully answers 0 rows until the report workflow lands */}
-                <span style={qFieldStyle}>
+                  {/* the 登记时间 range (us-order-query-extend-2): the row-1 lead per
+                      the 2026-12-01 row ruling AND the owner of the shared-date
+                      default (2026-12-01: the day query IS create-time — the datenav
+                      day / the default today bounds this pair; the 检查时间 anchor
+                      rides empty in the extras) */}
                   <span style={qLabelStyle}>登记时间</span>
                   <DatePicker.RangePicker
                     aria-label="登记时间条件"
                     size="small"
                     allowClear
-                    style={{ width: 280 }}
+                    // the 登记时间 pair carries the SAME preset group as the anchor
+                    // (user ask 2026-12-01) — it is the primary day query now
+                    presets={rangePresets}
+                    style={{ flex: 1, minWidth: 0 }}
                     value={createTimeRangeValue}
                     onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
                   />
                 </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>报告医生</span>
-                  <Input aria-label="报告医生条件" style={{ ...inputStyle, width: 180 }} size="small" value={filters.reportDoc} onChange={(e) => setFilters((p) => ({ ...p, reportDoc: e.target.value }))} allowClear />
-                </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>报告时间</span>
-                  <DatePicker.RangePicker
-                    aria-label="报告时间条件"
-                    size="small"
-                    allowClear
-                    style={{ width: 280 }}
-                    value={reportTimeRangeValue}
-                    onChange={onFilterRangeChange('reportTimeStart', 'reportTimeEnd')}
-                  />
-                </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>申请时间</span>
-                  <DatePicker.RangePicker
-                    aria-label="申请时间条件"
-                    size="small"
-                    allowClear
-                    style={{ width: 280 }}
-                    value={hisApplyTimeRangeValue}
-                    onChange={onFilterRangeChange('hisApplyTimeStart', 'hisApplyTimeEnd')}
-                  />
-                </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>申请医生</span>
-                  <Input aria-label="申请医生条件" style={{ ...inputStyle, width: 180 }} size="small" value={filters.hisApplyDoctor} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDoctor: e.target.value }))} allowClear />
-                </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>申请科室</span>
-                  <Input aria-label="申请科室条件" style={{ ...inputStyle, width: 180 }} size="small" value={filters.hisApplyDept} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDept: e.target.value }))} allowClear />
-                </span>
-                <Button type="primary" aria-label="查询" size="small" icon={<SearchOutlined />} onClick={refreshAll}>查询</Button>
+                  <span style={qFieldStyle}>
+                    <span style={qLabelStyle}>检查室</span>
+                    {/* the IN-set multi-select (us-order-query-extend-2): the onChange
+                        commits the ARRAY — empty = 不过滤 (the serializer drops it) */}
+                    <Select aria-label="检查室条件" style={{ flex: 1, minWidth: 0 }} size="small" allowClear placeholder="全部" mode="multiple" value={filters.roomId}
+                      options={stationRooms.map((r) => ({ value: r.id, label: r.name }))}
+                      onChange={(value) => setFilters((p) => ({ ...p, roomId: value }))} />
+                  </span>
+                  <span style={qFieldStyle}>
+                    <span style={qLabelStyle}>检查号</span>
+                    <Input aria-label="检查号条件" style={{ ...inputStyle, flex: 1, minWidth: 0, fontFamily: 'monospace' }} size="small" value={filters.accessionNo} onChange={(e) => setFilters((p) => ({ ...p, accessionNo: e.target.value }))} allowClear />
+                  </span>
+                  <span style={qFieldStyle}>
+                    <span style={qLabelStyle}>患者姓名</span>
+                    {/* no placeholder hints on the query inputs (user ruling
+                        2026-11-30): the label names the field already */}
+                    <Input aria-label="患者姓名条件" style={{ ...inputStyle, flex: 1, minWidth: 0 }} size="small" value={filters.patientName} onChange={(e) => setFilters((p) => ({ ...p, patientName: e.target.value }))} allowClear />
+                  </span>
+                  <span style={qFieldStyle}>
+                    <span style={qLabelStyle}>就诊卡号</span>
+                    <Input aria-label="就诊卡号条件" style={{ ...inputStyle, flex: 1, minWidth: 0, fontFamily: 'monospace' }} size="small" value={filters.cardNo} onChange={(e) => setFilters((p) => ({ ...p, cardNo: e.target.value }))} allowClear />
+                  </span>
+                  <span style={qFieldStyle}>
+                    {/* 患者来源 (the 2026-12-01 relabel from 来源, the user's row
+                        ruling) — the IN-set multi-select commits the ARRAY */}
+                    <span style={qLabelStyle}>患者来源</span>
+                    <Select aria-label="患者来源条件" style={{ flex: 1, minWidth: 0 }} size="small" allowClear placeholder="全部" mode="multiple" value={filters.patientSource}
+                      options={valueKeyedOptions(patientSourceItems)}
+                      onChange={(value) => setFilters((p) => ({ ...p, patientSource: value }))} />
+                  </span>
+                  {extrasOpen && (
+                    <>
+                      {/* the extras ride the SAME grid (fixed order holds within the
+                          layer; values live in the filters state, so a fold/unfold
+                          round-trip never loses an entry) */}
+                      <span style={qFieldStyle}>
+                        {/* the 检查时间 anchor range (D1): the backend anchors
+                            COALESCE(booking_time, create_time) behind the SAME
+                            applyTimeStart/applyTimeEnd params (us-order-query-extend;
+                            the old create_time-only binding is gone) — the frontend
+                            completes the full-day bounds and never sends the
+                            predicate. 2026-12-01 ruling: the anchor YIELDS the
+                            shared-date default to 登记时间 and rides EMPTY until the
+                            operator sets it; the 今天/昨天/近7天/近30天 presets stay
+                            for the manual exam-time sweep */}
+                        <span style={qLabelStyle}>检查时间</span>
+                        <DatePicker.RangePicker
+                          aria-label="检查时间条件"
+                          size="small"
+                          allowClear={false}
+                          style={{ flex: 1, minWidth: 0 }}
+                          value={applyRangeValue}
+                          presets={rangePresets}
+                          onChange={onApplyRangeChange}
+                        />
+                      </span>
+                      <span style={qFieldStyle}>
+                        <span style={qLabelStyle}>检查项目</span>
+                        <Input aria-label="项目名称条件" style={{ ...inputStyle, flex: 1, minWidth: 0 }} size="small" value={filters.examItemName} onChange={(e) => setFilters((p) => ({ ...p, examItemName: e.target.value }))} allowClear />
+                      </span>
+                      {/* the report pair rides the params as plain filters — the
+                          backend truthfully answers 0 rows until the report
+                          workflow lands */}
+                      <span style={qFieldStyle}>
+                        <span style={qLabelStyle}>报告医生</span>
+                        <Input aria-label="报告医生条件" style={{ ...inputStyle, flex: 1, minWidth: 0 }} size="small" value={filters.reportDoc} onChange={(e) => setFilters((p) => ({ ...p, reportDoc: e.target.value }))} allowClear />
+                      </span>
+                      <span style={qFieldStyle}>
+                        <span style={qLabelStyle}>报告时间</span>
+                        <DatePicker.RangePicker
+                          aria-label="报告时间条件"
+                          size="small"
+                          allowClear
+                          style={{ flex: 1, minWidth: 0 }}
+                          value={reportTimeRangeValue}
+                          onChange={onFilterRangeChange('reportTimeStart', 'reportTimeEnd')}
+                        />
+                      </span>
+                      <span style={qFieldStyle}>
+                        <span style={qLabelStyle}>申请科室</span>
+                        <Input aria-label="申请科室条件" style={{ ...inputStyle, flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDept} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDept: e.target.value }))} allowClear />
+                      </span>
+                      <span style={qFieldStyle}>
+                        <span style={qLabelStyle}>申请医生</span>
+                        <Input aria-label="申请医生条件" style={{ ...inputStyle, flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDoctor} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDoctor: e.target.value }))} allowClear />
+                      </span>
+                      <span style={qFieldStyle}>
+                        <span style={qLabelStyle}>申请时间</span>
+                        <DatePicker.RangePicker
+                          aria-label="申请时间条件"
+                          size="small"
+                          allowClear
+                          style={{ flex: 1, minWidth: 0 }}
+                          value={hisApplyTimeRangeValue}
+                          onChange={onFilterRangeChange('hisApplyTimeStart', 'hisApplyTimeEnd')}
+                        />
+                      </span>
+                    </>
+                  )}
+                  {/* the action cell rides the grid flow (the RCP plus-search pattern,
+                      user ask 2026-12-01): the 查询/重置/更多条件 cluster occupies the
+                      next free cell after the fields — no reserved side column, no
+                      blank area below the buttons */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
+                  <Button type="primary" aria-label="查询" size="small" icon={<SearchOutlined />} onClick={refreshAll}>查询</Button>
                 <Button
                   aria-label="重置条件"
                   size="small"
@@ -2051,7 +2102,6 @@ export default function UsRegistrationPage() {
                 >
                   重置
                 </Button>
-                <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 12, whiteSpace: 'nowrap' }}>
                   {/* 我的查询 (us-registration-wide-web batch 4, D5): the Modal-list
                       retires for the RCP SearchFilter isomorph popover — the star-iconed
                       trigger opens the saved list (apply / 设默认 / 删除 rows + the save
@@ -2122,8 +2172,20 @@ export default function UsRegistrationPage() {
                       <DownOutlined style={{ fontSize: 10, color: token.colorTextTertiary }} />
                     </Button>
                   </Popover>
-                </span>
-              </div>
+                  {/* us-wide-band-collapse-web: the restored D2 toggle — the icon chip
+                      (text + a real @ant-design/icons chevron, user-confirmed
+                      2026-12-01 after the icon-only trial), never the ▴ ▾ glyph text
+                      (the 2026-11-27 glyph retirement) */}
+                  <span
+                    role="button"
+                    aria-label="更多条件"
+                    style={{ color: token.colorPrimary, cursor: 'pointer', whiteSpace: 'nowrap', userSelect: 'none', display: 'inline-flex', alignItems: 'center', gap: 2 }}
+                    onClick={() => setExtrasOpen((prev) => !prev)}
+                  >
+                    {extrasOpen ? <>收起更多 <UpOutlined style={{ fontSize: 10 }} /></> : <>更多条件 <DownOutlined style={{ fontSize: 10 }} /></>}
+                  </span>
+                </div>
+                </div>
             </div>
           )}
 
@@ -2363,7 +2425,7 @@ export default function UsRegistrationPage() {
                         trigger="click"
                         placement="bottomRight"
                         content={
-                          <div className="clist" style={{ width: 232 }}>
+                          <div className="clist" style={{ width: 248 }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                               <span style={{ fontWeight: 600 }}>表头设置</span>
                               <Button
@@ -2376,7 +2438,7 @@ export default function UsRegistrationPage() {
                                 重置
                               </Button>
                             </div>
-                            <div className="clist-sec" style={{ margin: '10px 0 4px', fontSize: 12, color: token.colorTextTertiary }}>
+                            <div className="clist-sec" style={{ margin: '10px 0 4px', fontSize: 13, color: token.colorTextTertiary }}>
                               显示（拖拽排序）
                             </div>
                             <div
@@ -2389,16 +2451,13 @@ export default function UsRegistrationPage() {
                                 .filter((key) => !columnPrefs.hidden.includes(key))
                                 .map((key) => renderColumnRow(key))}
                             </div>
-                            <div className="clist-sec" style={{ margin: '10px 0 4px', fontSize: 12, color: token.colorTextTertiary }}>
+                            <div className="clist-sec" style={{ margin: '10px 0 4px', fontSize: 13, color: token.colorTextTertiary }}>
                               隐藏
                             </div>
                             <div className="clist-list" data-section="hidden">
                               {columnPrefs.order
                                 .filter((key) => columnPrefs.hidden.includes(key))
                                 .map((key) => renderColumnRow(key))}
-                            </div>
-                            <div className="clist-note" style={{ marginTop: 10, fontSize: 12, color: token.colorTextTertiary }}>
-                              患者列常显 · 操作列固定右缘 · 顺序/显隐本地记忆
                             </div>
                           </div>
                         }
