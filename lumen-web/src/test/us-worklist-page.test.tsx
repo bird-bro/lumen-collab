@@ -361,4 +361,103 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     expect(await screen.findByText('暂无保存的查询')).toBeInTheDocument()
     expect(screen.getByText('保存当前条件')).toBeInTheDocument()
   })
+
+  // us-worklist-style-sync-web: the registration wide stripe grammar (the worklist
+  // spec rides the live idiom — the registration wide table's landed ruling)
+  it('rows ride the registration stripe grammar (dict-hue bar, CANCELLED hatch + dim)', async () => {
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
+      pageFixture([
+        orderView({ orderId: 21, patientSnapshot: { name: '张三', patId: 'P00000100', gender: 100401, age: '45岁', cardNo: 'C0001', patientSource: '门诊' } }),
+        orderView({ orderId: 22, status: 'CANCELLED', cancelReason: '重复登记', patientSnapshot: { name: '赵六', patId: 'P00000300', gender: 100401, age: '50岁' } }),
+      ]) as never,
+    )
+    renderPage()
+    await screen.findByText('张三')
+    // the live row rides the dict-1031 hue (已登记 = blue) via the row attribute
+    const regRow = screen.getByText('张三').closest('tr') as HTMLElement
+    expect(regRow.getAttribute('data-stripe')).toBe('blue')
+    // the first cell carries the 3px stripe bar
+    const bar = regRow.children[0].querySelector('[data-stripe]') as HTMLElement
+    expect(bar).toBeTruthy()
+    expect(bar.style.width).toBe('3px')
+    // CANCELLED hatches + dims (the card stripe grammar)
+    const cancelledRow = screen.getByText('赵六').closest('tr') as HTMLElement
+    expect(cancelledRow.getAttribute('data-stripe')).toBe('hatch')
+    expect(cancelledRow.style.opacity).toBe('0.55')
+  })
+
+  // us-worklist-style-sync-web: the outlined RCP `.common-tag` port (the 2026-12-01
+  // registration pick) — the visit source renders at BOTH the patient line 2 and the
+  // 来源 column with the outlined chrome, never shrunk
+  it('the visit source rides the outlined tag (border + hue, 20px tall) at both render spots', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    // the fixture row rides 门诊 (#ffa05c) at two spots: the patient cell line 2
+    // AND its own 来源 column
+    const instances = screen.getAllByText('门诊')
+    expect(instances.length).toBeGreaterThanOrEqual(2)
+    // cssstyle serializes hex as rgb() — normalize through a detached probe
+    const probe = document.createElement('span')
+    probe.style.color = '#ffa05c'
+    probe.style.borderColor = '#ffa05c'
+    for (const el of instances) {
+      expect(el.style.color.toLowerCase()).toBe(probe.style.color.toLowerCase())
+      expect(el.style.borderColor.toLowerCase()).toBe(probe.style.borderColor.toLowerCase())
+      expect(el.style.height).toBe('20px')
+    }
+    // row 2 (no snapshot source) keeps the em dash in the 来源 column
+    const row2 = screen.getByText('李四').closest('tr') as HTMLElement
+    expect(within(row2).getAllByText('—').length).toBeGreaterThanOrEqual(2)
+  })
+
+  // us-worklist-style-sync-web: the empty-state copy syncs to the registration
+  // unification (the 当日 prefix retired)
+  it('the empty table renders 暂无诊断单 (the registration empty-state copy)', async () => {
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([]) as never)
+    renderPage()
+    expect(await screen.findByText('暂无诊断单')).toBeInTheDocument()
+    expect(screen.queryByText(/当日/)).not.toBeInTheDocument()
+  })
+
+  // us-worklist-style-sync-web 2026-12-01 (user review follow-up): the ONE rail
+  // card hosts the chips head, the query zone, the table and the pager — no split
+  // bands, no ConsolePage gaps (the registration wide-state surface)
+  it('the ONE rail card hosts the head, the query zone, the table and the pager', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    const card = screen.getByText('张三').closest('[data-rail-card]') as HTMLElement
+    expect(card).toBeTruthy()
+    // the chips head, the query grid and the shared pager all ride the SAME card
+    expect(screen.getByRole('group', { name: '状态筛选' }).closest('[data-rail-card]')).toBe(card)
+    expect(screen.getByLabelText('检查号条件').closest('[data-rail-card]')).toBe(card)
+    expect(screen.getByText('共 2 条').closest('[data-rail-card]')).toBe(card)
+    // the auto-refresh switch shares the tinted head row with the chips group
+    // (the registration wide railHead idiom — button → wrapper span → head div)
+    const sw = screen.getByLabelText('自动刷新')
+    expect(sw.parentElement!.parentElement).toBe(screen.getByRole('group', { name: '状态筛选' }).parentElement)
+  })
+
+  // us-worklist-style-sync-web 2026-12-01 (user review follow-up): the auto-refresh
+  // defaults ON (the 2026-12-01 registration board pick's mirror) and toggles off
+  it('the auto-refresh switch defaults ON and toggles off', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    const sw = screen.getByRole('switch', { name: '自动刷新' })
+    expect(sw.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(sw)
+    await waitFor(() => expect(sw.getAttribute('aria-checked')).toBe('false'))
+  })
+
+  // us-worklist-style-sync-web 2026-12-01 (user review follow-up): the action cell
+  // rides the grid flow AFTER the extras (the registration DOM order) — expanded,
+  // it is the LAST grid child; the collapsed default puts it after the six fields
+  it('the action cell rides LAST in the band grid (extras expand before it)', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    fireEvent.click(screen.getByLabelText('更多条件'))
+    await screen.findByLabelText('项目名称条件')
+    // the action div is the grid's last child (the 更多条件 trigger lives in it)
+    const grid = screen.getByLabelText('更多条件').closest('div')!.parentElement!
+    expect(grid.lastElementChild!.contains(screen.getByLabelText('更多条件'))).toBe(true)
+  })
 })

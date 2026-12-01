@@ -5,7 +5,9 @@ import {
   Modal,
   Popover,
   Select,
+  Switch,
   Tag,
+  Tooltip,
   message,
   theme,
 } from 'antd'
@@ -46,21 +48,29 @@ import {
 
 /**
  * US 工作站诊断列表页 (us-worklist-web tasks 3.1-3.3; spec delta `web-us-station`
- * § Worklist Page — the station's second promoted page): the status chips row +
- * the ONE always-visible white query band mirroring the registration wide band's
- * CURRENT grammar (the 2026-12-01 rulings, post-us-order-query-extend-2 — this
- * page rides the LIVE idiom, never a snapshot of it): one RCP-style responsive
- * field grid (`repeat(auto-fill, minmax(380px, 1fr))`) where the fields AND the
- * 查询/重置 action cell share the grid, the default six key fields visible and
- * the extras behind the restored 更多条件 toggle (collapsed by default), + the
- * wide `us-otable` (sticky header / pinned-right ops / row hover fill) + the
- * shared ConsolePagination. The UI authority is docs/prototypes/us-worklist.html
+ * § Worklist Page — the station's second promoted page): the ONE rail card (the
+ * registration wide-state surface's mirror — us-worklist-style-sync-web
+ * 2026-12-01: the tinted head hosts the dict-1031 status chips + the auto-refresh
+ * switch (default ON, the 30s board tick), the white query zone mirrors the
+ * registration wide band's CURRENT grammar (the 2026-12-01 rulings,
+ * post-us-order-query-extend-2 — this page rides the LIVE idiom, never a snapshot
+ * of it): one RCP-style responsive field grid (`repeat(auto-fill, minmax(380px,
+ * 1fr))`) where the fields, the extras (behind the restored 更多条件 toggle,
+ * collapsed by default) AND the 查询/重置 action cell share the grid (the action
+ * cell rides AFTER the extras, the registration DOM order), then the wide
+ * `us-otable` (sticky header / pinned-right ops / row hover fill / the stripe
+ * grammar) + the shared ConsolePagination foot. The UI authority is
+ * docs/prototypes/us-worklist.html
  * AS CORRECTED by the user rulings 2026-11-30: the ops column is ICON-ONLY
  * (`ConsoleAction`, glyph + Tooltip) and every style value mirrors the
  * registration wide-state idiom (this page is the registration idiom's mirror
  * implementation, NOT a shared-component extraction — design D5: the 4000+ line
  * registration page is a frozen surface, small pure logic repeats rather than
- * lifts). Every rendered field rides a LIVE wire param — 影像号 stays OFF the
+ * lifts). us-worklist-style-sync-web (2026-12-01): the table rides the
+ * registration wide refinements — the outlined RCP source tag, the row stripe
+ * grammar (dict-1031 hue bar / CANCELLED hatch + dim), the 急 chip's tooltip and
+ * the unified empty-state copy. Every rendered field rides a LIVE wire param —
+ * 影像号 stays OFF the
  * band (the 2026-12-01 row ruling) and the report-domain verbs (报告预览/打印、
  * 解锁、呼叫) never render as dead buttons (they re-enter with their proposals;
  * the report PAIR rides the params as a truthful-empty filter, the registration
@@ -287,6 +297,11 @@ export default function UsWorklistPage() {
   const [myQueriesOpen, setMyQueriesOpen] = useState(false)
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
   const [saveName, setSaveName] = useState('')
+  // the auto-refresh defaults ON (us-worklist-style-sync-web 2026-12-01 — the
+  // registration board pick's mirror): the list should stay live without anyone
+  // remembering to flip the switch — the 30s interval re-runs the current page +
+  // the status counts (off = explicit opt-out)
+  const [autoRefresh, setAutoRefresh] = useState(true)
 
   // ── the status helpers (the registration chip idiom's mirror) ──────────────
   const statusHue = (status: UsOrderStatus) =>
@@ -306,13 +321,10 @@ export default function UsWorklistPage() {
   const rowItemsText = (row: UsOrderView) => (row.examItems ?? []).map((item) => item.itemName).join('、')
 
   // ── the shared wide-table styles (the registration idiom's mirror) ─────────
+  // us-worklist-style-sync-web: the split bandSurface cards retired — the page
+  // renders ONE rail card (the registration wide-state surface), its card chrome
+  // rides inline on the card div.
   const line = token.colorBorderSecondary
-  const bandSurface: React.CSSProperties = {
-    background: token.colorBgContainer,
-    border: `1px solid ${line}`,
-    borderRadius: 10,
-    boxShadow: token.boxShadowSecondary,
-  }
   // the chips = the prototype's .schip pill + the checkbox glyph (user ruling
   // 2026-11-26) + the roomy monospace count; the hue tints the selected state.
   const schipStyle = (active: boolean, hue: string | null) => {
@@ -376,10 +388,46 @@ export default function UsWorklistPage() {
       急
     </span>
   )
-  // the visit source renders as PLAIN tertiary text (no background chip — the
-  // 2026-11-26 ruling); the fill stays reserved for the status chip.
-  const sourceTag = (source: string | null | undefined) =>
-    source ? <span style={{ color: token.colorTextTertiary }}>{source}</span> : null
+  // the patient-source tag (us-worklist-style-sync-web 2026-12-01 — the registration
+  // pick's mirror: the RCP UserInfoColumn `.common-tag` port): an OUTLINED tag —
+  // colored text with the matching currentcolor border, transparent fill, 20px tall.
+  // The font does NOT shrink (the registration ruling "来源字体不要变小") — the wide
+  // table inherits its own scale. Hues are RCP's dict colors (--color-outpatient
+  // #ffa05c, --color-examination #60aba9); the semantic matches ride lumen tokens
+  // (住院 = primary blue, 急诊 = alarm red). Unmapped sources fall back to plain
+  // tertiary text.
+  const SOURCE_TAG_HUE: Record<string, string> = {
+    门诊: '#ffa05c',
+    住院: token.colorPrimary,
+    体检: '#60aba9',
+    急诊: token.colorError,
+  }
+  const sourceTag = (source: string | null | undefined) => {
+    if (!source) return null
+    const hue = SOURCE_TAG_HUE[source]
+    if (!hue) return <span style={{ color: token.colorTextTertiary }}>{source}</span>
+    return (
+      <span
+        style={{
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          flex: 'none', minWidth: 40, height: 20, padding: '0 4px',
+          lineHeight: '20px',
+          color: hue, border: `1px solid ${hue}`, borderRadius: 4,
+        }}
+      >
+        {source}
+      </span>
+    )
+  }
+
+  // the wide-table row stripe (us-worklist-style-sync-web 2026-12-01 — the
+  // registration wide idiom's mirror, D7): the dict-1031 hue map + the CANCELLED
+  // diagonal hatch (the card stripe grammar; the status chip alone carries the
+  // state ink otherwise).
+  const rowStripe = (row: UsOrderView) =>
+    row.status === 'CANCELLED'
+      ? `repeating-linear-gradient(45deg, ${token.colorTextQuaternary} 0 3px, transparent 3px 6px)`
+      : ({ blue: token.colorPrimary, green: token.colorSuccess, amber: token.colorWarning, red: token.colorError } as Record<string, string>)[statusHue(row.status) ?? ''] ?? 'transparent'
 
   const statusChip = (row: UsOrderView) => (
     <span
@@ -426,7 +474,7 @@ export default function UsWorklistPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, fontFamily: 'monospace', marginTop: 2 }}>
             {snap?.cardNo ? <span>{snap.cardNo}</span> : null}
             {sourceTag(snap?.patientSource)}
-            {row.emgFlag === 1 && emgChip}
+            {row.emgFlag === 1 && <Tooltip title="急诊">{emgChip}</Tooltip>}
           </div>
         )
         return (
@@ -628,6 +676,17 @@ export default function UsWorklistPage() {
     void loadCounts()
   }, [load, loadCounts])
 
+  // the auto-refresh board tick (the registration interval's mirror — verbatim
+  // semantics): 30s re-runs the current page + the meter when the switch is ON
+  useEffect(() => {
+    if (!autoRefresh) return
+    const timer = setInterval(() => {
+      void load({ pageNum, pageSize })
+      void loadCounts()
+    }, 30_000)
+    return () => clearInterval(timer)
+  }, [autoRefresh, load, loadCounts, pageNum, pageSize])
+
   // the exam-room directory load: ONCE on mount; failure = empty options + the
   // notFoundContent flip (the field stays live — a 403 must never dead-input the
   // band, the registration rooms-effect precedent).
@@ -809,261 +868,287 @@ export default function UsWorklistPage() {
   return (
     <ConsolePage>
       {contextHolder}
-      {/* band 1: the dict-1031 status chips (the multi-select IN-filter + the
-          /orders/status-counts meter) */}
-      <div style={{ ...bandSurface, padding: '9px 10px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-        {chipsRow}
-      </div>
+      {/* us-worklist-style-sync-web 2026-12-01: the ONE rail card (the registration
+          wide-state surface's mirror) — the tinted head (chips + the auto-refresh
+          switch), the white query zone, the table area and the shared pager foot
+          stack inside ONE card with hairline dividers; no split bands, no
+          ConsolePage gaps between sections. data-rail-card anchors the structure
+          assertions (the registration grammar). */}
+      <div
+        data-rail-card
+        style={{
+          background: token.colorBgContainer,
+          border: `1px solid ${line}`,
+          borderRadius: 10,
+          boxShadow: token.boxShadowSecondary,
+          flex: 1, minHeight: 0, overflow: 'hidden',
+          display: 'flex', flexDirection: 'column',
+        }}
+      >
+        {/* the tinted rail head: the dict-1031 status chips (the multi-select
+            IN-filter + the /orders/status-counts meter) with the auto-refresh
+            switch riding right (the registration wide railHead idiom; the switch
+            defaults ON — the board stays live without a flip) */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '10px 10px', borderBottom: `1px solid ${line}`, background: token.colorFillQuaternary }}>
+          {chipsRow}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, marginLeft: 12, fontSize: 16 }}>
+            自动刷新
+            <Switch id="us-worklist-autorefresh" aria-label="自动刷新" size="small" checked={autoRefresh} onChange={setAutoRefresh} />
+          </span>
+        </div>
 
-      {/* band 2: the ONE always-visible white query band, ONE RCP-style
-          responsive field grid (the registration band's CURRENT grammar, the RCP
-          plus-search pattern: the fields AND the action cell share ONE auto-fill
-          grid — the 查询/重置/我的查询/更多条件 cell occupies the next free slot
-          after the fields, so there is no reserved side column and no blank area
-          below the buttons). Cells are generous and uniform: minmax(380px, 1fr)
-          keeps every cell ≥ 380px at ANY viewport; a viewport-driven wrap snaps
-          to the column edges. DEFAULT view = the six key fields (登记时间 ·
-          检查室 · 检查号 · 患者姓名 · 就诊卡号 · 患者来源); the extras (检查时间
-          anchor · 检查项目 → 申请时间) ride behind the restored 更多条件 toggle,
-          collapsed by default. The 登记时间 pair owns the shared-date default
-          (the day query IS create-time — default today); the 检查时间 anchor
-          rides empty until set. 影像号 stays OFF the band (the 2026-12-01 row
-          ruling). Every rendered field rides a live wire param — never a dead
-          input; no placeholder hints on the query inputs (user ruling
-          2026-11-30): the label names the field already. */}
-      <div style={{ ...bandSurface, padding: '9px 10px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', columnGap: 12, rowGap: 8 }}>
-          <span style={qFieldStyle}>
-            {/* the 登记时间 range (the row-1 lead per the 2026-12-01 row ruling
-                AND the owner of the shared-date default: the day query IS
-                create-time — the default today bounds this pair; the 检查时间
-                anchor rides empty in the extras) */}
-            <span style={qLabelStyle}>登记时间</span>
-            <DatePicker.RangePicker
-              aria-label="登记时间条件"
-              size="small"
-              allowClear
-              // the 登记时间 pair carries the SAME preset group as the anchor
-              presets={rangePresets}
-              style={{ flex: 1, minWidth: 0 }}
-              value={createTimeRangeValue}
-              onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
-            />
-          </span>
-          <span style={qFieldStyle}>
-            <span style={qLabelStyle}>检查室</span>
-            {/* the IN-set multi-select (us-order-query-extend-2): the onChange
-                commits the ARRAY — empty = 不过滤 (the serializer drops it) */}
-            <Select
-              aria-label="检查室条件"
-              style={{ flex: 1, minWidth: 0 }}
-              size="small"
-              allowClear
-              placeholder="全部"
-              mode="multiple"
-              value={filters.roomId}
-              options={stationRooms.map((r) => ({ value: r.id, label: r.name }))}
-              notFoundContent={roomsFailed ? '检查室目录加载失败' : undefined}
-              onChange={(value) => setFilters((p) => ({ ...p, roomId: value }))}
-            />
-          </span>
-          <span style={qFieldStyle}>
-            <span style={qLabelStyle}>检查号</span>
-            <Input aria-label="检查号条件" style={{ flex: 1, minWidth: 0, fontFamily: 'monospace' }} size="small" value={filters.accessionNo} onChange={(e) => setFilters((p) => ({ ...p, accessionNo: e.target.value }))} allowClear />
-          </span>
-          <span style={qFieldStyle}>
-            <span style={qLabelStyle}>患者姓名</span>
-            <Input aria-label="患者姓名条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.patientName} onChange={(e) => setFilters((p) => ({ ...p, patientName: e.target.value }))} allowClear />
-          </span>
-          <span style={qFieldStyle}>
-            <span style={qLabelStyle}>就诊卡号</span>
-            <Input aria-label="就诊卡号条件" style={{ flex: 1, minWidth: 0, fontFamily: 'monospace' }} size="small" value={filters.cardNo} onChange={(e) => setFilters((p) => ({ ...p, cardNo: e.target.value }))} allowClear />
-          </span>
-          <span style={qFieldStyle}>
-            {/* 患者来源 (the 2026-12-01 relabel from 来源, the registration band's
-                row ruling) — the IN-set multi-select commits the ARRAY */}
-            <span style={qLabelStyle}>患者来源</span>
-            <Select
-              aria-label="患者来源条件"
-              style={{ flex: 1, minWidth: 0 }}
-              size="small"
-              allowClear
-              placeholder="全部"
-              mode="multiple"
-              value={filters.patientSource}
-              options={valueKeyedOptions(patientSourceItems)}
-              onChange={(value) => setFilters((p) => ({ ...p, patientSource: value }))}
-            />
-          </span>
-          {/* the action cell rides the grid flow (the RCP plus-search pattern):
-              the 查询/重置/我的查询/更多条件 cluster occupies the next free cell
-              after the fields — no reserved side column, no blank area below the
-              buttons */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
-            <Button type="primary" aria-label="查询" size="small" icon={<SearchOutlined />} onClick={refreshAll}>查询</Button>
-            <Button aria-label="重置条件" size="small" icon={<UndoOutlined />} onClick={resetFilters}>重置</Button>
-            {/* 我的查询 (the registration batch-4 popover idiom): the star-iconed
-                trigger rides the action cell (the current band's placement) and
-                opens the saved list (apply / 设默认 / 删除 rows + the save entry
-                riding the footer) over the shared search-filters API with
-                PAGE_KEY us/worklist. */}
-            <Popover
-              trigger="click"
-              placement="bottomLeft"
-              open={myQueriesOpen}
-              onOpenChange={(open) => {
-                setMyQueriesOpen(open)
-                if (open) {
-                  void (async () => {
-                    try {
-                      setSavedFilters(await listFilters(PAGE_KEY))
-                    } catch {
-                      setSavedFilters([])
-                    }
-                  })()
-                }
-              }}
-              content={
-                <div className="myq-pop" style={{ width: 250 }}>
-                  {savedFilters.length === 0 && (
-                    <div style={{ color: token.colorTextTertiary, padding: '12px 0' }}>暂无保存的查询</div>
-                  )}
-                  {savedFilters.map((filter) => (
-                    <div
-                      key={filter.id}
-                      style={{
-                        display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4,
-                        padding: '6px 8px', borderRadius: 6, borderBottom: `1px solid ${token.colorFillSecondary}`,
-                      }}
-                    >
-                      <span
-                        role="button"
-                        tabIndex={0}
-                        style={{ cursor: 'pointer', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                        onClick={() => applySavedSearch(filter)}
-                        onKeyDown={(event) => event.key === 'Enter' && applySavedSearch(filter)}
+        {/* the query zone: the white band section of the rail card, ONE RCP-style
+            responsive field grid (the registration band's CURRENT grammar, the RCP
+            plus-search pattern: fields, extras AND the action cell share ONE
+            auto-fill grid — the 查询/重置/我的查询/更多条件 cell rides the grid
+            flow AFTER the extras (the registration DOM order), so there is no
+            reserved side column and no blank area below the buttons). Cells are
+            generous and uniform: minmax(380px, 1fr) keeps every cell ≥ 380px at
+            ANY viewport; a viewport-driven wrap snaps to the column edges.
+            DEFAULT view = the six key fields (登记时间 · 检查室 · 检查号 · 患者姓名
+            · 就诊卡号 · 患者来源) + the action cell; the extras (检查时间 anchor ·
+            检查项目 → 申请时间) ride behind the restored 更多条件 toggle, collapsed
+            by default. The 登记时间 pair owns the shared-date default (the day
+            query IS create-time — default today); the 检查时间 anchor rides empty
+            until set. 影像号 stays OFF the band (the 2026-12-01 row ruling). Every
+            rendered field rides a live wire param — never a dead input; no
+            placeholder hints on the query inputs (user ruling 2026-11-30): the
+            label names the field already. */}
+        <div style={{ padding: '9px 10px', borderBottom: `1px solid ${line}`, background: token.colorBgContainer }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', columnGap: 12, rowGap: 8 }}>
+            <span style={qFieldStyle}>
+              {/* the 登记时间 range (the row-1 lead per the 2026-12-01 row ruling
+                  AND the owner of the shared-date default: the day query IS
+                  create-time — the default today bounds this pair; the 检查时间
+                  anchor rides empty in the extras) */}
+              <span style={qLabelStyle}>登记时间</span>
+              <DatePicker.RangePicker
+                aria-label="登记时间条件"
+                size="small"
+                allowClear
+                // the 登记时间 pair carries the SAME preset group as the anchor
+                presets={rangePresets}
+                style={{ flex: 1, minWidth: 0 }}
+                value={createTimeRangeValue}
+                onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
+              />
+            </span>
+            <span style={qFieldStyle}>
+              <span style={qLabelStyle}>检查室</span>
+              {/* the IN-set multi-select (us-order-query-extend-2): the onChange
+                  commits the ARRAY — empty = 不过滤 (the serializer drops it) */}
+              <Select
+                aria-label="检查室条件"
+                style={{ flex: 1, minWidth: 0 }}
+                size="small"
+                allowClear
+                placeholder="全部"
+                mode="multiple"
+                value={filters.roomId}
+                options={stationRooms.map((r) => ({ value: r.id, label: r.name }))}
+                notFoundContent={roomsFailed ? '检查室目录加载失败' : undefined}
+                onChange={(value) => setFilters((p) => ({ ...p, roomId: value }))}
+              />
+            </span>
+            <span style={qFieldStyle}>
+              <span style={qLabelStyle}>检查号</span>
+              <Input aria-label="检查号条件" style={{ flex: 1, minWidth: 0, fontFamily: 'monospace' }} size="small" value={filters.accessionNo} onChange={(e) => setFilters((p) => ({ ...p, accessionNo: e.target.value }))} allowClear />
+            </span>
+            <span style={qFieldStyle}>
+              <span style={qLabelStyle}>患者姓名</span>
+              <Input aria-label="患者姓名条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.patientName} onChange={(e) => setFilters((p) => ({ ...p, patientName: e.target.value }))} allowClear />
+            </span>
+            <span style={qFieldStyle}>
+              <span style={qLabelStyle}>就诊卡号</span>
+              <Input aria-label="就诊卡号条件" style={{ flex: 1, minWidth: 0, fontFamily: 'monospace' }} size="small" value={filters.cardNo} onChange={(e) => setFilters((p) => ({ ...p, cardNo: e.target.value }))} allowClear />
+            </span>
+            <span style={qFieldStyle}>
+              {/* 患者来源 (the 2026-12-01 relabel from 来源, the registration band's
+                  row ruling) — the IN-set multi-select commits the ARRAY */}
+              <span style={qLabelStyle}>患者来源</span>
+              <Select
+                aria-label="患者来源条件"
+                style={{ flex: 1, minWidth: 0 }}
+                size="small"
+                allowClear
+                placeholder="全部"
+                mode="multiple"
+                value={filters.patientSource}
+                options={valueKeyedOptions(patientSourceItems)}
+                onChange={(value) => setFilters((p) => ({ ...p, patientSource: value }))}
+              />
+            </span>
+            {extrasOpen && (
+              <>
+                {/* the extras ride the SAME grid (fixed order holds within the
+                    layer; values live in the filters state, so a fold/unfold
+                    round-trip never loses an entry) */}
+                <span style={qFieldStyle}>
+                  {/* the 检查时间 anchor range (D1): the backend anchors
+                      COALESCE(booking_time, create_time) behind the SAME
+                      applyTimeStart/applyTimeEnd params (the old create_time-only
+                      binding is gone) — the frontend completes the full-day bounds
+                      and never sends the predicate. 2026-12-01 ruling: the anchor
+                      YIELDS the shared-date default to 登记时间 and rides EMPTY
+                      until the operator sets it; the presets stay for the manual
+                      exam-time sweep */}
+                  <span style={qLabelStyle}>检查时间</span>
+                  <DatePicker.RangePicker
+                    aria-label="检查时间条件"
+                    size="small"
+                    allowClear={false}
+                    style={{ flex: 1, minWidth: 0 }}
+                    value={applyRangeValue}
+                    presets={rangePresets}
+                    onChange={onApplyRangeChange}
+                  />
+                </span>
+                {/* the report pair rides the params as plain filters — the backend
+                    truthfully answers 0 rows until the report workflow lands */}
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>报告医生</span>
+                  <Input aria-label="报告医生条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.reportDoc} onChange={(e) => setFilters((p) => ({ ...p, reportDoc: e.target.value }))} allowClear />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>报告时间</span>
+                  <DatePicker.RangePicker
+                    aria-label="报告时间条件"
+                    size="small"
+                    allowClear
+                    style={{ flex: 1, minWidth: 0 }}
+                    value={reportTimeRangeValue}
+                    onChange={onFilterRangeChange('reportTimeStart', 'reportTimeEnd')}
+                  />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>申请科室</span>
+                  <Input aria-label="申请科室条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDept} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDept: e.target.value }))} allowClear />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>申请医生</span>
+                  <Input aria-label="申请医生条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDoctor} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDoctor: e.target.value }))} allowClear />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>申请时间</span>
+                  <DatePicker.RangePicker
+                    aria-label="申请时间条件"
+                    size="small"
+                    allowClear
+                    style={{ flex: 1, minWidth: 0 }}
+                    value={hisApplyTimeRangeValue}
+                    onChange={onFilterRangeChange('hisApplyTimeStart', 'hisApplyTimeEnd')}
+                  />
+                </span>
+                {/* the worklist-only extra (registration's 2026-12-01 rework dropped
+                    the exam-name filter; the worklist keeps it — live examItemName) */}
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>检查项目</span>
+                  <Input aria-label="项目名称条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.examItemName} onChange={(e) => setFilters((p) => ({ ...p, examItemName: e.target.value }))} allowClear />
+                </span>
+              </>
+            )}
+            {/* the action cell rides the grid flow (the RCP plus-search pattern):
+                the 查询/重置/我的查询/更多条件 cluster rides the grid flow AFTER
+                the extras (the registration DOM order) — the collapsed default
+                puts it in the next free cell after the six fields, the expanded
+                state puts it last; either way no reserved side column and no
+                blank area below the buttons */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}>
+              <Button type="primary" aria-label="查询" size="small" icon={<SearchOutlined />} onClick={refreshAll}>查询</Button>
+              <Button aria-label="重置条件" size="small" icon={<UndoOutlined />} onClick={resetFilters}>重置</Button>
+              {/* 我的查询 (the registration batch-4 popover idiom): the star-iconed
+                  trigger rides the action cell (the current band's placement) and
+                  opens the saved list (apply / 设默认 / 删除 rows + the save entry
+                  riding the footer) over the shared search-filters API with
+                  PAGE_KEY us/worklist. */}
+              <Popover
+                trigger="click"
+                placement="bottomLeft"
+                open={myQueriesOpen}
+                onOpenChange={(open) => {
+                  setMyQueriesOpen(open)
+                  if (open) {
+                    void (async () => {
+                      try {
+                        setSavedFilters(await listFilters(PAGE_KEY))
+                      } catch {
+                        setSavedFilters([])
+                      }
+                    })()
+                  }
+                }}
+                content={
+                  <div className="myq-pop" style={{ width: 250 }}>
+                    {savedFilters.length === 0 && (
+                      <div style={{ color: token.colorTextTertiary, padding: '12px 0' }}>暂无保存的查询</div>
+                    )}
+                    {savedFilters.map((filter) => (
+                      <div
+                        key={filter.id}
+                        style={{
+                          display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4,
+                          padding: '6px 8px', borderRadius: 6, borderBottom: `1px solid ${token.colorFillSecondary}`,
+                        }}
                       >
-                        {filter.name}
-                      </span>
-                      {filter.isDefault && <Tag color="orange" style={{ flex: 'none', marginInlineEnd: 0 }}>默认</Tag>}
-                      <span style={{ display: 'inline-flex', gap: 4, flex: 'none' }}>
-                        {!filter.isDefault && (
-                          <Button size="small" type="text" style={{ color: token.colorTextTertiary }} onClick={() => void markDefaultSearch(filter)}>
-                            设默认
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          style={{ cursor: 'pointer', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                          onClick={() => applySavedSearch(filter)}
+                          onKeyDown={(event) => event.key === 'Enter' && applySavedSearch(filter)}
+                        >
+                          {filter.name}
+                        </span>
+                        {filter.isDefault && <Tag color="orange" style={{ flex: 'none', marginInlineEnd: 0 }}>默认</Tag>}
+                        <span style={{ display: 'inline-flex', gap: 4, flex: 'none' }}>
+                          {!filter.isDefault && (
+                            <Button size="small" type="text" style={{ color: token.colorTextTertiary }} onClick={() => void markDefaultSearch(filter)}>
+                              设默认
+                            </Button>
+                          )}
+                          <Button size="small" type="text" danger onClick={() => void removeSavedSearch(filter)}>
+                            删除
                           </Button>
-                        )}
-                        <Button size="small" type="text" danger onClick={() => void removeSavedSearch(filter)}>
-                          删除
-                        </Button>
+                        </span>
+                      </div>
+                    ))}
+                    <div style={{ borderTop: `1px solid ${line}`, marginTop: 4, paddingTop: 6, color: token.colorPrimary }}>
+                      <span role="button" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => { setMyQueriesOpen(false); setSaveDialogOpen(true) }}>
+                        <SaveOutlined /> 保存当前条件
                       </span>
                     </div>
-                  ))}
-                  <div style={{ borderTop: `1px solid ${line}`, marginTop: 4, paddingTop: 6, color: token.colorPrimary }}>
-                    <span role="button" tabIndex={0} style={{ cursor: 'pointer' }} onClick={() => { setMyQueriesOpen(false); setSaveDialogOpen(true) }}>
-                      <SaveOutlined /> 保存当前条件
-                    </span>
                   </div>
-                </div>
-              }
-            >
-              <Button aria-label="我的查询" size="small" icon={<StarOutlined />}>
-                我的查询
-                <DownOutlined style={{ fontSize: 10, color: token.colorTextTertiary }} />
-              </Button>
-            </Popover>
-            {/* us-wide-band-collapse-web: the restored D2 toggle — the icon chip
-                (text + a real @ant-design/icons chevron), never the ▴ ▾ glyph
-                text (the 2026-11-27 glyph retirement) */}
-            <span
-              role="button"
-              aria-label="更多条件"
-              style={{ color: token.colorPrimary, cursor: 'pointer', whiteSpace: 'nowrap', userSelect: 'none', display: 'inline-flex', alignItems: 'center', gap: 2 }}
-              onClick={() => setExtrasOpen((prev) => !prev)}
-            >
-              {extrasOpen ? <>收起更多 <UpOutlined style={{ fontSize: 10 }} /></> : <>更多条件 <DownOutlined style={{ fontSize: 10 }} /></>}
-            </span>
+                }
+              >
+                <Button aria-label="我的查询" size="small" icon={<StarOutlined />}>
+                  我的查询
+                  <DownOutlined style={{ fontSize: 10, color: token.colorTextTertiary }} />
+                </Button>
+              </Popover>
+              {/* us-wide-band-collapse-web: the restored D2 toggle — the icon chip
+                  (text + a real @ant-design/icons chevron), never the ▴ ▾ glyph
+                  text (the 2026-11-27 glyph retirement) */}
+              <span
+                role="button"
+                aria-label="更多条件"
+                style={{ color: token.colorPrimary, cursor: 'pointer', whiteSpace: 'nowrap', userSelect: 'none', display: 'inline-flex', alignItems: 'center', gap: 2 }}
+                onClick={() => setExtrasOpen((prev) => !prev)}
+              >
+                {extrasOpen ? <>收起更多 <UpOutlined style={{ fontSize: 10 }} /></> : <>更多条件 <DownOutlined style={{ fontSize: 10 }} /></>}
+              </span>
+            </div>
           </div>
-          {extrasOpen && (
-            <>
-              {/* the extras ride the SAME grid (fixed order holds within the
-                  layer; values live in the filters state, so a fold/unfold
-                  round-trip never loses an entry) */}
-              <span style={qFieldStyle}>
-                {/* the 检查时间 anchor range (D1): the backend anchors
-                    COALESCE(booking_time, create_time) behind the SAME
-                    applyTimeStart/applyTimeEnd params (the old create_time-only
-                    binding is gone) — the frontend completes the full-day bounds
-                    and never sends the predicate. 2026-12-01 ruling: the anchor
-                    YIELDS the shared-date default to 登记时间 and rides EMPTY
-                    until the operator sets it; the presets stay for the manual
-                    exam-time sweep */}
-                <span style={qLabelStyle}>检查时间</span>
-                <DatePicker.RangePicker
-                  aria-label="检查时间条件"
-                  size="small"
-                  allowClear={false}
-                  style={{ flex: 1, minWidth: 0 }}
-                  value={applyRangeValue}
-                  presets={rangePresets}
-                  onChange={onApplyRangeChange}
-                />
-              </span>
-              {/* the report pair rides the params as plain filters — the backend
-                  truthfully answers 0 rows until the report workflow lands */}
-              <span style={qFieldStyle}>
-                <span style={qLabelStyle}>报告医生</span>
-                <Input aria-label="报告医生条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.reportDoc} onChange={(e) => setFilters((p) => ({ ...p, reportDoc: e.target.value }))} allowClear />
-              </span>
-              <span style={qFieldStyle}>
-                <span style={qLabelStyle}>报告时间</span>
-                <DatePicker.RangePicker
-                  aria-label="报告时间条件"
-                  size="small"
-                  allowClear
-                  style={{ flex: 1, minWidth: 0 }}
-                  value={reportTimeRangeValue}
-                  onChange={onFilterRangeChange('reportTimeStart', 'reportTimeEnd')}
-                />
-              </span>
-              <span style={qFieldStyle}>
-                <span style={qLabelStyle}>申请科室</span>
-                <Input aria-label="申请科室条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDept} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDept: e.target.value }))} allowClear />
-              </span>
-              <span style={qFieldStyle}>
-                <span style={qLabelStyle}>申请医生</span>
-                <Input aria-label="申请医生条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDoctor} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDoctor: e.target.value }))} allowClear />
-              </span>
-              <span style={qFieldStyle}>
-                <span style={qLabelStyle}>申请时间</span>
-                <DatePicker.RangePicker
-                  aria-label="申请时间条件"
-                  size="small"
-                  allowClear
-                  style={{ flex: 1, minWidth: 0 }}
-                  value={hisApplyTimeRangeValue}
-                  onChange={onFilterRangeChange('hisApplyTimeStart', 'hisApplyTimeEnd')}
-                />
-              </span>
-              {/* the worklist-only extra (registration's 2026-12-01 rework dropped
-                  the exam-name filter; the worklist keeps it — live examItemName) */}
-              <span style={qFieldStyle}>
-                <span style={qLabelStyle}>检查项目</span>
-                <Input aria-label="项目名称条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.examItemName} onChange={(e) => setFilters((p) => ({ ...p, examItemName: e.target.value }))} allowClear />
-              </span>
-            </>
-          )}
         </div>
-      </div>
 
-      {/* band 3: the wide table card — sticky header, the pinned-right ops column,
-          the injected row hover fill; the body scrolls INSIDE the card (the
-          workstation viewport-lock convention — the page owns no document
-          scrollbar). The ops column renders ONE icon-only action: 诊断 = pure
-          navigation to the workbench placeholder (design D3: no list mutation, no
-          lock change — the exam-start/lock semantics belong to the report kernel).
-          The report-domain verbs (报告预览/打印、解锁、呼叫) NEVER render — their
-          domains are not built (the spec's dead-button prohibition). */}
-      <div style={{ ...bandSurface, flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        {/* the table area: sticky header, the pinned-right ops column, the
+            injected row hover fill; the body scrolls INSIDE the rail card (the
+            workstation viewport-lock convention — the page owns no document
+            scrollbar). The ops column renders ONE icon-only action: 诊断 = pure
+            navigation to the workbench placeholder (design D3: no list mutation,
+            no lock change — the exam-start/lock semantics belong to the report
+            kernel). The report-domain verbs (报告预览/打印、解锁、呼叫) NEVER
+            render — their domains are not built (the spec's dead-button
+            prohibition). */}
         <div style={{ flex: 1, minHeight: 0, overflowX: 'auto', overflowY: 'auto' }}>
           <style>{`.us-otable > tbody > tr:hover > td { background: ${token.colorPrimaryBg}; }\n.us-otable > tbody > tr:hover > td[data-col="ops"] { background: ${token.colorPrimaryBg} !important; }`}</style>
           <table className="us-otable" style={{ width: '100%', borderCollapse: 'collapse' }}>
@@ -1090,38 +1175,58 @@ export default function UsWorklistPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={row.orderId}>
-                  {WORKLIST_COLUMNS.map((col) => (
-                    <td key={col.key} data-col={col.key} style={{ ...wideCellStyle(col.key) }}>
-                      {wideCellContent(row, col.key)}
+              {rows.map((row) => {
+                // the stripe grammar rides the registration wide row (the mirror
+                // idiom): CANCELLED hatches + dims — it exits the visual field
+                // instead of alarming
+                const cancelled = row.status === 'CANCELLED'
+                return (
+                  <tr
+                    key={row.orderId}
+                    data-stripe={cancelled ? 'hatch' : statusHue(row.status) ?? 'none'}
+                    style={{ opacity: cancelled ? 0.55 : undefined }}
+                  >
+                    {WORKLIST_COLUMNS.map((col, idx) => (
+                      <td
+                        key={col.key}
+                        data-col={col.key}
+                        style={{ ...wideCellStyle(col.key), position: idx === 0 ? 'relative' : undefined }}
+                      >
+                        {/* the 3px state stripe rides the first cell (the
+                            registration wide grammar — hatch for CANCELLED) */}
+                        {idx === 0 && (
+                          <span aria-hidden data-stripe style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: rowStripe(row) }} />
+                        )}
+                        {wideCellContent(row, col.key)}
+                      </td>
+                    ))}
+                    <td data-col="ops" style={{ ...tdStyle, ...stickyBodyStyle, boxShadow: opsPinShadow }}>
+                      <ConsoleAction
+                        label="诊断"
+                        icon="enter"
+                        onClick={() => navigate('/us/diagnosis?orderId=' + row.orderId)}
+                      />
                     </td>
-                  ))}
-                  <td data-col="ops" style={{ ...tdStyle, ...stickyBodyStyle, boxShadow: opsPinShadow }}>
-                    <ConsoleAction
-                      label="诊断"
-                      icon="enter"
-                      onClick={() => navigate('/us/diagnosis?orderId=' + row.orderId)}
-                    />
-                  </td>
-                </tr>
-              ))}
+                  </tr>
+                )
+              })}
               {rows.length === 0 && !loading && (
-                <tr><td colSpan={WORKLIST_COLUMNS.length + 1} style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>当日暂无诊断单</td></tr>
+                <tr><td colSpan={WORKLIST_COLUMNS.length + 1} style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无诊断单</td></tr>
               )}
             </tbody>
           </table>
         </div>
-      </div>
 
-      {/* the shared pager: 共 N 条 + the antd pager — renders nothing at 0 单 */}
-      <ConsolePagination
-        total={total}
-        current={pageNum}
-        pageSize={pageSize}
-        showSizeChanger={false}
-        onChange={(next) => setPageNum(next)}
-      />
+        {/* the rail foot: the shared pager — 共 N 条 + the antd pager, the
+            registration foot idiom (renders nothing at 0 单) */}
+        <ConsolePagination
+          total={total}
+          current={pageNum}
+          pageSize={pageSize}
+          showSizeChanger={false}
+          onChange={(next) => setPageNum(next)}
+        />
+      </div>
 
       {/* the save-search modal (the 我的查询 popover's footer entry) */}
       <Modal
