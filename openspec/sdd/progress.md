@@ -1422,3 +1422,9 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 - 4.2 scenarios: 5/5 IMPLEMENTED (seed tests 3/3 incl. re-run no-op; mapping test;
   page tests: default mount / diagnosis navigation / chips IN-filter / dead-verb
   absence; Menu wiring via promoted-bar machinery unchanged)
+
+### us-worklist-web — ARCHIVED 2026-12-01
+- verify PASS (L1 x2 / L2 6/6 / L3 x2) after the user-ruled NumberRuleSeedTests
+  hardening (standalone commit); specs synced (web-us-station +Worklist Page,
+  us-station Menu and Perms Seed superset); guard verifying->archived PASS;
+  archived to openspec/changes/archive/2026-12-01-us-worklist-web/

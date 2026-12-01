@@ -1,5 +1,5 @@
 # Per-change workflow state (parallel-safe: each change owns its own file).
-phase: verifying
+phase: archived
 change: us-worklist-web
 execution_mode: SDD
 tasks_total: 9
