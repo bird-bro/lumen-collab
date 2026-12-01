@@ -603,6 +603,10 @@ export default function UsRegistrationPage() {
       : [activeDate, activeDate]
   const reportTimeRangeValue = filterRangeValue(filters.reportTimeStart, filters.reportTimeEnd)
   const hisApplyTimeRangeValue = filterRangeValue(filters.hisApplyTimeStart, filters.hisApplyTimeEnd)
+  // the effective 登记时间 window the narrow rail highlights and labels (the explicit
+  // pair when set, else the shared day) — 2026-12-01 narrow-rail date-range query
+  const effRegStart = filters.createTimeStart && filters.createTimeEnd ? dayjs(filters.createTimeStart) : activeDate
+  const effRegEnd = filters.createTimeStart && filters.createTimeEnd ? dayjs(filters.createTimeEnd) : activeDate
 
   const load = useCallback(
     async (page: { pageNum: number; pageSize: number }) => {
@@ -1442,9 +1446,22 @@ export default function UsRegistrationPage() {
     }))
   }
 
+  // the datenav shift (2026-12-01 narrow-rail date-range query): a single-day
+  // fallback steps the shared date; an explicit 登记时间 range slides WHOLE — both
+  // bounds move day-by-day so the span rides with ‹ ›. The anchor pair clears either way.
   const shiftDate = (days: number) => {
-    setActiveDate((prev) => prev.add(days, 'day'))
-    setFilters((prev) => ({ ...prev, applyTimeStart: '', applyTimeEnd: '' }))
+    setFilters((prev) => ({
+      ...prev,
+      ...(prev.createTimeStart && prev.createTimeEnd
+        ? {
+            createTimeStart: dayjs(prev.createTimeStart).add(days, 'day').format('YYYY-MM-DD 00:00:00'),
+            createTimeEnd: dayjs(prev.createTimeEnd).add(days, 'day').format('YYYY-MM-DD 23:59:59'),
+          }
+        : {}),
+      applyTimeStart: '',
+      applyTimeEnd: '',
+    }))
+    if (!(filters.createTimeStart && filters.createTimeEnd)) setActiveDate((p) => p.add(days, 'day'))
   }
 
   const rowItemsText = (row: UsOrderView) => (row.examItems ?? []).map((item) => item.itemName).join('、')
@@ -1855,7 +1872,22 @@ export default function UsRegistrationPage() {
                   trigger="click"
                   placement="bottomLeft"
                   content={
-                    <div style={{ width: 231 }}>
+                    <div style={{ width: 300 }}>
+                      {/* 2026-12-01 narrow-rail date-range query: the popover head rides
+                          the SAME 登记时间 pair as the wide band (one value, one handler —
+                          zero state fork); a calendar pick below resets to the single-day
+                          fallback, and clearing the picker restores the shared date */}
+                      <div style={{ marginBottom: 8 }}>
+                        <DatePicker.RangePicker
+                          aria-label="登记时间条件"
+                          size="small"
+                          allowClear
+                          presets={rangePresets}
+                          style={{ width: '100%' }}
+                          value={createTimeRangeValue}
+                          onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
+                        />
+                      </div>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                         <Button size="small" type="text" aria-label="跳转上一月" icon={<LeftOutlined />} onClick={() => setNavMonth((prev) => prev.subtract(1, 'month'))} />
                         <span style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.05em' }}>{navMonth.format('YYYY 年 MM 月')}</span>
@@ -1870,14 +1902,16 @@ export default function UsRegistrationPage() {
                         ))}
                         {Array.from({ length: navMonth.daysInMonth() }, (_, i) => navMonth.date(i + 1)).map((day) => {
                           const today = day.isSame(dayjs(), 'day')
-                          const selected = day.isSame(activeDate, 'day')
+                          // the highlight rides the EFFECTIVE 登记时间 window (the explicit
+                          // range when set, else the shared day)
+                          const selected = !day.isBefore(effRegStart, 'day') && !day.isAfter(effRegEnd, 'day')
                           const dayCount = navCounts[day.format('YYYY-MM-DD')] ?? 0
                           return (
                             <button
                               key={day.format('YYYY-MM-DD')}
                               type="button"
                               aria-label={day.format('YYYY-MM-DD')}
-                              onClick={() => { setActiveDate(day); setDatePopOpen(false) }}
+                              onClick={() => { setActiveDate(day); setFilters((prev) => ({ ...prev, createTimeStart: '', createTimeEnd: '' })); setDatePopOpen(false) }}
                               style={{
                                 height: 34, fontFamily: 'monospace', fontSize: 12, borderRadius: 5, border: 'none', padding: 0,
                                 cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1,
@@ -1909,7 +1943,11 @@ export default function UsRegistrationPage() {
                     </div>
                   }
                 >
-                  <span role="button" aria-label="选择日期" style={{ cursor: 'pointer' }} title="选择日期">{activeDate.format('YYYY-MM-DD')}</span>
+                  <span role="button" aria-label="选择日期" style={{ cursor: 'pointer' }} title="选择日期">
+                    {filters.createTimeStart && filters.createTimeEnd
+                      ? `${effRegStart.format('MM-DD')} ~ ${effRegEnd.format('MM-DD')}`
+                      : activeDate.format('YYYY-MM-DD')}
+                  </span>
                 </Popover>
                 <Button size="small" aria-label="下一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<RightOutlined />} onClick={() => shiftDate(1)} />
               </span>

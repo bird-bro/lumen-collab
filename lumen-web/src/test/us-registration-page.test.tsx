@@ -2105,6 +2105,84 @@ describe('日期弹层日历每日登记量 (us-nav-calendar-day-counts task 1.1
   })
 })
 
+describe('narrow rail date-range query (us-wide-band-collapse-web follow-up)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    useAuthStore.getState().setSession({ perms: FULL_PERMS })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
+      { id: 1, name: '1 号诊室' },
+      { id: 2, name: '2 号诊室' },
+    ])
+    vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
+      records: US_ITEMS,
+      total: US_ITEMS.length,
+      size: 20,
+      current: 1,
+      pages: 1,
+    } as never)
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([]) as never)
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue(ZERO_COUNTS)
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([])
+  })
+
+  /** The house range commit inside the datenav popover — the picker rides the SAME
+   *  登记时间条件 label as the wide band (one pair, two entry points). */
+  function commitPopRange(startIso: string, endIso: string) {
+    const [startInput, endInput] = screen.getAllByLabelText('登记时间条件') as HTMLInputElement[]
+    fireEvent.mouseDown(startInput)
+    fireEvent.focus(startInput)
+    fireEvent.change(startInput, { target: { value: startIso } })
+    fireEvent.keyDown(startInput, { key: 'Enter', keyCode: 13 })
+    fireEvent.change(endInput, { target: { value: endIso } })
+    fireEvent.keyDown(endInput, { key: 'Enter', keyCode: 13 })
+  }
+
+  it('the datenav popover hosts the SAME 登记时间 pair: a committed range feeds the wire and the trigger reads it', async () => {
+    renderPage()
+    await screen.findByLabelText('日期导航')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: '选择日期' }))
+    commitPopRange('2026-11-01', '2026-11-05')
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.createTimeStart).toBe('2026-11-01 00:00:00')
+      expect(call?.createTimeEnd).toBe('2026-11-05 23:59:59')
+    })
+    // the datenav trigger reads the effective range (the compact MM-DD ~ MM-DD form)
+    expect(screen.getByLabelText('日期导航').textContent).toContain('11-01 ~ 11-05')
+  })
+
+  it('下一日 slides an active range whole; a calendar pick resets to the single day', async () => {
+    renderPage()
+    await screen.findByLabelText('日期导航')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: '选择日期' }))
+    commitPopRange('2026-11-01', '2026-11-05')
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.createTimeStart).toBe('2026-11-01 00:00:00')
+    })
+    // 下一日 slides BOTH bounds day-by-day (the span rides with ‹ ›)
+    fireEvent.click(screen.getByLabelText('下一日'))
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.createTimeStart).toBe('2026-11-02 00:00:00')
+      expect(call?.createTimeEnd).toBe('2026-11-06 23:59:59')
+    })
+    // a calendar pick resets to the single-day fallback (the explicit pair clears)
+    await user.click(screen.getByRole('button', { name: '选择日期' }))
+    fireEvent.click(screen.getByRole('button', { name: `${dayjs().format('YYYY-MM')}-03` }))
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.createTimeStart).toBe(`${dayjs().format('YYYY-MM')}-03 00:00:00`)
+      expect(call?.createTimeEnd).toBe(`${dayjs().format('YYYY-MM')}-03 23:59:59`)
+    })
+    // the trigger reads the single day again
+    expect(screen.getByLabelText('日期导航').textContent).toContain(`${dayjs().format('YYYY-MM')}-03`)
+  })
+})
+
 describe('wide table 9-column rework + meter parity (us-registration-wide-web batch 2)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
