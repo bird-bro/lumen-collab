@@ -835,20 +835,36 @@ The US workstation SHALL keep the 诊断列表 page at route `us/worklist` (comp
 `docs/prototypes/us-worklist.html` as corrected by the user 2026-11-30: the ops column is
 ICON-ONLY like RCP, and the page styling follows the registration wide-state idiom —
 `us-otable` grammar, the one-band single-wrap query row, `token.fontSize` headers — no
-divergent styling). The page SHALL render TWO stacked bands under the chips:
+divergent styling).
 
-- the status chips row: the SIX machine statuses
+<!-- synced from: us-worklist-style-sync-web 2026-12-01 (the rail-card surface: ONE card
+     hosts the tinted head, the query zone, the table area and the pager foot — the
+     split-band anatomy supersedes; the action cell rides AFTER the extras (the
+     registration DOM order); the auto-refresh switch joins the head (default ON, the
+     30s board tick); the wide-table stripe grammar, the outlined RCP source tag and
+     the 急 chip's tooltip ride the registration refinements) -->
+
+The page SHALL render ONE rail card (the registration wide-state surface's mirror — no
+split bands, no shell gaps between sections): the tinted head (the chips row + the
+auto-refresh switch pinned right, default ON — the 30s interval re-runs the current page
++ the meter, off = explicit opt-out), the white query zone, the wide table area and the
+shared ConsolePagination foot, separated by hairline dividers:
+
+- the status chips row (the tinted head): the SIX machine statuses
   (已登记/检查中/诊断中/已完成/已打印/已取消) with labels and colors resolved through the
   dict catalog 1031 id-anchored lookup (the us-order-query-extend-2 convention — this page
   rides it, never a private label map), the `/orders/status-counts` counts, multi-select
   toggle semantics, feeding the status IN-filter;
-- the query row: ONE always-visible white band mirroring the registration wide band's
+- the query zone: ONE always-visible white section mirroring the registration wide band's
   CURRENT grammar (the 2026-12-01 rulings, post-us-order-query-extend-2 — this page rides
   the live idiom, never a snapshot of it): ONE RCP-style responsive field grid
-  (`repeat(auto-fill, minmax(380px, 1fr))`) where the fields AND the 查询/重置 action cell
-  share the grid, the DEFAULT view carries the registration band's six key fields
-  (登记时间 · 检查室 · 检查号 · 患者姓名 · 就诊卡号 · 患者来源) with 查询/重置 in the next
-  free slot with 我的查询 riding the grid's action cell (the live idiom both station pages
+  (`repeat(auto-fill, minmax(380px, 1fr))`) where the fields, the extras AND the
+  查询/重置 action cell share the grid — the action cell rides the grid flow AFTER the
+  extras (the registration DOM order: the collapsed default puts it in the next free
+  slot after the six fields, the expanded state puts it last), the DEFAULT view carries
+  the registration band's six key fields
+  (登记时间 · 检查室 · 检查号 · 患者姓名 · 就诊卡号 · 患者来源) with 我的查询 riding the
+  grid's action cell (the live idiom both station pages
   share), and the extras ride the restored
   更多条件 toggle collapsed by default (检查时间 anchor · 报告医生 · 报告时间 · 申请科室 ·
   申请医生 · 申请时间 — the registration band's exact extras order — plus the worklist-only
@@ -861,7 +877,15 @@ divergent styling). The page SHALL render TWO stacked bands under the chips:
 
 The wide table SHALL render the worklist columns 患者信息 (two-line patient cell, the
 established wide-table anatomy) / 检查项目 / 检查号 / 检查室 / 来源 / 登记时间 / 诊断医生 /
-状态 with a sticky header, a pinned-right ops column and the row hover fill. The ops
+状态 with a sticky header, a pinned-right ops column and the row hover fill. Each row's
+first cell carries the 3px left stripe riding the dict-1031 tag hue (the registration
+wide stripe grammar; CANCELLED rows render the diagonal hatch with the row dimmed —
+the card stripe grammar). The visit source renders the outlined RCP `.common-tag` port
+(colored text with the matching currentcolor border, transparent fill, 20px tall, the
+table's own scale — the 2026-12-01 registration pick, never shrunk; 门诊/体检 ride the
+RCP dict colors, 住院/急诊 the semantic tokens, unmapped sources fall back to plain
+tertiary text) at the patient cell's line 2 AND the 来源 column, and the line-2 急 chip
+keeps its Tooltip. The ops
 column SHALL render ICON-ONLY actions (the `ConsoleAction` chrome: glyph + Tooltip, never a
 text label): the 诊断 action navigates to `/us/diagnosis?orderId={id}` (the diagnosis
 workbench placeholder route — this change registers the placeholder as an inline stub, the
