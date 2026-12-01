@@ -7,8 +7,8 @@
 
 ## 2. 前端：路由与映射
 
-- [ ] 2.1 `src/routes/menu-paths.ts`：CONSOLE_ROUTE_BY_COMPONENT 增加 `'us/worklist/index': '/us/worklist'`（fixture-verbatim 注释指向 V58 种子）
-- [ ] 2.2 `src/router.tsx`：注册 `us/worklist` 路由（lazy 懒加载 worklist 页）+ `/us/diagnosis` 占位路由（内联 Result「诊断工作台建设中」）
+- [x] 2.1 `src/routes/menu-paths.ts`：CONSOLE_ROUTE_BY_COMPONENT 增加 `'us/worklist/index': '/us/worklist'`（fixture-verbatim 注释指向 V58 种子）
+- [x] 2.2 `src/router.tsx`：注册 `us/worklist` 路由（lazy 懒加载 worklist 页）+ `/us/diagnosis` 占位路由（内联 Result「诊断工作台建设中」）
 
 ## 3. 前端：诊断列表页（TDD）
 
@@ -18,5 +18,5 @@
 
 ## 4. 验证
 
-- [ ] 4.1 `pnpm build` + 全量 `pnpm test` 绿（redirect 输出到文件，报 exit code + 计数）
-- [ ] 4.2 对照 WHEN/THEN：web-us-station「Worklist Page」4 场景 + us-station「Menu and Perms Seed」新增场景逐条核销
+- [x] 4.1 `pnpm build` + 全量 `pnpm test` 绿（redirect 输出到文件，报 exit code + 计数）
+- [x] 4.2 对照 WHEN/THEN：web-us-station「Worklist Page」4 场景 + us-station「Menu and Perms Seed」新增场景逐条核销

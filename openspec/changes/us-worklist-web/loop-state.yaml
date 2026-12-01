@@ -1,8 +1,8 @@
 # Per-change workflow state (parallel-safe: each change owns its own file).
-phase: applying
+phase: verifying
 change: us-worklist-web
 execution_mode: SDD
 tasks_total: 9
-tasks_done: 5
+tasks_done: 9
 workflow_mode: full
-artifacts_hash: 920306b02cc918a25c3817bacf8618359fd45328f5c62004d4ed5772581cf3f9
+artifacts_hash: 3f15960b5bf446d06f89078fd0672c3f2833610be638fd963e16a971779dafd8

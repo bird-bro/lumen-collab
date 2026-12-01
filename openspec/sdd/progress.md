@@ -1380,12 +1380,16 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
   assertion re-anchors from perms to component (V58 reuses us:order:list)
 
 ### Batch 3: worklist page + page tests + console-shell `enter` verb (tasks 3.1-3.3) — web
-- Status: In progress (implementer dispatched 2026-11-30, parallel with batch 1 - zero file overlap)
+- Status: Complete + Approved (commit 3c40473; review APPROVED after the 2c band
+  realignment - grid band rides the live registration idiom post-2026-12-01 rulings;
+  3 Minors resolved: extras order unified to the registration sequence + 检查项目 kept
+  as the worklist-only tail extra, spec wording fixed, route tracking note -> batch 2;
+  8 page cases + scoped consumers 22/22 + build exit 0)
 - Notes: console-shell ACTION_ICONS gains `enter` (ArrowRightOutlined) - the one
   allowed existing-file change; scope recorded in proposal.md Impact
 
 ### Batch 2: routes + mapping + /us/diagnosis placeholder (tasks 2.1-2.2) — web
-- Status: Pending (dispatches after batch 3 - lazy import dependency)
+- Status: In progress (implementer dispatched 2026-12-01)
 
 ### Batch 4: full build/tests + WHEN/THEN cross-check (tasks 4.1-4.2)
 - Status: Pending
@@ -1400,3 +1404,21 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
   default口径 anchor), contract hash refreshed (c6b55cc1...), batch-3 implementer resumed
   in place with the realignment instruction. Phase stayed applying (amendment completed
   within the turn; no scope change beyond following the live idiom).
+
+### Batch 4: full build/tests + WHEN/THEN cross-check (tasks 4.1-4.2)
+- Status: Complete - 9/9 tasks, guard applying->verifying PASS (phase verifying)
+- 4.1 web: build exit 0; full suite 605/608 - 3 loaded-run failures ALL the known
+  Popconfirm/tooltip flake family (exam-method/number-rule tooltip duplication +
+  menus-page 用户权限, pre-dating this change per batch-2 report), isolated re-run
+  46/46 green (the number-rule batch-4 precedent for loaded-run flakes)
+- Backend full reactor: 325/327 - 2 failures in NumberRuleSeedTests (lumen-system,
+  number-rule-modality-scope domain) = SHARED TEST DB DRIFT, not this change's
+  footprint (this change touches lumen-us only, its suites 117/0/0): live toggles
+  deactivated the global 检查号/预约号 rules + added the US-scoped rule, breaking the
+  seed test's exact-3/all-active hard expectations. Surfaced to the user - the
+  /opsx:verify L3 run will re-expose it; belongs to the number-rule owner or a
+  shared-server robustness hardening (per-family >=1 active OR global, the afe3941
+  precedent extended to deactivation drift).
+- 4.2 scenarios: 5/5 IMPLEMENTED (seed tests 3/3 incl. re-run no-op; mapping test;
+  page tests: default mount / diagnosis navigation / chips IN-filter / dead-verb
+  absence; Menu wiring via promoted-bar machinery unchanged)
