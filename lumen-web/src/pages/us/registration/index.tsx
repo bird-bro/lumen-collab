@@ -1866,28 +1866,28 @@ export default function UsRegistrationPage() {
                 {/* us-wide-band-collapse-web: real chevron icons — the ‹ › punctuation
                     glyphs read too small and hang below the optical center (2026-12-01) */}
                 <Button size="small" aria-label="上一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<LeftOutlined />} onClick={() => shiftDate(-1)} />
+                {/* 2026-12-01: the range picker rides the BAND itself (user ask: the
+                    control must be visible on the spot, not popover-buried) — the SAME
+                    登记时间 pair as the wide band (one value, one handler) with the
+                    preset group; the per-day badge calendar keeps its own 选择日期
+                    trigger button after 下一日 */}
+                <DatePicker.RangePicker
+                  aria-label="登记时间条件"
+                  size="small"
+                  allowClear
+                  presets={rangePresets}
+                  style={{ width: 280 }}
+                  value={createTimeRangeValue}
+                  onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
+                />
+                <Button size="small" aria-label="下一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<RightOutlined />} onClick={() => shiftDate(1)} />
                 <Popover
                   open={datePopOpen}
                   onOpenChange={(open) => { setDatePopOpen(open); if (open) setNavMonth(activeDate.startOf('month')) }}
                   trigger="click"
                   placement="bottomLeft"
                   content={
-                    <div style={{ width: 300 }}>
-                      {/* 2026-12-01 narrow-rail date-range query: the popover head rides
-                          the SAME 登记时间 pair as the wide band (one value, one handler —
-                          zero state fork); a calendar pick below resets to the single-day
-                          fallback, and clearing the picker restores the shared date */}
-                      <div style={{ marginBottom: 8 }}>
-                        <DatePicker.RangePicker
-                          aria-label="登记时间条件"
-                          size="small"
-                          allowClear
-                          presets={rangePresets}
-                          style={{ width: '100%' }}
-                          value={createTimeRangeValue}
-                          onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
-                        />
-                      </div>
+                    <div style={{ width: 231 }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                         <Button size="small" type="text" aria-label="跳转上一月" icon={<LeftOutlined />} onClick={() => setNavMonth((prev) => prev.subtract(1, 'month'))} />
                         <span style={{ fontSize: 13, fontWeight: 600, letterSpacing: '0.05em' }}>{navMonth.format('YYYY 年 MM 月')}</span>
@@ -1943,13 +1943,8 @@ export default function UsRegistrationPage() {
                     </div>
                   }
                 >
-                  <span role="button" aria-label="选择日期" style={{ cursor: 'pointer' }} title="选择日期">
-                    {filters.createTimeStart && filters.createTimeEnd
-                      ? `${effRegStart.format('MM-DD')} ~ ${effRegEnd.format('MM-DD')}`
-                      : activeDate.format('YYYY-MM-DD')}
-                  </span>
+                  <Button size="small" type="text" aria-label="选择日期" title="选择日期" style={{ width: 24, height: 28, minWidth: 24, padding: 0 }} icon={<CalendarOutlined />} />
                 </Popover>
-                <Button size="small" aria-label="下一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<RightOutlined />} onClick={() => shiftDate(1)} />
               </span>
             )}
             {mode === 'compact' && (

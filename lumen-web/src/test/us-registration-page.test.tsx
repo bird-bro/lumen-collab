@@ -1020,7 +1020,9 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
       expect(ageField('年龄-岁').value).not.toBe('')
       fireEvent.mouseEnter(birthInput())
       const clear = await waitFor(() => {
-        const el = document.querySelector('.ant-picker-clear')
+        // scoped to the BIRTH picker — the datenav band now mounts its own inline
+        // range picker, so a global .ant-picker-clear query grabs the wrong control
+        const el = birthInput().closest('.ant-picker')!.querySelector('.ant-picker-clear')
         expect(el).not.toBeNull()
         return el as HTMLElement
       })
@@ -2091,11 +2093,12 @@ describe('日期弹层日历每日登记量 (us-nav-calendar-day-counts task 1.1
       return el
     })
     fireEvent.click(day16)
-    // the rail's datenav shows the picked day and the popover closes
+    // the rail's datenav shows the picked day (the inline range picker falls back to
+    // the shared date after the pick clears the explicit pair) and the popover closes
     await waitFor(() => {
-      expect(screen.getByLabelText('日期导航').textContent).toContain(
-        `${dayjs().format('YYYY-MM')}-16`,
-      )
+      expect(
+        (screen.getAllByLabelText('登记时间条件')[0] as HTMLInputElement).value,
+      ).toBe(`${dayjs().format('YYYY-MM')}-16`)
     })
     // the close animates - the ghost node lingers in the DOM (the house idiom):
     // assert antd's hidden band instead of node absence
@@ -2138,26 +2141,22 @@ describe('narrow rail date-range query (us-wide-band-collapse-web follow-up)', (
     fireEvent.keyDown(endInput, { key: 'Enter', keyCode: 13 })
   }
 
-  it('the datenav popover hosts the SAME 登记时间 pair: a committed range feeds the wire and the trigger reads it', async () => {
+  it('the datenav band hosts the SAME 登记时间 pair INLINE: a committed range feeds the wire', async () => {
     renderPage()
     await screen.findByLabelText('日期导航')
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: '选择日期' }))
+    // the picker rides the BAND (user ask 2026-12-01: visible on the spot, not
+    // popover-buried) — commit straight on the inline pair
     commitPopRange('2026-11-01', '2026-11-05')
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
       expect(call?.createTimeStart).toBe('2026-11-01 00:00:00')
       expect(call?.createTimeEnd).toBe('2026-11-05 23:59:59')
     })
-    // the datenav trigger reads the effective range (the compact MM-DD ~ MM-DD form)
-    expect(screen.getByLabelText('日期导航').textContent).toContain('11-01 ~ 11-05')
   })
 
   it('下一日 slides an active range whole; a calendar pick resets to the single day', async () => {
     renderPage()
     await screen.findByLabelText('日期导航')
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: '选择日期' }))
     commitPopRange('2026-11-01', '2026-11-05')
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
@@ -2170,16 +2169,22 @@ describe('narrow rail date-range query (us-wide-band-collapse-web follow-up)', (
       expect(call?.createTimeStart).toBe('2026-11-02 00:00:00')
       expect(call?.createTimeEnd).toBe('2026-11-06 23:59:59')
     })
-    // a calendar pick resets to the single-day fallback (the explicit pair clears)
-    await user.click(screen.getByRole('button', { name: '选择日期' }))
+    // a calendar pick resets to the single-day fallback (the explicit pair clears) —
+    // the badge calendar keeps its 选择日期 trigger (the CalendarOutlined button)
+    const user2 = userEvent.setup()
+    await user2.click(screen.getByRole('button', { name: '选择日期' }))
     fireEvent.click(screen.getByRole('button', { name: `${dayjs().format('YYYY-MM')}-03` }))
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
       expect(call?.createTimeStart).toBe(`${dayjs().format('YYYY-MM')}-03 00:00:00`)
       expect(call?.createTimeEnd).toBe(`${dayjs().format('YYYY-MM')}-03 23:59:59`)
     })
-    // the trigger reads the single day again
-    expect(screen.getByLabelText('日期导航').textContent).toContain(`${dayjs().format('YYYY-MM')}-03`)
+    // the picker reads the single day again (the fallback pair after the reset)
+    await waitFor(() => {
+      expect(
+        (screen.getAllByLabelText('登记时间条件')[0] as HTMLInputElement).value,
+      ).toBe(`${dayjs().format('YYYY-MM')}-03`)
+    })
   })
 })
 
