@@ -159,6 +159,49 @@ class NumberRuleApiTests extends AuthIntegrationTestBase {
         assertEquals(1, liveCount, "exactly one live rule after the handoff");
     }
 
+    // ===================== delete behavioral =====================
+
+    @Test
+    void deleteRefusesActiveRuleAndSoftDeletesDormantOne() throws Exception {
+        String token = runToken();
+        jdbcTemplate.update("DELETE FROM number_rule WHERE rule_type = 'nr_del'");
+        jdbcTemplate.update(
+                "INSERT INTO number_rule (rule_type, prefix, suffix, serial_length, serial_cur,"
+                + " is_stamp, stamp, active) VALUES ('nr_del', 'NRD-', '', 4, 0, 0, NULL, 1)");
+        Integer activeId = jdbcTemplate.queryForObject(
+                "SELECT id FROM number_rule WHERE rule_type = 'nr_del' AND active = 1", Integer.class);
+        jdbcTemplate.update(
+                "INSERT INTO number_rule (rule_type, prefix, suffix, serial_length, serial_cur,"
+                + " is_stamp, stamp, active) VALUES ('nr_del', 'NRD2-', '', 4, 0, 0, NULL, 0)");
+        Integer dormantId = jdbcTemplate.queryForObject(
+                "SELECT id FROM number_rule WHERE rule_type = 'nr_del' AND active = 0", Integer.class);
+
+        // an ACTIVE rule refuses delete (A0400 - 先停用再删除)
+        ResponseEntity<String> refused = exchangeDelete(RULES_URL + "/" + activeId, token);
+        assertEquals("A0400", mapper.readTree(refused.getBody()).path("code").asText(),
+                "an active rule refuses delete: " + refused.getBody());
+
+        // the dormant rule deletes: the row must leave the live (deleted = 0) view and
+        // remain as a tombstone - a mere audit-field touch (updateById cannot carry the
+        // @TableLogic field in its SET) would still return true while the row stays live
+        ResponseEntity<String> ok = exchangeDelete(RULES_URL + "/" + dormantId, token);
+        assertEquals("200", mapper.readTree(ok.getBody()).path("code").asText(),
+                "the dormant-rule delete must succeed: " + ok.getBody());
+        Integer liveRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM number_rule WHERE id = ? AND deleted = 0",
+                Integer.class, dormantId);
+        assertEquals(0, liveRows, "the deleted rule must leave the live (deleted = 0) view");
+        Integer tombstones = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM number_rule WHERE id = ? AND deleted = 1",
+                Integer.class, dormantId);
+        assertEquals(1, tombstones, "the tombstone row remains (logical delete, not hard)");
+
+        // a re-delete of the now logical-deleted id: A0400 not-found
+        ResponseEntity<String> again = exchangeDelete(RULES_URL + "/" + dormantId, token);
+        assertEquals("A0400", mapper.readTree(again.getBody()).path("code").asText(),
+                "a re-delete is a not-found rejection: " + again.getBody());
+    }
+
     // ===================== scope-aware CRUD (number-rule-modality-scope task 1.3) =====================
 
     @Test
@@ -479,6 +522,14 @@ class NumberRuleApiTests extends AuthIntegrationTestBase {
         }
         return restTemplate.exchange(url, method,
                 new HttpEntity<>(mapper.writeValueAsString(payload), headers), String.class);
+    }
+
+    private ResponseEntity<String> exchangeDelete(String url, String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set("Authorization", "Bearer " + token);
+        return restTemplate.exchange(url, HttpMethod.DELETE,
+                new HttpEntity<>(headers), String.class);
     }
 
     private ResponseEntity<String> exchangeJsonWithKey(String url, Map<String, Object> payload,

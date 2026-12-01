@@ -126,10 +126,12 @@ public class NumberRuleServiceImpl implements NumberRuleService {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "启用的规则不可删除，请先停用: rule id " + id);
         }
-        NumberRule patch = new NumberRule();
-        patch.setId(id);
-        patch.setDeleted(1);
-        numberRuleMapper.updateById(patch);
+        // @TableLogic turns this into UPDATE deleted = 1 WHERE id = ? AND deleted = 0
+        // (the OrgServiceImpl house pattern). An updateById patch CANNOT carry the
+        // logic-delete field - MyBatis-Plus filters it out of the SET clause - so the
+        // former patch-write was a silent audit-only touch that still returned true
+        // (200) while the row stayed live.
+        numberRuleMapper.deleteById(id);
         return true;
     }
 
