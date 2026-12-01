@@ -180,6 +180,7 @@ confirmation is retired; the scenario pins its absence -->
      and the 预登记时间 wide reading — leave the spec, and the 类别 chip leaves the card
      while staying server-stamped on `registrationType` in the wide table -->
 
+<!-- synced from: us-order-query-extend-2 2026-12-01 -->
 ### Requirement: Order List
 
 The registration workbench SHALL present orders in BOTH states from the real page endpoint:
@@ -214,29 +215,38 @@ chip is retired with its state — the machine no longer defines it; the hard-co
 `STATUS_LABELS` map is retired with it). The state tags on the compact cards and the wide
 table resolve their labels and colors through the same catalog-1031 lookup with the
 bridge's 中文 labels and the neutral tint as the failure fallback. The wide state SHALL
-expose the TWO-LAYER query zone (拍板 03∪04, RCP PlusSearch ∪ EIS ultrasonic SearchForm; ONE
-white band — the two stacked tinted bands are retired): the 常驻 row = 检查时间 RangePicker
-(date granularity, presets 今天/昨天/近7天/近30天, default today; the frontend completes the
-00:00:00–23:59:59 bounds into `applyTimeStart`/`applyTimeEnd` — the params keep their names,
-the backend anchors `COALESCE(booking_time, create_time)` per us-order-query-extend 拍板
-05-A, and the filter is LABELED 检查时间, never 申请时间) / 患者姓名 / 检查号 + the
-查询/重置 buttons directly after the fields; the collapsible 更多条件 row = 影像号 /
-患者类型 / 检查室 (NEW — the backend `roomId`) / 检查项目 / 就诊卡号; the meta actions
-(我的查询, the 更多条件 toggle) pin the row's right edge so buttons never drift with wrap
-(user: 按钮随换行漂移 is the mess). The compact state carries NO query row (unchanged). 我的
-查询 (拍板 06-A) SHALL open as a popover dropdown under its `StarOutlined` trigger (NOT a
-Modal; the distant Modal entry is retired) with 保存当前条件 absorbed into the popover
-footer (`SaveOutlined`) — persistence stays the landed search-filters REST
-(create/set-default/delete; the default auto-applies on load). 列设置 (拍板 07-A, RCP
-TableHeader isomorph) SHALL render as a popover off the ops header's `SettingOutlined`
+expose the query zone as ONE always-visible white band with a SINGLE wrapping row (user
+ruling 2026-11-30: the 更多条件 two-layer split and the toggle RETIRE — a big screen shows
+one line, a second line only when the row genuinely cannot fit), every field riding the
+user-fixed order 检查时间 · 检查室 · 检查号 · 影像号 · 就诊卡号 · 患者姓名 · 来源 ·
+检查项目 · 登记时间 · 报告医生 · 报告时间 · 申请时间 · 申请医生 · 申请科室 with the
+查询/重置 buttons trailing the last field and the 我的查询 trigger pinned to its line's
+right edge (the former fixed-button-slots guarantee retires with the toggle — buttons flow
+with the fields). 检查时间 stays the date-granularity RangePicker (今天/昨天/近7天/近30天
+presets, default today, full-day bounds into `applyTimeStart`/`applyTimeEnd` — the backend
+anchors `COALESCE(booking_time, create_time)` per us-order-query-extend 拍板 05-A, and the
+filter is LABELED 检查时间, never 申请时间); 检查室 and 来源 (relabeled from 患者类型,
+2026-11-30) render `mode="multiple"` selects (empty = 不过滤, comma-IN wire semantics per
+us-order-query-extend-2); 登记时间/报告时间/申请时间 render date-granularity RangePickers
+(full-day bounds into `createTimeStart`/`createTimeEnd`, `reportTimeStart`/`reportTimeEnd`,
+`hisApplyTimeStart`/`hisApplyTimeEnd` respectively); 报告医生/申请医生/申请科室 render text
+inputs; the query inputs carry NO placeholder hints (user ruling 2026-11-30). The query
+labels and the status-chip labels ride `token.fontSize` — the same scale as the table
+headers (user rulings 2026-11-30: the chrome font scale unifies at 18). The compact state
+carries NO query row (unchanged). 我的查询 (拍板 06-A) SHALL open as a popover dropdown
+under its `StarOutlined` trigger (NOT a Modal; the distant Modal entry is retired) with
+保存当前条件 absorbed into the popover footer (`SaveOutlined`) — persistence stays the
+landed search-filters REST (create/set-default/delete; the default auto-applies on load;
+the saved JSON query object simply carries arrays and the new keys). 列设置 (拍板 07-A,
+RCP TableHeader isomorph) SHALL render as a popover off the ops header's `SettingOutlined`
 icon-button with a 显示段 (drag-reorder rows via `HolderOutlined` handles; the 患者 row
 fixed with `LockOutlined`; the 操作 column never listed) + a 隐藏段 + per-row visibility
 toggles + 重置, persisted to localStorage under the existing columns key as `{order,
 hidden}` (absent `order` = the default order — a free migration from the landed
 show/hide-only record). The wide-state controls' icons SHALL be `@ant-design/icons`
-components only (查询 `SearchOutlined`, 重置 `UndoOutlined`, 更多条件/收起 `DownOutlined`
-rotating, 列设置 `SettingOutlined`) — the literal ⚙ ★ ▾ ▴ glyphs are retired from every
-control (user ruling 2026-11-27; word-tags 急/占位/预约 stay text). The compact rail and
+components only (查询 `SearchOutlined`, 重置 `UndoOutlined`, 我的查询 `StarOutlined`,
+列设置 `SettingOutlined`) — the literal ⚙ ★ ▾ ▴ glyphs are retired from every control
+(user ruling 2026-11-27; word-tags 急/占位/预约 stay text). The compact rail and
 the autorefresh mini switch follow the prototype's 紧凑化对照. The 2026-11-30 visual review reworks the WIDE table's geometry and
 columns (us-registration-wide-list amendment): the table scrolls HORIZONTALLY when narrow
 (data columns carry min-widths — never squeeze-to-fit) with the 操作 column pinned right
@@ -327,18 +337,27 @@ effects.
 
 #### Scenario: The wide query zone layers 常驻 and 更多条件
 
-<!-- us-registration-wide-list 拍板 03∪04: RCP PlusSearch ∪ EIS SearchForm two-layer
-     structure; the landed single flex-wrap row with drifting buttons is retired -->
+<!-- scenario superseded in place by us-order-query-extend-2 (user ruling 2026-11-30):
+     the two-layer split and the 更多条件 toggle RETIRE for ONE always-visible wrapping
+     row in the fixed field order; the NAME stays for delta-superset integrity, the
+     structure moves — history survives in this comment -->
 
 - **WHEN** the workbench is in the wide state
-- **THEN** ONE white query band renders the 常驻 row — 检查时间 RangePicker (date
-  granularity, the 今天/昨天/近7天/近30天 presets, defaulting to today and completing the
-  full-day bounds into `applyTimeStart`/`applyTimeEnd`), 患者姓名, 检查号 — followed by the
-  查询/重置 buttons, with 我的查询 and the 更多条件 toggle pinned to the row's right edge
-- **AND** expanding 更多条件 reveals 影像号 / 患者类型 / 检查室 (the backend `roomId`) /
-  检查项目 / 就诊卡号; collapsing hides them; the buttons never change position
+- **THEN** ONE white query band renders ONE flex-wrap row of ALWAYS-VISIBLE fields in the
+  fixed order 检查时间 RangePicker (date granularity, the 今天/昨天/近7天/近30天 presets,
+  defaulting to today and completing the full-day bounds into
+  `applyTimeStart`/`applyTimeEnd`), 检查室 (multi-select), 检查号, 影像号, 就诊卡号,
+  患者姓名, 来源 (multi-select), 检查项目, 登记时间 RangePicker, 报告医生, 报告时间
+  RangePicker, 申请时间 RangePicker, 申请医生, 申请科室 — followed by the 查询/重置
+  buttons, with 我的查询 pinned to its line's right edge
+- **AND** 检查室/来源 ride `mode="multiple"` selects (empty = 不过滤; the wire carries the
+  comma-joined IN-set per us-order-query-extend-2); the query inputs carry no placeholder
+  hints
+- **AND** the row wraps naturally — a wide screen shows ONE line, a second line appears
+  only when the row cannot fit (no fixed row count, no toggle)
 - **AND** the query rides the real page endpoint with every composed condition (the anchor
-  semantics live backend-side per us-order-query-extend)
+  semantics live backend-side per us-order-query-extend; the new conditions per
+  us-order-query-extend-2)
 
 #### Scenario: Column settings drag-sort, hide, and reset
 
@@ -381,14 +400,14 @@ chip) survives only in this comment for history -->
 
 #### Scenario: Wide conditions compose through the query row
 
-<!-- name carried from the main spec for delta-superset integrity; the landed single
-     flex-wrap row is re-scoped to the two-layer query zone (us-registration-wide-list
-     拍板 03∪04) -->
+<!-- name carried from the main spec for delta-superset integrity; re-scoped by
+     us-order-query-extend-2 to the always-visible row and its widened conditions -->
 
-- **WHEN** the operator fills any condition in the wide query zone (常驻 or 更多条件)
+- **WHEN** the operator fills any condition in the wide query band
 - **THEN** the list queries the page endpoint with the composed parameters (the anchor
-  range, the room filter, the snapshot/jsonb conditions) and the results reflect every
-  condition; the meter narrows identically
+  range, the room IN-set, the source IN-set, the snapshot/jsonb conditions, the 登记时间
+  range, the report-pair placeholders, the 申请时间 date-cast range, the 申请医生/申请科室
+  contains filters) and the results reflect every condition; the meter narrows identically
 
 #### Scenario: 我的查询 persists and auto-applies the default
 
@@ -404,15 +423,15 @@ chip) survives only in this comment for history -->
 
 #### Scenario: The wide state keeps the icon discipline
 
-<!-- us-registration-wide-list: the literal-glyph retirement (prototype 叁 icon table) -->
+<!-- us-registration-wide-list: the literal-glyph retirement (prototype 叁 icon table);
+     the 更多条件/收起 toggle item retires with the toggle (us-order-query-extend-2) -->
 
-- **WHEN** any wide-state control renders (query buttons, toggles, popovers, the ops
-  header)
+- **WHEN** any wide-state control renders (query buttons, popovers, the ops header)
 - **THEN** every icon is an `@ant-design/icons` component (查询 `SearchOutlined`, 重置
-  `UndoOutlined`, 更多条件/收起 `DownOutlined` rotating, 我的查询 `StarOutlined`, 保存当前
-  条件 `SaveOutlined`, 列设置 `SettingOutlined`, 拖拽把手 `HolderOutlined`, 固定列
-  `LockOutlined`; 取消登记 stays the landed ConsoleAction `cancel`) and no control carries
-  the literal ⚙ ★ ▾ ▴ glyphs (word-tags 急/占位/预约 remain text)
+  `UndoOutlined`, 我的查询 `StarOutlined`, 保存当前条件 `SaveOutlined`, 列设置
+  `SettingOutlined`, 拖拽把手 `HolderOutlined`, 固定列 `LockOutlined`; 取消登记 stays the
+  landed ConsoleAction `cancel`) and no control carries the literal ⚙ ★ ▾ ▴ glyphs
+  (word-tags 急/占位/预约 remain text)
 
 #### Scenario: The wide table scrolls horizontally with the ops column pinned
 
@@ -752,7 +771,6 @@ keeps its removed-hint posture): slot re-validation, 清约转现场 / 补约转
 
 - **WHEN** the user lacks `us:order:update`
 - **THEN** no 修改 entry renders anywhere and the edit state is unreachable
-
 
 <!-- synced from: us-rail-chip-bounded-width 2026-11-30 -->
 ### Requirement: Compact Rail Width Bounds

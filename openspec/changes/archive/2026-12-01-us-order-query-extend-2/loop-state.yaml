@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: archived
+change: us-order-query-extend-2
+execution_mode: SDD
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: e341ff2d49b5a8c62ccc984e1f9ea97024ddcb3d3ddc28236d88d0079f358cc6
