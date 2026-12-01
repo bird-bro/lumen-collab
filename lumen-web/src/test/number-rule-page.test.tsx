@@ -200,26 +200,28 @@ describe('number rule page - table', () => {
 })
 
 describe('number rule page - create/edit round-trips', () => {
-  it('creates a stamped rule with the default 登记号 family - the active 影像号 is disabled', async () => {
+  it('create defaults to the first family with a free scope and that family\'s first free scope', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('IM')
 
     await user.click(screen.getByRole('button', { name: /新建规则/ }))
     await screen.findByLabelText('规则类型')
-    // the picker defaults to the FIRST family without a live rule (登记号);
-    // 影像号 already holds the active rule so its option renders disabled
+    // 影像号 holds the active GLOBAL rule but its scoped slots are free - the
+    // pair-keyed guards keep the family selectable and the scope preselects its
+    // first free scope (DR - 全局 is taken by the family's active rule)
     const drawer = screen.getByRole('dialog')
-    expect(within(drawer).getByText('登记号')).toBeTruthy()
+    expect(within(drawer).getByText('影像号')).toBeTruthy()
+    expect(displayedScope()).toBe('DR')
     await user.click(screen.getByLabelText('规则类型'))
-    const disabledOption = await waitFor(() => {
+    const familyOption = await waitFor(() => {
       const match = Array.from(document.querySelectorAll('.ant-select-item-option')).find(
         (element) => element.textContent === '影像号',
       )
       expect(match).toBeTruthy()
       return match as HTMLElement
     })
-    expect(disabledOption.className).toContain('ant-select-item-option-disabled')
+    expect(familyOption.className).not.toContain('ant-select-item-option-disabled')
     await user.click(screen.getByLabelText('前缀'))
 
     await user.type(screen.getByLabelText('前缀'), 'RG')
@@ -236,7 +238,8 @@ describe('number rule page - create/edit round-trips', () => {
     await waitFor(() => {
       expect(numberRulesApi.createNumberRule).toHaveBeenCalledWith(
         expect.objectContaining({
-          ruleType: '登记号',
+          ruleType: '影像号',
+          modality: 'DR',
           prefix: 'RG',
           serialLength: 4,
           isStamp: 1,
@@ -362,13 +365,18 @@ describe('number rule page - modality scope (number-rule-modality-scope)', () =>
     expect(within(scoped).getByText('CT')).toBeTruthy()
   })
 
-  it('create defaults the scope to 全局 and a modality choice rides the dict-1024 token', async () => {
+  it('create defaults the scope to 全局 for a family holding no rule and a modality choice rides the dict-1024 token', async () => {
+    vi.mocked(numberRulesApi.pageNumberRules).mockResolvedValue(
+      pageFixture([rule({ id: 150, ruleType: '登记号', active: 1 })]),
+    )
     const user = userEvent.setup()
     renderPage()
-    await screen.findByText('IM')
+    await screen.findByText('0007')
 
     await user.click(screen.getByRole('button', { name: /新建规则/ }))
     await screen.findByLabelText('适用范围')
+    // 影像号 holds no rule at all - the default pair is (影像号, 全局)
+    expect(within(screen.getByRole('dialog')).getByText('影像号')).toBeTruthy()
     expect(displayedScope()).toBe('全局')
     await selectScopeOption('CT')
     expect(displayedScope()).toBe('CT')
@@ -377,17 +385,122 @@ describe('number rule page - modality scope (number-rule-modality-scope)', () =>
 
     await waitFor(() => {
       expect(numberRulesApi.createNumberRule).toHaveBeenCalledWith(
-        expect.objectContaining({ ruleType: '登记号', modality: 'CT' }),
+        expect.objectContaining({ ruleType: '影像号', modality: 'CT' }),
       )
     })
   })
 
-  it('choosing 全局 submits no modality (NULL on the wire)', async () => {
+  it('offers scoped creation for a family that already holds an active global rule (the pair-keyed guard regression)', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('IM')
 
     await user.click(screen.getByRole('button', { name: /新建规则/ }))
+    await screen.findByLabelText('适用范围')
+    // the 全局 scope of the selected 影像号 family is taken - its option renders
+    // disabled with the refusal hint while the scoped options stay open; the
+    // family itself is NOT blocked (the pre-fix picker disabled it wholesale)
+    await user.click(screen.getByLabelText('适用范围'))
+    const [globalOption, ctOption] = await waitFor(() => {
+      const options = Array.from(document.querySelectorAll('.ant-select-item-option'))
+      const global = options.find((element) => element.textContent?.includes('全局'))
+      const ct = options.find((element) => element.textContent?.includes('CT'))
+      expect(global).toBeTruthy()
+      expect(ct).toBeTruthy()
+      return [global as HTMLElement, ct as HTMLElement]
+    })
+    expect(globalOption.className).toContain('ant-select-item-option-disabled')
+    fireEvent.click(ctOption)
+    expect(displayedScope()).toBe('CT')
+    await selectStampFormat('yyMMdd')
+    await user.click(screen.getByRole('button', { name: /保 存|保存/ }))
+
+    await waitFor(() => {
+      expect(numberRulesApi.createNumberRule).toHaveBeenCalledWith(
+        expect.objectContaining({ ruleType: '影像号', modality: 'CT' }),
+      )
+    })
+  })
+
+  it('disables a family only when every scope already holds an active rule', async () => {
+    vi.mocked(numberRulesApi.pageNumberRules).mockResolvedValue(
+      pageFixture([
+        ...['', 'DR', 'CT', 'MR', 'US'].map((modality, index) =>
+          rule({
+            id: 140 + index,
+            ruleType: '影像号',
+            modality: modality || null,
+            active: 1,
+            prefix: null,
+            serialCur: 1,
+            isStamp: 0,
+            stamp: null,
+          }),
+        ),
+        DORMANT_RULE,
+      ]),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('0261')
+
+    await user.click(screen.getByRole('button', { name: /新建规则/ }))
+    // 登记号 holds no active rule - the first fully-creatable family preselects
+    await screen.findByLabelText('规则类型')
+    expect(within(screen.getByRole('dialog')).getByText('登记号')).toBeTruthy()
+    await user.click(screen.getByLabelText('规则类型'))
+    const blocked = await waitFor(() => {
+      const match = Array.from(document.querySelectorAll('.ant-select-item-option')).find(
+        (element) => element.textContent === '影像号',
+      )
+      expect(match).toBeTruthy()
+      return match as HTMLElement
+    })
+    expect(blocked.className).toContain('ant-select-item-option-disabled')
+    expect(blocked.getAttribute('title')).toBe('该类型所有适用范围均已有启用规则')
+  })
+
+  it('re-anchors the scope when a family switch would make the draft pair doomed', async () => {
+    vi.mocked(numberRulesApi.pageNumberRules).mockResolvedValue(
+      pageFixture([
+        ACTIVE_RULE,
+        rule({ id: 151, ruleType: '登记号', modality: 'CT', active: 1, prefix: null, serialCur: 2, isStamp: 0, stamp: null }),
+      ]),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('0002')
+
+    await user.click(screen.getByRole('button', { name: /新建规则/ }))
+    await screen.findByLabelText('适用范围')
+    // the default pair is (影像号, DR); after picking CT, switching to 登记号 -
+    // whose CT scope is taken - re-anchors the scope to that family's first
+    // free scope (全局) instead of saving a doomed pair
+    await selectScopeOption('CT')
+    expect(displayedScope()).toBe('CT')
+    await user.click(screen.getByLabelText('规则类型'))
+    await selectRuleType('登记号')
+    expect(displayedScope()).toBe('全局')
+    await selectStampFormat('yyMMdd')
+    await user.click(screen.getByRole('button', { name: /保 存|保存/ }))
+
+    await waitFor(() => {
+      expect(numberRulesApi.createNumberRule).toHaveBeenCalledWith(
+        expect.objectContaining({ ruleType: '登记号', modality: null }),
+      )
+    })
+  })
+
+  it('choosing 全局 submits no modality (NULL on the wire)', async () => {
+    vi.mocked(numberRulesApi.pageNumberRules).mockResolvedValue(
+      pageFixture([rule({ id: 150, ruleType: '登记号', active: 1 })]),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('0007')
+
+    await user.click(screen.getByRole('button', { name: /新建规则/ }))
+    // the clean-fixture default family 影像号 holds no rule - its 全局 stays selectable
     await selectScopeOption('CT')
     await selectScopeOption('全局')
     await selectStampFormat('yyMMdd')

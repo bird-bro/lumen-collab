@@ -50,7 +50,9 @@ import {
  * and the modality scope 1024 - degrade independently; lookups anchor by the
  * catalog ID - ruling 2026-11-19). The 适用范围 scope (number-rule-modality-scope)
  * rides the dict-1024 tokens: NULL = 全局, and the scope is the rule pool's
- * identity - the edit drawer echoes it DISABLED.
+ * identity - the edit drawer echoes it DISABLED. The create guards key the
+ * family × scope PAIR (design D2 - a scoped active coexists with the family
+ * global): a family stays selectable while ANY scope is free.
  */
 
 interface NumberRuleFormValues {
@@ -133,13 +135,35 @@ export default function NumberRulePage() {
     .filter((item): item is DictItem & { value: string } => Boolean(item.value))
     .map((item) => ({ value: item.value, label: item.value }))
   const scopeOptions = [{ value: '', label: '全局' }, ...modalityOptions]
-  // the create picker refuses families that already hold a live rule (uk_number_rule_active
-  // + the backend A0714 stay the hard guards) - the loaded rows are the source
-  const activeTypes = new Set(rows.filter((row) => row.active === 1).map((row) => row.ruleType))
+  // the create-picker guards key the family × scope PAIR - the uniqueness unit is
+  // (rule_type, COALESCE(modality,'')) among ACTIVE rows (V49 uk_number_rule_active;
+  // design D2 - a scoped active coexists with the family global), so a family with a
+  // live global rule stays open for its scoped slots and only a family whose EVERY
+  // scope is taken renders disabled (the backend A0714 stays the hard guard)
+  const activeScopeKeys = new Set(
+    rows.filter((row) => row.active === 1).map((row) => `${row.ruleType}|${row.modality ?? ''}`),
+  )
+  const scopeTakenFor = (family: string, scope: string | null | undefined) =>
+    activeScopeKeys.has(`${family}|${scope ?? ''}`)
+  const firstFreeScope = (family: string) =>
+    scopeOptions.find((option) => !scopeTakenFor(family, option.value))?.value ?? ''
   const createTypeOptions = typeOptions.map((option) => ({
     ...option,
-    disabled: activeTypes.has(option.value),
-    title: activeTypes.has(option.value) ? '该类型已有启用规则' : undefined,
+    disabled: scopeOptions.every((scope) => scopeTakenFor(option.value, scope.value)),
+    title: scopeOptions.every((scope) => scopeTakenFor(option.value, scope.value))
+      ? '该类型所有适用范围均已有启用规则'
+      : undefined,
+  }))
+  // the scope options disable against the DRAFT family (create only - the edit
+  // drawer echoes the stored scope on a disabled select and watches no ruleType)
+  const draftType = Form.useWatch('ruleType', form)
+  const draftScopeOptions = scopeOptions.map((option) => ({
+    ...option,
+    disabled: draftType !== undefined && scopeTakenFor(draftType, option.value),
+    title:
+      draftType !== undefined && scopeTakenFor(draftType, option.value)
+        ? '该范围已有启用规则'
+        : undefined,
   }))
 
   const load = useCallback(
@@ -186,12 +210,14 @@ export default function NumberRulePage() {
   const openAdd = () => {
     setEditing(null)
     form.resetFields()
+    const family = createTypeOptions.find((option) => !option.disabled)?.value
     form.setFieldsValue({
-      // the create picker's default: the FIRST family without a live rule (an
-      // active family is disabled in the picker - preselecting it would be doomed)
-      ruleType: createTypeOptions.find((option) => !option.disabled)?.value,
-      // the scope select's default: 全局 (the '' sentinel maps to NULL on the wire)
-      modality: '',
+      // the create picker's defaults: the FIRST family that still holds a free
+      // scope, preselected with that family's FIRST FREE scope (全局 when
+      // available, the first unheld modality token otherwise) - a preselected
+      // pair that is already taken would be doomed on save
+      ruleType: family,
+      modality: family !== undefined ? firstFreeScope(family) : '',
       serialLength: 4,
       isStamp: true,
       prefix: null,
@@ -489,17 +515,28 @@ export default function NumberRulePage() {
               <Select
                 options={createTypeOptions}
                 notFoundContent={typeItems.length === 0 ? '编号类型字典未配置' : undefined}
+                onChange={(family: string) => {
+                  // a scope held by the NEW family would make the draft pair doomed
+                  // on save - re-anchor to that family's first free scope
+                  const current = form.getFieldValue('modality') as string | null | undefined
+                  if (current != null && scopeTakenFor(family, current)) {
+                    form.setFieldValue('modality', firstFreeScope(family))
+                  }
+                }}
               />
             </Form.Item>
           )}
           {/* 适用范围: the dict-1024 modality scope (number-rule-modality-scope).
-              Create defaults to 全局 (the '' sentinel; the save body maps it to
-              NULL); choosing a modality option submits that option's dict value
-              token. On EDIT the scope is the rule pool's identity (design D2 -
-              immutable after create), so the field renders DISABLED echoing the
-              stored scope; a token outside the loaded catalog still echoes raw. */}
+              Create defaults to the draft family's first free scope (全局 when
+              available; the '' sentinel maps to NULL on the wire); choosing a
+              modality option submits that option's dict value token, and a scope
+              already held by the draft family renders its option DISABLED (the
+              backend A0714 stays the hard guard). On EDIT the scope is the rule
+              pool's identity (design D2 - immutable after create), so the field
+              renders DISABLED echoing the stored scope; a token outside the
+              loaded catalog still echoes raw. */}
           <Form.Item name="modality" label="适用范围">
-            <Select disabled={Boolean(editing)} options={scopeOptions} />
+            <Select disabled={Boolean(editing)} options={draftScopeOptions} />
           </Form.Item>
           <Row gutter={12}>
             <Col span={12}>
