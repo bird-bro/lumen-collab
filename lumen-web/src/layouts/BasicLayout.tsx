@@ -1,5 +1,7 @@
 import {
   ApartmentOutlined,
+  DatabaseOutlined,
+  FolderOutlined,
   LockOutlined,
   MenuUnfoldOutlined,
   MenuFoldOutlined,
@@ -128,6 +130,11 @@ const MENU_ICON_BY_NAME: Record<string, IconComponent> = {
   // component-anchored row (us ledger V59, backend side; the mapping rides the same
   // name).
   worklist: DiagnosisIcon,
+  // the 数据 root + 档案 group (V60 patient-archive seed, user ask 2026-12-02): the
+  // seed already writes icon='database' / icon='folder'; both ride the stock AntD
+  // glyphs per the antd-icons-first ruling - no ported glyph needed.
+  database: DatabaseOutlined,
+  folder: FolderOutlined,
 }
 
 /**

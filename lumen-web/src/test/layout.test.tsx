@@ -591,4 +591,20 @@ describe('menu icon mapping (MENU_ICON_BY_NAME)', () => {
     // the radar fallback would carry no such path
     expect(svg.querySelector('path')!.getAttribute('d')).not.toContain('RadarChart')
   })
+
+  it('the 数据 rail slot maps database -> the AntD DatabaseOutlined, not the radar fallback', () => {
+    // V60 patient-archive seed: the 数据 root (icon='database') rides the stock
+    // AntD glyph per the antd-icons-first ruling (no ported glyph needed)
+    const { container } = render(<MenuIcon name="database" size={26} />)
+    expect(container.querySelector('.anticon-database')).not.toBeNull()
+    expect(container.querySelector('.anticon-radar-chart')).toBeNull()
+  })
+
+  it('the 档案 section maps folder -> the AntD FolderOutlined, not the radar fallback', () => {
+    // V60 patient-archive seed: the 档案 group (icon='folder') rides the stock
+    // AntD glyph - the icon renders in the secondary-sidebar section title
+    const { container } = render(<MenuIcon name="folder" size={24} />)
+    expect(container.querySelector('.anticon-folder')).not.toBeNull()
+    expect(container.querySelector('.anticon-radar-chart')).toBeNull()
+  })
 })
