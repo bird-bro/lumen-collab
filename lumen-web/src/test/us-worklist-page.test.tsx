@@ -12,7 +12,7 @@ import { invalidateDictItemsCache } from '@/utils/dict-items'
 import { themeConfig } from '@/theme'
 
 /**
- * US 诊断列表页 (us-worklist-web tasks 3.1-3.2; spec delta `web-us-station` §
+ * US 诊断页 (us-worklist-web tasks 3.1-3.2; spec delta `web-us-station` §
  * Worklist Page — the FOUR scenarios, the 2026-12-01 band-grammar revision): the
  * page opens on the TODAY 登记时间 range (the day query IS create-time) with the
  * 已登记 chip active, the dict-1031 six-status chips filter the list through the

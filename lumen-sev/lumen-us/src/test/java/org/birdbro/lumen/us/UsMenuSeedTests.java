@@ -52,7 +52,7 @@ class UsMenuSeedTests extends UsIntegrationTestBase {
         assertEquals(1, wCount.intValue(),
                 "the US workstation W node must exist exactly once (the V22 anchor)");
 
-        // V58 reuses us:order:list on the 诊断列表 page too - the registration page is
+        // V58 reuses us:order:list on the 诊断 page too - the registration page is
         // anchored by its component (the exact-node semantics), never by the shared perm
         List<Map<String, Object>> page = jdbcTemplate.queryForList(
                 "SELECT title, path, component, sort FROM system.menu_info "
@@ -99,7 +99,7 @@ class UsMenuSeedTests extends UsIntegrationTestBase {
     @Test
     void adminRoleHoldsEverySeededNode() {
         for (String perms : US_PERMS) {
-            // V58 reuses us:order:list on the 诊断列表 page too - the admin grant on the
+            // V58 reuses us:order:list on the 诊断 page too - the admin grant on the
             // 登记 page is counted by its component anchor (the exact-node semantics,
             // not the shared perm count)
             String nodeFilter = "us:order:list".equals(perms)

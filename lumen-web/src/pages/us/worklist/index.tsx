@@ -47,7 +47,7 @@ import {
 } from '@/utils/dict-items'
 
 /**
- * US 工作站诊断列表页 (us-worklist-web tasks 3.1-3.3; spec delta `web-us-station`
+ * US 工作站诊断页 (us-worklist-web tasks 3.1-3.3; spec delta `web-us-station`
  * § Worklist Page — the station's second promoted page): the ONE rail card (the
  * registration wide-state surface's mirror — us-worklist-style-sync-web
  * 2026-12-01: the tinted head hosts the dict-1031 status chips + the auto-refresh
@@ -628,7 +628,7 @@ export default function UsWorklistPage() {
         setRows(result.records)
         setTotal(result.total)
       } catch (error) {
-        messageApi.error(error instanceof ApiError ? error.msg : '诊断列表加载失败')
+        messageApi.error(error instanceof ApiError ? error.msg : '诊断加载失败')
       } finally {
         setLoading(false)
       }

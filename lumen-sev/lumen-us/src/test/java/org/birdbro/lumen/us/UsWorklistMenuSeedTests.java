@@ -17,7 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Menu-seed proof for ledger V58 (us-worklist-web batch 1, task 1.2; specs/us-station
- * "Menu and Perms Seed" - the worklist scenario): the 诊断列表 C page joins the SAME
+ * "Menu and Perms Seed" - the worklist scenario): the worklist C page (V58-seeded
+ * 诊断列表, renamed 诊断 by the V61 ledger rename - user ruling 2026-12-02) joins the SAME
  * existing US workstation W node as the V3 登记 page (anchored by CONTENT - up_id 0 +
  * type W + title 超声工作站, the V22 contract keys; ids are never hardcoded) with
  * component {@code us/worklist/index}, path {@code worklist}, perm {@code us:order:list}
@@ -57,8 +58,10 @@ class UsWorklistMenuSeedTests extends UsIntegrationTestBase {
                 + "WHERE type = 'C' AND component = 'us/worklist/index' AND deleted = 0 "
                 + "AND up_id = (" + W_ANCHOR_SQL + ")");
         assertEquals(1, page.size(),
-                "exactly one 诊断列表 C page must hang under the US workstation W node");
-        assertEquals("诊断列表", page.get(0).get("title"), "the C page title is 诊断列表");
+                "exactly one 诊断 C page must hang under the US workstation W node");
+        assertEquals("诊断", page.get(0).get("title"),
+                "the C page title is 诊断 (the V61 ledger rename, user ruling 2026-12-02 "
+                + "- the V58-seeded 诊断列表 renamed for the menu-name uniformity)");
         assertEquals("worklist", page.get(0).get("path"), "the C page path is worklist");
         assertEquals("us/worklist/index", page.get(0).get("component"),
                 "the C page component key is us/worklist/index");
@@ -74,7 +77,7 @@ class UsWorklistMenuSeedTests extends UsIntegrationTestBase {
                 + "WHERE type = 'C' AND component = 'us/worklist/index' AND deleted = 0)",
                 Integer.class);
         assertEquals(0, fChildren.intValue(),
-                "the 诊断列表 page carries NO F button nodes (the scenario's no-F rule)");
+                "the 诊断 page carries NO F button nodes (the scenario's no-F rule)");
     }
 
     @Test
@@ -86,7 +89,7 @@ class UsWorklistMenuSeedTests extends UsIntegrationTestBase {
                 + "AND m.component = 'us/worklist/index' "
                 + "AND m.deleted = 0 AND rm.deleted = 0", Integer.class);
         assertEquals(1, pageGranted.intValue(),
-                "the admin role must hold the 诊断列表 C page");
+                "the admin role must hold the 诊断 C page");
         Integer wGranted = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM system.role_menu rm "
                 + "JOIN system.menu_info m ON m.id = rm.menu_id "
