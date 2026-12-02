@@ -39,8 +39,12 @@ import { Children, type ReactNode } from 'react'
 /** Fixed left console rail width. */
 export const CONSOLE_ASIDE_WIDTH = 360
 
-/** Prototype `.pager{height:60px}` (rev.6: pagination centered, 60px row). */
-const PAGER_HEIGHT = 60
+/** Prototype `.pager{height:60px}` (rev.6: pagination centered, 60px row).
+ * Tightened 60 -> 48 (user ruling 2026-12-02, the dicts master-detail pager
+ * pair: the size-changer-less left bar read short next to the select-bearing
+ * right bar at 60 - one tighter shared row height; sits level with the 52px
+ * tool row). */
+const PAGER_HEIGHT = 48
 
 /** OPS `.hpage-card` surface (user ruling 2026-11-09): white, radius 6, soft
  * shadow - the query row, the table and the pager each sit on it as an
@@ -99,6 +103,10 @@ export function ConsolePanel({ children }: { children: ReactNode }) {
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
+        // The dicts 6px rhythm inside single-card hosts too (user ruling
+        // 2026-12-02: 查询行↔列表↔分页 gaps on EVERY page - number-rule and
+        // friends stacked flush). Single-child aside hosts are unaffected.
+        gap: 6,
       }}
     >
       {children}
@@ -140,8 +148,13 @@ export function ConsoleToolRow({ children, trailing }: { children?: ReactNode; t
         alignItems: 'center',
         gap: 12,
         flexWrap: 'wrap',
+        // The query row never donates height to an overflowing table (user
+        // ruling 2026-12-02: tool row and pager hold their 48px rows).
+        flexShrink: 0,
         ...cardSurface(token),
-        padding: 10,
+        // 48px query row (user ruling 2026-12-02: one uniform row height with
+        // the pager - 8px padding around the 32px middle controls), was 10/52.
+        padding: 8,
       }}
     >
       {hasChildren && (
@@ -319,6 +332,7 @@ export function ConsoleTable<RowType extends object>({
   onRow,
   selectedRowKey,
   expandable,
+  scrollX,
 }: {
   rowKey: (row: RowType) => number | string
   columns: TableColumnsType<RowType>
@@ -335,6 +349,12 @@ export function ConsoleTable<RowType extends object>({
    * a `children` field render as tree rows; the page owns the expansion state.
    * Undefined keeps the flat behavior - every existing page is unaffected. */
   expandable?: TableProps<RowType>['expandable']
+  /** Fill-mode total width (px, the sum of EVERY column's width incl. the
+   * action column). The card clips its height and the table scrolls INSIDE it -
+   * the pager below keeps its 48px, and narrow viewports get a horizontal
+   * scrollbar instead of compressed wrapping columns (user ruling 2026-12-02,
+   * the logs/users audit). Undefined keeps the grow-with-content card. */
+  scrollX?: number
 }) {
   const { token } = theme.useToken()
   const actionColumns: TableColumnsType<RowType> = actions
@@ -386,7 +406,18 @@ export function ConsoleTable<RowType extends object>({
     // `flex: 1` stretches it to the panel bottom so short lists stay white
     // instead of exposing the gray page tint below the last row (user ruling
     // 2026-11-09).
-    <div style={{ ...cardSurface(token), padding: 10, minWidth: 0, flex: 1 }}>
+    <div
+      className={scrollX != null ? 'lumen-console-table-fill' : undefined}
+      style={{
+        ...cardSurface(token),
+        padding: 10,
+        minWidth: 0,
+        flex: 1,
+        ...(scrollX != null
+          ? { minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }
+          : {}),
+      }}
+    >
       <Table<RowType>
         rowKey={rowKey}
         className="lumen-console-table"
@@ -398,6 +429,7 @@ export function ConsoleTable<RowType extends object>({
         size="middle"
         onRow={onRow}
         expandable={expandable}
+        scroll={scrollX != null ? { x: scrollX } : undefined}
         rowClassName={
           selectedRowKey == null
             ? undefined
@@ -490,6 +522,9 @@ export function ConsolePagination({
         justifyContent: 'center',
         gap: 10,
         height: PAGER_HEIGHT,
+        // Never compressed by an overflowing table above (user ruling
+        // 2026-12-02: the pager holds its 48px row on every page).
+        flexShrink: 0,
         ...cardSurface(token),
         padding: `0 ${token.paddingMD}px`,
         marginTop: 'auto',

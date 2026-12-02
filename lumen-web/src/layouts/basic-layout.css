@@ -358,3 +358,27 @@
 .lumen-switch-emg.ant-switch-checked {
   background: var(--lumen-switch-emg-bg);
 }
+
+/* Fill-mode console table (ConsoleTable scrollX, user ruling 2026-12-02): the
+   card keeps its flex-allocated height and the table scrolls INSIDE it - the
+   pager below never gets pushed below the fold, and narrow viewports scroll
+   horizontally instead of compressing columns into wrapped tall rows. The
+   whole antd chain must flex so the content scroller reaches the card's box. */
+.lumen-console-table-fill .ant-table-wrapper,
+.lumen-console-table-fill .ant-spin-nested-loading,
+.lumen-console-table-fill .ant-spin-container,
+.lumen-console-table-fill .ant-table,
+.lumen-console-table-fill .ant-table-container,
+.lumen-console-table-fill .ant-table-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+/* !important beats the css-in-js class overflow that scroll.x alone applies to
+   .ant-table-content (horizontal-only); the fill card needs both axes here. */
+.lumen-console-table-fill .ant-table-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto !important;
+}
