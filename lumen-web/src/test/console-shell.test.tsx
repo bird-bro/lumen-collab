@@ -24,7 +24,7 @@ import { themeConfig } from '@/theme'
  *   (prototype `.tool-row` + `.push { margin-left:auto }`);
  * - table: 操作 header is the only header carrying a small refresh icon
  *   (prototype `.th-act` + `.th-refresh`);
- * - pagination: centered ~60px row with the OPS `共 N 条` counter, hidden when
+ * - pagination: centered 48px row with the OPS `共 N 条` counter, hidden when
  *   there is nothing to page through (prototype `.pager`);
  * - action cells: icon-only buttons whose text lives in the tooltip (and is
  *   therefore the accessible name - `.act` + `title=`).
@@ -57,6 +57,8 @@ describe('console page chrome (web-foundation-auth-console 6.1-6.3 shared layer)
     expect(screen.getByText('PANEL_CHILD')).toBeInTheDocument()
     // The compact OPS page never grows a heading inside the panel.
     expect(container.querySelector('h1, h2, h3, h4, h5')).toBeNull()
+    // Stacked children keep the dicts 6px rhythm (user ruling 2026-12-02).
+    expect(container.firstElementChild).toHaveStyle({ gap: '6px' })
   })
 
   it('ConsoleToolRow keeps query controls first and the add action last (left/right split)', () => {
@@ -72,7 +74,10 @@ describe('console page chrome (web-foundation-auth-console 6.1-6.3 shared layer)
     // 2026-11-09: two independent panels on the gray page).
     expect(row.style.background).toBe('rgb(255, 255, 255)')
     expect(row.style.borderRadius).toBe('6px')
-    expect(row.style.padding).toBe('10px')
+    // 48px query row (user ruling 2026-12-02, was 10px padding / 52px row).
+    expect(row.style.padding).toBe('8px')
+    // ...and it never donates height to an overflowing table (2026-12-02).
+    expect(row.style.flexShrink).toBe('0')
     expect(row.firstElementChild).toHaveTextContent('查询')
 
     const withTrailing = renderWithTheme(
@@ -116,6 +121,28 @@ describe('console page chrome (web-foundation-auth-console 6.1-6.3 shared layer)
     // instead of exposing the gray tint below the last row (2026-11-09).
     expect(card?.style.flex).toBe('1 1 0%')
     expect(table?.style.margin).toBe('')
+  })
+
+  it('ConsoleTable scrollX fill mode clips the card and passes the horizontal scroll; plain mode stays grow-with-content (user ruling 2026-12-02)', () => {
+    const wide = [
+      { title: 'A', dataIndex: 'name', width: 400 },
+      { title: 'B', dataIndex: 'id', width: 600 },
+    ]
+    const { container, rerender } = renderWithTheme(
+      <ConsoleTable<Row> rowKey={(row) => row.id} dataSource={ROWS} columns={wide} scrollX={1000} />,
+    )
+    const card = container.querySelector<HTMLElement>('.lumen-console-table')?.parentElement
+    expect(card).toHaveClass('lumen-console-table-fill')
+    expect(card?.style.overflow).toBe('hidden')
+    // plain mode keeps the grow-with-content card - unmigrated pages unaffected
+    rerender(
+      <ConfigProvider theme={themeConfig}>
+        <ConsoleTable<Row> rowKey={(row) => row.id} dataSource={ROWS} columns={wide} />
+      </ConfigProvider>,
+    )
+    expect(
+      container.querySelector<HTMLElement>('.lumen-console-table')?.parentElement,
+    ).not.toHaveClass('lumen-console-table-fill')
   })
 
   it('ConsoleTable renders the 操作 header with a refresh icon button that fires onRefresh', async () => {
@@ -193,9 +220,13 @@ describe('console page chrome (web-foundation-auth-console 6.1-6.3 shared layer)
       <ConsolePagination total={25} current={1} pageSize={10} onChange={() => undefined} />,
     )
     const pager = document.querySelector('.ant-pagination')?.closest('div[style]') as HTMLElement | null
-    // The pager is its own white card on the gray page (OPS has-pagination).
+    // The pager is its own white card on the gray page (OPS has-pagination);
+    // height 48 (user ruling 2026-12-02, was the prototype's 60px row).
     expect(pager?.style.background).toBe('rgb(255, 255, 255)')
     expect(pager?.style.borderRadius).toBe('6px')
+    expect(pager?.style.height).toBe('48px')
+    // ...and never compressed by an overflowing table above (2026-12-02).
+    expect(pager?.style.flexShrink).toBe('0')
     expect(screen.getByText('共 25 条')).toBeInTheDocument()
     rerender(
       <ConfigProvider theme={themeConfig}>

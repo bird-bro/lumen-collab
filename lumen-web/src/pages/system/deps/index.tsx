@@ -428,6 +428,7 @@ export default function DepsPage() {
             columns={columns}
             dataSource={page?.records ?? []}
             loading={listLoading}
+            scrollX={820}
             actions={
               canManage
                 ? {

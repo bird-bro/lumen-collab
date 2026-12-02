@@ -141,15 +141,15 @@ export default function LogsPage() {
     ) },
     { title: '操作人', dataIndex: 'account', width: 180 },
     { title: '类别', dataIndex: 'type', width: 180, render: (v: number) => resolveDictLabel(auditTypeItems, v) },
-    { title: '方法', dataIndex: 'method', width: 120, onCell: () => ({ style: { textAlign: 'center' } }), render: (v: string) => (
+    { title: '方法', dataIndex: 'method', width: 120, ellipsis: true, onCell: () => ({ style: { textAlign: 'center' } }), render: (v: string) => (
       v ? <Typography.Text code>{v}</Typography.Text> : '—'
     ) },
-    { title: '标题', dataIndex: 'title', width: 200, render: (v: string) => v ?? '—' },
-    { title: '描述', dataIndex: 'descr', render: (v: string) => v ?? '—' },
+    { title: '标题', dataIndex: 'title', width: 200, ellipsis: true, render: (v: string) => v ?? '—' },
+    { title: '描述', dataIndex: 'descr', width: 240, ellipsis: true, render: (v: string) => v ?? '—' },
     { title: 'IP', dataIndex: 'ip', width: 130, onCell: () => ({ style: { textAlign: 'center' } }), render: (v: string) => v || '—' },
-    { title: '操作系统', dataIndex: 'os', width: 110, render: (v: string) => v || '—' },
-    { title: '浏览器', dataIndex: 'browser', width: 180, render: (v: string) => v || '—' },
-    { title: 'URL', dataIndex: 'url', render: (v: string) => (
+    { title: '操作系统', dataIndex: 'os', width: 110, ellipsis: true, render: (v: string) => v || '—' },
+    { title: '浏览器', dataIndex: 'browser', width: 180, ellipsis: true, render: (v: string) => v || '—' },
+    { title: 'URL', dataIndex: 'url', width: 260, ellipsis: true, render: (v: string) => (
       v ? (
         <Typography.Text type="secondary" style={{ wordBreak: 'break-all' }}>{v}</Typography.Text>
       ) : '—'
@@ -197,11 +197,16 @@ export default function LogsPage() {
           <Button onClick={reset}>重置</Button>
         </ConsoleToolRow>
 
+        {/* scrollX = every column's width summed (1820): the card clips and the
+            table scrolls INSIDE it - columns hold their px on narrow viewports
+            (horizontal scrollbar) instead of compressing into wrapped tall rows
+            (user ruling 2026-12-02). */}
         <ConsoleTable<LogItem>
           rowKey={(row) => row.id}
           columns={columns}
           dataSource={logs}
           loading={loading}
+          scrollX={1820}
         />
 
         <ConsolePagination

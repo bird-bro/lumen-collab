@@ -746,6 +746,7 @@ export default function OrgsPage() {
             columns={columns}
             dataSource={visibleCampuses}
             loading={loading}
+            scrollX={1040}
             actions={
               canManage
                 ? {

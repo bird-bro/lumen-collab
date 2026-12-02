@@ -408,7 +408,7 @@ export default function ExamBodyPage() {
   ]
 
   const bodyColumns: TableColumnsType<BodyTreeRow> = [
-    { title: '部位', key: 'name', render: (_, node) => node.name },
+    { title: '部位', key: 'name', ellipsis: true, render: (_, node) => node.name },
     {
       // 编码 header (user request 2026-11-16; the drawer label stays 部位编码),
       // centered; 创建时间 left the list (2026-11-17 - the catalogs are
@@ -416,6 +416,7 @@ export default function ExamBodyPage() {
       title: '编码',
       key: 'code',
       align: 'center',
+      ellipsis: true,
       render: (_, node) =>
         node.code ? (
           <span style={{ color: token.colorTextTertiary }}>{node.code}</span>
@@ -476,6 +477,7 @@ export default function ExamBodyPage() {
               columns={groupColumns}
               dataSource={pagedGroups}
               loading={groupsLoading}
+              scrollX={300}
               // OPS dict-page highlight-current-row: selection = the master-side
               // chrome (hairline + left bar), same as the dicts catalog list.
               selectedRowKey={selectedGroupId}
@@ -540,6 +542,7 @@ export default function ExamBodyPage() {
             loading={loading}
             columns={bodyColumns}
             dataSource={bodyTreeRows}
+            scrollX={750}
             expandable={{
               expandedRowKeys: expandedKeys,
               onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),

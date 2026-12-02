@@ -485,6 +485,7 @@ export default function DevicePage() {
               columns={columns}
               dataSource={page?.records ?? []}
               loading={listLoading}
+              scrollX={1032}
               onRefresh={() =>
                 void loadPage({
                   pageNum,

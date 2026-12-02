@@ -364,6 +364,7 @@ export default function ExamItemPage() {
       title: '对照码',
       dataIndex: 'externalCode',
       key: 'externalCode',
+      ellipsis: true,
       render: (externalCode: string | null) =>
         externalCode ? <span style={{ color: token.colorTextTertiary }}>{externalCode}</span> : '—',
     },
@@ -482,6 +483,7 @@ export default function ExamItemPage() {
           loading={loading}
           columns={columns}
           dataSource={rows}
+          scrollX={1560}
           // Shared ops chrome (2026-11-17 review): the verbs move onto the
           // shell's action column - 删除 carries the delete glyph (it rode
           // ConsoleAction's edit-glyph default) and the 操作 header gains the

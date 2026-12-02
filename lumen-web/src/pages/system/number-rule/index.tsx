@@ -416,10 +416,11 @@ export default function NumberRulePage() {
     },
     {
       // the flex column: absorbs the container's leftover space under
-      // tableLayout=fixed so every fixed column renders its hint verbatim
+      // tableLayout=fixed; scrollX pins its 180px floor on narrow viewports
       title: '备注',
       dataIndex: 'remark',
       key: 'remark',
+      ellipsis: true,
       render: (value: string | null) =>
         value ? <span style={{ color: token.colorTextSecondary }}>{value}</span> : <span style={{ color: token.colorTextTertiary }}>—</span>,
     },
@@ -439,6 +440,7 @@ export default function NumberRulePage() {
           loading={loading}
           columns={columns}
           dataSource={rows}
+          scrollX={1530}
           onRefresh={() => void load({ pageNum, pageSize })}
           actions={{
             width: 130,

@@ -232,6 +232,7 @@ export default function DictsPage() {
       // applies to both th and td, so the split uses per-cell overrides.
       title: '目录',
       dataIndex: 'name',
+      ellipsis: true,
       onHeaderCell: () => ({ style: { textAlign: 'center' } }),
       render: (name: string) => <span style={{ fontWeight: 500 }}>{name}</span>,
     },
@@ -271,7 +272,7 @@ export default function DictsPage() {
       render: (v: string | null) =>
         v ? <Typography.Text code>{v}</Typography.Text> : '',
     },
-    { title: '备注', dataIndex: 'remark' },
+    { title: '备注', dataIndex: 'remark', ellipsis: true },
   ]
 
   return (
@@ -322,6 +323,7 @@ export default function DictsPage() {
           columns={catalColumns}
           dataSource={catals}
           loading={catalLoading}
+          scrollX={420}
           // OPS dict-page highlight-current-row: the selection state above now
           // also renders as the primary hairline + left-bar chrome.
           selectedRowKey={selected?.id ?? null}
@@ -443,6 +445,7 @@ export default function DictsPage() {
           columns={detailColumns}
           dataSource={detailRows}
           loading={detailLoading}
+          scrollX={1210}
           onRefresh={selected ? () => void reloadDetails(selected.id) : undefined}
           actions={
             canManage

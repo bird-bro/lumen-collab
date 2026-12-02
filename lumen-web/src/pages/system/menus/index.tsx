@@ -7,9 +7,7 @@ import {
   Popconfirm,
   Radio,
   Space,
-  Spin,
   Switch,
-  Table,
   Tag,
   Tooltip,
   TreeSelect,
@@ -32,7 +30,7 @@ import { createMenu, menuTree, removeMenu, updateMenu } from '@/api/menus'
 import { ApiError } from '@/api/client'
 import type { MenuNode } from '@/api/types'
 import { usePerm } from '@/utils/perm'
-import { ConsolePanel, readForm } from '../console-shell'
+import { ConsoleAddButton, ConsolePage, ConsoleTable, ConsoleToolRow, readForm } from '../console-shell'
 
 /**
  * 菜单管理 (button-perm-enforcement-web tasks 2.2 + 3.1/3.2; spec
@@ -284,6 +282,7 @@ export default function MenusPage() {
     {
       title: '菜单',
       dataIndex: 'title',
+      ellipsis: true,
       render: (title: string) => <span>{title}</span>,
     },
     {
@@ -455,48 +454,42 @@ export default function MenusPage() {
   return (
     <div style={{ height: '100%' }}>
       {messageHolder}
-      <ConsolePanel>
-        <div style={{ height: '100%', padding: 16, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <Input
-                allowClear
-                style={{ width: 220 }}
-                placeholder="菜单名"
-                aria-label="菜单名"
-                value={titleDraft}
-                onChange={(event) => setTitleDraft(event.target.value)}
-                onPressEnter={() => setAppliedTitle(titleDraft)}
-              />
-              <Button icon={<SearchOutlined />} onClick={() => setAppliedTitle(titleDraft)}>
-                查询
-              </Button>
-            </div>
-            {canCreate ? (
-              <Button type="primary" icon={<PlusCircleOutlined />} onClick={() => openCreate(null)}>
-                添加
-              </Button>
-            ) : null}
-          </div>
-
-          {tree === null ? (
-            <div style={{ textAlign: 'center', padding: 48 }}>
-              <Spin />
-            </div>
-          ) : (
-            <Table<MenuNode>
-              rowKey={(node) => node.mid}
-              tableLayout="fixed"
-              columns={withCenteredHeaders([...columns, actionColumn])}
-              dataSource={filterTree(tree, appliedTitle)}
-              expandedRowKeys={expandedKeys}
-              onExpandedRowsChange={(keys) => setExpandedKeys([...keys])}
-              pagination={false}
-              size="middle"
-            />
-          )}
-        </div>
-      </ConsolePanel>
+      {/* The dicts card rhythm (user ruling 2026-12-02: 查询行↔列表 unified on
+          EVERY console page) - the query row is its own 48px tool-row card, the
+          tree table floats on the shared ConsoleTable card, gray gaps between. */}
+      <ConsolePage>
+        <ConsoleToolRow
+          trailing={
+            canCreate ? (
+              <ConsoleAddButton label="添加" onClick={() => openCreate(null)} />
+            ) : undefined
+          }
+        >
+          <Input
+            allowClear
+            style={{ width: 220, minWidth: 0 }}
+            placeholder="菜单名"
+            aria-label="菜单名"
+            value={titleDraft}
+            onChange={(event) => setTitleDraft(event.target.value)}
+            onPressEnter={() => setAppliedTitle(titleDraft)}
+          />
+          <Button icon={<SearchOutlined />} onClick={() => setAppliedTitle(titleDraft)}>
+            查询
+          </Button>
+        </ConsoleToolRow>
+        <ConsoleTable<MenuNode>
+          rowKey={(node) => node.mid}
+          loading={tree === null}
+          columns={withCenteredHeaders([...columns, actionColumn])}
+          dataSource={tree === null ? [] : filterTree(tree, appliedTitle)}
+          scrollX={1280}
+          expandable={{
+            expandedRowKeys: expandedKeys,
+            onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),
+          }}
+        />
+      </ConsolePage>
 
       <Drawer
         open={!!drawer}

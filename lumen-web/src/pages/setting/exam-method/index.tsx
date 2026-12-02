@@ -184,6 +184,7 @@ export default function ExamMethodPage() {
       title: '编码',
       dataIndex: 'code',
       key: 'code',
+      ellipsis: true,
       render: (code: string | null) => (code ? <span style={{ color: token.colorTextTertiary }}>{code}</span> : '—'),
     },
     {
@@ -235,6 +236,7 @@ export default function ExamMethodPage() {
           loading={loading}
           columns={columns}
           dataSource={rows}
+          scrollX={810}
           // Shared ops chrome (2026-11-17, the exam-item review convention): the
           // verbs ride the shell's action column - 删除 carries the delete glyph
           // and the 操作 header gains the right-edge refresh affordance.

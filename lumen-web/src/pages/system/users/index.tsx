@@ -431,6 +431,7 @@ export default function UsersPage() {
     {
       title: '用户',
       dataIndex: 'name',
+      width: 200,
       render: (name: string, row: UserItem) => (
         <div style={{ display: 'flex', flexDirection: 'column', lineHeight: '20px' }}>
           <span>
@@ -581,11 +582,15 @@ export default function UsersPage() {
           <ConsoleQueryButton onClick={runQuery} />
         </ConsoleToolRow>
 
+        {/* scrollX = the fixed column widths (200/120/220/120/110/160/220/170)
+            + the 130px action column: the card scrolls inside, columns never
+            compress on narrow viewports (user ruling 2026-12-02). */}
         <ConsoleTable<UserItem>
           rowKey={(row) => row.uid}
           columns={columns}
           dataSource={pageRows}
           loading={loading}
+          scrollX={1450}
           actions={
             canManage
               ? {

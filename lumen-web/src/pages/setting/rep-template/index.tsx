@@ -1057,6 +1057,7 @@ export default function RepTemplatePage() {
             loading={tableLoading}
             columns={columns}
             dataSource={files}
+            scrollX={770}
             // Shared ops chrome (rep-temp-ops-chrome-web 2026-11-20 - the page
             // had hand-rolled a key:'ops' column, the last one in the repo):
             // the verbs ride ConsoleTable's actions column (刷新 affordance

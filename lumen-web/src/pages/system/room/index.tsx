@@ -466,6 +466,7 @@ export default function RoomPage() {
               columns={columns}
               dataSource={page?.records ?? []}
               loading={listLoading}
+              scrollX={780}
               onRefresh={() => void loadPage(currentQuery())}
               actions={{
                 width: 110,

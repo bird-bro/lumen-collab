@@ -241,6 +241,7 @@ export default function SlotConfigPage() {
           loading={loading}
           columns={columns}
           dataSource={visibleRows}
+          scrollX={750}
           onRefresh={() => void load()}
           actions={{
             width: 120,
