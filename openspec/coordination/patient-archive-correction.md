@@ -49,10 +49,10 @@ Registration Order Amendment 原文）——身份真相只有一份（患者档
 
 ## Dependencies（实现期新增 2026-12-02）
 
-- web 列表滚动依赖并行线 us-report-status-dict-web 的**共享层**改动（console-shell
-  ConsoleTable scrollX/fill + basic-layout.css + PAGER_HEIGHT 48）——页面自身已迁移
-  （患者列表七列定宽 + scrollX 1015）。**归档排序：并行线先归档/提交共享层，本对
-  变更随后**；若并行线先归档，其 console-shell 提交需在两变更归档前落库。
+- web 列表滚动依赖并行线的**共享层**改动（console-shell scrollX/fill +
+  basic-layout.css）——该层随本批 web 迁移同提交落地（237171b，保证构建自洽）；
+  并行线剩余的 per-page 迁移（setting/deps/dicts 家族 8 页在途）在其上继续，互不
+  阻塞。
 
 ## Gates
 
