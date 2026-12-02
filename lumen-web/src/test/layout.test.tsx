@@ -569,13 +569,25 @@ describe('workstation chip + append sidebar (workstation-context-web 3.1/3.2)', 
 })
 
 describe('menu icon mapping (MENU_ICON_BY_NAME)', () => {
-  it('the 登记 rail slot maps register -> the EIS dengji pen-form port, not the radar fallback', () => {
+  it('the 登记 rail slot maps register -> the RCP thin document+pen port, not the radar fallback', () => {
     const { container } = render(<MenuIcon name="register" size={26} />)
     const svg = container.querySelector('svg')!
     // the ops-icon family contract: monochrome via the svg root currentColor
     expect(svg.getAttribute('fill')).toBe('currentColor')
-    // the verbatim EIS `icon-dengji` pen-nib subpath (ops-icons RegistrationFormIcon)
-    expect(svg.querySelector('path')!.getAttribute('d')).toContain('M370.4832 849.7664')
+    // the verbatim RCP `icon-register` form-line subpath (ops-icons RegisterDocIcon;
+    // 2026-12-01 swap - the EIS dengji pen read too heavy beside the zhenduan sibling)
+    expect(svg.querySelector('path')!.getAttribute('d')).toContain('M540.3 456.2')
+    // the radar fallback would carry no such path
+    expect(svg.querySelector('path')!.getAttribute('d')).not.toContain('RadarChart')
+  })
+
+  it('the 诊断 rail slot maps worklist -> the EIS zhenduan stethoscope port, not the radar fallback', () => {
+    const { container } = render(<MenuIcon name="worklist" size={26} />)
+    const svg = container.querySelector('svg')!
+    // the ops-icon family contract: monochrome via the svg root currentColor
+    expect(svg.getAttribute('fill')).toBe('currentColor')
+    // the verbatim EIS `icon-zhenduan` stethoscope main-body subpath (ops-icons DiagnosisIcon)
+    expect(svg.querySelector('path')!.getAttribute('d')).toContain('M851.456 734.72')
     // the radar fallback would carry no such path
     expect(svg.querySelector('path')!.getAttribute('d')).not.toContain('RadarChart')
   })

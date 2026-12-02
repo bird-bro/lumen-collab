@@ -15,11 +15,12 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { activeTopLevelNode, firstLeafRouteOf, resolveMenuRoute } from '@/routes/menu-paths'
 import {
+  DiagnosisIcon,
   EndoscopyCameraIcon,
   ExamCatalogIcon,
   OrgBuildingIcon,
   RadiologyFilmIcon,
-  RegistrationFormIcon,
+  RegisterDocIcon,
   ShieldCheckIcon,
   SystemToolIcon,
   TemplateBookIcon,
@@ -117,10 +118,16 @@ const MENU_ICON_BY_NAME: Record<string, IconComponent> = {
   radiology: RadiologyFilmIcon,
   us: UltrasoundProbeIcon,
   endo: EndoscopyCameraIcon,
-  // the US 登记 promoted C leaf (user ruling 2026-11-24): the EIS `dengji`
-  // pen-form glyph (RegistrationFormIcon) - the seed UPDATE sets icon='register'
-  // on the mid-1029 row (V53, backend side; the mapping rides the same name).
-  register: RegistrationFormIcon,
+  // the US 登记 promoted C leaf (user ruling 2026-11-24, restyled 2026-12-01): the
+  // EIS `dengji` filled pen read too heavy beside the zhenduan sibling - the rail
+  // rides the RCP `register` thin document+pen drawing (RegisterDocIcon). The seed
+  // UPDATE sets icon='register' (V58 backend side; the mapping rides the same name).
+  register: RegisterDocIcon,
+  // the US 诊断 promoted C leaf (user ask 2026-12-01): the EIS `zhenduan` stethoscope
+  // glyph (DiagnosisIcon) - the seed UPDATE sets icon='worklist' on the
+  // component-anchored row (us ledger V59, backend side; the mapping rides the same
+  // name).
+  worklist: DiagnosisIcon,
 }
 
 /**

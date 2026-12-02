@@ -186,20 +186,55 @@ export function EndoscopyCameraIcon(props: OpsIconProps) {
 }
 
 /**
- * EIS `icon-dengji` (钢笔+表单行) - the 登记 workspace leaf glyph (user ruling
- * 2026-11-24, eis-web src/assets/iconfont.js): the symbol the EIS reference
- * binds to its 登记 menu via dict_menu icon -> route meta (the `dark-dengji`
- * dark-skin sibling is the SAME drawing differing only in the source brand
- * fills, which the port strips - the ink inherits currentColor via the svg
- * root; verified monochrome-clean, no fill-rule blobbing). Ink
- * ~84x67% of the viewBox - inside the sidebar family band (the V36 sisters
- * run ~83.6 wide un-scaled), no optical scale needed.
+ * EIS `icon-dengji` (钢笔+表单行) - the original 登记 workspace leaf glyph (user
+ * ruling 2026-11-24, eis-web src/assets/iconfont.js), RETIRED from the rail
+ * mapping 2026-12-01 (user ask: the filled pen read too heavy beside the
+ * zhenduan stethoscope sibling; the rail rides RegisterDocIcon now). Kept as
+ * the documented EIS lineage port (the RCP sprite's `dengji` symbol is
+ * byte-identical to this drawing). Ink ~84x67% of the viewBox.
  */
 export function RegistrationFormIcon(props: OpsIconProps) {
   return (
     <OpsSvg {...props}>
       <path d="M370.4832 849.7664l-271.9744 77.1584 77.2096-271.9744 194.7648 194.816z m533.504-533.5552l-65.4848 65.4848-194.816-194.816 65.536-65.4848s31.1808-31.1808 62.9248 0.5632l128.1536 128.1536c34.7648 34.7648 3.6864 66.048 3.6864 66.048z m-85.0944 85.0432l-429.0048 429.056-194.7648-194.816 429.056-429.0048 194.7136 194.7648z" />
       <path d="M716.8 819.2a51.2 51.2 0 0 1 0 102.4h-204.8a51.2 51.2 0 0 1 0-102.4h204.8zM307.2 307.2a51.2 51.2 0 1 1 0 102.4H153.6a51.2 51.2 0 1 1 0-102.4h153.6z m204.8-204.8a51.2 51.2 0 0 1 0 102.4H153.6a51.2 51.2 0 1 1 0-102.4h358.4z" />
+    </OpsSvg>
+  )
+}
+
+/**
+ * EIS `icon-zhenduan` (听诊器+胸前集音环) - the 诊断 workspace leaf glyph (user ask
+ * 2026-12-01, eis-web src/assets/iconfont.js): the sprite's diagnosis-domain drawing
+ * (the `dark-zhenduan` dark-skin sibling is the SAME path data differing only in the
+ * source brand fills, which the port strips - the ink inherits currentColor via the
+ * svg root; the chest-piece ring is a true winding-hole, verified monochrome-clean
+ * on light AND dark surfaces). Ink ~80x80% of the viewBox - inside the sidebar family
+ * band, no optical scale needed.
+ */
+export function DiagnosisIcon(props: OpsIconProps) {
+  return (
+    <OpsSvg {...props}>
+      <path d="M851.456 734.72c7.4752 2.2528-66.56 2.2528-61.3376 0.5632v-35.6864c0-39.2192-33.28-71.168-74.3424-71.168h-8.7552c-41.0624 0-74.3936 31.9488-74.3936 71.168v92.16c-0.3584 71.9872-61.0816 130.0992-135.68 129.8432h-8.704c-74.752 0-135.68-58.2656-135.68-129.8432v-172.5952h-2.56a25.7536 25.7536 0 0 1-25.7024-25.8048c-157.44-9.984-188.4672-122.2144-211.7632-255.0784l-5.3248-30.4128c-10.752-59.0848-3.584-124.672 22.8864-155.8528 18.0224-21.4016 44.544-34.6624 73.1136-36.6592h47.3088a43.4176 43.4176 0 0 1 31.232-12.9024c23.7056-0.0512 43.008 18.432 43.1104 41.1648a41.3696 41.3696 0 0 1-25.7536 37.888 44.1344 44.1344 0 0 1-46.336-7.5776h-47.5648a44.1856 44.1856 0 0 0-28.1088 15.7696c-14.08 17.3568-16.8448 67.584-9.5232 108.0832l5.4272 30.72c26.2144 150.016 53.6064 196.6592 151.296 206.08 0-13.4144 10.9056-24.32 24.32-24.32h66.816c13.1072 0 23.7056 10.5984 23.7056 23.7056 93.5936-13.0048 124.16-58.2144 149.9136-205.4144l5.4272-30.72c7.424-41.0624 0.768-91.648-13.824-108.8512a44.0832 44.0832 0 0 0-27.4944-15.0528h-47.616a44.1344 44.1344 0 0 1-46.2848 7.68 41.3696 41.3696 0 0 1-25.8048-37.888c0-11.008 4.608-21.504 12.6464-29.184A43.776 43.776 0 0 1 476.5696 102.4c11.776 0 23.04 4.7104 31.1296 12.9536h47.2576c28.3648 1.8432 54.784 15.0528 73.216 36.6592 26.4704 31.232 37.376 96.768 26.624 155.8528l-5.3248 30.3616c-22.9888 131.4304-57.344 241.2032-210.2784 254.7712v0.768a25.344 25.344 0 0 1-25.344 25.3952v172.544c0 39.3216 33.3312 71.168 74.3936 71.168h8.704c41.0624 0 74.3936-31.8464 74.3936-71.168v-92.16c0.3584-71.8848 61.0816-129.9968 135.68-129.792h8.704c74.8544 0 135.68 58.3168 135.68 129.8432l0.0512 35.1232z" />
+      <path d="M819.2 716.8a102.4 102.4 0 1 1 0 204.8 102.4 102.4 0 0 1 0-204.8z m0 51.2a51.2 51.2 0 1 0 0 102.4 51.2 51.2 0 0 0 0-102.4z" />
+    </OpsSvg>
+  )
+}
+
+/**
+ * RCP `icon-register` (细线表单+笔 document-and-pen) - the 登记 workspace leaf
+ * glyph (user ask 2026-12-01): the EIS `dengji` filled pen read too heavy beside
+ * the zhenduan stethoscope sibling, and the user picked the RCP reference for the
+ * restyle. The RCP sprite's `dengji` symbol is byte-identical to the retired EIS
+ * port above, so the lighter drawing is its register-domain `register` symbol -
+ * same thin-stroke family as zhenduan (~28-unit rounded caps vs ~25). Ink
+ * ~72x77.5% of the viewBox - inside the sidebar family band, no optical scale
+ * needed.
+ */
+export function RegisterDocIcon(props: OpsIconProps) {
+  return (
+    <OpsSvg {...props}>
+      <path d="M540.3 456.2c0-15.7-12.7-28.3-28.3-28.3H284.5c-15.7 0-28.3 12.7-28.3 28.3 0.1 15.7 12.7 28.3 28.3 28.3H512c15.6 0.1 28.3-12.6 28.3-28.3zM454.5 652.8h114.1c15.7 0 28.3-12.7 28.3-28.3 0-15.7-12.7-28.3-28.3-28.3H454.5c-15.7 0-28.3 12.7-28.3 28.3 0 15.6 12.6 28.3 28.3 28.3zM628.1 297.7c0.4 0.8 0.8 1.6 1.3 2.4l-1.3-2.4zM284.5 596.1c-15.7 0-28.3 12.7-28.3 28.3 0 15.7 12.7 28.3 28.3 28.3H342c15.7 0 28.3-12.7 28.3-28.3 0-15.7-12.7-28.3-28.3-28.3h-57.5z" />
+      <path d="M767 370.4V512c0 15.7 12.7 28.3 28.3 28.3s28.3-12.7 28.3-28.3V297.9c-0.1-7.5-3.1-14.7-8.4-20L661.9 123.7c-5.3-5.3-12.6-8.3-20.1-8.3H200.5c-31.3 0-56.7 25.4-56.7 56.7V852c0 31.3 25.3 56.7 56.7 56.7h368.2c15.7 0 28.3-12.7 28.3-28.3S584.4 852 568.7 852H228.9c-15.7 0-28.3-12.7-28.3-28.3V200.4c0-15.7 12.7-28.3 28.3-28.3h339.9v141.6c0 31.3 25.3 56.7 56.7 56.7H767z m-141.7-85c0 4 0.8 7.7 2.2 11.1-1.4-3.5-2.2-7.2-2.2-11.1V172l141.6 141.6H653.6c-1.5 0-2.9-0.1-4.3-0.4-1-0.2-1.9-0.4-2.7-0.5-2.7-0.7-5.3-1.8-7.6-3.2-0.8-0.4-1.5-1-2.3-1.5-2.9-2.2-5.4-4.9-7.3-8l-1.3-2.4c-0.2-0.4-0.4-0.8-0.5-1.2-1.5-3.2-2.3-7-2.3-11zM831.5 677.4l-1.8-0.9-58.7-30.8-0.1-0.3c-6-3-13.2-0.7-16.5 5.1L655.1 835c-1.5 2.8-1.8 6.1-0.9 9.2l14.1 45.4c2.2 6.2 8.8 9.6 15.1 7.6l46.2-14.4c3-1 5.5-3.1 7-5.8l99-183.9c1.6-2.7 2.1-5.9 1.2-9-0.7-3.1-2.7-5.4-5.3-6.7zM871.8 598.7L820 568.8c-8-4.6-18.1-1.9-22.8 6.1l-17.3 30c-4.6 8-1.9 18.1 6.1 22.8l51.8 29.9c8 4.6 18.1 1.9 22.8-6.1l17.3-30c4.6-8 1.9-18.1-6.1-22.8z" />
     </OpsSvg>
   )
 }
