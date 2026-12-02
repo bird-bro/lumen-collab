@@ -131,9 +131,11 @@ class UsRegistrationApiTests extends UsApiTestBase {
         // (no bookingTime) derives REGISTERED - the legacy FIXED-BOOKED entry retires
         assertEquals("REGISTERED", response.path("data").path("status").asText(),
                 "the derived entry state for a walk-in is REGISTERED");
-        assertTrue(response.path("data").path("bookingTime").isNull()
+        // us-walkin-exam-anchor (2026-12-01 fixed-anchor ruling): booking_time is the
+        // FIXED 检查时间 anchor - the walk-in stamps the registration moment, never NULL
+        assertFalse(response.path("data").path("bookingTime").isNull()
                         || response.path("data").path("bookingTime").isMissingNode(),
-                "the walk-in result echoes bookingTime null");
+                "the walk-in result echoes bookingTime (the registration moment)");
         // us-prereg-as-registered: the entry category rides the response and the row -
         // the walk-in branch stamps WALK_IN (server-owned; the body cannot set it)
         assertEquals("WALK_IN", response.path("data").path("registrationType").asText(),
@@ -154,6 +156,16 @@ class UsRegistrationApiTests extends UsApiTestBase {
                 "the order persists with the derived REGISTERED entry");
         assertEquals("WALK_IN", order.get("reg_type"),
                 "the walk-in row stamps registration_type WALK_IN");
+        // us-walkin-exam-anchor: the ROW carries the anchor too - the registration
+        // moment (the create_time instant ± the build/meta-fill gap, sub-second),
+        // never NULL; the two stamps agree within one second (both JVM-now)
+        Map<String, Object> anchor = jdbcTemplate.queryForMap(
+                "SELECT booking_time AS bt, create_time AS ct,"
+                        + " (ABS(EXTRACT(EPOCH FROM (booking_time - create_time))) <= 1) AS same"
+                        + " FROM exam_order WHERE id = ?", orderId);
+        assertNotNull(anchor.get("bt"), "the walk-in row's booking_time is stamped (never NULL)");
+        assertEquals(Boolean.TRUE, anchor.get("same"),
+                "the walk-in anchor reads the registration moment (create_time ± the build gap)");
         assertEquals(STUB_ACCESSION_PREFIX + "ACC001", order.get("accession_no"),
                 "the accession_no column carries the issued number");
         assertEquals(stubUid, ((Number) order.get("patient_uid")).intValue(),
@@ -286,7 +298,8 @@ class UsRegistrationApiTests extends UsApiTestBase {
         int uid = STUB_UID_BASE + 801 + (int) (ts % 5000);
         jdbcTemplate.update(
                 "INSERT INTO exam_order (accession_no, status, patient_uid, booking_time,"
-                + " exam_items, patient_snapshot) VALUES (?, 'REGISTERED', ?, ?::timestamp,"
+                + " registration_type, exam_items, patient_snapshot)"
+                + " VALUES (?, 'REGISTERED', ?, ?::timestamp, 'PRE_REGISTERED',"
                 + " ?::jsonb, ?::jsonb)",
                 "US3-SEED-" + ts, uid,
                 java.time.LocalDate.now().plusDays(1).atTime(9, 17) + ":00",
@@ -362,7 +375,8 @@ class UsRegistrationApiTests extends UsApiTestBase {
         int uid = STUB_UID_BASE + 811 + (int) (ts % 5000);
         jdbcTemplate.update(
                 "INSERT INTO exam_order (accession_no, status, patient_uid, booking_time,"
-                + " exam_items, patient_snapshot) VALUES (?, 'REGISTERED', ?, ?::timestamp,"
+                + " registration_type, exam_items, patient_snapshot)"
+                + " VALUES (?, 'REGISTERED', ?, ?::timestamp, 'PRE_REGISTERED',"
                 + " ?::jsonb, ?::jsonb)",
                 "US3-SEED-" + ts, uid,
                 java.time.LocalDate.now().plusDays(1).atTime(8, 30) + ":00",
@@ -507,7 +521,8 @@ class UsRegistrationApiTests extends UsApiTestBase {
         for (int i = 0; i < 3; i++) {
             jdbcTemplate.update(
                     "INSERT INTO exam_order (accession_no, status, patient_uid, booking_time,"
-                    + " exam_items, patient_snapshot) VALUES (?, 'REGISTERED', ?, ?::timestamp,"
+                    + " registration_type, exam_items, patient_snapshot)"
+                    + " VALUES (?, 'REGISTERED', ?, ?::timestamp, 'PRE_REGISTERED',"
                     + " ?::jsonb, ?::jsonb)",
                     "US3-SEED-" + ts + "-" + i, uid + i,
                     dayAfter + " 00:0" + (2 + i) + ":00",
@@ -538,7 +553,8 @@ class UsRegistrationApiTests extends UsApiTestBase {
         // BOOKED-only count ignored it entirely
         jdbcTemplate.update(
                 "INSERT INTO exam_order (accession_no, status, patient_uid, booking_time,"
-                + " exam_items, patient_snapshot) VALUES (?, 'REGISTERED', ?, ?::timestamp,"
+                + " registration_type, exam_items, patient_snapshot)"
+                + " VALUES (?, 'REGISTERED', ?, ?::timestamp, 'PRE_REGISTERED',"
                 + " ?::jsonb, ?::jsonb)",
                 "US3-SEED-" + ts, uid,
                 java.time.LocalDate.now().plusDays(1).atTime(9, 17) + ":00",
@@ -580,6 +596,53 @@ class UsRegistrationApiTests extends UsApiTestBase {
     }
 
     // ---------------- Modality reaches the issuer port (number-rule-modality-scope 2.3)
+
+    // ------------- Occupancy scope (us-walkin-exam-anchor: WALK_IN never occupies)
+
+    @Test
+    void walkInAnchorNeverOccupiesSlotCapacity() throws Exception {
+        // us-walkin-exam-anchor (2026-12-01 fixed-anchor ruling): the walk-in stamps a
+        // NON-NULL anchor (the registration moment) - the occupancy count excludes the
+        // WALK_IN category, or every today-walk-in would inflate a bookable slot
+        String modality = uniqueModality();
+        seedSlotConfig(modality, 1); // capacity 1 - a counted row fills the slot
+        long ts = stamp();
+        int uid = STUB_UID_BASE + 812 + (int) (ts % 5000);
+        // a raw WALK_IN row whose anchor (registration moment) sits INSIDE tomorrow's
+        // 09:00-09:30 cell - the shape a stamped walk-in carries after the ruling
+        jdbcTemplate.update(
+                "INSERT INTO exam_order (accession_no, status, patient_uid, booking_time,"
+                + " registration_type, exam_items, patient_snapshot)"
+                + " VALUES (?, 'REGISTERED', ?, ?::timestamp, 'WALK_IN', ?::jsonb, ?::jsonb)",
+                "US3-SEED-" + ts, uid,
+                java.time.LocalDate.now().plusDays(1).atTime(9, 10) + ":00",
+                "[{\"itemId\":1024,\"itemName\":\"腹部超声\",\"modality\":\"" + modality + "\"}]",
+                "{\"patId\":\"US3-SEED\",\"name\":\"us3占位现场种子\"}");
+
+        // the picker mirrors the SAME scope: the walk-in does not book the 09:00 cell
+        String tomorrow = java.time.LocalDate.now().plusDays(1)
+                .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+        JsonNode slots = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "/slot-options?date=" + tomorrow + "&modality=" + modality,
+                null, fullPermToken())).path("data").path("slots");
+        assertEquals(0, slots.path(2).path("booked").asInt(-1),
+                "the WALK_IN row never counts against the slot grid");
+
+        // the create dance excludes it too: the capacity-1 pre-reg at the same cell
+        // succeeds against the walk-in's presence
+        stubMatchedIdentity(STUB_UID_BASE + 212, "us3占位现场受试者");
+        stubNumber();
+        String body = "{\"idType\":\"01\",\"idNo\":\"US3OCCW-" + ts + "\","
+                + "\"name\":\"us3占位现场受试者\",\"gender\":2,"
+                + "\"bookingTime\":\"" + tomorrowAt(9, 17) + "\","
+                + "\"roomId\":90307,\"examItems\":[{\"itemId\":1024,\"itemName\":\"占位项目\","
+                + "\"modality\":\"" + modality + "\"}]}";
+        JsonNode freed = parse(exchangeJson(HttpMethod.POST, ORDERS_URL, body,
+                fullPermToken()));
+        assertEquals("200", freed.path("code").asText(),
+                "the walk-in seed must not occupy the slot the create targets: " + freed);
+        UsRegistrationFixtures.registerOrder(freed.path("data").path("orderId").asInt(-1));
+    }
 
     // ------------------- Pre-registration create (us-registration-redesign-api 拍板 02-B)
 
@@ -764,7 +827,8 @@ class UsRegistrationApiTests extends UsApiTestBase {
         for (int i = 0; i < 4; i++) {
             jdbcTemplate.update(
                     "INSERT INTO exam_order (accession_no, status, patient_uid, booking_time,"
-                    + " exam_items) VALUES (?, 'REGISTERED', ?, ?::timestamp, ?::jsonb)",
+                    + " registration_type, exam_items)"
+                    + " VALUES (?, 'REGISTERED', ?, ?::timestamp, 'PRE_REGISTERED', ?::jsonb)",
                     "US3-CAP-" + ts + "-" + i, stubUid, tomorrowAt(9, 17),
                     "[{\"itemId\":1024,\"itemName\":\"容量种子\",\"modality\":\"" + modality + "\"}]");
         }

@@ -49,10 +49,17 @@ public class ExamOrder extends EntityBase {
     private String bookingNo;
 
     /**
-     * 预登记时段锚点 (kernel-pre-registration design D3/D6): nullable timestamp -
-     * walk-in orders carry NULL and occupy no slot; a future value books the order
-     * onto a day + time slot (预登记, the 拍板 02-B semantics). The slot count query
-     * stays the department service's (design D2) - the kernel holds no index on it.
+     * 检查时间锚点 (us-walkin-exam-anchor, user ruling 2026-12-01: the FIXED 检查时间
+     * column - the diagnosis worklist queries this column directly, never a COALESCE
+     * with create_time): TOTAL after the ruling - the walk-in create branch stamps the
+     * registration moment (the create_time instant), the pre-registration branch the
+     * requested slot, the amendment's 清约 re-stamps create_time (never NULL again),
+     * and the department ledger's migration backfilled the legacy NULLs. The slot
+     * capacity counts (create + amend + the slot-options picker) EXCLUDE
+     * {@code registration_type} WALK_IN rows in exchange - the anchor is the
+     * registration moment, never a booked slot (the pre-ruling "walk-in NULL occupies
+     * no slot" semantics rides the CATEGORY now). The slot count query stays the
+     * department service's (design D2) - the kernel holds no index on it.
      */
     private Date bookingTime;
 

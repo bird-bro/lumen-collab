@@ -22,6 +22,7 @@ import org.birdbro.lumen.feign.system.RoomDetailDto;
 import org.birdbro.lumen.feign.system.RoomSummaryDto;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -355,10 +356,11 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
     }
 
     @Test
-    void fullSlotRefusesButTheSameWindowReSaveExcludesItself() throws Exception {
-        // capacity 1: the target order is its slot's ONLY occupant. The occupancy
-        // count EXCLUDES the amended order itself (.ne(id)) - a same-window re-save
-        // never refuses against its own occupancy (design D2).
+    void fullSlotRefusesButTheSameAnchorReSavePasses() throws Exception {
+        // capacity 1 + us-walkin-exam-anchor: the request anchor's shapes steer the
+        // amend - a SAME-anchor re-save passes WITHOUT the dance (the walk-in's own
+        // past anchor, or a pre-reg re-save, never re-validates); a CHANGED anchor
+        // runs the full dance and a genuinely full target refuses 该时段已满
         String modality = uniqueModality();
         seedSlotConfig(modality, 1);
         int selfId = createPreRegisteredOrder("us3改单自占", modality, tomorrowAt(9, 17));
@@ -372,26 +374,20 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
                         .build(),
                 fullPermToken()));
         assertEquals("200", resave.path("code").asText(),
-                "the same-window re-save passes at full self-count (self-excluded): "
+                "the same-anchor re-save passes with NO dance (anchor-unchanged gate): "
                         + resave);
         assertEquals(tomorrowAt(9, 17), resave.path("data").path("bookingTime").asText(),
                 "the slot anchor survives the re-save");
 
-        // a genuinely full slot: ANOTHER live order occupies the last seat - the
-        // self-excluded count reaches capacity and the amend refuses 该时段已满
+        // a genuinely full slot: the request anchor CHANGES into the cell another live
+        // order occupies - the dance counts it and the amend refuses 该时段已满
         int secondId = createPreRegisteredOrder("us3改单占满", modality, tomorrowAt(11, 0));
-        jdbcTemplate.update(
-                "INSERT INTO exam_order (accession_no, status, patient_uid, booking_time,"
-                + " exam_items) VALUES (?, 'REGISTERED', ?, ?::timestamp, ?::jsonb)",
-                "US3-CAP-" + stamp(), STUB_UID_BASE,
-                tomorrowAt(11, 0),
-                "[{\"itemId\":1024,\"itemName\":\"容量种子\",\"modality\":\"" + modality + "\"}]");
         Map<String, Object> secondBefore = orderRow(secondId);
         JsonNode full = parse(exchangeJson(HttpMethod.PUT, ORDERS_URL + "/" + secondId,
                 new AmendBodyBuilder().roomId(ROOM_ID)
                         .items(new String[]{"{\"itemId\":1024,\"itemName\":\"改单项目\","
                                 + "\"modality\":\"" + modality + "\"}"})
-                        .bookingTime(tomorrowAt(11, 0))
+                        .bookingTime(tomorrowAt(9, 17))
                         .build(),
                 fullPermToken()));
         assertEquals("A0400", full.path("code").asText(),
@@ -423,15 +419,22 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
         assertEquals("200", cleared.path("code").asText(),
                 "the 清约 amend must succeed with NO slot validation: " + cleared);
         assertEquals("WALK_IN", cleared.path("data").path("registrationType").asText(),
-                "a NULL final booking time re-derives the walk-in category (清约转现场)");
-        assertTrue(cleared.path("data").path("bookingTime").isNull()
+                "a non-future final anchor re-derives the walk-in category (清约转现场)");
+        // us-walkin-exam-anchor (2026-12-01): the 清约 RE-ANCHORS instead of nulling —
+        // the fixed 检查时间 anchor never regresses to NULL after create
+        assertFalse(cleared.path("data").path("bookingTime").isNull()
                         || cleared.path("data").path("bookingTime").isMissingNode(),
-                "the view echoes the cleared slot anchor");
+                "the view echoes the RE-ANCHORED slot (never NULL)");
 
         Map<String, Object> order = jdbcTemplate.queryForMap(
-                "SELECT booking_time::text AS bt, registration_type::text AS reg_type"
+                "SELECT booking_time AS bt,"
+                        + " (ABS(EXTRACT(EPOCH FROM (booking_time - create_time))) <= 0.001) AS reanchored,"
+                        + " registration_type::text AS reg_type"
                         + " FROM exam_order WHERE id = ?", orderId);
-        assertNull(order.get("bt"), "the slot anchor is CLEARED in the row");
+        assertNotNull(order.get("bt"), "the slot anchor is RE-ANCHORED in the row (never NULL)");
+        assertEquals(Boolean.TRUE, order.get("reanchored"),
+                "the 清约 stamps the registration moment (create_time ± the Java-millis"
+                        + " truncation of the entity pass-through)");
         assertEquals("WALK_IN", order.get("reg_type"), "the category re-derives to WALK_IN");
 
         // the order stops occupying its slot: a fresh create at the same slot succeeds
@@ -465,6 +468,92 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
                         + " FROM exam_order WHERE id = ?", orderId);
         assertEquals(tomorrowAt(9, 17), order.get("bt"), "the slot anchor persists");
         assertEquals("PRE_REGISTERED", order.get("reg_type"), "the category re-derives");
+    }
+
+    // ------------- us-walkin-exam-anchor (2026-12-01): the fixed-anchor amend rules
+
+    @Test
+    void reSendingTheStoredAnchorAmendsWithNoSlotDance() throws Exception {
+        // a walk-in edit re-sends its own (PAST) anchor — the dialog echoes the create
+        // stamp; the dance must NOT run (the future-guard would A0400 the past time)
+        // and the category re-derivation reads WALK_IN again (the past-anchor norm)
+        long ts = stamp();
+        String body = "{\"idType\":\"01\",\"idNo\":\"US3AMEND-" + ts + "\","
+                + "\"name\":\"us3改单同锚" + ts + "\",\"gender\":1,\"roomId\":" + ROOM_ID
+                + ",\"examItems\":[{\"itemId\":1024,\"itemName\":\"腹部超声\"}]}";
+        JsonNode created = parse(exchangeJson(HttpMethod.POST, ORDERS_URL, body,
+                fullPermToken()));
+        assertEquals("200", created.path("code").asText(),
+                "the walk-in create fixture must succeed: " + created);
+        int orderId = created.path("data").path("orderId").asInt(-1);
+        assertTrue(orderId > 0, "the create fixture returns the order id");
+        UsRegistrationFixtures.registerOrder(orderId);
+        // the anchor string rides the row's create_time (second precision, the wire
+        // format) — the create echo is NULL pre-ruling, so the DB read keeps the test
+        // honest in both states
+        String storedAnchor = jdbcTemplate.queryForObject(
+                "SELECT create_time::text FROM exam_order WHERE id = ?", String.class, orderId);
+
+        JsonNode amended = parse(exchangeJson(HttpMethod.PUT, ORDERS_URL + "/" + orderId,
+                new AmendBodyBuilder().roomId(OTHER_ROOM_ID)
+                        .items(new String[]{"{\"itemId\":2048,\"itemName\":\"改单项目\","
+                                + "\"modality\":\"" + uniqueModality() + "\"}"})
+                        .bookingTime(storedAnchor)
+                        .emgFlag(1)
+                        .build(),
+                fullPermToken()));
+        assertEquals("200", amended.path("code").asText(),
+                "re-sending the stored anchor amends WITHOUT the slot dance (no A0400): "
+                        + amended);
+        assertEquals("WALK_IN", amended.path("data").path("registrationType").asText(),
+                "the past anchor re-derives the walk-in category (no flip)");
+
+        Map<String, Object> order = jdbcTemplate.queryForMap(
+                "SELECT room_id, emg_flag,"
+                        + " (ABS(EXTRACT(EPOCH FROM (booking_time - create_time))) <= 1) AS anchor_intact"
+                        + " FROM exam_order WHERE id = ?", orderId);
+        assertEquals(Boolean.TRUE, order.get("anchor_intact"),
+                "the anchor is unchanged by the no-change edit (still the registration moment)");
+        assertEquals(OTHER_ROOM_ID, ((Number) order.get("room_id")).intValue(),
+                "the room amend persisted");
+        assertEquals(1, ((Number) order.get("emg_flag")).intValue(),
+                "the emergency-flag amend persisted");
+    }
+
+    @Test
+    void amendSlotDanceExcludesWalkInOccupancy() throws Exception {
+        // the amend dance's occupancy count scopes WALK_IN out the same way: a raw
+        // walk-in inside the target cell must not fill the capacity-1 补约 slot
+        String modality = uniqueModality();
+        seedSlotConfig(modality, 1);
+        seedOccupancyOrder(modality, tomorrowAt(9, 10));
+        int orderId = createOrder("us3改单补约排除" + stamp());
+
+        JsonNode booked = parse(exchangeJson(HttpMethod.PUT, ORDERS_URL + "/" + orderId,
+                new AmendBodyBuilder().roomId(ROOM_ID)
+                        .items(new String[]{"{\"itemId\":1024,\"itemName\":\"改单项目\","
+                                + "\"modality\":\"" + modality + "\"}"})
+                        .bookingTime(tomorrowAt(9, 17))
+                        .build(),
+                fullPermToken()));
+        assertEquals("200", booked.path("code").asText(),
+                "the walk-in seed must not occupy the slot the amend targets: " + booked);
+        assertEquals("PRE_REGISTERED", booked.path("data").path("registrationType").asText(),
+                "the 补约 still re-derives the pre-registered category");
+    }
+
+    /** Seeds one raw live WALK_IN order whose anchor sits in the given slot cell (the
+     *  occupancy-scope proof — the shape a stamped walk-in carries post-ruling). */
+    private void seedOccupancyOrder(String modality, String bookingTime) {
+        long ts = stamp();
+        jdbcTemplate.update(
+                "INSERT INTO exam_order (accession_no, status, patient_uid, booking_time,"
+                + " registration_type, exam_items, patient_snapshot)"
+                + " VALUES (?, 'REGISTERED', ?, ?::timestamp, 'WALK_IN', ?::jsonb, ?::jsonb)",
+                "US3-SEED-" + ts, STUB_UID_BASE + 931 + (int) (ts % 500),
+                bookingTime,
+                "[{\"itemId\":1024,\"itemName\":\"占位项目\",\"modality\":\"" + modality + "\"}]",
+                "{\"patId\":\"US3-SEED\",\"name\":\"us3占位现场种子\"}");
     }
 
     // --------------- Scenario: patient identity is not writable

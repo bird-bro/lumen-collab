@@ -22,6 +22,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.util.StrUtil;
 
 import org.birdbro.common.enums.ExceptionEnum;
@@ -210,6 +211,11 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 ExamOrder order = newOrder(request, identity);
                 order.setStatus(ExamOrderStatus.REGISTERED);
                 order.setRegistrationType(ExamRegistrationType.WALK_IN);
+                // us-walkin-exam-anchor (user ruling 2026-12-01): booking_time is the
+                // FIXED 检查时间 column (the diagnosis worklist queries it directly) -
+                // the walk-in stamps the registration moment, never NULL; the slot
+                // occupancy counts exclude the WALK_IN category in exchange
+                order.setBookingTime(new Date());
                 Integer orderId = examOrderRegistrationService.registerOrder(
                         identity, order, new ExamExecution(), new ExamReport());
                 return toResult(order, orderId);
@@ -273,6 +279,10 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         // stage (the retired predicate counted BOOKED rows only)
         int occupancy = examOrderMapper.selectCount(new LambdaQueryWrapper<ExamOrder>()
                 .notIn(ExamOrder::getStatus, ExamOrderStatus.CANCELLED)
+                // us-walkin-exam-anchor (2026-12-01): the WALK_IN category never occupies
+                // a slot - its anchor is the registration moment (non-NULL post-ruling),
+                // so the count must scope by category, not anchor null-ness
+                .ne(ExamOrder::getRegistrationType, ExamRegistrationType.WALK_IN)
                 .ge(ExamOrder::getBookingTime, bounds.getWindowStart())
                 .lt(ExamOrder::getBookingTime, bounds.getWindowEnd())
                 .apply("exam_items->0->>'modality' = {0}", modality))
@@ -364,6 +374,9 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
             for (ExamOrder row : examOrderMapper.selectList(new LambdaQueryWrapper<ExamOrder>()
                     .select(ExamOrder::getBookingTime)
                     .notIn(ExamOrder::getStatus, ExamOrderStatus.CANCELLED)
+                    // us-walkin-exam-anchor (2026-12-01): the SAME category scope as the
+                    // create/amend dances - a stamped walk-in never grays a slot cell
+                    .ne(ExamOrder::getRegistrationType, ExamRegistrationType.WALK_IN)
                     .ge(ExamOrder::getBookingTime, dayStartTs)
                     .lt(ExamOrder::getBookingTime, spanEndTs)
                     .apply("exam_items->0->>'modality' = {0}", modality))) {
@@ -711,18 +724,29 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         // an unverifiable room refuses, never stamps unverifiable).
         requireValidRoom(request.getRoomId());
 
-        // (1) ONE host transaction: the slot dance (ONLY for a non-null bookingTime -
-        // the count reads the CURRENT booking_time, so a 清约 runs no validation at
-        // all and the old slot frees itself, design D2), the kernel amendment (REQUIRED
-        // propagation - it joins THIS transaction and re-checks the REGISTERED gate
-        // inside it, the D6 concurrency posture), and the ext 1:1 full-replace
-        // (design D4). A refusal anywhere rolls everything back.
+        // (1) ONE host transaction: the fixed-anchor shapes (us-walkin-exam-anchor,
+        // 2026-12-01) - a NULL request is the 清约 (re-anchor to create_time, NO dance -
+        // the anchor never regresses to NULL); an anchor-equal request is the no-change
+        // edit (NO dance - the walk-in's own past anchor must not hit the future-guard);
+        // a CHANGED anchor runs the full slot dance (design D2) - then the kernel
+        // amendment (REQUIRED propagation - it joins THIS transaction and re-checks the
+        // REGISTERED gate inside it, the D6 concurrency posture) and the ext 1:1
+        // full-replace (design D4). A refusal anywhere rolls everything back.
         ExamOrder amended = transactionTemplate.execute(tx -> {
-            if (request.getBookingTime() != null) {
+            ExamOrder current = examOrderMapper.selectById(orderId);
+            Date finalAnchor;
+            if (request.getBookingTime() == null) {
+                // 清约: the fixed anchor re-stamps the registration moment (the
+                // kernel's derivation reads the past shape -> WALK_IN, the spec's flip)
+                finalAnchor = current.getCreateTime();
+            } else if (anchorUnchanged(request.getBookingTime(), current.getBookingTime())) {
+                finalAnchor = request.getBookingTime();
+            } else {
                 runAmendSlotDance(orderId, request);
+                finalAnchor = request.getBookingTime();
             }
             ExamOrder amendedOrder = examOrderAmendmentService.amend(orderId,
-                    request.getExamItems(), request.getRoomId(), request.getBookingTime(),
+                    request.getExamItems(), request.getRoomId(), finalAnchor,
                     request.getEmgFlag());
             upsertExt(orderId, request.getExt());
             return amendedOrder;
@@ -735,6 +759,21 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 usRegistrationExtMapper.selectById(orderId));
         applyRoomName(view);
         return view;
+    }
+
+    /**
+     * The fixed-anchor change gate (us-walkin-exam-anchor design D3): the amend's slot
+     * dance runs only when the request anchor DIFFERS from the stored one. MINUTE-
+     * precision compare - the slot grid makes real anchors ≥30 minutes apart, while the
+     * walk-in's stamped registration moment coexists within its create_time's minute (a
+     * second-level compare would flake at the timestamp(0) truncation boundary).
+     */
+    private boolean anchorUnchanged(Date requested, Date stored) {
+        if (requested == null || stored == null) {
+            return false;
+        }
+        return DateUtil.format(requested, "yyyy-MM-dd HH:mm")
+                .equals(DateUtil.format(stored, "yyyy-MM-dd HH:mm"));
     }
 
     /**
@@ -761,6 +800,9 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         // own re-save; a genuinely full slot still refuses 该时段已满
         int occupancy = examOrderMapper.selectCount(new LambdaQueryWrapper<ExamOrder>()
                 .notIn(ExamOrder::getStatus, ExamOrderStatus.CANCELLED)
+                // us-walkin-exam-anchor (2026-12-01): the create dance's category scope
+                // mirrored - a stamped walk-in never inflates the amend's target slot
+                .ne(ExamOrder::getRegistrationType, ExamRegistrationType.WALK_IN)
                 .ge(ExamOrder::getBookingTime, bounds.getWindowStart())
                 .lt(ExamOrder::getBookingTime, bounds.getWindowEnd())
                 .apply("exam_items->0->>'modality' = {0}", modality)

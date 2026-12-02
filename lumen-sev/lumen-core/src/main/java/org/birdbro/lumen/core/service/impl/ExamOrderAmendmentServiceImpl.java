@@ -80,7 +80,10 @@ public class ExamOrderAmendmentServiceImpl implements ExamOrderAmendmentService 
         patch.setExamItems(items);
         patch.setRoomId(roomId);
         patch.setEmgFlag(ObjectUtil.defaultIfNull(emgFlag, 0));
-        patch.setRegistrationType(entryCategoryPolicy.deriveCategory(bookingTime));
+        // us-walkin-exam-anchor (2026-12-01): the re-derivation keys on future-ness
+        // (the create rule's own dichotomy) - the fixed-anchor world makes past
+        // anchors the walk-in norm, the NULL-shape form can no longer answer
+        patch.setRegistrationType(entryCategoryPolicy.deriveCategory(bookingTime, new Date()));
         // the slot anchor rides the wrapper's EXPLICIT set: null must CLEAR the column
         // (清约), which the entity path's null-ignoring strategy can never express
         LambdaUpdateWrapper<ExamOrder> wrapper = new LambdaUpdateWrapper<ExamOrder>()

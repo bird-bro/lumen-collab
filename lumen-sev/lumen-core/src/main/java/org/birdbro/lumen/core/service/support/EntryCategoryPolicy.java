@@ -39,8 +39,35 @@ public class EntryCategoryPolicy {
      * @param bookingTime the FINAL slot anchor; {@code null} = 现场单 (清约 included)
      * @return WALK_IN for a NULL anchor, PRE_REGISTERED otherwise (strictly-future
      *         through the composed flows - past anchors are refused host-side first)
+     * @deprecated superseded by the 2026-12-01 fixed-anchor ruling
+     *             (us-walkin-exam-anchor): past anchors are the walk-in NORM now, so
+     *             the derivation keys on future-ness - use
+     *             {@link #deriveCategory(Date, Date)}; this shape form has no caller
+     *             left and answers only the NULL dichotomy
      */
+    @Deprecated
     public ExamRegistrationType deriveCategory(Date bookingTime) {
         return bookingTime == null ? ExamRegistrationType.WALK_IN : ExamRegistrationType.PRE_REGISTERED;
+    }
+
+    /**
+     * Derives the entry category from the anchor's future-ness against a reference
+     * now (us-walkin-exam-anchor design D4 - CONVERGENCE with the create rule the
+     * kernel spec "Pre-Registration Support" already states: "a NULL/now/past
+     * booking_time is a 现场单 and a future slot is a 预登记"). The fixed-anchor world
+     * makes past anchors the walk-in NORM (the walk-in branch stamps the registration
+     * moment; 清约 re-stamps {@code create_time}), so the NULL-shape dichotomy can no
+     * longer answer the amendment's re-derivation.
+     *
+     * @param bookingTime the FINAL slot anchor; NULL/past/now are all non-future
+     * @param now         the reference instant (JVM now is fine - a second-level skew
+     *                    cannot flip a category)
+     * @return WALK_IN for every non-future anchor, PRE_REGISTERED for a
+     *         strictly-future one
+     */
+    public ExamRegistrationType deriveCategory(Date bookingTime, Date now) {
+        return bookingTime != null && now != null && bookingTime.after(now)
+                ? ExamRegistrationType.PRE_REGISTERED
+                : ExamRegistrationType.WALK_IN;
     }
 }

@@ -15,6 +15,7 @@ table per department.
 <!-- synced from: kernel-pre-registration 2026-11-24 -->
 
 <!-- synced from: us-order-exam-room-sev 2026-11-26 -->
+
 ### Requirement: Exam-Order Aggregate
 
 The kernel SHALL model a registration order as an aggregate of four members persisted
@@ -82,7 +83,6 @@ the registering service's surface, not by the column.
 - **WHEN** a legacy order predates the column
 - **THEN** `room_id` reads NULL and the order still loads (the column is nullable; the
   display layer renders the missing room as '—')
-
 
 ### Requirement: Document State Machine
 
@@ -268,13 +268,17 @@ only in this comment for history -->
 
 #### Scenario: Slot counting uses live pre-registered orders only
 
-<!-- scenario superseded in place: the retired shape (counting live BOOKED only) and
-the REGISTERED-don't-occupy clause survive in this comment for history -->
+<!-- scenario superseded in place by us-walkin-exam-anchor: the count scopes by
+     registration category, not anchor null-ness — the fixed-anchor world makes a
+     walk-in's anchor a non-NULL instant that must never count -->
 
 - **WHEN** the capacity check counts a slot window
 - **THEN** it counts only non-deleted, non-cancelled orders whose `booking_time` falls
-  in that window (未取消即占位 — the reservation survives every live stage)
-- **AND** walk-in orders (NULL `booking_time`) do not occupy slot capacity
+  in that window EXCLUDING every `registration_type` `WALK_IN` order (未取消即占位 — the
+  reservation survives every live stage; the category column is varchar NOT NULL, so the
+  scope is a plain not-equal)
+- **AND** walk-in orders (whose anchor is the registration moment under the fixed-anchor
+  ruling) do not occupy slot capacity
 
 #### Scenario: Pre-registration refused outside open windows or in the past
 
@@ -300,7 +304,6 @@ the REGISTERED-don't-occupy clause survive in this comment for history -->
 - **AND** the kernel owns only the entity shape, the validation service, and the
   copy-from DDL source — config rows belong to the department schema
 
-<!-- synced from: us-order-edit-sev 2026-11-30 -->
 ### Requirement: Order Amendment
 
 The kernel SHALL provide an amendment operation on a live registration order
@@ -315,9 +318,13 @@ amendment SHALL persist in ONE transaction. The amendment SHALL NOT re-issue the
 SHALL NOT touch the patient reference or the patient snapshot (identity corrections
 ride the patient domain's archive + the outbox-driven snapshot refresh). The entry
 category `registration_type` SHALL re-derive SERVER-SIDE from the FINAL
-`booking_time` after the amendment (NULL → `WALK_IN`, strictly-future →
-`PRE_REGISTERED`), mirroring the create-branch stamp; a client-supplied category
-value has no effect.
+`booking_time` after the amendment **against the CREATE rule's own dichotomy
+(us-walkin-exam-anchor convergence, user ruling 2026-12-01: the fixed-anchor world makes
+past anchors the WALK-IN NORM, so the amend derivation aligns with the create
+derivation — "a NULL/now/past booking_time is a 现场单 and a future slot is a 预登记",
+Pre-Registration Support): a non-future anchor (NULL, now, or past) → `WALK_IN`,
+strictly-future → `PRE_REGISTERED`**, mirroring the create-branch stamp; a
+client-supplied category value has no effect.
 
 #### Scenario: A REGISTERED order amends in one transaction
 
@@ -328,7 +335,7 @@ value has no effect.
   stays `REGISTERED`, the `accession_no` is unchanged, and the patient reference and
   snapshot are untouched
 - **AND** the final `booking_time` determines the re-derived `registration_type`
-  (NULL → `WALK_IN`; strictly-future → `PRE_REGISTERED`)
+  (non-future — NULL, now, or past — → `WALK_IN`; strictly-future → `PRE_REGISTERED`)
 
 #### Scenario: Non-REGISTERED orders refuse the amendment
 
@@ -348,6 +355,17 @@ value has no effect.
 - **WHEN** an amendment clears `booking_time` to NULL
 - **THEN** no slot validation runs and the order stops occupying any slot (the
   window count reads the CURRENT `booking_time`)
+
+#### Scenario: A past anchor re-derives the walk-in category
+
+<!-- us-walkin-exam-anchor: the shape rule could not answer past anchors because they
+     were unreachable; the fixed-anchor world makes them the walk-in norm -->
+
+- **WHEN** the amendment's final `booking_time` is a now/past instant (e.g. the host's
+  清约 re-anchor to `create_time`, or a walk-in edit re-sending its registration-moment
+  anchor)
+- **THEN** the category re-derives `WALK_IN` — the same outcome the create rule
+  produces for the same shape
 
 #### Scenario: Item replacement keeps the accession and the modality tokens
 
