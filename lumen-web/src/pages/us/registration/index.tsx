@@ -27,6 +27,7 @@ import { RiBodyScanLine } from '@remixicon/react'
 import dayjs, { Dayjs } from 'dayjs'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { MessageInstance } from 'antd/es/message/interface'
 import {
   amendOrder,
@@ -3650,6 +3651,7 @@ function RegistrationEditForm({
   onSaved: () => void
 }) {
   const hasPerm = usePerm()
+  const navigate = useNavigate()
   const { token } = theme.useToken()
   // the dedicated Form instance (D9 isolation): the bench create form's
   // instance is never shared with the edit surface
@@ -4120,6 +4122,24 @@ function RegistrationEditForm({
                     <FieldRow label="手机号"><span style={roValueStyle(token)}>{order.patientSnapshot?.phone ?? '—'}</span></FieldRow>
                   </Col>
                 </Row>
+                {/* the archive-correction entry RETURNS (patient-archive-correction-web,
+                    user ruling 2026-12-02) — superseding the 2026-11-30 retirement: the
+                    archive page now EXISTS (数据 → 档案 → 患者档案), so the locked section
+                    links to it with the patient's uid (the deep-link preselection).
+                    Identity corrections ride the patient domain — the fields above stay
+                    unwritable; the link rides patient:archive:update visibility. */}
+                {hasPerm('patient:archive:update') && (
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
+                    <Button
+                      type="link"
+                      size="small"
+                      aria-label="档案纠错"
+                      onClick={() => navigate(`/system/patients?patUid=${order.patientUid}`)}
+                    >
+                      档案纠错 ↗
+                    </Button>
+                  </div>
+                )}
               </div>
             </div>
 

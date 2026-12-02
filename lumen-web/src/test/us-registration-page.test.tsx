@@ -12,6 +12,7 @@ import * as dictsApi from '@/api/dicts'
 import { invalidateDictItemsCache } from '@/utils/dict-items'
 import { ApiError } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
+import { useNavigate } from 'react-router-dom'
 import { themeConfig } from '@/theme'
 import { resolveMenuRoute } from '@/routes/menu-paths'
 
@@ -31,8 +32,17 @@ vi.mock('@/api/exam-item', async (importOriginal) => ({
   pageExamItems: vi.fn(),
 }))
 vi.mock('@/api/dicts')
+// the archive-correction deep link (patient-archive-correction-web): the form
+// navigates to /system/patients?patUid= — the suite seams useNavigate (the
+// us-worklist-page.test.tsx idiom; no Router wrapper in the test mounts)
+vi.mock('react-router-dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-router-dom')>()),
+  useNavigate: vi.fn(),
+}))
 
 const FULL_PERMS = ['us:order:list', 'us:order:create', 'us:order:update', 'us:order:cancel']
+
+const navigateFn = vi.fn()
 
 function orderView(partial: Partial<UsOrderView> & { orderId: number }): UsOrderView {
   return {
@@ -97,6 +107,7 @@ function renderPage() {
 describe('US workstation two-state workbench (spec: web-us-station)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(useNavigate).mockReturnValue(navigateFn)
     invalidateDictItemsCache()
     useAuthStore.getState().setSession({ perms: FULL_PERMS })
     // the exam-room seam (us-order-exam-room-web): the directory answers two
@@ -2667,6 +2678,17 @@ describe('护士改单 · edit state entry (us-order-edit-web task 1.3)', () => 
     const drawerBanner = within(drawerBody).getByLabelText('编辑横条')
     expect(within(drawerBanner).getByText('已登记')).toBeInTheDocument()
     expect(within(drawerBanner).getByLabelText('急')).toBeInTheDocument()
+    // the archive-correction entry RETURNS (patient-archive-correction-web,
+    // superseding the 2026-11-30 retirement — the archive page now exists): it
+    // rides patient:archive:update, so the us:order-only session hides it; the
+    // identity fields stay read-only either way (ruling 4)
+    expect(within(drawerBody).queryByLabelText('档案纠错')).not.toBeInTheDocument()
+    useAuthStore.getState().setSession({
+      perms: [...FULL_PERMS, 'patient:archive:update'],
+    })
+    const link = await within(drawerBody).findByLabelText('档案纠错')
+    fireEvent.click(link)
+    expect(navigateFn).toHaveBeenCalledWith('/system/patients?patUid=101')
     // the mode NEVER flips: the datenav (compact marker) stays hidden and the
     // wide query zone keeps living behind the drawer
     expect(screen.queryByLabelText('日期导航')).not.toBeInTheDocument()
