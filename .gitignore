@@ -35,3 +35,6 @@ lumen-sev/*/logs/
 
 # Smoke-test runtime artifacts (lumen-system upload.home writes)
 lumen-sev/upload/
+
+# local env backups (remote-target config snapshots - never commit)
+*.remote.bak
