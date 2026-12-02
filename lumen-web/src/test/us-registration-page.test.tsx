@@ -405,11 +405,12 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
   it('the chips carry the counts and multi-select toggles the IN-filter', async () => {
     renderPage()
     await screen.findByLabelText('日期导航')
-    // us-prereg-as-registered: the default selection rides 已登记 only (the six-state
-    // machine's desk default); the dict-1031 labels ride the resolver
+    // user ruling 2026-12-02: EVERY chip rides selected on open — the board shows
+    // the whole day; deselecting a chip is the explicit narrowing act (the old
+    // us-prereg-as-registered 已登记-only default is superseded)
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
-      expect(call?.status?.join(',')).toBe('REGISTERED')
+      expect(call?.status?.join(',')).toBe('REGISTERED,IN_EXAM,IN_DIAGNOSIS,COMPLETED,PRINTED,CANCELLED')
     })
     // the chips render the zero-filled meter with the dict-configured hue attributes;
     // the checkbox affordance makes the selection explicit (aria-pressed + the check
@@ -420,17 +421,17 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     expect(registeredChip.querySelector('svg')).not.toBeNull()
     const examChip = screen.getByRole('button', { name: '检查中 0' })
     expect(examChip.getAttribute('data-status-hue')).toBe('amber')
-    expect(examChip.getAttribute('aria-pressed')).toBe('false')
-    expect(examChip.querySelector('svg')).toBeNull()
+    expect(examChip.getAttribute('aria-pressed')).toBe('true')
+    expect(examChip.querySelector('svg')).not.toBeNull()
     expect(screen.getByRole('button', { name: '已完成 0' }).getAttribute('data-status-hue')).toBe('green')
-    // toggling the 检查中 chip adds IN_EXAM into the IN-filter and flips its checkbox
+    // toggling the 检查中 chip OFF drops IN_EXAM from the IN-filter and clears its checkbox
     fireEvent.click(screen.getByRole('button', { name: '检查中 0' }))
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '检查中 0' }).getAttribute('aria-pressed')).toBe('true')
+      expect(screen.getByRole('button', { name: '检查中 0' }).getAttribute('aria-pressed')).toBe('false')
     })
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
-      expect(call?.status?.join(',')).toBe('REGISTERED,IN_EXAM')
+      expect(call?.status?.join(',')).toBe('REGISTERED,IN_DIAGNOSIS,COMPLETED,PRINTED,CANCELLED')
     })
   })
 
@@ -582,6 +583,12 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     // the caption is gone — the label rides the glyph's aria-label only
     expect(within(booked).queryByText('检查时间')).not.toBeInTheDocument()
     expect(booked.querySelector('[data-stripe]')).not.toBeNull()
+    // the card hover fill (user ruling 2026-12-02: 窄卡卡片要和宽列表一样悬停有
+    // 高亮) — the wide table's tr:hover wash mirrors onto the cards through the
+    // page's own injected style (no new global file)
+    expect(
+      Array.from(document.querySelectorAll('style')).some((s) => s.textContent?.includes('.us-ocard:hover')),
+    ).toBe(true)
     const walkIn = (await screen.findAllByText('李四'))[0].closest('.us-ocard') as HTMLElement
     expect(within(walkIn).getByLabelText('检查时间')).toBeInTheDocument()
     // the walk-in anchor carries the registration moment (当天 + 登记时分)
@@ -738,6 +745,20 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     await screen.findByText('请检信息')
     expect(screen.getByLabelText('急')).toBeInTheDocument()
     expect(screen.getByLabelText('临床诊断')).toBeInTheDocument()
+  })
+
+  it('picking 急诊 as the 患者来源 flips the resolve-bar 急 switch on (user ruling 2026-12-02)', async () => {
+    renderPage()
+    await screen.findByText('请检信息')
+    // one-way link: the user's 急诊 pick turns the switch ON; the switch stays
+    // manually togglable and moving the source away never auto-clears it (the
+    // reset/new-order path keeps its own explicit setEmg(false))
+    expect(screen.getByRole('switch', { name: '急' })).toHaveAttribute('aria-checked', 'false')
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '患者来源' }))
+    fireEvent.click(await pickOption('急诊'))
+    await waitFor(() => {
+      expect(screen.getByRole('switch', { name: '急' })).toHaveAttribute('aria-checked', 'true')
+    })
   })
 
   it('the booking trigger rides the 检查室 row in section 3 (先室后时段)', async () => {
@@ -2220,6 +2241,16 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
           patientSnapshot: { name: '孙七', patId: 'P00000500', gender: 100402, cardNo: 'M0001120005', patientSource: '门诊', phone: '13800000005' },
         }),
         orderView({
+          orderId: 67,
+          status: 'REGISTERED',
+          registrationType: 'PRE_REGISTERED',
+          // the FUTURE booking (dynamic — the dash case must never drift into the
+          // past as the suite ages; the 2026-12-02 future-ness ruling)
+          bookingTime: dayjs().add(2, 'day').format('YYYY-MM-DD 09:17:00'),
+          createTime: '2026-11-26 07:00:00',
+          patientSnapshot: { name: '周八', patId: 'P00000600', gender: 100401, age: '40岁', cardNo: 'M0001120006', patientSource: '门诊', phone: '13800000006' },
+        }),
+        orderView({
           orderId: 66,
           status: 'REGISTERED',
           createTime: '2026-11-26 06:00:00',
@@ -2343,6 +2374,16 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     const name = screen.getByText('张三') as HTMLElement
     expect(name.style.fontSize).toBe('20px')
     expect(name.style.fontWeight).toBe('500')
+    // user ruling 2026-12-02 (the RCP UserInfoColumn look): the line-2 gender·age
+    // reads the DEFAULT ink at the identity-line weight — never the gray tertiary
+    // (the token probe normalizes the color through cssstyle like the pin tests)
+    const dt = theme.getDesignToken(themeConfig)
+    const genderAgeProbe = document.createElement('span')
+    genderAgeProbe.style.color = dt.colorText
+    const genderAge = Array.from(lines[1].querySelectorAll('span')).find((s) => s.textContent === '男 · 34岁') as HTMLElement
+    expect(genderAge).toBeTruthy()
+    expect(genderAge.style.fontWeight).toBe('500')
+    expect(genderAge.style.color.toLowerCase()).toBe(genderAgeProbe.style.color.toLowerCase())
     // the emergency mark rides line 1 AFTER the name — the card's red-suffix
     // grammar at the 16px identity scale (the 2026-12-01 follow-up: both 急 marks
     // read 16px), never the retired line-2 chip; line 2 stays source + identity
@@ -2467,17 +2508,23 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
 
   it('the wide status chip rides the RCP status-tag grammar (weight 400, roomy pill, size untouched)', async () => {
     await openWide()
-    // the RCP StatusWrap port (user pick 2026-12-01): weight 400 / the 3x10
-    // pill padding / line-height 1 — the dict-hue tint pair stays; the FONT
-    // SIZE stays the cell's own (user follow-up same day: no fontSize override)
+    // the RCP StatusWrap port (user pick 2026-12-01): weight 400 / line-height 1 —
+    // the padding rides the RCP verbatim 6px 12px (user ruling 2026-12-02 round 2:
+    // 3px 10px read too tight under the solid fill); the FONT SIZE stays the
+    // cell's own (user follow-up same day: no fontSize override)
     const chip = screen.getByText('张三').closest('tr')!.querySelector('td[data-col="status"] [data-status-hue]') as HTMLElement
     expect(chip).toBeTruthy()
     expect(chip.getAttribute('data-status-hue')).toBe('blue')
     expect(chip.style.fontSize).toBe('')
     expect(chip.style.fontWeight).toBe('400')
-    expect(chip.style.padding).toBe('3px 10px')
+    expect(chip.style.padding).toBe('6px 12px')
     expect(chip.style.lineHeight).toBe('1')
     expect(chip.style.borderRadius).toBe('999px')
+    // round 6 (user ruling 2026-12-02): the solid-hue hairline — the selected
+    // filter chip's border grammar (the hue token's exact ink stays un-pinned:
+    // the theme owns it)
+    expect(chip.style.borderWidth).toBe('1px')
+    expect(chip.style.borderStyle).toBe('solid')
   })
 
   it('rows ride the dict-hue stripe (CANCELLED hatch + dim); the header pins; rows hover-fill', async () => {
@@ -2492,10 +2539,16 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     // the thicker stripe pushes the first cell's left padding up WITH it
     // (2026-12-02 user ask: the patient content keeps a roomier gap — 16px)
     expect((regRow.children[0] as HTMLElement).style.paddingLeft).toBe('16px')
-    // the PRE_REGISTERED row rides the card's gray dash (stripe parity,
-    // 2026-12-01): the vertical ink-4 dash, NOT the status hue — the sibling
-    // 现场单 keeps the solid hue bar
-    expect(bar.style.background).toContain('repeating-linear-gradient(180deg')
+    // the stripe's prereg dash rides FUTURE-NESS (user ruling 2026-12-02: 预登记的
+    // 检查时间到了当天不应该显示为灰色虚线应该正常显示颜色): row 61's booking
+    // date has ARRIVED (the static 2026-11-25 fixture predates the run date) —
+    // the row reads its status hue like any live order
+    expect(bar.style.background).not.toContain('repeating-linear-gradient(180deg')
+    // the FUTURE prereg (row 67, booking = today+2) keeps the card's gray dash
+    // (stripe parity, 2026-12-01): the vertical ink-4 dash, NOT the status hue
+    const futureBar = (screen.getByText('周八').closest('tr') as HTMLElement).children[0].querySelector('[data-stripe]') as HTMLElement
+    expect(futureBar.style.background).toContain('repeating-linear-gradient(180deg')
+    // the sibling 现场单 keeps the solid hue bar
     const walkBar = (screen.getByText('李四').closest('tr') as HTMLElement).children[0].querySelector('[data-stripe]') as HTMLElement
     expect(walkBar.style.background).not.toContain('repeating-linear-gradient')
     // CANCELLED hatches + dims (the card stripe grammar)
@@ -2535,6 +2588,38 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     expect(
       Array.from(document.querySelectorAll('style')).some((s) => s.textContent?.includes('.us-otable')),
     ).toBe(true)
+  })
+
+  it('the card stripe reads future-ness too: the arrived prereg rides the solid hue, the future one the gray dash', async () => {
+    // the compact card's stripe derivation mirrors the wide rowStripe (user
+    // ruling 2026-12-02: 预登记的检查时间到了当天不应该显示为灰色虚线应该正常
+    // 显示颜色) — the dash marks a booking whose exam day has NOT arrived
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
+      pageFixture([
+        orderView({
+          orderId: 71,
+          status: 'REGISTERED',
+          registrationType: 'PRE_REGISTERED',
+          bookingTime: dayjs().add(2, 'day').format('YYYY-MM-DD 09:17:00'),
+          patientSnapshot: { name: '张三', patId: 'P00000100', gender: 100401, age: '34岁', cardNo: 'M0001120001', patientSource: '门诊', phone: '13800000001' },
+        }),
+        orderView({
+          orderId: 72,
+          status: 'REGISTERED',
+          registrationType: 'PRE_REGISTERED',
+          bookingTime: '2026-11-25 09:17:00',
+          patientSnapshot: { name: '李四', patId: 'P00000200', gender: 2, age: '28岁', cardNo: 'M0001120002', patientSource: '住院', phone: '13800000002' },
+        }),
+      ]) as never,
+    )
+    renderPage()
+    // the FUTURE booking (today+2) keeps the gray dash
+    const futureCard = (await screen.findAllByText('张三'))[0].closest('.us-ocard') as HTMLElement
+    expect((futureCard.querySelector('[data-stripe]') as HTMLElement).style.background).toContain('repeating-linear-gradient(180deg')
+    // the ARRIVED booking (the static fixture predates the run date) reads the
+    // solid status hue
+    const arrivedCard = (await screen.findAllByText('李四'))[0].closest('.us-ocard') as HTMLElement
+    expect((arrivedCard.querySelector('[data-stripe]') as HTMLElement).style.background).not.toContain('repeating-linear-gradient')
   })
   // (the landed 列设置 menu-sync test retired with the Dropdown in
   // us-registration-wide-web batch 3 — the popover lists only the keyed 8 and its

@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import dayjs from 'dayjs'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import UsWorklistPage from '@/pages/us/worklist'
 import * as usOrdersApi from '@/api/us-orders'
 import type { UsOrderStatus, UsOrderView } from '@/api/us-orders'
@@ -18,8 +18,9 @@ import { themeConfig } from '@/theme'
  * page opens on the TODAY 检查时间 range (the diagnostic day query IS exam-time
  * — the anchor COALESCE(booking_time, create_time) catches today's walk-ins AND
  * today's scheduled pre-registrations; the 登记时间 pair rides EMPTY) with the
- * merged 待诊断 chip active (the
- * token union REGISTERED + IN_EXAM), the dict-1032 five report-status chips
+ * chips ALL selected (user ruling 2026-12-02 — the full token union across the
+ * bridge; formerly the merged 待诊断 chip only, REGISTERED + IN_EXAM), the
+ * dict-1032 five report-status chips
  * filter the list through the IN-set (each chip expands to its token set; the
  * meter aggregates per-chip), the band mirrors the registration grid (default
  * six fields + the 更多条件 extras), and the row's 诊断 icon action navigates to
@@ -170,26 +171,27 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
   })
 
   // Scenario: Worklist opens on today's pending queue
-  it('opens on the TODAY 检查时间 range with the 待诊断 chip active, the six-field band, and the two-line patient rows', async () => {
+  it('opens on the TODAY 检查时间 range with every report chip selected, the six-field band, and the two-line patient rows', async () => {
     renderPage()
     expect(await screen.findByText('张三')).toBeInTheDocument()
     // the default query = the 检查时间 pair bounded to today (the day query IS
     // exam-time, 2026-12-02: the anchor COALESCE(booking_time, create_time)
-    // catches today's walk-ins AND today's scheduled pre-registrations) + the
-    // MERGED 待诊断 chip's token union (REGISTERED + IN_EXAM — the report has
-    // not started under either); the 登记时间 pair rides EMPTY (不过滤)
+    // catches today's walk-ins AND today's scheduled pre-registrations) + EVERY
+    // chip selected (user ruling 2026-12-02: the full token union across the
+    // bridge — deselecting a chip is the explicit narrowing act; this supersedes
+    // the old MERGED 待诊断-only default); the 登记时间 pair rides EMPTY (不过滤)
     const call = vi.mocked(usOrdersApi.pageOrders).mock.calls[0]?.[0]
-    expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM'])
+    expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS', 'COMPLETED', 'PRINTED', 'CANCELLED'])
     expect(call?.applyTimeStart).toBe(TODAY_START())
     expect(call?.applyTimeEnd).toBe(TODAY_END())
     expect(call?.createTimeStart).toBe('')
     expect(call?.createTimeEnd).toBe('')
     // the chips meter rides /orders/status-counts with the same scope
     expect(usOrdersApi.statusCounts).toHaveBeenCalled()
-    // the 待诊断 chip is the ONLY active chip; its meter count is the SUM of the
-    // member tokens (REGISTERED 2 + IN_EXAM 3 = 5, the per-chip aggregation)
+    // every chip rides ACTIVE on open; the 待诊断 meter count is still the SUM of
+    // the member tokens (REGISTERED 2 + IN_EXAM 3 = 5, the per-chip aggregation)
     expect(await screen.findByRole('button', { name: '待诊断 5' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: '诊断中 1' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: '诊断中 1' })).toHaveAttribute('aria-pressed', 'true')
     // the band's default six fields + the action cluster render with the
     // 检查时间 pair as the LEAD (the diagnostic day query's home, 2026-12-02);
     // the demoted 登记时间 pair parks in the collapsed extras — a RangePicker's
@@ -213,21 +215,29 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     expect(screen.queryAllByLabelText('申请时间条件')).toHaveLength(0)
     expect(screen.queryByLabelText('申请医生条件')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('申请科室条件')).not.toBeInTheDocument()
-    // the two-line patient cell: L1 姓名 + 性别·年龄, L2 就诊卡号·来源 (the visit
-    // source also rides its own 来源 column — two renders are the contract)
+    // the two-line patient cell (the 2026-12-02 registration mirror): L1 姓名
+    // ALONE, L2 来源 tag + 性别·年龄; the merged 就诊卡号/住院号 column owns
+    // C0001 (cardNo LEFT the patient cell with the registration ruling)
     expect(screen.getByText('男 · 45岁')).toBeInTheDocument()
     expect(screen.getByText('C0001')).toBeInTheDocument()
     expect(screen.getAllByText('门诊').length).toBeGreaterThanOrEqual(1)
-    // the wide columns render the wire facts: 检查项目 / 检查号 / 检查室 / 登记时间
+    // the wide columns render the wire facts: 检查项目 / 检查号 / 检查室 / the
+    // time pair — the stamps can COINCIDE across 登记时间/检查时间 when the order
+    // carries no booking anchor (examTime falls back to createTime), so the
+    // query scopes by column
     expect(screen.getByText('腹部彩超')).toBeInTheDocument()
     expect(screen.getByText('US26000001')).toBeInTheDocument()
     expect(screen.getByText('超声1室')).toBeInTheDocument()
-    expect(screen.getByText('2026-11-20 15:00')).toBeInTheDocument()
-    // the second row renders (its null room/source/doctor degrade to the em dash)
+    const row = screen.getByText('张三').closest('tr') as HTMLElement
+    expect(row.querySelector('td[data-col="createTime"]')!.textContent).toBe('2026-11-20 15:00')
+    expect(row.querySelector('td[data-col="examTime"]')!.textContent).toBe('2026-11-20 15:00')
+    // the second row renders (its null room/doctor slots render BLANK — the
+    // no-em-dash-filler grammar; 临床诊断 keeps its em dash — the full 17-column
+    // set renders like the registration wide list, the 2026-12-02 final ruling)
     expect(screen.getByText('李四')).toBeInTheDocument()
-    expect(screen.getByText('2026-11-20 16:30')).toBeInTheDocument()
     const row2 = screen.getByText('李四').closest('tr') as HTMLElement
-    expect(within(row2).getAllByText('—').length).toBeGreaterThanOrEqual(2)
+    expect(row2.querySelector('td[data-col="createTime"]')!.textContent).toBe('2026-11-20 16:30')
+    expect(within(row2).getAllByText('—').length).toBeGreaterThanOrEqual(1)
   })
 
   // Scenario: Status chips filter the list
@@ -241,12 +251,12 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     expect(screen.getByRole('button', { name: '已诊断 0' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '已打印 0' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '已取消 0' })).toBeInTheDocument()
-    // the multi-select toggle ADDS 诊断中 onto the default 待诊断 → the status
-    // IN-filter carries the UNION of the active chips' token sets
+    // the multi-select toggle DROPS 诊断中 off the all-selected default → the
+    // status IN-filter carries the UNION of the remaining chips' token sets
     fireEvent.click(screen.getByRole('button', { name: '诊断中 1' }))
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
-      expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS'])
+      expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM', 'COMPLETED', 'PRINTED', 'CANCELLED'])
     })
     // the meter re-runs with the current query scope
     await waitFor(() => {
@@ -263,13 +273,13 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     fireEvent.click(screen.getByRole('button', { name: '待诊断 5' }))
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
-      expect(call?.status).toEqual([])
+      expect(call?.status).toEqual(['IN_DIAGNOSIS', 'COMPLETED', 'PRINTED', 'CANCELLED'])
     })
-    // toggling it back ON restores the whole token set
+    // toggling it back ON restores the whole token set onto the remaining chips
     fireEvent.click(screen.getByRole('button', { name: '待诊断 5' }))
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
-      expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM'])
+      expect(call?.status).toEqual(['IN_DIAGNOSIS', 'COMPLETED', 'PRINTED', 'CANCELLED', 'REGISTERED', 'IN_EXAM'])
     })
   })
 
@@ -363,22 +373,22 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     expect(call?.createTimeStart).toBe('')
     expect(call?.createTimeEnd).toBe('')
     // the chips own the status filter — the default state rides unchanged (the
-    // merged 待诊断 chip's token union)
-    expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM'])
+    // ALL-selected token union, user ruling 2026-12-02)
+    expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS', 'COMPLETED', 'PRINTED', 'CANCELLED'])
   })
 
-  it('renders NO dead verbs and no removed field: 打印/解锁/呼叫/列设置/影像号 never appear', async () => {
+  it('renders NO dead verbs and no removed field: 打印/解锁/呼叫 never appear', async () => {
     renderPage()
     await screen.findByText('张三')
     // the verbs whose domains are not yet built SHALL NOT render (the spec's
-    // dead-button prohibition) — they re-enter with the report-kernel proposals
+    // dead-button prohibition) — they re-enter with the report-kernel proposals.
+    // (列设置 + the 影像号 COLUMN re-entered with the 2026-12-02 column sync —
+    // the registration model's mirror; the 影像号 QUERY FIELD stays off the band.)
     expect(screen.queryByLabelText('打印')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('解锁')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('呼叫')).not.toBeInTheDocument()
-    // v1 fixes the nine columns — no column-set affordance
-    expect(screen.queryByLabelText('列设置')).not.toBeInTheDocument()
     // 影像号 left the band per the 2026-12-01 row ruling — the field AND its
-    // patientId wire key stay off this page
+    // patientId wire key stay off this page (the COLUMN is not the QUERY FIELD)
     expect(screen.queryByLabelText('影像号条件')).not.toBeInTheDocument()
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls[0]?.[0]
@@ -405,6 +415,23 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
       pageFixture([
         orderView({ orderId: 21, patientSnapshot: { name: '张三', patId: 'P00000100', gender: 100401, age: '45岁', cardNo: 'C0001', patientSource: '门诊' } }),
+        // the prereg future-ness pair (the registration 2026-12-02 ruling's
+        // mirror): the FUTURE booking keeps the gray dash, the ARRIVED one reads
+        // the solid hue
+        orderView({
+          orderId: 23,
+          status: 'REGISTERED',
+          registrationType: 'PRE_REGISTERED',
+          bookingTime: dayjs().add(2, 'day').format('YYYY-MM-DD 09:17:00'),
+          patientSnapshot: { name: '周八', patId: 'P00000400', gender: 100401, age: '40岁' },
+        }),
+        orderView({
+          orderId: 24,
+          status: 'REGISTERED',
+          registrationType: 'PRE_REGISTERED',
+          bookingTime: '2026-11-25 09:17:00',
+          patientSnapshot: { name: '钱九', patId: 'P00000500', gender: 100402, age: '33岁' },
+        }),
         orderView({ orderId: 22, status: 'CANCELLED', cancelReason: '重复登记', patientSnapshot: { name: '赵六', patId: 'P00000300', gender: 100401, age: '50岁' } }),
       ]) as never,
     )
@@ -421,6 +448,13 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     const cancelledRow = screen.getByText('赵六').closest('tr') as HTMLElement
     expect(cancelledRow.getAttribute('data-stripe')).toBe('hatch')
     expect(cancelledRow.style.opacity).toBe('0.55')
+    // the prereg dash rides FUTURE-NESS (the registration 2026-12-02 ruling's
+    // mirror): the FUTURE booking (today+2) keeps the gray dash; the ARRIVED
+    // booking (the static fixture predates the run date) reads the solid hue
+    const futureBar = (screen.getByText('周八').closest('tr') as HTMLElement).children[0].querySelector('[data-stripe]') as HTMLElement
+    expect(futureBar.style.background).toContain('repeating-linear-gradient(180deg')
+    const arrivedBar = (screen.getByText('钱九').closest('tr') as HTMLElement).children[0].querySelector('[data-stripe]') as HTMLElement
+    expect(arrivedBar.style.background).not.toContain('repeating-linear-gradient')
   })
 
   it('the 2026-12-02 registration mirror sync: 16px first-cell pad + centered stamps on the default font', async () => {
@@ -445,17 +479,16 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     expect(line2.style.fontFamily).toBe('')
   })
 
-  // us-worklist-style-sync-web: the outlined RCP `.common-tag` port (the 2026-12-01
-  // registration pick) — the visit source renders at BOTH the patient line 2 and the
-  // 来源 column with the outlined chrome, never shrunk
-  it('the visit source rides the outlined tag (border + hue, 20px tall) at both render spots', async () => {
+  // the 2026-12-02 column sync: the 来源 COLUMN retires — the visit source rides
+  // the patient cell's line 2 ALONE, in the registration tag grammar (the 24px
+  // box + 8px side padding, never shrunk)
+  it('the visit source rides the outlined tag (border + hue) on the patient line 2', async () => {
     renderPage()
     await screen.findByText('张三')
-    // the fixture row rides 门诊 at two spots: the patient cell line 2 AND its own
-    // 来源 column — the hue is the registration pick's ruled cool trio (sage, the
-    // `sourceTagHues` token; the 2026-12-02 sync retires the RCP orange)
+    // the fixture row rides 门诊 on the patient cell line 2 — the hue is the
+    // registration pick's ruled cool trio (sage, the `sourceTagHues` token)
     const instances = screen.getAllByText('门诊')
-    expect(instances.length).toBeGreaterThanOrEqual(2)
+    expect(instances.length).toBe(1)
     // cssstyle serializes hex as rgb() — normalize through a detached probe
     const probe = document.createElement('span')
     probe.style.color = '#7aa393'
@@ -463,11 +496,15 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     for (const el of instances) {
       expect(el.style.color.toLowerCase()).toBe(probe.style.color.toLowerCase())
       expect(el.style.borderColor.toLowerCase()).toBe(probe.style.borderColor.toLowerCase())
-      expect(el.style.height).toBe('20px')
+      // the registration "边框压到文字" fix: the BOX grows (24px + 8px side
+      // padding), never the font — the 16px glyphs breathe
+      expect(el.style.height).toBe('24px')
+      expect(el.style.padding).toBe('0px 8px')
+      expect(el.style.fontSize).toBe('16px')
     }
-    // row 2 (no snapshot source) keeps the em dash in the 来源 column
+    // row 2 (no snapshot source) renders NO tag at all (the no-filler grammar)
     const row2 = screen.getByText('李四').closest('tr') as HTMLElement
-    expect(within(row2).getAllByText('—').length).toBeGreaterThanOrEqual(2)
+    expect(within(row2).queryByText('门诊')).toBeNull()
   })
 
   // us-worklist-style-sync-web: the empty-state copy syncs to the registration
@@ -519,5 +556,154 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     // the action div is the grid's last child (the 更多条件 trigger lives in it)
     const grid = screen.getByLabelText('更多条件').closest('div')!.parentElement!
     expect(grid.lastElementChild!.contains(screen.getByLabelText('更多条件'))).toBe(true)
+  })
+})
+
+// 列设置 drag popover (the registration batch-3 model's mirror — the 2026-12-02
+// user ask 诊断页缺少列设置): the RCP TableHeader isomorph lives in the ops th,
+// the {order, hidden} record rides localStorage us-worklist.columns.v1, the
+// projection + drag + toggle grammar is the registration suite's mirror over the
+// worklist's own key.
+describe('列设置 drag popover (the registration model mirror)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    invalidateDictItemsCache()
+    vi.mocked(useNavigate).mockReturnValue(navigateFn)
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
+      { id: 1, name: '1 号诊室' },
+      { id: 2, name: '超声2室' },
+    ])
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
+      pageFixture([
+        orderView({ orderId: 11, roomName: '超声1室' }),
+      ]) as never,
+    )
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue(ZERO_COUNTS)
+    vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([])
+    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === 1032) {
+        return [
+          { code: 103201, value: '待诊断', tag: 'blue' },
+          { code: 103202, value: '诊断中', tag: 'amber' },
+          { code: 103203, value: '已诊断', tag: 'green' },
+          { code: 103204, value: '已打印', tag: 'green' },
+          { code: 103205, value: '已取消', tag: 'gray' },
+        ]
+      }
+      return []
+    })
+    localStorage.removeItem('us-worklist.columns.v1')
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+  })
+
+  /** The popover root (the .clist content div rides an antd portal). */
+  function colPop(): HTMLElement {
+    return document.querySelector('.clist') as HTMLElement
+  }
+  function section(name: 'shown' | 'hidden'): HTMLElement {
+    return colPop().querySelector(`[data-section="${name}"]`) as HTMLElement
+  }
+  /** The section's data-col sequence (the section IS the order projection). */
+  function sectionKeys(name: 'shown' | 'hidden'): (string | null)[] {
+    return Array.from(section(name).querySelectorAll('[data-col]')).map((el) => el.getAttribute('data-col'))
+  }
+  function headerKeys(): (string | null)[] {
+    return Array.from(document.querySelectorAll('thead th')).map((th) => th.getAttribute('data-col'))
+  }
+  function colRow(name: 'shown' | 'hidden', key: string): HTMLElement {
+    return section(name).querySelector(`[data-col="${key}"]`) as HTMLElement
+  }
+  /** jsdom has no DragEvent: fireEvent.dragOver builds a plain Event and the
+   *  clientY init never survives the Event constructor — stamp the pointer half
+   *  onto the event directly (0 = top half → insert before; >0 → insert after). */
+  function dragOver(row: Element, clientY: number) {
+    const event = createEvent.dragOver(row, { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clientY', { value: clientY })
+    fireEvent(row, event)
+  }
+
+  async function openPopover() {
+    renderPage()
+    await screen.findByText('张三')
+    fireEvent.click(screen.getByRole('button', { name: '列设置' }))
+    await screen.findByText('表头设置')
+  }
+
+  // the 2026-12-02 final ruling (把列都加上): the FULL 17-column set renders —
+  // the data-empty suppression trial is superseded; the placeholder pair and
+  // the unfilled doctor/HIS columns ride their blank cells like the
+  // registration wide list
+  const DEFAULT_ORDER = ['patient', 'status', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept']
+  const DEFAULT_HEAD = [...DEFAULT_ORDER, 'ops']
+
+  it('the ops header hosts the gear popover (title + 重置 + the two sections)', async () => {
+    await openPopover()
+    expect(screen.getByText('显示（拖拽排序）')).toBeInTheDocument()
+    expect(screen.getByText('隐藏')).toBeInTheDocument()
+    expect(within(colPop()).getByRole('button', { name: /重置/ })).toBeTruthy()
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument()
+  })
+
+  it('the popover projects the two sections from the order (患者 fixed, ops never listed)', async () => {
+    await openPopover()
+    expect(sectionKeys('shown')).toEqual(DEFAULT_ORDER)
+    expect(sectionKeys('hidden')).toEqual([])
+    const patientRow = colRow('shown', 'patient')
+    expect(patientRow.getAttribute('draggable')).not.toBe('true')
+    expect(within(patientRow).getByLabelText('lock')).toBeTruthy()
+    const patientSwitch = within(patientRow).getByRole('switch') as HTMLButtonElement
+    expect(patientSwitch.disabled).toBe(true)
+    expect(patientSwitch.getAttribute('aria-checked')).toBe('true')
+    const itemsRow = colRow('shown', 'items')
+    expect(within(itemsRow).getByLabelText('holder')).toBeTruthy()
+    expect(itemsRow.getAttribute('draggable')).toBe('true')
+    expect(colPop().querySelector('[data-col="ops"]')).toBeNull()
+  })
+
+  it('toggling a shown row moves it to 隐藏 and hides its column (the record persists)', async () => {
+    await openPopover()
+    fireEvent.click(within(colRow('shown', 'status')).getByRole('switch'))
+    expect(sectionKeys('hidden')).toEqual(['status'])
+    expect(headerKeys()).toEqual([...DEFAULT_ORDER.filter((key) => key !== 'status'), 'ops'])
+    expect(JSON.parse(localStorage.getItem('us-worklist.columns.v1') ?? 'null')).toEqual({
+      order: DEFAULT_ORDER,
+      hidden: ['status'],
+    })
+  })
+
+  it('dragging a shown row reorders the table columns and commits the permutation', async () => {
+    await openPopover()
+    // 状态 onto the TOP half of 检查项目 → inserts BEFORE it
+    fireEvent.dragStart(colRow('shown', 'status'))
+    dragOver(colRow('shown', 'items'), 0)
+    fireEvent.dragEnd(colRow('shown', 'status'))
+    expect(headerKeys()).toEqual(['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'status', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
+    expect(JSON.parse(localStorage.getItem('us-worklist.columns.v1') ?? 'null')).toEqual({
+      order: ['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'status', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept'],
+      hidden: [],
+    })
+  })
+
+  it('the record rehydrates: the stored order and hidden drive the render; 重置 restores', async () => {
+    localStorage.setItem(
+      'us-worklist.columns.v1',
+      JSON.stringify({ order: ['patient', 'note', 'items', 'examRoom', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime'], hidden: ['accessionNo'] }),
+    )
+    await openPopover()
+    // the stored shown keys hold their slots; the keys missing from the seed
+    // repair-append at the tail IN THE DEFAULT ORDER
+    expect(headerKeys()).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'patId', 'cardNo', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
+    expect(sectionKeys('shown')).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'patId', 'cardNo', 'applyTime', 'applyDoctor', 'applyDept'])
+    expect(sectionKeys('hidden')).toEqual(['accessionNo'])
+    // 重置 restores the full default (the record rides it too)
+    fireEvent.click(within(colPop()).getByRole('button', { name: /重置/ }))
+    expect(headerKeys()).toEqual(DEFAULT_HEAD)
+    expect(JSON.parse(localStorage.getItem('us-worklist.columns.v1') ?? 'null')).toEqual({
+      order: DEFAULT_ORDER,
+      hidden: [],
+    })
   })
 })

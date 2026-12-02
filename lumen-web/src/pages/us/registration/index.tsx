@@ -93,8 +93,11 @@ import {
  * the session resolver - the hard-coded STATUS_LABELS map is retired with the
  * removed BOOKED/BOOKING_CANCELLED vocabulary (the chips serve BOTH states' filter). */
 const RAIL_HEAD_STATUSES: UsOrderStatus[] = ['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS', 'COMPLETED', 'PRINTED', 'CANCELLED']
-// us-prereg-as-registered: the desk default watches the live pre-exam state
-const DEFAULT_STATUS_FILTER: UsOrderStatus[] = ['REGISTERED']
+// user ruling 2026-12-02: the desk opens with EVERY status chip selected — the
+// chips are a checkbox filter and the board shows the whole day (the old
+// us-prereg-as-registered 已登记-only default is superseded; deselecting a chip
+// is the explicit narrowing act)
+const DEFAULT_STATUS_FILTER: UsOrderStatus[] = [...RAIL_HEAD_STATUSES]
 // the machine's cancelable set (the six-state edges: CANCELLED fires from the three
 // live states; COMPLETED/PRINTED/CANCELLED rows render stateless)
 const LIVE_STATES: UsOrderStatus[] = ['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS']
@@ -431,18 +434,24 @@ const readColumnPrefs = (): ColumnPrefs => {
   return { order: normalizeOrder([]), hidden: [] }
 }
 
-/** The status pill colors from the DB-configured hue (the dict-1031 tag) through the
- * design-token map (registration-order-status-dict design D3 - never ad-hoc hex);
- * an unknown/absent tag degrades to the neutral fills. */
+/** The dict-1031 hue surface through the design-token map (registration-order-status-dict
+ * design D3 - never ad-hoc hex); an unknown/absent tag degrades to the neutral fills.
+ * User ruling 2026-12-02 (the RCP look, 字体默认黑): the background carries the hue
+ * and the label ink stays the default black everywhere (the pills AND the active
+ * filter chips). Round 2 made the fill the SATURATED hue token (the pale `*Bg`
+ * tint read as barely tinted); rounds 3+4 settled EVERY hue one step down at the
+ * `*BgHover` pastel — the solid fills read too dark under the black label (user:
+ * 已登记要调淡一点 → 所有的状态都参考已登记) — with the solid hue token kept as the
+ * pair's accent half for the check-glyph/border ink. */
 function hueChipColors(hue: string | null | undefined, token: {
-  colorPrimaryBg: string; colorPrimary: string; colorSuccessBg: string; colorSuccess: string;
-  colorWarningBg: string; colorWarning: string; colorErrorBg: string; colorError: string;
+  colorPrimaryBgHover: string; colorPrimary: string; colorSuccessBgHover: string; colorSuccess: string;
+  colorWarningBgHover: string; colorWarning: string; colorErrorBgHover: string; colorError: string;
   colorFillSecondary: string; colorTextTertiary: string;
 }) {
-  if (hue === 'blue') return { background: token.colorPrimaryBg, color: token.colorPrimary }
-  if (hue === 'green') return { background: token.colorSuccessBg, color: token.colorSuccess }
-  if (hue === 'amber') return { background: token.colorWarningBg, color: token.colorWarning }
-  if (hue === 'red') return { background: token.colorErrorBg, color: token.colorError }
+  if (hue === 'blue') return { background: token.colorPrimaryBgHover, color: token.colorPrimary }
+  if (hue === 'green') return { background: token.colorSuccessBgHover, color: token.colorSuccess }
+  if (hue === 'amber') return { background: token.colorWarningBgHover, color: token.colorWarning }
+  if (hue === 'red') return { background: token.colorErrorBgHover, color: token.colorError }
   return { background: token.colorFillSecondary, color: token.colorTextTertiary }
 }
 
@@ -1525,7 +1534,9 @@ export default function UsRegistrationPage() {
     lineHeight: 1.2, whiteSpace: 'nowrap' as const,
     border: `1px solid ${active ? pair.color : token.colorBorder}`,
     background: active ? pair.background : token.colorBgContainer,
-    color: active ? pair.color : token.colorTextSecondary,
+    // round 2 (user ruling 2026-12-02): the active fill is the SATURATED hue —
+    // the label ink stays the default black (the count suffix inherits it)
+    color: active ? token.colorText : token.colorTextSecondary,
     }
   }
   const chipCheckStyle = (active: boolean, hue: string | null) => {
@@ -1578,37 +1589,59 @@ export default function UsRegistrationPage() {
   const statusLabel = (status: UsOrderStatus) =>
     statusLabels.find((l) => l.status === status)?.label ?? status
 
-  const statusChip = (row: UsOrderView) => (
-    <span
-      data-status-hue={statusHue(row.status)}
-      style={{
-        display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 8px',
-        borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 500,
-        ...hueChipColors(statusHue(row.status), token),
-      }}
-    >
-      {statusLabel(row.status)}
-    </span>
-  )
+  // the card rail's status chip — user ruling 2026-12-02 round 5 (药丸要大一点):
+  // the tight 22px box grows to the SAME RCP pill padding as the wide chip
+  // (6px 12px, line-height 1); the weight stays 500 (the card rail's own emphasis).
+  // Round 6 (user ask + agree): the pill carries the solid-hue hairline — the SAME
+  // border grammar as the selected filter chip.
+  const statusChip = (row: UsOrderView) => {
+    const pair = hueChipColors(statusHue(row.status), token)
+    return (
+      <span
+        data-status-hue={statusHue(row.status)}
+        style={{
+          display: 'inline-flex', alignItems: 'center', padding: '6px 12px', lineHeight: 1,
+          borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 500,
+          border: `1px solid ${pair.color}`,
+          background: pair.background,
+          // user ruling 2026-12-02 (the RCP status-tag grammar): the hue rides the
+          // BACKGROUND only — the label keeps the default black ink (字体默认黑)
+          color: token.colorText,
+        }}
+      >
+        {statusLabel(row.status)}
+      </span>
+    )
+  }
 
   // the wide status chip (user pick 2026-12-01, RCP StatusWrap/status-tag
-  // reference): the RCP pill grammar — roomy side padding, line-height 1,
-  // weight 400 — carrying the SAME dict-hue tint pair (design tokens, never
-  // ad-hoc hex). The font size stays the cell's own (user follow-up same day:
-  // 状态的字体大小不要改变). The card rail keeps its tight chip.
-  const wideStatusChip = (row: UsOrderView) => (
-    <span
-      data-status-hue={statusHue(row.status)}
-      style={{
-        display: 'inline-block', padding: '3px 10px',
-        lineHeight: 1, borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 400,
-        textAlign: 'center',
-        ...hueChipColors(statusHue(row.status), token),
-      }}
-    >
-      {statusLabel(row.status)}
-    </span>
-  )
+  // reference): the RCP pill grammar — line-height 1, weight 400. The font size
+  // stays the cell's own (user follow-up same day: 状态的字体大小不要改变).
+  // User ruling 2026-12-02 (the RCP look): the hue carries on the BACKGROUND —
+  // round 1 flipped the label to the default black ink; round 2 made the fill
+  // the SATURATED hue token (the former font ink) and the side padding the RCP
+  // verbatim 6px 12px (3px 10px read as too tight under the solid fill); round 5
+  // grew the card rail's chip to this same pill padding (its old tight 22px box
+  // is superseded — only the 500 weight still differs); round 6 added the
+  // solid-hue hairline (the selected filter chip's border grammar).
+  const wideStatusChip = (row: UsOrderView) => {
+    const pair = hueChipColors(statusHue(row.status), token)
+    return (
+      <span
+        data-status-hue={statusHue(row.status)}
+        style={{
+          display: 'inline-block', padding: '6px 12px',
+          lineHeight: 1, borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 400,
+          textAlign: 'center',
+          border: `1px solid ${pair.color}`,
+          background: pair.background,
+          color: token.colorText,
+        }}
+      >
+        {statusLabel(row.status)}
+      </span>
+    )
+  }
 
   const railRowActions = (row: UsOrderView, onEdit: (row: UsOrderView) => void) => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -1692,11 +1725,15 @@ export default function UsRegistrationPage() {
   // branch (the compact branch stays frozen — the small pure logic is repeated,
   // not lifted into a shared edit of the frozen code): the dict-1031 hue map +
   // the CANCELLED diagonal hatch + the PRE_REGISTERED gray dash (card stripe
-  // parity, user pick 2026-12-01 — the wide rows scan like the cards).
+  // parity, user pick 2026-12-01 — the wide rows scan like the cards). The dash
+  // marks the FUTURE booking only (user ruling 2026-12-02: 预登记的检查时间到了
+  // 当天不应该显示为灰色虚线应该正常显示颜色) — once the exam day arrives
+  // (booking date ≤ today) the prereg row reads its status hue like any live
+  // order; the day granularity keeps the whole exam day "arrived" from 00:00.
   const rowStripe = (row: UsOrderView) =>
     row.status === 'CANCELLED'
       ? `repeating-linear-gradient(45deg, ${token.colorTextQuaternary} 0 3px, transparent 3px 6px)`
-      : row.registrationType === 'PRE_REGISTERED'
+      : (row.registrationType === 'PRE_REGISTERED' && dayjs(row.bookingTime).isAfter(dayjs(), 'day'))
         ? `repeating-linear-gradient(180deg, ${token.colorTextQuaternary} 0 6px, transparent 6px 10px)`
         : ({ blue: token.colorPrimary, green: token.colorSuccess, amber: token.colorWarning, red: token.colorError } as Record<string, string>)[statusHue(row.status) ?? ''] ?? 'transparent'
 
@@ -1792,7 +1829,11 @@ export default function UsRegistrationPage() {
             {(snap?.patientSource || genderAge || pregnancy) && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
                 {sourceTag(snap?.patientSource, 16)}
-                {genderAge && <span style={{ fontSize: 16, color: token.colorTextTertiary, whiteSpace: 'nowrap' }}>{genderAge}</span>}
+                {/* user ruling 2026-12-02 (the RCP UserInfoColumn look): gender·age
+                    reads the DEFAULT ink at the name's own weight (RCP's relative
+                    grammar — one weight per identity line, the name leads by size) —
+                    never the gray tertiary */}
+                {genderAge && <span style={{ fontSize: 16, fontWeight: 500, color: token.colorText, whiteSpace: 'nowrap' }}>{genderAge}</span>}
                 {pregnancy && <span style={{ flex: 'none', fontSize: 16, color: token.colorInfo, whiteSpace: 'nowrap' }}> · {pregnancy}</span>}
               </div>
             )}
@@ -2370,6 +2411,12 @@ export default function UsRegistrationPage() {
               the xtable form (edge toggle). */}
           {mode === 'compact' && (
             <div style={{ flex: 1, overflowY: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '9px 10px' }}>
+              {/* the card hover fill (user ruling 2026-12-02: 窄卡卡片要和宽列表一样
+                  悬停有高亮) — the wide table's tr:hover grammar mirrored onto the
+                  cards: the same colorPrimaryBg wash; the !important beats the
+                  card's inline background (the wide table's pinned-cell override
+                  pattern) */}
+              <style>{`.us-ocard:hover { background: ${token.colorPrimaryBg} !important; }`}</style>
               {rows.map((row) => {
                 // the card head's identity pair (user addition 2026-11-26): gender·age
                 // beside the name, the same facts the wide table's patient cell renders
@@ -2385,7 +2432,12 @@ export default function UsRegistrationPage() {
                 // color column; 已取消 gets the diagonal hatch + a dimmed card (it
                 // exits the visual field instead of alarming).
                 const cancelled = row.status === 'CANCELLED'
-                const prereg = row.registrationType === 'PRE_REGISTERED'
+                // the pre-registration dashed stripe rides FUTURE-NESS only (user
+                // ruling 2026-12-02: 预登记的检查时间到了当天不应该显示为灰色虚线
+                // 应该正常显示颜色) — the dash marks a booking whose exam day has
+                // NOT arrived (booking date > today); once the day arrives the
+                // card reads its status hue like any live order
+                const prereg = row.registrationType === 'PRE_REGISTERED' && dayjs(row.bookingTime).isAfter(dayjs(), 'day')
                 const stripeHue = ({ blue: token.colorPrimary, green: token.colorSuccess, amber: token.colorWarning, red: token.colorError } as Record<string, string>)[statusHue(row.status) ?? ''] ?? 'transparent'
                 const stripe = cancelled
                   ? `repeating-linear-gradient(45deg, ${token.colorTextQuaternary} 0 3px, transparent 3px 6px)`
@@ -2434,7 +2486,9 @@ export default function UsRegistrationPage() {
                       <span style={{ fontSize: 20, fontWeight: 500, ...ellipsis }} title={row.patientSnapshot?.name ?? '无名氏'}>
                         {row.patientSnapshot?.name ?? '无名氏'}
                       </span>
-                      {genderAge && <span style={{ flex: 'none', marginLeft: 8, fontSize: 16, color: token.colorTextTertiary, whiteSpace: 'nowrap' }}>{genderAge}</span>}
+                      {/* user ruling 2026-12-02 (the RCP look): gender·age reads the
+                          DEFAULT ink at the name's own weight — never gray */}
+                      {genderAge && <span style={{ flex: 'none', marginLeft: 8, fontSize: 16, fontWeight: 500, color: token.colorText, whiteSpace: 'nowrap' }}>{genderAge}</span>}
                       {/* the visit source LEFT the head (user pick 2026-12-01: it rides
                           the ids line's left edge — the head stays pure identity: name +
                           gender·age + pregnancy) */}
@@ -2811,6 +2865,12 @@ export default function UsRegistrationPage() {
               disabled={saving}
               style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column' }}
               onValuesChange={(changed) => {
+                // user ruling 2026-12-02: picking 急诊 as the 患者来源 flips the
+                // resolve bar's 急 switch ON (one-way link — the switch stays
+                // manually togglable and moving the source away never auto-clears
+                // it). setFieldsValue (the reset/backfill paths) never fires this
+                // handler — no loop.
+                if (changed.patientSource === '急诊') setEmg(true)
                 // the EIS year-pin (us-registration-birthdate-web design D2): an edited 岁
                 // re-pins the picker's year only (month/day preserved). NO fabricated
                 // dates: an empty picker + age edit is a no-op (invented month/day would

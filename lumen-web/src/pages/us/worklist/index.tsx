@@ -14,14 +14,17 @@ import {
 import {
   CheckOutlined,
   DownOutlined,
+  HolderOutlined,
+  LockOutlined,
   SaveOutlined,
   SearchOutlined,
+  SettingOutlined,
   StarOutlined,
   UndoOutlined,
   UpOutlined,
 } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { listStationRooms, pageOrders, statusCounts } from '@/api/us-orders'
@@ -92,16 +95,19 @@ import {
 const US_REPORT_STATUS_BRIDGE = REPORT_STATUS_BRIDGES[US_REPORT_STATUS_DICT_ID]
 /** The worklist default (拍板 ③ adapted to the 2026-12-02 exam-time ruling +
  * the report-status vocabulary): the diagnostic entry state — TODAY's 检查时间
- * range with the MERGED 待诊断 chip active (its token union REGISTERED + IN_EXAM
- * covers both not-yet-scanned and scanned-not-reported orders — the EIS US
- * worklist semantics); the diagnostic day query IS the exam-time anchor
- * COALESCE(booking_time, create_time) (2026-12-02 ruling, superseding the
- * create-time mirror for THIS page while the registration desk keeps create-time
- * — the queue is organized by exam day: today's walk-ins AND today's scheduled
- * pre-registrations), so the 检查时间 pair owns the today default; the 登记时间
- * pair rides EMPTY in the extras. Wider scopes ride the chips, the extras
- * toggle and the saved queries. */
-const DEFAULT_STATUS_FILTER: UsOrderStatus[] = [...US_REPORT_STATUS_BRIDGE[0].tokens]
+ * range with EVERY report chip selected (user ruling 2026-12-02: the chips are
+ * a checkbox filter, so the board opens with the FULL token union across the
+ * bridge — deselecting a chip is the explicit narrowing act; this supersedes
+ * the old MERGED 待诊断-only default); the diagnostic day query IS the
+ * exam-time anchor COALESCE(booking_time, create_time) (2026-12-02 ruling,
+ * superseding the create-time mirror for THIS page while the registration desk
+ * keeps create-time — the queue is organized by exam day: today's walk-ins AND
+ * today's scheduled pre-registrations), so the 检查时间 pair owns the today
+ * default; the 登记时间 pair rides EMPTY in the extras. Wider scopes ride the
+ * chips, the extras toggle and the saved queries. */
+const DEFAULT_STATUS_FILTER: UsOrderStatus[] = [
+  ...Array.from(new Set(US_REPORT_STATUS_BRIDGE.flatMap((entry) => entry.tokens))),
+]
 
 /** The saved-search page key (the 我的查询 shared search-filters API). */
 const PAGE_KEY = 'us/worklist'
@@ -235,35 +241,132 @@ const formatStamp = (value?: string | number | null, fmt = 'HH:mm') => {
   return d.isValid() ? d.format(fmt) : '—'
 }
 
-/** The status pill colors from the DB-configured hue (the dict tag) through
- * the design-token map — never ad-hoc hex; an unknown/absent tag degrades to the
- * neutral fills. (The registration helper's mirror — D5.) */
+/** The dict tag hue surface through the design-token map — never ad-hoc hex; an
+ * unknown/absent tag degrades to the neutral fills. (The registration helper's
+ * mirror — D5.) User ruling 2026-12-02 (the RCP look, 字体默认黑): the background
+ * carries the hue and the label ink stays the default black everywhere (the pills
+ * AND the active filter chips). Round 2 made the fill the SATURATED hue token (the
+ * pale `*Bg` tint read as barely tinted); rounds 3+4 settled EVERY hue one step
+ * down at the `*BgHover` pastel — the solid fills read too dark under the black
+ * label (user: 已登记要调淡一点 → 所有的状态都参考已登记) — with the solid hue
+ * token kept as the pair's accent half for the check-glyph/border ink. */
 function hueChipColors(hue: string | null | undefined, token: {
-  colorPrimaryBg: string; colorPrimary: string; colorSuccessBg: string; colorSuccess: string;
-  colorWarningBg: string; colorWarning: string; colorErrorBg: string; colorError: string;
+  colorPrimaryBgHover: string; colorPrimary: string; colorSuccessBgHover: string; colorSuccess: string;
+  colorWarningBgHover: string; colorWarning: string; colorErrorBgHover: string; colorError: string;
   colorFillSecondary: string; colorTextTertiary: string;
 }) {
-  if (hue === 'blue') return { background: token.colorPrimaryBg, color: token.colorPrimary }
-  if (hue === 'green') return { background: token.colorSuccessBg, color: token.colorSuccess }
-  if (hue === 'amber') return { background: token.colorWarningBg, color: token.colorWarning }
-  if (hue === 'red') return { background: token.colorErrorBg, color: token.colorError }
+  if (hue === 'blue') return { background: token.colorPrimaryBgHover, color: token.colorPrimary }
+  if (hue === 'green') return { background: token.colorSuccessBgHover, color: token.colorSuccess }
+  if (hue === 'amber') return { background: token.colorWarningBgHover, color: token.colorWarning }
+  if (hue === 'red') return { background: token.colorErrorBgHover, color: token.colorError }
   return { background: token.colorFillSecondary, color: token.colorTextTertiary }
 }
 
-/** The nine fixed worklist columns (design D6 — no column-set popover in v1; the
- * registration's drag reorder reuses here through a future proposal if asked).
- * The ops column stays OUT of this list (pinned last in the table markup, the
- * registration grammar). */
+/** The worklist columns = the registration WIDE table's mirror (user ruling
+ * 2026-12-02: the diagnostic list's columns sync to the registration wide list —
+ * same set, same order, same width+minWidth double-pinned floors, the horizontal
+ * scrollbar as the release valve). Source of truth = registration's WIDE_COLUMNS
+ * (duplicated here per the established mirror convention — D5 — not imported, so
+ * the diagnostic page stays independently renderable); the ops column stays OUT
+ * of this list (pinned last in the table markup, the registration grammar) and
+ * keeps the worklist's own 诊断 verb. The old nine-column set (来源 column +
+ * 诊断医生) retires: 来源 rides the patient cell's line 2, 报告医生 holds the
+ * report-domain slot. */
 const WORKLIST_COLUMNS: { key: string; label: string; head?: React.CSSProperties }[] = [
-  { key: 'patient', label: '患者信息', head: { minWidth: 150 } },
-  { key: 'items', label: '检查项目', head: { minWidth: 120 } },
-  { key: 'accessionNo', label: '检查号', head: { minWidth: 110 } },
-  { key: 'examRoom', label: '检查室', head: { minWidth: 90 } },
-  { key: 'source', label: '来源', head: { minWidth: 70 } },
-  { key: 'createTime', label: '登记时间', head: { minWidth: 118 } },
-  { key: 'diagDoc', label: '诊断医生', head: { minWidth: 70 } },
-  { key: 'status', label: '状态', head: { minWidth: 78 } },
+  { key: 'patient', label: '患者', head: { width: 220, minWidth: 220 } },
+  { key: 'status', label: '状态', head: { width: 110, minWidth: 110 } },
+  // 影像号 (patId — the card's 影像号 grammar): right after 状态, where the
+  // modality-relevant number pairs with the state (the registration order).
+  { key: 'patId', label: '影像号', head: { width: 160, minWidth: 160 } },
+  { key: 'createTime', label: '登记时间', head: { width: 175, minWidth: 175 } },
+  { key: 'examRoom', label: '检查室', head: { width: 130, minWidth: 130 } },
+  { key: 'accessionNo', label: '检查号', head: { width: 160, minWidth: 160 } },
+  { key: 'examTime', label: '检查时间', head: { width: 175, minWidth: 175 } },
+  { key: 'items', label: '检查项目', head: { width: 280, minWidth: 280 } },
+  // the merged number column: the snapshot's 就诊卡号/住院号/床位号 fold into ONE
+  // two-line column (header 就诊卡号/住院号) — the registration grammar.
+  { key: 'cardNo', label: '就诊卡号/住院号', head: { width: 200, minWidth: 200 } },
+  { key: 'registrar', label: '检查医生', head: { width: 120, minWidth: 120 } },
+  // the report pair + 临床诊断 (the registration order: 报告时间 precedes 报告
+  // 医生; both hold CONSTANT placeholder cells until the report workflow lands).
+  { key: 'reportTime', label: '报告时间', head: { width: 175, minWidth: 175 } },
+  { key: 'reportDoc', label: '报告医生', head: { width: 120, minWidth: 120 } },
+  { key: 'note', label: '临床诊断', head: { width: 190, minWidth: 190 } },
+  // the HIS apply trio closes the row REVERSED (申请时间→申请医生→申请科室).
+  { key: 'applyTime', label: '申请时间', head: { width: 200, minWidth: 200 } },
+  { key: 'applyDoctor', label: '申请医生', head: { width: 110, minWidth: 110 } },
+  { key: 'applyDept', label: '申请科室', head: { width: 130, minWidth: 130 } },
 ]
+
+// ── the column-preference model (the registration D3/D4 model's mirror — the
+// 2026-12-02 user ask 诊断页缺少列设置): the localStorage record under
+// COLUMNS_KEY is {order, hidden}: `order` = the FULL key permutation — 患者
+// pinned at slot 0 (never draggable/hidden) and the ops column absent (pinned
+// last in the table) — `hidden` = the hidden subset of the hideable keys.
+// Sections AND the table render FROM the order (projection), so a toggled row
+// keeps its slot and drag commits a full-key permutation. The v1 key: the
+// worklist prefs start fresh — the registration convention (bump on a
+// default-order re-rule, stable across releases) applies from here.
+const COLUMNS_KEY = 'us-worklist.columns.v1'
+
+type WideColumn = (typeof WORKLIST_COLUMNS)[number]
+const COLUMN_LABELS: Record<string, string> = Object.fromEntries(
+  WORKLIST_COLUMNS.map((col) => [col.key, col.label] as const),
+)
+const COLUMN_BY_KEY: Record<string, WideColumn> = Object.fromEntries(
+  WORKLIST_COLUMNS.map((col) => [col.key, col] as const),
+)
+const DEFAULT_ORDER = WORKLIST_COLUMNS.map((col) => col.key)
+const HIDEABLE_KEYS = DEFAULT_ORDER.filter((key) => key !== 'patient')
+
+interface ColumnPrefs {
+  order: string[]
+  hidden: string[]
+}
+
+/** The stored permutation → the normalized full-key order: 患者 pins first, the
+ *  stored hideable permutation holds, unknown/missing keys repair to the default
+ *  slots (the invariant `order` always holds every WORKLIST_COLUMNS key). (The
+ *  registration helper's mirror.) */
+const normalizeOrder = (stored: string[]): string[] => [
+  'patient',
+  ...stored.filter((key) => key !== 'patient'),
+  ...HIDEABLE_KEYS.filter((key) => !stored.includes(key)),
+]
+
+/** The {order, hidden} reader (the registration helper's mirror, D3): the new
+ *  shape wins — either half may ride alone, the absent half falls back to its
+ *  default. A legacy flat {key: boolean} map migrates FREE: no `order`/`hidden`
+ *  array → default order + `hidden` derived from the truthy keys (a 患者 truthy
+ *  entry degrades away — patient is never hideable). */
+const readColumnPrefs = (): ColumnPrefs => {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(COLUMNS_KEY) ?? 'null')
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const rec = raw as Record<string, unknown>
+      if (Array.isArray(rec.order) || Array.isArray(rec.hidden)) {
+        const order = Array.isArray(rec.order)
+          ? [...new Set(rec.order.filter((key): key is string => typeof key === 'string' && DEFAULT_ORDER.includes(key)))]
+          : []
+        const hiddenKeys = new Set(
+          Array.isArray(rec.hidden)
+            ? rec.hidden.filter((key): key is string => typeof key === 'string' && HIDEABLE_KEYS.includes(key))
+            : [],
+        )
+        const normalized = normalizeOrder(order)
+        return { order: normalized, hidden: normalized.filter((key) => hiddenKeys.has(key)) }
+      }
+      // the legacy flat map: truthy keys = hidden — a 患者 truthy entry is inert
+      // chrome and degrades away
+      const legacyKeys = new Set(Object.keys(rec).filter((key) => rec[key] === true))
+      const normalized = normalizeOrder([])
+      return { order: normalized, hidden: normalized.filter((key) => key !== 'patient' && legacyKeys.has(key)) }
+    }
+  } catch {
+    // a corrupt record degrades to the defaults
+  }
+  return { order: normalizeOrder([]), hidden: [] }
+}
 
 /** The value-keyed dict projection for string-token selects (value = label = the
  * dict text). (The registration helper's mirror — D5.) */
@@ -307,6 +410,10 @@ export default function UsWorklistPage() {
   const [pageNum, setPageNum] = useState(1)
   const [pageSize] = useState(20)
   const [loading, setLoading] = useState(false)
+  // the column preferences (the registration batch-3 model's mirror — the
+  // 2026-12-02 user ask 诊断页缺少列设置): the {order, hidden} record rides
+  // localStorage under the page's own key
+  const [columnPrefs, setColumnPrefs] = useState<ColumnPrefs>(readColumnPrefs)
 
   // the 我的查询 state (the registration batch-4 popover idiom): the saved list +
   // the save dialog; the mount prefetch also applies the default saved filter
@@ -347,7 +454,12 @@ export default function UsWorklistPage() {
   const statusHue = (status: UsOrderStatus) => chipIndex.get(status)?.hue ?? null
   const statusLabel = (status: UsOrderStatus) => chipIndex.get(status)?.label ?? status
 
-  const rowItemsText = (row: UsOrderView) => (row.examItems ?? []).map((item) => item.itemName).join('、')
+  // the pregnancy suffix (the registration helper's mirror — the identity line
+  // owns it: 孕周 rides the patient cell's line 2 after the age)
+  const rowPregnancy = (row: UsOrderView) =>
+    row.pregnancyStatus
+      ? `${row.pregnancyStatus}${row.gestationalWeeks ? `${row.gestationalWeeks}周` : ''}`
+      : null
 
   // ── the shared wide-table styles (the registration idiom's mirror) ─────────
   // us-worklist-style-sync-web: the split bandSurface cards retired — the page
@@ -365,7 +477,9 @@ export default function UsWorklistPage() {
       lineHeight: 1.2, whiteSpace: 'nowrap' as const,
       border: `1px solid ${active ? pair.color : token.colorBorder}`,
       background: active ? pair.background : token.colorBgContainer,
-      color: active ? pair.color : token.colorTextSecondary,
+      // round 2 (user ruling 2026-12-02): the active fill is the SATURATED hue —
+      // the label ink stays the default black (the count suffix inherits it)
+      color: active ? token.colorText : token.colorTextSecondary,
     }
   }
   const chipCheckStyle = (active: boolean, hue: string | null) => {
@@ -412,25 +526,34 @@ export default function UsWorklistPage() {
   }
   const opsPinShadow = `-1px 0 0 ${line}`
 
-  const emgChip = (
-    <span role="img" aria-label="急诊" style={{ flex: 'none', padding: '0 6px', lineHeight: '20px', borderRadius: 3, background: token.colorErrorBg, color: token.colorError, fontWeight: 600, fontSize: 14 }}>
-      急
-    </span>
-  )
-  // the patient-source tag (us-worklist-style-sync-web 2026-12-01 — the registration
-  // pick's mirror: the RCP UserInfoColumn `.common-tag` port): an OUTLINED tag —
-  // colored text with the matching currentcolor border, transparent fill, 20px tall.
-  // The font does NOT shrink (the registration ruling "来源字体不要变小") — the wide
-  // table inherits its own scale. Hues = the registration pick's ruled LOW-SATURATION
-  // cool trio (`sourceTagHues` lives in src/theme/tokens.ts, the sanctioned hex
-  // home; us-worklist-exam-time-default-web 2026-12-02 syncs this mirror off the
-  // retired RCP dict hues it landed with); 急诊 keeps the alarm token red. Unmapped
-  // sources fall back to plain tertiary text.
+  // the pinned patient column (the registration RCP double-pin ruling's mirror —
+  // the 2026-12-02 column sync): the head cell rides sticky top+LEFT with z3 (it
+  // lifts over the sibling sticky-top th's); the body cells mirror
+  // stickyBodyStyle — the solid row background under the gradient overlay + the
+  // right divider. No zIndex on the body cell: with both pins at z auto the
+  // DOM-later ops cell wins the overlap collision — actions never hide.
+  const patientPinShadow = `1px 0 0 ${line}`
+  const patientHeadStyle: React.CSSProperties = { left: 0, zIndex: 3, boxShadow: patientPinShadow }
+  const stickyFirstBodyStyle: React.CSSProperties = {
+    position: 'sticky', left: 0,
+    backgroundImage: `linear-gradient(${token.colorBgContainer}, ${token.colorBgContainer})`,
+    backgroundColor: token.colorBgContainer,
+    boxShadow: patientPinShadow,
+  }
+
+  // the patient-source tag (the registration pick's mirror, byte-faithful to its
+  // current grammar — the 2026-12-02 column sync): an OUTLINED tag — colored text
+  // with the matching currentcolor border, transparent fill. The font does NOT
+  // shrink (the registration ruling "来源字体不要变小"); the optional size keeps
+  // each surface's own scale. The BOX carries the room: height 24 + 8px side
+  // padding + 48px floor ("边框压到文字" fix). Hues = the ruled LOW-SATURATION cool
+  // trio (`sourceTagHues`, the sanctioned hex home); 急诊 keeps the alarm token
+  // red. Unmapped sources fall back to plain tertiary text.
   const SOURCE_TAG_HUE: Record<string, string> = {
     ...sourceTagHues,
     急诊: token.colorError,
   }
-  const sourceTag = (source: string | null | undefined) => {
+  const sourceTag = (source: string | null | undefined, size?: number) => {
     if (!source) return null
     const hue = SOURCE_TAG_HUE[source]
     if (!hue) return <span style={{ color: token.colorTextTertiary }}>{source}</span>
@@ -438,8 +561,8 @@ export default function UsWorklistPage() {
       <span
         style={{
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          flex: 'none', minWidth: 40, height: 20, padding: '0 4px',
-          lineHeight: '20px',
+          flex: 'none', minWidth: 48, height: 24, padding: '0 8px',
+          lineHeight: '24px', ...(size ? { fontSize: size } : {}),
           color: hue, border: `1px solid ${hue}`, borderRadius: 4,
         }}
       >
@@ -448,73 +571,213 @@ export default function UsWorklistPage() {
     )
   }
 
-  // the wide-table row stripe (us-worklist-style-sync-web 2026-12-01 — the
-  // registration wide idiom's mirror, D7): the dict-tag hue map + the CANCELLED
-  // diagonal hatch (the card stripe grammar; the status chip alone carries the
-  // state ink otherwise).
+  // the wide-table row stripe (the registration wide idiom's mirror, D7 — synced
+  // to the 2026-12-02 column pass): the dict-tag hue map + the CANCELLED diagonal
+  // hatch + the PRE_REGISTERED gray dash (card stripe parity — the wide rows scan
+  // like the cards). The dash marks the FUTURE booking only (the registration
+  // 2026-12-02 future-ness ruling, mirrored): once the exam day arrives (booking
+  // date ≤ today) the prereg row reads its status hue like any live order.
   const rowStripe = (row: UsOrderView) =>
     row.status === 'CANCELLED'
       ? `repeating-linear-gradient(45deg, ${token.colorTextQuaternary} 0 3px, transparent 3px 6px)`
-      : ({ blue: token.colorPrimary, green: token.colorSuccess, amber: token.colorWarning, red: token.colorError } as Record<string, string>)[statusHue(row.status) ?? ''] ?? 'transparent'
+      : (row.registrationType === 'PRE_REGISTERED' && dayjs(row.bookingTime).isAfter(dayjs(), 'day'))
+        ? `repeating-linear-gradient(180deg, ${token.colorTextQuaternary} 0 6px, transparent 6px 10px)`
+        : ({ blue: token.colorPrimary, green: token.colorSuccess, amber: token.colorWarning, red: token.colorError } as Record<string, string>)[statusHue(row.status) ?? ''] ?? 'transparent'
 
-  const statusChip = (row: UsOrderView) => (
-    <span
-      data-status-hue={statusHue(row.status)}
-      style={{
-        display: 'inline-flex', alignItems: 'center', height: 22, padding: '0 8px',
-        borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 500,
-        ...hueChipColors(statusHue(row.status), token),
-      }}
-    >
-      {statusLabel(row.status)}
-    </span>
-  )
+  // the wide-table status pill (the registration wideStatusChip's mirror — the
+  // dict-1032 tag hue through the same token map): the RCP pill grammar — roomy
+  // side padding, line-height 1, weight 400. User ruling 2026-12-02 (the RCP
+  // status-tag look, 字体默认黑/背景色改变): the hue carries on the BACKGROUND —
+  // the label keeps the default black ink; round 6 adds the solid-hue hairline
+  // (the selected filter chip's border grammar).
+  const statusChip = (row: UsOrderView) => {
+    const pair = hueChipColors(statusHue(row.status), token)
+    return (
+      <span
+        data-status-hue={statusHue(row.status)}
+        style={{
+          display: 'inline-block', padding: '6px 12px',
+          lineHeight: 1, borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 400,
+          textAlign: 'center',
+          border: `1px solid ${pair.color}`,
+          background: pair.background,
+          color: token.colorText,
+        }}
+      >
+        {statusLabel(row.status)}
+      </span>
+    )
+  }
 
-  // the per-key cell base style keyed by column (the registration D3 grammar)
+  // ── the column-preference ops (the registration batch-3 model's mirror — the
+  // 2026-12-02 user ask 诊断页缺少列设置) ──────────────────────────────────────
+  const persistColumns = (next: ColumnPrefs) => {
+    setColumnPrefs(next)
+    localStorage.setItem(COLUMNS_KEY, JSON.stringify(next))
+  }
+  // a toggle moves the row between the sections AND hides/shows the column live;
+  // the order keeps every key's slot so a returning key re-enters where it was
+  const toggleColumn = (key: string) => {
+    if (!HIDEABLE_KEYS.includes(key)) return
+    persistColumns({
+      order: columnPrefs.order,
+      hidden: columnPrefs.hidden.includes(key)
+        ? columnPrefs.hidden.filter((hidden) => hidden !== key)
+        : [...columnPrefs.hidden, key],
+    })
+  }
+  const resetColumns = () => persistColumns({ order: [...DEFAULT_ORDER], hidden: [] })
+  // the HTML5 DnD contract (the registration D4 prototype script, proven in
+  // jsdom): dragstart records the key; dragover live-moves the row before/after
+  // the target by the pointer half (getBoundingClientRect); dragend reads the
+  // shown-section DOM order and commits the full-key permutation (the hidden
+  // tail keeps its stored slots). No drag library.
+  const dragKeyRef = useRef<string | null>(null)
+  const shownListRef = useRef<HTMLDivElement | null>(null)
+  const onColumnDragStart = (key: string) => (event: React.DragEvent<HTMLDivElement>) => {
+    dragKeyRef.current = key
+    event.dataTransfer?.setData('text/plain', key)
+  }
+  const onColumnDragOver = (key: string) => (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    const dragKey = dragKeyRef.current
+    if (!dragKey || dragKey === key) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    const after = event.clientY - rect.top > rect.height / 2
+    const dragged = shownListRef.current?.querySelector(`[data-col="${dragKey}"]`) ?? null
+    if (dragged && event.currentTarget.parentNode) {
+      event.currentTarget.parentNode.insertBefore(dragged, after ? event.currentTarget.nextSibling : event.currentTarget)
+    }
+  }
+  const onColumnDragEnd = () => {
+    const dragKey = dragKeyRef.current
+    dragKeyRef.current = null
+    if (!dragKey) return
+    const shownKeys = Array.from(shownListRef.current?.querySelectorAll('[data-col]') ?? [])
+      .map((el) => el.getAttribute('data-col'))
+      .filter((key): key is string => key !== null)
+    persistColumns({
+      order: normalizeOrder([...shownKeys, ...columnPrefs.order.filter((key) => !shownKeys.includes(key))]),
+      hidden: columnPrefs.hidden,
+    })
+  }
+  // the popover row: handle (Holder / the 患者 lock) + label + visibility switch;
+  // the fixed 患者 row is not draggable and its switch rides disabled-checked
+  const renderColumnRow = (key: string) => {
+    const fixed = key === 'patient'
+    const shown = !columnPrefs.hidden.includes(key)
+    return (
+      <div
+        key={key}
+        data-col={key}
+        draggable={!fixed && shown}
+        onDragStart={shown && !fixed ? onColumnDragStart(key) : undefined}
+        onDragOver={shown && !fixed ? onColumnDragOver(key) : undefined}
+        onDragEnd={shown && !fixed ? onColumnDragEnd : undefined}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          padding: '3px 6px',
+          borderRadius: token.borderRadius,
+        }}
+      >
+        {fixed ? (
+          <LockOutlined style={{ color: token.colorTextTertiary, flex: 'none' }} />
+        ) : (
+          <HolderOutlined style={{ color: token.colorTextTertiary, cursor: shown ? 'grab' : undefined, flex: 'none' }} />
+        )}
+        <span style={{ flex: 1, fontSize: 16 }}>{COLUMN_LABELS[key]}</span>
+        <Switch
+          size="small"
+          aria-label={COLUMN_LABELS[key]}
+          checked={shown}
+          disabled={fixed}
+          onChange={() => toggleColumn(key)}
+        />
+      </div>
+    )
+  }
+
+  // the visible column list (the registration batch-3 grammar's mirror — the
+  // 2026-12-02 final ruling 把列都加上 supersedes the same-day data-empty
+  // suppression trial: the worklist renders the FULL 17-column set exactly like
+  // the registration wide list, the placeholder pair and the unfilled HIS/doctor
+  // columns riding their blank cells): the stored order minus the manually
+  // hidden set, mapped to the column defs — 患者 rides order's slot 0
+  // (normalizeOrder pins it), the ops column stays the pinned last <th> in the
+  // table markup
+  const wideCols = columnPrefs.order
+    .filter((key) => !columnPrefs.hidden.includes(key))
+    .map((key) => COLUMN_BY_KEY[key])
+    .filter((col): col is WideColumn => col !== undefined)
+
+  // the per-key cell base style — the registration wideCellStyle's mirror (the
+  // 2026-12-02 column sync rides it key-for-key)
   const wideCellStyle = (key: string): React.CSSProperties => {
     switch (key) {
       case 'items':
-      case 'diagDoc':
+      case 'registrar':
+      case 'reportDoc':
+      case 'reportTime':
         return { ...tdStyle, color: token.colorTextSecondary }
-      // the 2026-12-02 registration mirror sync: 检查室/状态/登记时间/检查号
-      // join the centered family on the DEFAULT font (the mono ledger grammar
-      // retired there — the worklist table stamps follow; the query inputs keep
-      // their mono, out of the table-cell scope)
+      // the centered stamp family (the registration ruling set: 影像号/检查号/
+      // 申请时间居中 then the default-font unification): center + nowrap
       case 'examRoom':
-      case 'status':
+      case 'examTime':
       case 'createTime':
       case 'accessionNo':
+      case 'patId':
+      case 'applyTime':
         return { ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap', color: token.colorTextSecondary }
+      case 'status':
+        return { ...tdStyle, textAlign: 'center' }
+      // the merged number column: the td keeps the nowrap secondary-ink family;
+      // line 2 reads the PATIENT line-2 grammar (16px tertiary)
+      case 'cardNo':
+        return { ...tdStyle, whiteSpace: 'nowrap', color: token.colorTextSecondary }
+      case 'applyDept':
+      case 'applyDoctor':
+        return { ...tdStyle, color: token.colorTextSecondary }
+      case 'note':
+        // the cap rides the column width — the ellipsis clips only the
+        // pathological diagnosis, never the viewport
+        return { ...tdStyle, color: token.colorTextTertiary, maxWidth: 172, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
       default:
         return tdStyle
     }
   }
 
-  // the per-key cell content: the two-line patient cell (the established
-  // wide-table anatomy), the capped text cells, the audit timestamp
+  // the per-key cell content — the registration wideCellContent's mirror (the
+  // 2026-12-02 column sync rides it cell-for-cell): the two-line patient cell,
+  // the items hover tooltip, the merged number column, the placeholder report
+  // pair, the HIS apply trio
   const wideCellContent = (row: UsOrderView, key: string): ReactNode => {
     const snap = row.patientSnapshot
     switch (key) {
       case 'patient': {
-        // line 1 = 姓名 + 性别·年龄; a 占位 snapshot (name null) renders the
-        // dimmed 无名氏 + the dashed tag. line 2 = 就诊卡号·来源 (mono tertiary)
-        // + the 急 red chip when the live emergency flag rides the row.
+        // the RCP UserInfoColumn shape (the registration ruling, mirrored):
+        // line 1 = 姓名 ALONE at the narrow card's name scale (20px / weight 500 /
+        // ellipsis — the full name rides the title) with the 急 red mark after it
+        // (16px / 500 — the BOTH-marks grammar); line 2 = 来源 tag + 性别·年龄
+        // (16px / 500 default ink — never gray) + the pregnancy cyan suffix. A
+        // 占位 snapshot (name null) renders the dimmed 无名氏 + the dashed tag.
         const genderAge = [
           snap?.gender != null ? resolveDictLabel(genderItems, snap.gender) : '',
           snap?.age ?? '',
         ].filter(Boolean).join(' · ')
+        const pregnancy = rowPregnancy(row)
         const placeholder = snap?.name == null
-        const line2 = (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, marginTop: 2 }}>
-            {snap?.cardNo ? <span>{snap.cardNo}</span> : null}
-            {sourceTag(snap?.patientSource)}
-            {row.emgFlag === 1 && <Tooltip title="急诊">{emgChip}</Tooltip>}
-          </div>
-        )
         return (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ fontWeight: 600, ...(placeholder ? { color: token.colorTextTertiary } : {}) }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+              <span
+                style={{
+                  fontSize: 20, fontWeight: 500, ...(placeholder ? { color: token.colorTextTertiary } : {}),
+                  overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                }}
+                title={snap?.name ?? '无名氏'}
+              >
                 {snap?.name ?? '无名氏'}
               </span>
               {placeholder && (
@@ -522,44 +785,95 @@ export default function UsWorklistPage() {
                   占位
                 </span>
               )}
-              {genderAge && <span style={{ color: token.colorTextTertiary }}>{genderAge}</span>}
+              {row.emgFlag === 1 && (
+                <span style={{ flex: 'none', marginLeft: 8, fontSize: 16, fontWeight: 500, color: token.colorError, whiteSpace: 'nowrap' }}>急</span>
+              )}
             </div>
-            {line2}
+            {(snap?.patientSource || genderAge || pregnancy) && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
+                {sourceTag(snap?.patientSource, 16)}
+                {genderAge && <span style={{ fontSize: 16, fontWeight: 500, color: token.colorText, whiteSpace: 'nowrap' }}>{genderAge}</span>}
+                {pregnancy && <span style={{ flex: 'none', fontSize: 16, color: token.colorInfo, whiteSpace: 'nowrap' }}> · {pregnancy}</span>}
+              </div>
+            )}
           </>
         )
       }
-      case 'items':
+      case 'items': {
+        // the registration grammar: the column-width cap + the AntD hover Tooltip
+        // listing EVERY item one per line (the native title retires — no
+        // double-bubble)
+        const itemNames = (row.examItems ?? []).map((item) => item.itemName)
         return (
-          <span
-            style={{ display: 'inline-block', maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-            title={rowItemsText(row) || undefined}
+          <Tooltip
+            title={itemNames.length ? (
+              <div>{itemNames.map((name, i) => <div key={i}>{name}</div>)}</div>
+            ) : undefined}
           >
-            {rowItemsText(row) || '—'}
-          </span>
+            <span style={{ display: 'inline-block', maxWidth: 262, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {itemNames.join('、')}
+            </span>
+          </Tooltip>
         )
+      }
       case 'examRoom':
+        // the cap rides the column width (112 in the 130 column); an absent room
+        // renders BLANK (the registration no-filler grammar)
         return (
-          <span style={{ display: 'inline-block', maxWidth: 88, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.roomName ?? undefined}>
-            {row.roomName ?? '—'}
+          <span style={{ display: 'inline-block', maxWidth: 112, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.roomName ?? undefined}>
+            {row.roomName ?? ''}
           </span>
         )
-      case 'source':
-        // the snapshot's 来源 rides tertiary text; an absent source renders the
-        // em dash (never a blank cell)
-        return snap?.patientSource ? sourceTag(snap.patientSource) : '—'
+      case 'status':
+        return statusChip(row)
       case 'accessionNo':
         return row.accessionNo
+      // the merged number column: line 1 = the 就诊卡号; line 2 = 住院号/床号 —
+      // the / separator, a bare bed value gains the 床 suffix, and the line reads
+      // the PATIENT line-2 grammar (16px tertiary). An absent line renders NOTHING
+      // — the no-em-dash-filler ruling.
+      case 'cardNo': {
+        const bed = snap?.bedNumber
+          ? (snap.bedNumber.endsWith('床') ? snap.bedNumber : `${snap.bedNumber}床`)
+          : ''
+        const bedLine = [snap?.admissionNumber, bed]
+          .filter((v): v is string => !!v)
+          .join('/')
+        return (
+          <>
+            {snap?.cardNo ? <div>{snap.cardNo}</div> : null}
+            {bedLine ? <div style={{ fontSize: 16, color: token.colorTextTertiary, marginTop: 2 }}>{bedLine}</div> : null}
+          </>
+        )
+      }
+      case 'patId':
+        return snap?.patId ?? ''
+      case 'examTime':
+        // the anchor — bookingTime when set else createTime (the card's read)
+        return formatStamp(row.bookingTime || row.createTime, 'YYYY-MM-DD HH:mm')
+      case 'registrar':
+        // the LIVE wire field — the joined display name; an unresolvable
+        // registrar renders blank
+        return row.registrarName ?? ''
+      // the HIS apply trio: the free-text ext block verbatim — blank rows render
+      // blank
+      case 'applyDept':
+        return row.applyDept ?? ''
+      case 'applyDoctor':
+        return row.applyDoctor ?? ''
+      case 'applyTime':
+        return row.applyTime ?? ''
+      case 'reportDoc':
+      case 'reportTime':
+        // CONSTANT placeholders — no wire field until the report workflow
+        // proposal lands their source (blank cells — no em-dash filler)
+        return ''
       case 'createTime':
         // 登记时间 = the audit create_time stamp
         return formatStamp(row.createTime, 'YYYY-MM-DD HH:mm')
-      case 'diagDoc':
-        // 恒 '—' — the report domain is NOT BUILT yet: no order carries a report
-        // doctor, so this column renders the REAL empty state (never fabricated
-        // data). The report-kernel proposal swaps this cell's source; the column
-        // structure stays.
-        return '—'
-      case 'status':
-        return statusChip(row)
+      case 'note':
+        // the title affordance: the ellipsized diagnosis stays reachable
+        return <span title={row.note ?? undefined}>{row.note ?? '—'}</span>
       default:
         return null
     }
@@ -1177,11 +1491,15 @@ export default function UsWorklistPage() {
             render — their domains are not built (the spec's dead-button
             prohibition). */}
         <div style={{ flex: 1, minHeight: 0, overflowX: 'auto', overflowY: 'auto' }}>
-          <style>{`.us-otable > tbody > tr:hover > td { background: ${token.colorPrimaryBg}; }\n.us-otable > tbody > tr:hover > td[data-col="ops"] { background: ${token.colorPrimaryBg} !important; }`}</style>
-          <table className="us-otable" style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <style>{`.us-otable > tbody > tr:hover > td { background: ${token.colorPrimaryBg}; }\n.us-otable > tbody > tr:hover > td[data-col="patient"] { background: ${token.colorPrimaryBg} !important; }\n.us-otable > tbody > tr:hover > td[data-col="ops"] { background: ${token.colorPrimaryBg} !important; }`}</style>
+          {/* the fixed-layout lock (the registration grammar): fixed layout +
+              max-content makes every column EXACTLY its specified width — the
+              wrapper scrolls, and the min-width 100% keeps the short-table
+              fill-stretch */}
+          <table className="us-otable" style={{ width: 'max-content', minWidth: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
-                {WORKLIST_COLUMNS.map((col) => (
+                {wideCols.map((col) => (
                   <th
                     key={col.key}
                     data-col={col.key}
@@ -1190,14 +1508,72 @@ export default function UsWorklistPage() {
                       // user ruling 2026-11-30: the wide list's headers center
                       textAlign: 'center',
                       ...stickyHeadStyle,
+                      // the RCP double pin (the registration mirror): the patient
+                      // head pins LEFT above the sibling sticky-top th's
+                      ...(col.key === 'patient' ? patientHeadStyle : {}),
                       ...(col.head ?? {}),
                     }}
                   >
                     {col.label}
                   </th>
                 ))}
-                <th data-col="ops" style={{ ...thStyle, textAlign: 'center', ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, minWidth: 76 }}>
-                  操作
+                <th data-col="ops" style={{ ...thStyle, textAlign: 'center', ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, width: 76, minWidth: 76 }}>
+                  {/* the column settings (the registration's RCP TableHeader
+                      isomorph's mirror — the 2026-12-02 user ask 诊断页缺少列设置):
+                      the gear rides the label, the popover projects the two
+                      sections from the order */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                    操作
+                    <Popover
+                      trigger="click"
+                      placement="bottomRight"
+                      content={
+                        <div className="clist" style={{ width: 248 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                            <span style={{ fontWeight: 600 }}>表头设置</span>
+                            <Button
+                              type="text"
+                              size="small"
+                              style={{ padding: 0, color: token.colorTextTertiary }}
+                              icon={<UndoOutlined />}
+                              onClick={resetColumns}
+                            >
+                              重置
+                            </Button>
+                          </div>
+                          <div className="clist-sec" style={{ margin: '10px 0 4px', fontSize: 13, color: token.colorTextTertiary }}>
+                            显示（拖拽排序）
+                          </div>
+                          <div
+                            className="clist-list"
+                            data-section="shown"
+                            ref={shownListRef}
+                            onDrop={(event) => event.preventDefault()}
+                          >
+                            {columnPrefs.order
+                              .filter((key) => !columnPrefs.hidden.includes(key))
+                              .map((key) => renderColumnRow(key))}
+                          </div>
+                          <div className="clist-sec" style={{ margin: '10px 0 4px', fontSize: 13, color: token.colorTextTertiary }}>
+                            隐藏
+                          </div>
+                          <div className="clist-list" data-section="hidden">
+                            {columnPrefs.order
+                              .filter((key) => columnPrefs.hidden.includes(key))
+                              .map((key) => renderColumnRow(key))}
+                          </div>
+                        </div>
+                      }
+                    >
+                      <Button
+                        aria-label="列设置"
+                        type="text"
+                        size="small"
+                        style={{ padding: 0, color: token.colorTextTertiary }}
+                        icon={<SettingOutlined />}
+                      />
+                    </Popover>
+                  </div>
                 </th>
               </tr>
             </thead>
@@ -1213,16 +1589,18 @@ export default function UsWorklistPage() {
                     data-stripe={cancelled ? 'hatch' : statusHue(row.status) ?? 'none'}
                     style={{ opacity: cancelled ? 0.55 : undefined }}
                   >
-                    {WORKLIST_COLUMNS.map((col, idx) => (
+                    {wideCols.map((col, idx) => (
                       <td
                         key={col.key}
                         data-col={col.key}
                         style={{
                           ...wideCellStyle(col.key),
-                          // the 2026-12-02 mirror: the 6px stripe pushes the
-                          // first cell's left padding to 16 (the registration
-                          // 6px + 10px-gap pair)
-                          ...(idx === 0 ? { position: 'relative' as const, paddingLeft: 16 } : {}),
+                          // the pinned patient body cell (idx 0) rides
+                          // stickyFirstBodyStyle (the registration mirror) —
+                          // sticky stays positioned, so the stripe span still
+                          // anchors; the 6px stripe pushes the left padding up
+                          // with it (6px stripe + the roomier 10px gap = 16px)
+                          ...(idx === 0 ? { ...stickyFirstBodyStyle, paddingLeft: 16 } : {}),
                         }}
                       >
                         {/* the 6px state stripe rides the first cell (the
@@ -1245,7 +1623,7 @@ export default function UsWorklistPage() {
                 )
               })}
               {rows.length === 0 && !loading && (
-                <tr><td colSpan={WORKLIST_COLUMNS.length + 1} style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无诊断单</td></tr>
+                <tr><td colSpan={wideCols.length + 1} style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无诊断单</td></tr>
               )}
             </tbody>
           </table>
