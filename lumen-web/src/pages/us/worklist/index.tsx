@@ -21,7 +21,7 @@ import {
   UpOutlined,
 } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { listStationRooms, pageOrders, statusCounts } from '@/api/us-orders'
@@ -40,17 +40,20 @@ import {
   dictItemsById,
   GENDER_DICT_ID,
   PATIENT_SOURCE_DICT_ID,
+  REPORT_STATUS_BRIDGES,
+  reportStatusChipIndex,
+  reportStatusFallbackLabels,
+  reportStatusLabels,
   resolveDictLabel,
-  usOrderStatusFallbackLabels,
-  usOrderStatusLabels,
-  type UsOrderStatusLabel,
+  US_REPORT_STATUS_DICT_ID,
+  type ReportStatusLabel,
 } from '@/utils/dict-items'
 
 /**
  * US 工作站诊断页 (us-worklist-web tasks 3.1-3.3; spec delta `web-us-station`
  * § Worklist Page — the station's second promoted page): the ONE rail card (the
  * registration wide-state surface's mirror — us-worklist-style-sync-web
- * 2026-12-01: the tinted head hosts the dict-1031 status chips + the auto-refresh
+ * 2026-12-01: the tinted head hosts the dict-1032 report-status chips (us-report-status-dict — the diagnostic 报告状态 vocabulary) + the auto-refresh
  * switch (default ON, the 30s board tick), the white query zone mirrors the
  * registration wide band's CURRENT grammar (the 2026-12-01 rulings,
  * post-us-order-query-extend-2 — this page rides the LIVE idiom, never a snapshot
@@ -68,7 +71,7 @@ import {
  * registration page is a frozen surface, small pure logic repeats rather than
  * lifts). us-worklist-style-sync-web (2026-12-01): the table rides the
  * registration wide refinements — the outlined RCP source tag, the row stripe
- * grammar (dict-1031 hue bar / CANCELLED hatch + dim), the 急 chip's tooltip and
+ * grammar (dict-1032 tag hue bar / CANCELLED hatch + dim), the 急 chip's tooltip and
  * the unified empty-state copy. Every rendered field rides a LIVE wire param —
  * 影像号 stays OFF the
  * band (the 2026-12-01 row ruling) and the report-domain verbs (报告预览/打印、
@@ -79,15 +82,22 @@ import {
  * Against the REAL `/api/v1/us/**` backend (no mock layer - ruling 2026-11-05).
  */
 
-/** The SIX machine statuses (the dict-1031 chips multi-select; the same enum
- * family the registration surface watches — registration-order-status-dict). */
-const WORKLIST_STATUSES: UsOrderStatus[] = ['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS', 'COMPLETED', 'PRINTED', 'CANCELLED']
-/** The worklist default (拍板 ③ adapted to the 2026-12-01 day-anchor ruling): the
- * reception view — TODAY's 登记时间 range with the 已登记 chip active; the day
- * query IS create_time, the 登记时间 pair owns the shared-date default exactly as
- * the registration band does; the 检查时间 anchor rides EMPTY. Wider scopes ride
- * the chips, the extras toggle and the saved queries. */
-const DEFAULT_STATUS_FILTER: UsOrderStatus[] = ['REGISTERED']
+/** The US report-status bridge (dict 1032 「超声报告状态」 — the diagnostic
+ * surface's 报告状态 label authority, us-report-status-dict seeds V59; the
+ * stored/wire status token stays the backend enum name, the dict supplies the
+ * chip labels/colors). The chips iterate the RESOLVED labels so the dict sort
+ * order owns the chip order; the registration desk keeps ITS dict-1031
+ * order-status vocabulary untouched. */
+const US_REPORT_STATUS_BRIDGE = REPORT_STATUS_BRIDGES[US_REPORT_STATUS_DICT_ID]
+/** The worklist default (拍板 ③ adapted to the 2026-12-01 day-anchor ruling +
+ * the 2026-12-02 report-status vocabulary): the diagnostic entry state —
+ * TODAY's 登记时间 range with the MERGED 待诊断 chip active (its token union
+ * REGISTERED + IN_EXAM covers both not-yet-scanned and scanned-not-reported
+ * orders — the EIS US worklist semantics); the day query IS create_time, the
+ * 登记时间 pair owns the shared-date default exactly as the registration band
+ * does; the 检查时间 anchor rides EMPTY. Wider scopes ride the chips, the
+ * extras toggle and the saved queries. */
+const DEFAULT_STATUS_FILTER: UsOrderStatus[] = [...US_REPORT_STATUS_BRIDGE[0].tokens]
 
 /** The saved-search page key (the 我的查询 shared search-filters API). */
 const PAGE_KEY = 'us/worklist'
@@ -219,7 +229,7 @@ const formatStamp = (value?: string | number | null, fmt = 'HH:mm') => {
   return d.isValid() ? d.format(fmt) : '—'
 }
 
-/** The status pill colors from the DB-configured hue (the dict-1031 tag) through
+/** The status pill colors from the DB-configured hue (the dict tag) through
  * the design-token map — never ad-hoc hex; an unknown/absent tag degrades to the
  * neutral fills. (The registration helper's mirror — D5.) */
 function hueChipColors(hue: string | null | undefined, token: {
@@ -265,11 +275,13 @@ export default function UsWorklistPage() {
   // collapses by default — the restored D2 伸展 (2026-12-01 ruling supersedes the
   // 2026-11-30 always-visible single row)
   const [extrasOpen, setExtrasOpen] = useState(false)
-  // The status labels + colors (dict-1031 through the session resolver): the
-  // state SEEDS with the bridge fallback so the chips render before the wire
+  // The status labels + colors (dict-1032 报告状态 through the session resolver):
+  // the state SEEDS with the bridge fallback so the chips render before the wire
   // lands and survive a dict failure (the registration's display-vocabulary
   // deviation — never blocks, never blanks).
-  const [statusLabels, setStatusLabels] = useState<UsOrderStatusLabel[]>(usOrderStatusFallbackLabels())
+  const [statusLabels, setStatusLabels] = useState<ReportStatusLabel[]>(
+    reportStatusFallbackLabels(US_REPORT_STATUS_DICT_ID),
+  )
   // the dict-driven vocabularies: 性别 1004 (the patient cell's 性别 label) and
   // 患者来源 1023 (the 患者来源 multi-select) — ID-ANCHORED per the
   // dict-lookup-by-id ruling 2026-11-19; a failed fetch degrades to an empty set
@@ -303,20 +315,31 @@ export default function UsWorklistPage() {
   // the status counts (off = explicit opt-out)
   const [autoRefresh, setAutoRefresh] = useState(true)
 
-  // ── the status helpers (the registration chip idiom's mirror) ──────────────
-  const statusHue = (status: UsOrderStatus) =>
-    statusLabels.find((l) => l.status === status)?.hue ?? null
-  const statusLabel = (status: UsOrderStatus) =>
-    statusLabels.find((l) => l.status === status)?.label ?? status
-
-  const toggleStatus = (status: UsOrderStatus) => {
+  // ── the status helpers (the CHIP model — us-report-status-dict D3: the page
+  // state carries the TOKEN union, the chip owns the selection granularity) ──
+  // The token→chip index for ROW rendering: each machine token resolves to its
+  // covering chip (the merged 待诊断 chip answers for BOTH REGISTERED and
+  // IN_EXAM — the row stripe/hue/label read through it).
+  const chipIndex = useMemo(() => reportStatusChipIndex(statusLabels), [statusLabels])
+  // A chip is active iff its WHOLE token set is present (the state is always a
+  // union of whole chip token-sets — the toggle is the only writer).
+  const chipActive = (chip: ReportStatusLabel) =>
+    chip.tokens.length > 0 && chip.tokens.every((item) => filters.status.includes(item))
+  // The per-chip meter: the SUM of the member-token counts (待诊断 = REGISTERED
+  // + IN_EXAM) — the statusCounts endpoint keeps its per-token shape, the
+  // aggregation is frontend-only (the coordination merged-chip contract).
+  const chipCount = (chip: ReportStatusLabel) =>
+    chip.tokens.reduce((sum, item) => sum + (counts?.[item] ?? 0), 0)
+  const toggleChip = (chip: ReportStatusLabel) => {
     setFilters((prev) => ({
       ...prev,
-      status: prev.status.includes(status)
-        ? prev.status.filter((item) => item !== status)
-        : [...prev.status, status],
+      status: chipActive(chip)
+        ? prev.status.filter((item) => !chip.tokens.includes(item))
+        : [...prev.status, ...chip.tokens.filter((item) => !prev.status.includes(item))],
     }))
   }
+  const statusHue = (status: UsOrderStatus) => chipIndex.get(status)?.hue ?? null
+  const statusLabel = (status: UsOrderStatus) => chipIndex.get(status)?.label ?? status
 
   const rowItemsText = (row: UsOrderView) => (row.examItems ?? []).map((item) => item.itemName).join('、')
 
@@ -421,7 +444,7 @@ export default function UsWorklistPage() {
   }
 
   // the wide-table row stripe (us-worklist-style-sync-web 2026-12-01 — the
-  // registration wide idiom's mirror, D7): the dict-1031 hue map + the CANCELLED
+  // registration wide idiom's mirror, D7): the dict-tag hue map + the CANCELLED
   // diagonal hatch (the card stripe grammar; the status chip alone carries the
   // state ink otherwise).
   const rowStripe = (row: UsOrderView) =>
@@ -717,11 +740,11 @@ export default function UsWorklistPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // the status vocabulary (dict 1031, id-anchored): a failed fetch keeps the
-  // bridge fallback meter + one error message (never blocks the page).
+  // the status vocabulary (dict 1032 报告状态, id-anchored): a failed fetch keeps
+  // the bridge fallback meter + one error message (never blocks the page).
   useEffect(() => {
     let alive = true
-    void usOrderStatusLabels()
+    void reportStatusLabels(US_REPORT_STATUS_DICT_ID)
       .then((labels) => {
         if (alive) setStatusLabels(labels)
       })
@@ -836,34 +859,36 @@ export default function UsWorklistPage() {
     }
   }
 
-  // the chips render: the six machine statuses with the multi-select toggle +
-  // the meter counts (the registration chipsRow idiom's mirror).
+  // the chips render: the FIVE report-status chips (dict-1032, the resolved
+  // labels in dict sort order) with the multi-select toggle + the per-chip
+  // meter sums (待诊断 = the merged chip's member-token count sum — the
+  // coordination merged-chip contract).
   const chipsRow = (
     <span
       role="group"
       aria-label="状态筛选"
       style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1, minWidth: 0 }}
     >
-      {WORKLIST_STATUSES.map((status) => {
-        const active = filters.status.includes(status)
-        const hue = statusHue(status)
-        const label = statusLabel(status)
+      {statusLabels.map((chip) => {
+        const active = chipActive(chip)
+        const hue = chip.hue
+        const label = chip.label
         return (
           <span
-            key={status}
+            key={chip.code}
             role="button"
             aria-pressed={active}
             data-status-hue={hue}
-            aria-label={`${label} ${counts?.[status] ?? 0}`}
+            aria-label={`${label} ${chipCount(chip)}`}
             style={{ ...schipStyle(active, hue) }}
-            onClick={() => toggleStatus(status)}
+            onClick={() => toggleChip(chip)}
           >
             <span aria-hidden style={{ ...chipCheckStyle(active, hue) }}>
               {active && <CheckOutlined />}
             </span>
             {label}
             <span style={{ fontFamily: 'monospace', fontSize: 13, paddingLeft: 1 }}>
-              {counts?.[status] ?? 0}
+              {chipCount(chip)}
             </span>
           </span>
         )
@@ -891,7 +916,7 @@ export default function UsWorklistPage() {
           display: 'flex', flexDirection: 'column',
         }}
       >
-        {/* the tinted rail head: the dict-1031 status chips (the multi-select
+        {/* the tinted rail head: the dict-1032 report-status chips (the multi-select
             IN-filter + the /orders/status-counts meter) with the auto-refresh
             switch riding right (the registration wide railHead idiom; the switch
             defaults ON — the board stays live without a flip) */}

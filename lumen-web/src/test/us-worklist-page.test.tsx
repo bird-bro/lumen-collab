@@ -13,13 +13,16 @@ import { themeConfig } from '@/theme'
 
 /**
  * US 诊断页 (us-worklist-web tasks 3.1-3.2; spec delta `web-us-station` §
- * Worklist Page — the FOUR scenarios, the 2026-12-01 band-grammar revision): the
- * page opens on the TODAY 登记时间 range (the day query IS create-time) with the
- * 已登记 chip active, the dict-1031 six-status chips filter the list through the
- * IN-set, the band mirrors the registration grid (default six fields + the
- * 更多条件 extras), and the row's 诊断 icon action navigates to the workbench
- * placeholder route — no list mutation, no lock change. The api seam is mocked -
- * no page data flows through a mock at runtime (ruling 2026-11-05).
+ * Worklist Page — the FOUR scenarios, the 2026-12-01 band-grammar revision, the
+ * 2026-12-02 report-status vocabulary): the page opens on the TODAY 登记时间
+ * range (the day query IS create-time) with the merged 待诊断 chip active (the
+ * token union REGISTERED + IN_EXAM), the dict-1032 five report-status chips
+ * filter the list through the IN-set (each chip expands to its token set; the
+ * meter aggregates per-chip), the band mirrors the registration grid (default
+ * six fields + the 更多条件 extras), and the row's 诊断 icon action navigates to
+ * the workbench placeholder route — no list mutation, no lock change. The api
+ * seam is mocked - no page data flows through a mock at runtime (ruling
+ * 2026-11-05).
  */
 vi.mock('@/api/us-orders')
 vi.mock('@/api/search-filters')
@@ -70,8 +73,8 @@ function pageFixture(records: UsOrderView[]) {
 
 const ZERO_COUNTS: Record<UsOrderStatus, number> = {
   REGISTERED: 0,
-  IN_EXAM: 0,
-  IN_DIAGNOSIS: 0,
+  IN_EXAM: 3,
+  IN_DIAGNOSIS: 1,
   COMPLETED: 0,
   PRINTED: 0,
   CANCELLED: 0,
@@ -126,12 +129,14 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({
       ...ZERO_COUNTS,
       REGISTERED: 2,
+      IN_EXAM: 3,
       IN_DIAGNOSIS: 1,
     })
     // the saved-search seam: the 我的查询 list answers empty (per-test overrides)
     vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([])
-    // the dict transport stub: 1004 性别 / 1023 患者来源 / 1031 登记单状态 (the
-    // dict-1031 id-anchored lookup rides the real dict-items resolver)
+    // the dict transport stub: 1004 性别 / 1023 患者来源 / 1032 超声报告状态 (the
+    // dict-1032 id-anchored lookup rides the real dict-items resolver — the V59
+    // seed rows with their tags; the page consumes the REPORT vocabulary now)
     vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
       if (catalId === 1004) {
         return [
@@ -148,14 +153,13 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
           { code: 4, value: '体检' },
         ]
       }
-      if (catalId === 1031) {
+      if (catalId === 1032) {
         return [
-          { code: 103101, value: '已登记', tag: 'blue' },
-          { code: 103102, value: '检查中', tag: 'amber' },
-          { code: 103103, value: '诊断中', tag: 'amber' },
-          { code: 103104, value: '已完成', tag: 'green' },
-          { code: 103105, value: '已打印', tag: 'green' },
-          { code: 103106, value: '已取消', tag: 'gray' },
+          { code: 103201, value: '待诊断', tag: 'blue' },
+          { code: 103202, value: '诊断中', tag: 'amber' },
+          { code: 103203, value: '已诊断', tag: 'green' },
+          { code: 103204, value: '已打印', tag: 'green' },
+          { code: 103205, value: '已取消', tag: 'gray' },
         ]
       }
       return []
@@ -163,22 +167,24 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
   })
 
   // Scenario: Worklist opens on today's pending queue
-  it('opens on the TODAY 登记时间 range with the 已登记 chip active, the six-field band, and the two-line patient rows', async () => {
+  it('opens on the TODAY 登记时间 range with the 待诊断 chip active, the six-field band, and the two-line patient rows', async () => {
     renderPage()
     expect(await screen.findByText('张三')).toBeInTheDocument()
     // the default query = the 登记时间 pair bounded to today (the day query IS
-    // create-time) + status REGISTERED; the 检查时间 anchor rides EMPTY
+    // create-time) + the MERGED 待诊断 chip's token union (REGISTERED + IN_EXAM
+    // — the report has not started under either); the 检查时间 anchor rides EMPTY
     const call = vi.mocked(usOrdersApi.pageOrders).mock.calls[0]?.[0]
-    expect(call?.status).toEqual(['REGISTERED'])
+    expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM'])
     expect(call?.createTimeStart).toBe(TODAY_START())
     expect(call?.createTimeEnd).toBe(TODAY_END())
     expect(call?.applyTimeStart).toBe('')
     expect(call?.applyTimeEnd).toBe('')
     // the chips meter rides /orders/status-counts with the same scope
     expect(usOrdersApi.statusCounts).toHaveBeenCalled()
-    // the 已登记 chip is the ONLY active chip; the others sit inactive
-    expect(await screen.findByRole('button', { name: '已登记 2' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: '检查中 0' })).toHaveAttribute('aria-pressed', 'false')
+    // the 待诊断 chip is the ONLY active chip; its meter count is the SUM of the
+    // member tokens (REGISTERED 2 + IN_EXAM 3 = 5, the per-chip aggregation)
+    expect(await screen.findByRole('button', { name: '待诊断 5' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: '诊断中 1' })).toHaveAttribute('aria-pressed', 'false')
     // the band's default six fields + the action cluster render (the registration
     // band's vocabulary — 患者来源/登记时间, NOT 来源/影像号; a RangePicker's
     // aria-label rides BOTH its start/end inputs — query all)
@@ -218,25 +224,45 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
   })
 
   // Scenario: Status chips filter the list
-  it('renders the SIX dict-1031 chips with the status-counts meter; toggling 诊断中 refetches with the status IN-set', async () => {
+  it('renders the FIVE dict-1032 report chips with the aggregated meter; toggling 诊断中 refetches with the token union', async () => {
     renderPage()
     await screen.findByText('张三')
-    // the six machine statuses, each with its /orders/status-counts count
-    await screen.findByRole('button', { name: '已登记 2' })
-    expect(screen.getByRole('button', { name: '检查中 0' })).toBeInTheDocument()
+    // the five report statuses, each with its per-chip meter sum (待诊断 = the
+    // merged chip: REGISTERED 2 + IN_EXAM 3 = 5)
+    await screen.findByRole('button', { name: '待诊断 5' })
     expect(screen.getByRole('button', { name: '诊断中 1' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '已完成 0' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '已诊断 0' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '已打印 0' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '已取消 0' })).toBeInTheDocument()
-    // the multi-select toggle ADDS 诊断中 onto the default 已登记 → the status IN-filter
+    // the multi-select toggle ADDS 诊断中 onto the default 待诊断 → the status
+    // IN-filter carries the UNION of the active chips' token sets
     fireEvent.click(screen.getByRole('button', { name: '诊断中 1' }))
     await waitFor(() => {
       const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
-      expect(call?.status).toEqual(['REGISTERED', 'IN_DIAGNOSIS'])
+      expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS'])
     })
     // the meter re-runs with the current query scope
     await waitFor(() => {
       expect(vi.mocked(usOrdersApi.statusCounts).mock.calls.length).toBeGreaterThan(1)
+    })
+  })
+
+  // the merged-chip toggle granularity: clicking 待诊断 OFF drops BOTH its tokens
+  // (a chip toggles its whole token set — the chip, not the member token, is the
+  // selection unit)
+  it('toggling the merged 待诊断 chip off drops BOTH member tokens from the filter', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    fireEvent.click(screen.getByRole('button', { name: '待诊断 5' }))
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.status).toEqual([])
+    })
+    // toggling it back ON restores the whole token set
+    fireEvent.click(screen.getByRole('button', { name: '待诊断 5' }))
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM'])
     })
   })
 
@@ -326,8 +352,9 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     expect(call?.createTimeEnd).toBe(TODAY_END())
     expect(call?.applyTimeStart).toBe('')
     expect(call?.applyTimeEnd).toBe('')
-    // the chips own the status filter — the default state rides unchanged
-    expect(call?.status).toEqual(['REGISTERED'])
+    // the chips own the status filter — the default state rides unchanged (the
+    // merged 待诊断 chip's token union)
+    expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM'])
   })
 
   it('renders NO dead verbs and no removed field: 打印/解锁/呼叫/列设置/影像号 never appear', async () => {
@@ -373,7 +400,7 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     )
     renderPage()
     await screen.findByText('张三')
-    // the live row rides the dict-1031 hue (已登记 = blue) via the row attribute
+    // the live row rides the dict-1032 hue (待诊断 = blue) via the row attribute
     const regRow = screen.getByText('张三').closest('tr') as HTMLElement
     expect(regRow.getAttribute('data-stripe')).toBe('blue')
     // the first cell carries the 6px stripe bar (the 2026-12-02 registration mirror)

@@ -238,3 +238,160 @@ export async function usOrderStatusLabels(): Promise<UsOrderStatusLabel[]> {
   }
   return resolved;
 }
+
+/**
+ * The per-modality report-status catalog ids (报告状态 - us-report-status-dict
+ * seeds V59; user ruling 2026-12-02 with the ids assigned). ID-ANCHORED per the
+ * dict-lookup-by-id ruling. LABEL-ONLY vocabulary: the stored/wire status token
+ * stays the backend enum name; the catalog is the diagnostic surface's chip
+ * label/color authority. 1032 超声报告状态 is the LIVE /us/worklist vocabulary;
+ * 1033 内镜 / 1034 放射 seed the two-level audit chain (RCP RayReportStatusEnum
+ * shape, 含已拒绝) whose audit rows are DORMANT until the report-audit workflow
+ * lands - no page consumes those two catalogs yet.
+ */
+export const US_REPORT_STATUS_DICT_ID = 1032;
+export const ENDO_REPORT_STATUS_DICT_ID = 1033;
+export const RADIOLOGY_REPORT_STATUS_DICT_ID = 1034;
+
+/**
+ * One report-status chip: the bridge code (catalId*100 + seq - the 103101 anchor
+ * family), the fallback label rendered when the dict item is missing/disabled or
+ * the fetch failed, and the machine tokens the chip COVERS. The MERGED chip
+ * 待诊断 owns {REGISTERED, IN_EXAM} (the report has not started under either -
+ * the EIS US worklist semantics, coordination
+ * us-report-status-dict.md); every other chip is 1:1, and a DORMANT row (no
+ * producing kernel machine state yet - the audit chain) carries an EMPTY token
+ * set so it can never be toggled or matched.
+ */
+export interface ReportStatusChip {
+  code: number;
+  fallback: string;
+  tokens: UsOrderStatus[];
+}
+
+/**
+ * The catalog-id ↔ chips bridge (the recorded cross-stack contract in
+ * openspec/coordination/us-report-status-dict.md). The chip order = the seed
+ * `sort` order. 1033/1034's machine-backed rows: x01 REGISTERED / x02
+ * IN_DIAGNOSIS / x07 PRINTED; their audit-chain rows ride empty token sets
+ * until the report-audit workflow activates them.
+ */
+export const REPORT_STATUS_BRIDGES: Record<number, ReportStatusChip[]> = {
+  [US_REPORT_STATUS_DICT_ID]: [
+    { code: 103201, fallback: '待诊断', tokens: ['REGISTERED', 'IN_EXAM'] },
+    { code: 103202, fallback: '诊断中', tokens: ['IN_DIAGNOSIS'] },
+    { code: 103203, fallback: '已诊断', tokens: ['COMPLETED'] },
+    { code: 103204, fallback: '已打印', tokens: ['PRINTED'] },
+    { code: 103205, fallback: '已取消', tokens: ['CANCELLED'] },
+  ],
+  [ENDO_REPORT_STATUS_DICT_ID]: [
+    { code: 103301, fallback: '待诊断', tokens: ['REGISTERED'] },
+    { code: 103302, fallback: '诊断中', tokens: ['IN_DIAGNOSIS'] },
+    { code: 103303, fallback: '待初审', tokens: [] },
+    { code: 103304, fallback: '待终审', tokens: [] },
+    { code: 103305, fallback: '审核中', tokens: [] },
+    { code: 103306, fallback: '已审核', tokens: [] },
+    { code: 103307, fallback: '已打印', tokens: ['PRINTED'] },
+    { code: 103308, fallback: '已拒绝', tokens: [] },
+  ],
+  [RADIOLOGY_REPORT_STATUS_DICT_ID]: [
+    { code: 103401, fallback: '待诊断', tokens: ['REGISTERED'] },
+    { code: 103402, fallback: '诊断中', tokens: ['IN_DIAGNOSIS'] },
+    { code: 103403, fallback: '待初审', tokens: [] },
+    { code: 103404, fallback: '待终审', tokens: [] },
+    { code: 103405, fallback: '审核中', tokens: [] },
+    { code: 103406, fallback: '已审核', tokens: [] },
+    { code: 103407, fallback: '已打印', tokens: ['PRINTED'] },
+    { code: 103408, fallback: '已拒绝', tokens: [] },
+  ],
+};
+
+/** One resolved report-status chip row: the bridge code, the rendered label,
+ * the DB-configured color token and the covered machine tokens. */
+export interface ReportStatusLabel {
+  code: number;
+  label: string;
+  /** The dict-`tag` color token as configured in 字典管理. Null = no tag /
+   * bridge fallback. */
+  hue: string | null;
+  /** True when the label came off the wire (dict value); false = fallback. */
+  fromDict: boolean;
+  tokens: UsOrderStatus[];
+}
+
+/**
+ * The chips in bridge-code order with their FALLBACK labels - the diagnostic
+ * meter's degradation floor (never blocks, never blanks). Unknown catalog ids
+ * degrade to the empty list (the D2 never-break-a-page stance).
+ */
+export function reportStatusFallbackLabels(catalogId: number): ReportStatusLabel[] {
+  const chips = REPORT_STATUS_BRIDGES[catalogId] ?? [];
+  return chips.map((chip) => ({
+    code: chip.code,
+    label: chip.fallback,
+    hue: null,
+    fromDict: false,
+    tokens: [...chip.tokens],
+  }));
+}
+
+/**
+ * The report-status chips resolved through the id-anchored lookup
+ * (session-cached by `dictItemsById`): chips whose dict items are enabled
+ * render the dict `value` IN DICT ORDER (the chip order follows the seed
+ * sort), any chip whose item is missing/disabled falls back to the bridge
+ * label appended in code order, and the catalog's chips ALWAYS render (the
+ * meter is never blank). Throws when the dict fetch fails - the PAGE owns the
+ * one error message + the fallback degradation (this resolver never swallows:
+ * a swallowed failure would silently mask the backend, ruling 2026-11-05).
+ */
+export async function reportStatusLabels(catalogId: number): Promise<ReportStatusLabel[]> {
+  const chips = REPORT_STATUS_BRIDGES[catalogId] ?? [];
+  const items = await dictItemsById(catalogId);
+  const codeToChip = new Map(chips.map((chip) => [chip.code, chip]));
+  const resolved: ReportStatusLabel[] = [];
+  const seen = new Set<number>();
+  for (const item of items) {
+    const chip = item.code != null ? codeToChip.get(item.code) : undefined;
+    if (!chip) continue;
+    seen.add(chip.code);
+    resolved.push({
+      code: chip.code,
+      label: item.value ?? chip.fallback,
+      hue: item.tag || null,
+      fromDict: item.value != null,
+      tokens: [...chip.tokens],
+    });
+  }
+  // the uncovered chips ride the bridge floor, in code order after the dict block
+  for (const chip of chips) {
+    if (!seen.has(chip.code)) {
+      resolved.push({
+        code: chip.code,
+        label: chip.fallback,
+        hue: null,
+        fromDict: false,
+        tokens: [...chip.tokens],
+      });
+    }
+  }
+  return resolved;
+}
+
+/**
+ * The machine-token → chip index for row rendering: each machine token resolves
+ * to the FIRST chip covering it (the merged chip answers for BOTH its tokens).
+ * Tokens no live chip covers (the dormant audit rows' absence) are simply
+ * absent - the caller renders the raw token (never a blank cell).
+ */
+export function reportStatusChipIndex(
+  labels: ReportStatusLabel[],
+): Map<UsOrderStatus, ReportStatusLabel> {
+  const index = new Map<UsOrderStatus, ReportStatusLabel>();
+  for (const label of labels) {
+    for (const token of label.tokens) {
+      if (!index.has(token)) index.set(token, label);
+    }
+  }
+  return index;
+}
