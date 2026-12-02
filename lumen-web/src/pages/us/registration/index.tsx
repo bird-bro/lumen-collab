@@ -20,7 +20,10 @@ import {
   message,
   theme,
 } from 'antd'
-import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, EnvironmentOutlined, HolderOutlined, IdcardOutlined, LeftOutlined, LockOutlined, PlusOutlined, ReloadOutlined, RightOutlined, SaveOutlined, SearchOutlined, SettingOutlined, StarOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
+import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, EnvironmentOutlined, HolderOutlined, LeftOutlined, LockOutlined, PlusOutlined, ReloadOutlined, RightOutlined, SaveOutlined, SearchOutlined, SettingOutlined, StarOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
+// @remixicon/react = the missing-glyph backup (antd-icons-primary ruling): the
+// medical-imaging scan glyph the antd set lacks.
+import { RiBodyScanLine } from '@remixicon/react'
 import dayjs, { Dayjs } from 'dayjs'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -111,22 +114,63 @@ const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
  *  cells render FROM this list, so batch 3's drag reorder slots straight in. The
  *  landed 急诊/孕检 columns are retired (急诊 rides the patient cell's line 2 after
  *  the source; 孕检 rides the items cell's cyan suffix). The order follows the EIS
- *  layout and every data column carries a min-width (D8) so the narrow viewport
- *  scrolls HORIZONTALLY instead of squeezing; 检查项目 narrows via the cell cap
- *  (max-width + ellipsis) instead. 患者 pins first (never hidden — no guard) and
- *  the ops column pins last (sticky right — never in this list). */
+ *  layout and every data column carries a FIXED comfortable width
+ *  (us-wide-table-fixed-widths-web, user ruling 2026-12-01: width+minWidth TOGETHER —
+ *  the columns never compress to fit; when their sum exceeds the viewport the table
+ *  overflows and the horizontal scrollbar is the release valve — MORE FIELDS ARE
+ *  COMING). 检查项目/检查室/临床诊断 still cap pathological content via the cell
+ *  ellipsis (title rides along). 患者 pins first (never hidden — no guard) at the
+ *  FIXED 180 (2026-12-01 ruling: the RCP pinned-info column, never squeezed by
+ *  sibling content nor stretched by spare space) and the ops column pins last
+ *  (sticky right — never in this list). */
 const WIDE_COLUMNS: { key: string; label: string; head?: React.CSSProperties }[] = [
-  { key: 'patient', label: '患者', head: { minWidth: 150 } },
-  { key: 'items', label: '检查项目', head: { minWidth: 120 } },
-  { key: 'examRoom', label: '检查室', head: { minWidth: 90 } },
-  { key: 'status', label: '状态', head: { minWidth: 78 } },
-  { key: 'accessionNo', label: '检查号', head: { minWidth: 110 } },
-  { key: 'registrar', label: '检查医生', head: { minWidth: 90 } },
-  { key: 'examTime', label: '检查时间', head: { minWidth: 118 } },
-  { key: 'reportDoc', label: '报告医生', head: { minWidth: 70 } },
-  { key: 'reportTime', label: '报告时间', head: { minWidth: 70 } },
-  { key: 'createTime', label: '创建时间', head: { minWidth: 90 } },
-  { key: 'note', label: '临床诊断', head: { minWidth: 120 } },
+  // the column order (user ruling 2026-12-01, through the 2026-12-02 asks):
+  // 影像号 rides right after 状态, the state block (登记时间/检查室) follows,
+  // then the exam chronology 检查号 → 检查时间 → 检查项目 → 就诊卡号/住院号 →
+  // 检查医生, the report pair (报告时间 THEN 报告医生), 临床诊断, and the apply
+  // trio closes REVERSED (申请时间→申请医生→申请科室 — the trailing 申请科室
+  // ends the row). Stored column permutations survive: the {order, hidden}
+  // prefs are keyed, not positional.
+  // the 2026-12-02 width pass (user ask: 时间列别折行、每列都可以增大一些): the
+  // theme renders 16px text — the mono stamps need ~154px content alone, so the
+  // time family takes 175+ and EVERY column rides up with it (the fixed-layout
+  // lock keeps them exact; the horizontal scrollbar stays the release valve).
+  { key: 'patient', label: '患者', head: { width: 220, minWidth: 220 } },
+  { key: 'status', label: '状态', head: { width: 110, minWidth: 110 } },
+  // 影像号 (patId — the card's 影像号 grammar; 2026-12-02 third pass: right
+  // after 状态, where the modality-relevant number pairs with the state).
+  { key: 'patId', label: '影像号', head: { width: 160, minWidth: 160 } },
+  { key: 'createTime', label: '登记时间', head: { width: 175, minWidth: 175 } },
+  { key: 'examRoom', label: '检查室', head: { width: 130, minWidth: 130 } },
+  { key: 'accessionNo', label: '检查号', head: { width: 160, minWidth: 160 } },
+  // 检查时间 (2026-12-02 ask: right after 检查号 — the exam chronology reads
+  // room → number → time).
+  { key: 'examTime', label: '检查时间', head: { width: 175, minWidth: 175 } },
+  // 检查项目 (2026-12-02 user ask: 列宽要大一点 — 220 → 280): the item lists
+  // read wider and the hover tooltip carries the pathological overflow.
+  { key: 'items', label: '检查项目', head: { width: 280, minWidth: 280 } },
+  // the merged number column (2026-12-02 third pass: right after 检查项目): the
+  // snapshot's 就诊卡号/住院号/床位号 fold into ONE two-line column (header
+  // 就诊卡号/住院号; cell line 1 = cardNo mono, line 2 = admissionNumber/bed
+  // with the 床 suffix in the PATIENT line-2 grammar — 16px tertiary, not mono;
+  // an absent line renders nothing — the no-em-dash-filler ruling) at the FIXED
+  // 200 (2026-12-02 follow-up: 240 → 220 → 200). The key stays cardNo so a
+  // stored column permutation migrates free: the stale
+  // admissionNumber/bedNumber keys filter out of normalizeOrder and cardNo
+  // keeps its slot.
+  { key: 'cardNo', label: '就诊卡号/住院号', head: { width: 200, minWidth: 200 } },
+  { key: 'registrar', label: '检查医生', head: { width: 120, minWidth: 120 } },
+  // the report pair + 临床诊断 (2026-12-02 order ruling: 报告时间 precedes 报告
+  // 医生; the pair holds its CONSTANT placeholder cells until the report
+  // workflow proposal lands their source).
+  { key: 'reportTime', label: '报告时间', head: { width: 175, minWidth: 175 } },
+  { key: 'reportDoc', label: '报告医生', head: { width: 120, minWidth: 120 } },
+  { key: 'note', label: '临床诊断', head: { width: 190, minWidth: 190 } },
+  // the HIS apply trio (user ask 2026-12-01; us-apply-info wire fields) closes
+  // the row REVERSED (2026-12-02 order ruling: 申请时间→申请医生→申请科室).
+  { key: 'applyTime', label: '申请时间', head: { width: 200, minWidth: 200 } },
+  { key: 'applyDoctor', label: '申请医生', head: { width: 110, minWidth: 110 } },
+  { key: 'applyDept', label: '申请科室', head: { width: 130, minWidth: 130 } },
 ]
 
 /** The exact elapsed years/months/days between two dates (us-registration-birthdate-web
@@ -267,7 +311,15 @@ interface WorkbenchFilters {
 }
 
 const PAGE_KEY = 'us-registration'
-const COLUMNS_KEY = 'us-registration.columns'
+// v2 (2026-12-02): the default column order was re-ruled twice in one day (the
+// number merge + the 影像号/检查项目 passes) — v1 records under
+// 'us-registration.columns' carry slots remembered from the RETIRED order, and a
+// remembered slot masks the new default (the user saw the moved column stay put).
+// The key bump degrades those stale dev artifacts to the defaults — the re-ruled
+// order shows on plain refresh, no manual 重置. Convention: bump per dev-stage
+// default-order re-rule; keep the key stable across releases (real users'
+// arrangements survive upgrades).
+const COLUMNS_KEY = 'us-registration.columns.v2'
 const SAVED_FILTER_KEYS = [
   'accessionNo',
   'patientName',
@@ -419,7 +471,10 @@ export default function UsRegistrationPage() {
   const [loading, setLoading] = useState(false)
   const [counts, setCounts] = useState<Record<UsOrderStatus, number> | null>(null)
   const [activeDate, setActiveDate] = useState(dayjs())
-  const [autoRefresh, setAutoRefresh] = useState(false)
+  // the auto-refresh defaults ON (user pick 2026-12-01): the registration desk's
+  // board should stay live without anyone remembering to flip the switch — the
+  // 30s interval re-runs the current page + the status counts (off = explicit opt-out)
+  const [autoRefresh, setAutoRefresh] = useState(true)
   // the card items-line expand state (user ruling 2026-11-26): ONE line by default,
   // the chevron expands to the full list on CLICK — no hover tooltips (they jitter)
   const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({})
@@ -1529,6 +1584,25 @@ export default function UsRegistrationPage() {
     </span>
   )
 
+  // the wide status chip (user pick 2026-12-01, RCP StatusWrap/status-tag
+  // reference): the RCP pill grammar — roomy side padding, line-height 1,
+  // weight 400 — carrying the SAME dict-hue tint pair (design tokens, never
+  // ad-hoc hex). The font size stays the cell's own (user follow-up same day:
+  // 状态的字体大小不要改变). The card rail keeps its tight chip.
+  const wideStatusChip = (row: UsOrderView) => (
+    <span
+      data-status-hue={statusHue(row.status)}
+      style={{
+        display: 'inline-block', padding: '3px 10px',
+        lineHeight: 1, borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 400,
+        textAlign: 'center',
+        ...hueChipColors(statusHue(row.status), token),
+      }}
+    >
+      {statusLabel(row.status)}
+    </span>
+  )
+
   const railRowActions = (row: UsOrderView, onEdit: (row: UsOrderView) => void) => (
     <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
       {/* the 修改 entry (us-order-edit-web): REGISTERED only (the status gate —
@@ -1548,15 +1622,18 @@ export default function UsRegistrationPage() {
       )}
       {/* us-prereg-as-registered: NO 登记 action — 预登记 rows enter 已登记 at creation
           (预约=预登记, user ruling 2026-11-24); the only row action is 取消. The verb
-          rides the shared ConsoleAction chrome (the ops-column invariant: the glyph +
-          Tooltip, never the emoji literal); the GLYPH is the cancel ×-circle, NOT the
-          trash — a cancel is a state transition, not a deletion (user ruling
-          2026-11-26). */}
+          rides the shared ConsoleAction chrome (the glyph, never the emoji literal);
+          the cancel rides the NEUTRAL glyph tone (user pick 2026-12-01 — the red
+          ×-circle competed with the clinical-alarm semantics; the prototype's `.ract`
+          rests gray) and KEEPS the hover tooltip (follow-up same day — its confirm
+          is a modal, not the trigger-anchored popover the danger verbs must dodge);
+          the GLYPH is the cancel ×-circle, NOT the trash — a cancel is a state
+          transition, not a deletion (user ruling 2026-11-26). */}
       {LIVE_STATES.includes(row.status) && hasPerm('us:order:cancel') && (
         <ConsoleAction
           label="取消登记"
           icon="cancel"
-          danger
+          neutral
           onClick={() => {
             setCancelTarget(row)
             setCancelReason('')
@@ -1567,81 +1644,134 @@ export default function UsRegistrationPage() {
     </div>
   )
 
-  // The emergency chip (user pick 2026-11-30, unified RED across surfaces): the
-  // compact card's time-band cluster AND the wide table's patient line 2 render
-  // this one const — the red family matches the live-emergency frame; the bare
-  // bold glyph (round 1 trial) and the amber emgTag are both retired.
-  const emgChip = (
-    <Tooltip title="急诊">
-      <span role="img" aria-label="急诊" style={{ flex: 'none', padding: '0 6px', lineHeight: '20px', borderRadius: 3, background: token.colorErrorBg, color: token.colorError, fontWeight: 600, fontSize: 14 }}>
-        急
+  // the patient-source tag (user pick 2026-12-01 — "和 RCP 项目一样", the RCP
+  // UserInfoColumn `.common-tag` port): an OUTLINED tag — colored text with the
+  // matching currentcolor border, transparent fill. Font does NOT shrink to
+  // RCP's 12px small (follow-up same day: "来源字体不要变小") — the optional
+  // size keeps each surface's own scale (card ids line 16px, wide patient cell
+  // 16px). Box follow-up same day ("边框压到文字"): the 20px box cramped the 16px
+  // glyphs against the border — the fix sizes the BOX, never the font (the
+  // standing ruling): height 24 + 8px side padding + 48px floor. Hue follow-ups
+  // ("橘色不太合适" then "太丑了"): the RCP hues retire for a LOW-SATURATION
+  // cool trio — 门诊 sage #7aa393, 住院 misty blue #809dc4, 体检 mauve #a290bd;
+  // 急诊 keeps the alarm token red (the only loud tag by design). Unmapped
+  // sources fall back to plain tertiary text.
+  const SOURCE_TAG_HUE: Record<string, string> = {
+    门诊: '#7aa393',
+    住院: '#809dc4',
+    体检: '#a290bd',
+    急诊: token.colorError,
+  }
+  const sourceTag = (source: string | null | undefined, size?: number) => {
+    if (!source) return null
+    const hue = SOURCE_TAG_HUE[source]
+    if (!hue) return <span style={{ color: token.colorTextTertiary }}>{source}</span>
+    return (
+      <span
+        style={{
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          flex: 'none', minWidth: 48, height: 24, padding: '0 8px',
+          lineHeight: '24px', ...(size ? { fontSize: size } : {}),
+          color: hue, border: `1px solid ${hue}`, borderRadius: 4,
+        }}
+      >
+        {source}
       </span>
-    </Tooltip>
-  )
-  // the visit source renders as PLAIN tertiary text (user ruling 2026-11-26: no
-  // background chip) — the fill stays reserved for the status chip. The optional
-  // size pins the card-head instance to the gender·age 16px (user ruling: source
-  // matches the age size); the wide table keeps the inherited 14px.
-  const sourceTag = (source: string | null | undefined, size?: number) =>
-    source ? <span style={{ color: token.colorTextTertiary, ...(size ? { fontSize: size } : {}) }}>{source}</span> : null
+    )
+  }
 
   // ── the wide-branch helpers (us-registration-wide-web batch 2, D3/D7) ─────
 
   // the row stripe (D7): the card's stripe derivation DUPLICATED for the wide
   // branch (the compact branch stays frozen — the small pure logic is repeated,
   // not lifted into a shared edit of the frozen code): the dict-1031 hue map +
-  // the CANCELLED diagonal hatch.
+  // the CANCELLED diagonal hatch + the PRE_REGISTERED gray dash (card stripe
+  // parity, user pick 2026-12-01 — the wide rows scan like the cards).
   const rowStripe = (row: UsOrderView) =>
     row.status === 'CANCELLED'
       ? `repeating-linear-gradient(45deg, ${token.colorTextQuaternary} 0 3px, transparent 3px 6px)`
-      : ({ blue: token.colorPrimary, green: token.colorSuccess, amber: token.colorWarning, red: token.colorError } as Record<string, string>)[statusHue(row.status) ?? ''] ?? 'transparent'
+      : row.registrationType === 'PRE_REGISTERED'
+        ? `repeating-linear-gradient(180deg, ${token.colorTextQuaternary} 0 6px, transparent 6px 10px)`
+        : ({ blue: token.colorPrimary, green: token.colorSuccess, amber: token.colorWarning, red: token.colorError } as Record<string, string>)[statusHue(row.status) ?? ''] ?? 'transparent'
 
   // the per-key cell base style (D3 + the batch-7 columns): the landed cell
   // styles keyed by column
   const wideCellStyle = (key: string): React.CSSProperties => {
     switch (key) {
       case 'items':
-      case 'examRoom':
-      case 'createTime':
       case 'registrar':
       case 'reportDoc':
       case 'reportTime':
         return { ...tdStyle, color: token.colorTextSecondary }
-      case 'accessionNo':
+      // the centered stamp family (2026-12-02 asks: 影像号/检查号/申请时间居中,
+      // then the 统一 mono unification, then the 全部换默认 trial — the WHOLE
+      // stamp family reads the DEFAULT font at the user's call; the mono ledger
+      // grammar may return on their verdict): center + nowrap; headers center
+      // since 2026-11-30.
+      case 'examRoom':
       case 'examTime':
-        return { ...tdStyle, fontFamily: 'monospace', color: token.colorTextSecondary }
+      case 'createTime':
+      case 'accessionNo':
+      case 'patId':
+      case 'applyTime':
+        return { ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap', color: token.colorTextSecondary }
+      case 'status':
+        return { ...tdStyle, textAlign: 'center' }
+      // the merged number column: the td keeps the nowrap secondary-ink family;
+      // line 2 reads the PATIENT line-2 grammar (2026-12-02 user ask: 字体颜色
+      // 参考患者列 — 16px tertiary); both lines read the default font since the
+      // 全部换默认 trial (2026-12-02)
+      case 'cardNo':
+        return { ...tdStyle, whiteSpace: 'nowrap', color: token.colorTextSecondary }
+      case 'applyDept':
+      case 'applyDoctor':
+        return { ...tdStyle, color: token.colorTextSecondary }
       case 'note':
-        return { ...tdStyle, color: token.colorTextTertiary, maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+        // the cap rides the column width up (us-wide-table-fixed-widths-web) —
+        // the ellipsis clips only the pathological diagnosis, never the viewport
+        return { ...tdStyle, color: token.colorTextTertiary, maxWidth: 172, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
       default:
         return tdStyle
     }
   }
 
-  // the per-key cell content (D3): the two-line patient cell, the pregnancy
-  // suffix on the items cell, the anchor vs audit time columns
+  // the per-key cell content (D3): the two-line patient cell (identity line 2
+  // ends with the pregnancy suffix), the capped items cell, the anchor vs audit
+  // time columns
   const wideCellContent = (row: UsOrderView, key: string): ReactNode => {
     const snap = row.patientSnapshot
     switch (key) {
       case 'patient': {
-        // line 1 = 姓名 + 性别·年龄 (the card's genderAge derivation pattern);
-        // a 占位 snapshot (name null) renders the dimmed 无名氏 + the dashed tag.
-        // NO visit source, NO patId here — they moved to line 2.
+        // the RCP UserInfoColumn shape (user ruling 2026-12-01): line 1 = 姓名
+        // ALONE at the narrow card's name scale (20px / weight 500 / ellipsis —
+        // the full name rides the title); line 2 = 来源 tag + 性别·年龄 at the
+        // card's 16px identity scale, THEN the pregnancy suffix after the age
+        // (follow-up same day: 孕期 belongs to the identity line — the card
+        // head's suffix grammar, 16px cyan; the items-cell suffix retires).
+        // The cardNo/patId slots retire from the wide cell with the ruling (the
+        // card's ids line stays the number home). A 占位 snapshot (name null)
+        // renders the dimmed 无名氏 + the dashed tag. The emergency mark rides
+        // line 1 AFTER the name — the card's red-suffix grammar at the 16px
+        // identity scale (2026-12-01 follow-up: BOTH 急 marks read 16px), NOT
+        // the retired line-2 chip; the 8px lead (the card's after-name spacing)
+        // keeps it off the name.
         const genderAge = [
           snap?.gender != null ? resolveDictLabel(genderItems, snap.gender) : '',
           snap?.age ?? '',
         ].filter(Boolean).join(' · ')
+        const pregnancy = rowPregnancy(row)
         const placeholder = snap?.name == null
-        const line2 = (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, fontFamily: 'monospace', marginTop: 2 }}>
-            {snap?.cardNo ? <span>{snap.cardNo}</span> : null}
-            {sourceTag(snap?.patientSource)}
-            {row.emgFlag === 1 && emgChip}
-          </div>
-        )
         return (
           <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ fontWeight: 600, ...(placeholder ? { color: token.colorTextTertiary } : {}) }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+              <span
+                style={{
+                  fontSize: 20, fontWeight: 500, ...ellipsis,
+                  // the 占位 snapshot dims the 无名氏 fallback (the landed ruling)
+                  ...(placeholder ? { color: token.colorTextTertiary } : {}),
+                }}
+                title={snap?.name ?? '无名氏'}
+              >
                 {snap?.name ?? '无名氏'}
               </span>
               {placeholder && (
@@ -1649,55 +1779,107 @@ export default function UsRegistrationPage() {
                   占位
                 </span>
               )}
-              {genderAge && <span style={{ color: token.colorTextTertiary }}>{genderAge}</span>}
+              {row.emgFlag === 1 && (
+                <span style={{ flex: 'none', marginLeft: 8, fontSize: 16, fontWeight: 500, color: token.colorError, whiteSpace: 'nowrap' }}>急</span>
+              )}
             </div>
-            {line2}
+            {(snap?.patientSource || genderAge || pregnancy) && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
+                {sourceTag(snap?.patientSource, 16)}
+                {genderAge && <span style={{ fontSize: 16, color: token.colorTextTertiary, whiteSpace: 'nowrap' }}>{genderAge}</span>}
+                {pregnancy && <span style={{ flex: 'none', fontSize: 16, color: token.colorInfo, whiteSpace: 'nowrap' }}> · {pregnancy}</span>}
+              </div>
+            )}
           </>
         )
       }
-      case 'items':
-        // batch 7 (D8): the column narrows — the value caps at 150 with the
-        // ellipsis affordance and the full text rides the title (the examRoom
-        // precedent); the pregnancy suffix stays OUTSIDE the cap
+      case 'items': {
+        // batch 7 (D8) + the 2026-12-02 pass: the cap rides the column width up
+        // (262 in the 280 column — the ellipsis clips only the pathological
+        // multi-item list, never the viewport). The hover affordance (2026-12-02
+        // user ask: 悬停显示提示全部项目) is an AntD Tooltip listing EVERY item
+        // one per line — the native title retires with it (a hover would
+        // otherwise double-bubble). The pregnancy suffix LEFT this cell
+        // (2026-12-01 follow-up: 孕期 rides the patient line 2 after the age —
+        // the identity line owns it).
+        const itemNames = (row.examItems ?? []).map((item) => item.itemName)
         return (
-          <>
-            <span
-              style={{ display: 'inline-block', maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-              title={rowItemsText(row) || undefined}
-            >
-              {rowItemsText(row) || '—'}
+          <Tooltip
+            title={itemNames.length ? (
+              <div>{itemNames.map((name, i) => <div key={i}>{name}</div>)}</div>
+            ) : undefined}
+          >
+            <span style={{ display: 'inline-block', maxWidth: 262, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {itemNames.join('、')}
             </span>
-            {rowPregnancy(row) && <span style={{ color: token.colorInfo }}> · {rowPregnancy(row)}</span>}
-          </>
+          </Tooltip>
         )
+      }
       case 'examRoom':
+        // the cap rides the column width up (112 in the 130 column)
         return (
-          <span style={{ display: 'inline-block', maxWidth: 88, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.roomName ?? undefined}>
-            {row.roomName ?? '—'}
+          <span style={{ display: 'inline-block', maxWidth: 112, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.roomName ?? undefined}>
+            {row.roomName ?? ''}
           </span>
         )
       case 'status':
-        return statusChip(row)
+        return wideStatusChip(row)
       case 'accessionNo':
         return row.accessionNo
+      // the merged number column (2026-12-02 user asks): line 1 = the 就诊卡号
+      // (default font since the 全部换默认 trial — the mono ledger grammar may
+      // return on the user's verdict); line 2 = 住院号/床号 — the / separator
+      // (the —— trial retired same-day), a bare bed value gains the 床 suffix
+      // (e.g. 12 → 12床; a stored value already ending 床 rides verbatim), and
+      // the line reads the PATIENT line-2 grammar (16px tertiary ink, the 2px
+      // rhythm margin). An absent line renders NOTHING — the no-em-dash-filler
+      // ruling. Each line is a block div so the pair stacks (the td's nowrap
+      // inherits per line — no mid-stamp wrap).
+      case 'cardNo': {
+        const bed = snap?.bedNumber
+          ? (snap.bedNumber.endsWith('床') ? snap.bedNumber : `${snap.bedNumber}床`)
+          : ''
+        const bedLine = [snap?.admissionNumber, bed]
+          .filter((v): v is string => !!v)
+          .join('/')
+        return (
+          <>
+            {snap?.cardNo ? <div>{snap.cardNo}</div> : null}
+            {bedLine ? <div style={{ fontSize: 16, color: token.colorTextTertiary, marginTop: 2 }}>{bedLine}</div> : null}
+          </>
+        )
+      }
+      case 'patId':
+        return snap?.patId ?? ''
       case 'examTime':
         // D7: the anchor — bookingTime when set else createTime (the card's read;
         // the real VO carries only the booking START, no slot range on the wire)
         return formatStamp(row.bookingTime || row.createTime, 'YYYY-MM-DD HH:mm')
       case 'registrar':
         // batch 7 (D8): the LIVE wire field (us-order-registrar-column) — the
-        // joined display name; an unresolvable registrar renders the em dash
-        return row.registrarName ?? '—'
+        // joined display name; an unresolvable registrar renders blank
+        return row.registrarName ?? ''
+      // the HIS apply trio (us-apply-info): the free-text ext block verbatim —
+      // the server stores what HIS sent; blank rows render blank
+      case 'applyDept':
+        return row.applyDept ?? ''
+      case 'applyDoctor':
+        return row.applyDoctor ?? ''
+      case 'applyTime':
+        return row.applyTime ?? ''
       case 'reportDoc':
       case 'reportTime':
         // batch 7 (D8): CONSTANT placeholders — no wire field until the report
         // workflow proposal lands their source; they hold the EIS slots visible
-        return '—'
+        // (blank cells — the user ask 2026-12-02: no em-dash filler)
+        return ''
       case 'createTime':
         // D7: the audit timestamp
         return formatStamp(row.createTime, 'YYYY-MM-DD HH:mm')
       case 'note':
-        return row.note ?? '—'
+        // the title affordance (us-wide-table-fixed-widths-web): the ellipsized
+        // diagnosis stays reachable — the items/examRoom cells' grammar
+        return <span title={row.note ?? undefined}>{row.note ?? '—'}</span>
       default:
         return null
     }
@@ -1737,6 +1919,23 @@ export default function UsRegistrationPage() {
   // the left divider of the pinned ops column (batch 7, D8): a crisp 1px shadow
   // line riding the table's own border token
   const opsPinShadow = `-1px 0 0 ${line}`
+
+  // the pinned patient column (2026-12-01, the RCP double-pin ruling): the
+  // mirror of the ops pin on the LEFT edge. The head cell rides sticky top+LEFT
+  // with z3 — it lifts over the sibling sticky-top th's (equal z would tuck the
+  // DOM-FIRST patient th under them once columns slide at the horizontal
+  // overlap). The body cells mirror stickyBodyStyle: the solid row background
+  // under the gradient overlay (no bleed-through under the pin) + the right
+  // divider. No zIndex on the body cell: with both pins at z auto the DOM-later
+  // ops cell wins the (super-narrow) overlap collision — actions never hide.
+  const patientPinShadow = `1px 0 0 ${line}`
+  const patientHeadStyle: React.CSSProperties = { left: 0, zIndex: 3, boxShadow: patientPinShadow }
+  const stickyFirstBodyStyle: React.CSSProperties = {
+    position: 'sticky', left: 0,
+    backgroundImage: `linear-gradient(${token.colorBgContainer}, ${token.colorBgContainer})`,
+    backgroundColor: token.colorBgContainer,
+    boxShadow: patientPinShadow,
+  }
 
   // the rail chips render shared by BOTH states: the compact rail-chips block (white,
   // under the tinted datenav band) and the wide head row
@@ -1797,22 +1996,12 @@ export default function UsRegistrationPage() {
             flexDirection: 'column',
           }}
         >
-          {/* the edge round button: » expands the wide query state, « returns */}
-          <Button
-            aria-label="工作台切换"
-            title={mode === 'compact' ? '展开完整列表（查询态）' : '返回工作台'}
-            shape="circle"
-            style={{
-              position: 'absolute', top: '50%', right: -17, transform: 'translateY(-50%)',
-              width: 34, height: 34, minWidth: 34, zIndex: 6, fontSize: 18,
-              background: token.colorBgContainer, color: token.colorPrimary,
-              border: `1px solid ${token.colorPrimaryBorder}`,
-              boxShadow: token.boxShadowSecondary,
-            }}
-            onClick={() => setMode((prev) => (prev === 'compact' ? 'wide' : 'compact'))}
-          >
-            {mode === 'compact' ? <DoubleRightOutlined /> : <DoubleLeftOutlined />}
-          </Button>
+          {/* the edge round button RETIRED (user ruling 2026-12-01, final pass): the
+              compact straddle poked over the bench, but the wide rail IS the row's
+              last element — the right: -17 protrusion over Content's 5px padding
+              scrolled .ant-layout-content horizontally; the head-row inline trial
+              read badly too. The toggle now rides the PAGINATION FOOT in BOTH
+              states (the one band they share) — see the rail foot below. */}
 
           {/* the rail head, TWO rows (user ruling 2026-11-24, compact): row 1 =
               the datenav + the mini autorefresh (margin-left auto pins it right),
@@ -1856,6 +2045,27 @@ export default function UsRegistrationPage() {
                 <Switch id="us-autorefresh" aria-label="自动刷新" size="small" checked={autoRefresh} onChange={setAutoRefresh} />
               </span>
             )}
+            {/* the workbench toggle (user ruling 2026-12-02, final pass): the head
+                row RIGHT of the autorefresh switch, in BOTH states (the sync
+                ruling). The gap is deliberately WIDE (marginLeft 20 — the row's
+                other gaps are 5) and the button reads at the 30px glyph scale
+                (fontSize 20) so the mode anchor stays noticeable; inline, never
+                absolute — no card-edge protrusion, no .ant-layout-content
+                horizontal scrollbar. */}
+            <Button
+              aria-label="工作台切换"
+              title={mode === 'compact' ? '展开完整列表（查询态）' : '返回工作台'}
+              shape="circle"
+              style={{
+                marginLeft: 20, flex: 'none',
+                width: 30, height: 30, minWidth: 30, padding: 0, fontSize: 20,
+                background: token.colorBgContainer, color: token.colorPrimary,
+                border: `1px solid ${token.colorPrimaryBorder}`,
+              }}
+              onClick={() => setMode((prev) => (prev === 'compact' ? 'wide' : 'compact'))}
+            >
+              {mode === 'compact' ? <DoubleRightOutlined /> : <DoubleLeftOutlined />}
+            </Button>
           </div>
 
           {/* the prototype's rail-chips block (compact only): the chips + the quick
@@ -2153,13 +2363,24 @@ export default function UsRegistrationPage() {
                 // color column; 已取消 gets the diagonal hatch + a dimmed card (it
                 // exits the visual field instead of alarming).
                 const cancelled = row.status === 'CANCELLED'
+                const prereg = row.registrationType === 'PRE_REGISTERED'
+                const stripeHue = ({ blue: token.colorPrimary, green: token.colorSuccess, amber: token.colorWarning, red: token.colorError } as Record<string, string>)[statusHue(row.status) ?? ''] ?? 'transparent'
                 const stripe = cancelled
                   ? `repeating-linear-gradient(45deg, ${token.colorTextQuaternary} 0 3px, transparent 3px 6px)`
-                  : ({ blue: token.colorPrimary, green: token.colorSuccess, amber: token.colorWarning, red: token.colorError } as Record<string, string>)[statusHue(row.status) ?? ''] ?? 'transparent'
+                  // the pre-registration dashed stripe (user picks 2026-12-01: dashed
+                  // shape first, GRAY ink the same day — "和原型一样用灰色"): the
+                  // prototype's stripe channel keeps its grays neutral (the cancel
+                  // hatch rides --ink-4), so a booked-not-yet-here card renders the
+                  // vertical dash in that SAME ink-4 gray instead of the status hue —
+                  // the status chip alone carries the state; the cancel hatch still
+                  // wins the edge
+                  : prereg
+                    ? `repeating-linear-gradient(180deg, ${token.colorTextQuaternary} 0 6px, transparent 6px 10px)`
+                    : stripeHue
                 // the single 检查时间 anchor (semantic ruling 2026-11-26): ALWAYS the
                 // exam time — 预约单 renders the booked slot datetime; 现场单 renders
                 // the registration moment (当天 + 登记时分, user follow-up same day;
-                // the wide table's 创建时间 column keeps the audit value). Uniform
+                // the wide table's 登记时间 column keeps the audit value). Uniform
                 // glyph + tint, no caption.
                 const timeIsBooking = row.bookingTime != null && row.bookingTime !== ''
                 return (
@@ -2188,21 +2409,29 @@ export default function UsRegistrationPage() {
                   <span aria-hidden data-stripe style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, background: stripe }} />
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                      <span style={{ fontSize: 20, fontWeight: 600, ...ellipsis }} title={row.patientSnapshot?.name ?? '无名氏'}>
+                      <span style={{ fontSize: 20, fontWeight: 500, ...ellipsis }} title={row.patientSnapshot?.name ?? '无名氏'}>
                         {row.patientSnapshot?.name ?? '无名氏'}
                       </span>
                       {genderAge && <span style={{ flex: 'none', marginLeft: 8, fontSize: 16, color: token.colorTextTertiary, whiteSpace: 'nowrap' }}>{genderAge}</span>}
-                      {/* the visit source rides the HEAD lead as plain tertiary text
-                          (user final ruling 2026-11-26: no chip chrome, beside the
-                          identity facts) behind a quaternary dot separator, pinned to
-                          the gender·age size */}
-                      {row.patientSnapshot?.patientSource && <span style={{ flex: 'none', color: token.colorTextQuaternary }}>·</span>}
-                      {sourceTag(row.patientSnapshot?.patientSource, 16)}
+                      {/* the visit source LEFT the head (user pick 2026-12-01: it rides
+                          the ids line's left edge — the head stays pure identity: name +
+                          gender·age + pregnancy) */}
+                      {/* the pregnancy suffix joins the head tail of the identity lead
+                          (user pick 2026-12-01): after the visit source, off the items
+                          line — the head stays one nowrap cluster */}
+                      {rowPregnancy(row) && <span style={{ flex: 'none', fontSize: 16, color: token.colorInfo }}> · {rowPregnancy(row)}</span>}
                     </span>
-                    {/* the head tail carries the cancel action ONLY (user layout
-                        2026-11-26): the status chip + visit source moved down to the
-                        time band's right edge */}
+                    {/* the head tail: the emergency mark (user pick 2026-12-01, final
+                        pass — after the after-name / before-gender / after-room trials
+                        all read badly) anchors LEFT of the 修改登记单 action with a
+                        clear gap (marginRight 8 + the tail's gap 4); the alarm red
+                        stays the clinical semantics, 16px / weight 500, no dot
+                        (the 16px follow-up — the head tail reads at the identity
+                        scale, not the name scale). The wide table keeps 20px. */}
                     <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto', flex: 'none' }}>
+                      {row.emgFlag === 1 && (
+                        <span style={{ flex: 'none', marginRight: 8, fontSize: 16, fontWeight: 500, color: token.colorError, whiteSpace: 'nowrap' }}>急</span>
+                      )}
                       {railRowActions(row, openEdit)}
                     </span>
                   </div>
@@ -2214,15 +2443,16 @@ export default function UsRegistrationPage() {
                       right whitespace — the right edge answers 到哪步 and nothing else
                       (the visit source rides the head lead, user final ruling) */}
                   <div style={{ fontSize: 16, color: token.colorText, marginTop: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Tooltip title="检查时间">
-                      <span
-                        role="img"
-                        aria-label="检查时间"
-                        style={{ display: 'inline-flex', alignItems: 'center', flex: 'none', color: token.colorTextTertiary }}
-                      >
-                        <ClockCircleOutlined style={{ fontSize: 16 }} />
-                      </span>
-                    </Tooltip>
+                    {/* the card carries NO field-label hover hints (user pick
+                        2026-12-01): the glyph's aria-label keeps the verb
+                        announceable, no Tooltip bubble */}
+                    <span
+                      role="img"
+                      aria-label="检查时间"
+                      style={{ display: 'inline-flex', alignItems: 'center', flex: 'none', color: token.colorTextTertiary }}
+                    >
+                      <ClockCircleOutlined style={{ fontSize: 16 }} />
+                    </span>
                     <span style={{ fontFamily: 'monospace', flex: 'none' }}>
                       {formatStamp(timeIsBooking ? row.bookingTime : row.createTime, 'YYYY-MM-DD HH:mm')}
                     </span>
@@ -2232,18 +2462,15 @@ export default function UsRegistrationPage() {
                         replaces the old dot separator (the icons delimit — same
                         idiom as the ids row) */}
                     {row.roomName && (
-                      <Tooltip title="检查室">
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-                          <EnvironmentOutlined style={{ fontSize: 14, color: token.colorTextTertiary, flex: 'none' }} />
-                          <span style={{ ...ellipsis }} title={row.roomName}>{row.roomName}</span>
-                        </span>
-                      </Tooltip>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                        <EnvironmentOutlined style={{ fontSize: 14, color: token.colorTextTertiary, flex: 'none' }} />
+                        <span style={{ ...ellipsis }} title={row.roomName}>{row.roomName}</span>
+                      </span>
                     )}
                     <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, flex: 'none' }}>
-                      {/* the emergency chip joins the band's right edge LEFT of the
-                          status chip (user pick 2026-11-30): one cluster answers
-                          性质+进度; long names can never reach it */}
-                      {row.emgFlag === 1 && emgChip}
+                      {/* the emergency chip LEFT the band (user pick 2026-12-01: it rides
+                          the head lead after the gender·age) — the right edge is the
+                          status chip alone again */}
                       {statusChip(row)}
                     </span>
                   </div>
@@ -2262,7 +2489,6 @@ export default function UsRegistrationPage() {
                       }}
                     >
                       {rowItemsText(row) || '—'}
-                      {rowPregnancy(row) && <span style={{ color: token.colorInfo }}> · {rowPregnancy(row)}</span>}
                     </div>
                     {row.examItems.length > 1 && (
                       <Tooltip title={expandedItems[row.orderId] ? '收起项目' : '展开项目'}>
@@ -2280,30 +2506,34 @@ export default function UsRegistrationPage() {
                       </Tooltip>
                     )}
                   </div>
-                  {/* the retrieval ids (user ruling 2026-11-26): icon-prefixed 就诊卡号
-                      + 检查流水号 — the glyphs teach the two numbers apart at scan
-                      distance; the dot separator is gone (the icons delimit) */}
+                  {/* the retrieval ids (user ruling 2026-11-26; the card-number slot
+                      rides 影像号 instead — user pick 2026-12-01): icon-prefixed
+                      影像号 (the snapshot patId — the US query DTO's 患者影像号 jsonb
+                      key) + 检查流水号 — the glyphs teach the two numbers apart at
+                      scan distance; the dot separator is gone (the icons delimit) */}
                   <div style={{ fontSize: 16, color: token.colorTextTertiary, marginTop: 6, display: 'flex', alignItems: 'center', gap: 10, fontFamily: 'monospace' }}>
-                    {snap?.cardNo ? (
-                      <Tooltip title="就诊卡号">
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <IdcardOutlined style={{ fontSize: 14 }} />
-                          {snap.cardNo}
-                        </span>
-                      </Tooltip>
-                    ) : null}
-                    <Tooltip title="检查流水号">
+                    {/* the visit source leads the ids row (user pick 2026-12-01: LEFT of
+                        the 影像号 — the outlined tag anchors the metadata line; the head
+                        stays pure identity), at the row's own 16px scale */}
+                    {sourceTag(snap?.patientSource, 16)}
+                    {/* no hover hints on the card (user pick 2026-12-01): the
+                        glyphs alone teach 影像号/检查流水号 apart */}
+                    {snap?.patId ? (
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <BarcodeOutlined style={{ fontSize: 14 }} />
-                        {row.accessionNo}
+                        <RiBodyScanLine size={14} />
+                        {snap.patId}
                       </span>
-                    </Tooltip>
+                    ) : null}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <BarcodeOutlined style={{ fontSize: 14 }} />
+                      {row.accessionNo}
+                    </span>
                   </div>
                 </div>
                 )
               })}
               {rows.length === 0 && !loading && (
-                <div style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>当日暂无登记单</div>
+                <div style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无登记单</div>
               )}
             </div>
           )}
@@ -2312,16 +2542,23 @@ export default function UsRegistrationPage() {
               rework — keyed columns render from WIDE_COLUMNS so batch 3's drag
               reorder slots in; the row stripe rides the dict hue with the CANCELLED
               hatch + dim; the header pins sticky and rows hover-fill).
-              Batch 7 (D8): overflow on BOTH axes — the columns' min-widths force
-              the table past the card and THIS container scrolls horizontally */}
+              Batch 7 (D8): overflow on BOTH axes — the columns' FIXED widths
+              (us-wide-table-fixed-widths-web, 2026-12-01: never compressed to fit;
+              the horizontal scrollbar is the release valve, more fields coming)
+              force the table past the card and THIS container scrolls horizontally */}
           {mode === 'wide' && (
             <div style={{ flex: 1, overflowX: 'auto', overflowY: 'auto', minHeight: 0 }}>
             {/* the row hover fill (the prototype's tr:hover) rides the page's own
                 token-interpolated style injection — no new global file; the ops
                 override (!important) lets the pinned cell fill with its row — its
                 inline opaque backdrop would otherwise win over the plain rule */}
-            <style>{`.us-otable > tbody > tr:hover > td { background: ${token.colorPrimaryBg}; }\n.us-otable > tbody > tr:hover > td[data-col="ops"] { background: ${token.colorPrimaryBg} !important; }`}</style>
-            <table className="us-otable" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <style>{`.us-otable > tbody > tr:hover > td { background: ${token.colorPrimaryBg}; }\n.us-otable > tbody > tr:hover > td[data-col="patient"] { background: ${token.colorPrimaryBg} !important; }\n.us-otable > tbody > tr:hover > td[data-col="ops"] { background: ${token.colorPrimaryBg} !important; }`}</style>
+            {/* the fixed-layout lock (user ask 2026-12-01: 增加列但不要压缩列宽 —
+                auto layout lets the browser squeeze the specified widths once the
+                sum passes the viewport; fixed layout + max-content makes every
+                column EXACTLY its specified width — the wrapper scrolls, and the
+                min-width 100% keeps the short-table fill-stretch) */}
+            <table className="us-otable" style={{ width: 'max-content', minWidth: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
                   {wideCols.map((col) => (
@@ -2333,6 +2570,9 @@ export default function UsRegistrationPage() {
                         // user ruling 2026-11-30: the wide list's headers center
                         textAlign: 'center',
                         ...stickyHeadStyle,
+                        // the RCP double pin (2026-12-01): the patient head pins
+                        // LEFT above the sibling sticky-top th's
+                        ...(col.key === 'patient' ? patientHeadStyle : {}),
                         ...(col.head ?? {}),
                       }}
                     >
@@ -2342,7 +2582,7 @@ export default function UsRegistrationPage() {
                   {/* batch 7 (D8): the ops column pins right — the vertical sticky
                       (batch 2) composes with the horizontal pin (both offsets) over
                       the opaque head composite + the left shadow divider */}
-                  <th data-col="ops" style={{ ...thStyle, textAlign: 'center', ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, minWidth: 76 }}>
+                  <th data-col="ops" style={{ ...thStyle, textAlign: 'center', ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, width: 76, minWidth: 76 }}>
                     {/* centered with the other headers — the gear rides the label
                         instead of pinning the right edge */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
@@ -2416,12 +2656,22 @@ export default function UsRegistrationPage() {
                         <td
                           key={col.key}
                           data-col={col.key}
-                          style={{ ...wideCellStyle(col.key), position: idx === 0 ? 'relative' : undefined }}
+                          style={{
+                            ...wideCellStyle(col.key),
+                            // the pinned patient body cell (idx 0) rides
+                            // stickyFirstBodyStyle — sticky stays positioned,
+                            // so the stripe span still anchors; the 6px stripe
+                            // pushes the left padding up with it (2026-12-02
+                            // user ask: 6px stripe + a roomier 10px gap = 16px
+                            // left padding; the 8px/5px pair retires)
+                            ...(idx === 0 ? { ...stickyFirstBodyStyle, paddingLeft: 16 } : {}),
+                          }}
                         >
-                          {/* the 3px state stripe rides the first cell (D3; the
-                              card stripe grammar — hatch for CANCELLED) */}
+                          {/* the 6px state stripe rides the first cell (D3; the
+                              card stripe grammar — hatch for CANCELLED; the
+                              2026-12-02 user ask: 状态线粗一些 3 → 6) */}
                           {idx === 0 && (
-                            <span aria-hidden data-stripe style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: rowStripe(row) }} />
+                            <span aria-hidden data-stripe style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 6, background: rowStripe(row) }} />
                           )}
                           {wideCellContent(row, col.key)}
                         </td>
@@ -2435,7 +2685,7 @@ export default function UsRegistrationPage() {
                   )
                 })}
                 {rows.length === 0 && !loading && (
-                  <tr><td colSpan={wideCols.length + 1} style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无符合条件的登记单</td></tr>
+                  <tr><td colSpan={wideCols.length + 1} style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无登记单</td></tr>
                 )}
               </tbody>
             </table>
@@ -2443,7 +2693,10 @@ export default function UsRegistrationPage() {
           )}
 
           {/* the rail foot: the shared ConsolePagination in BOTH states (共 N 条 + antd
-              pager, unified with the setting/system pages) - renders nothing at 0 单 */}
+              pager, unified with the setting/system pages) - renders nothing at 0 单.
+              The 工作台切换 toggle does NOT live here (the pagination-foot anchor
+              read 不明显 — user ruling 2026-12-02); it rides the head row RIGHT of
+              the autorefresh switch (below). */}
           <ConsolePagination
             total={total}
             current={pageNum}
@@ -2521,12 +2774,13 @@ export default function UsRegistrationPage() {
               )}
               {/* the 急诊 flag, pinned right on the resolve bar (user move 2026-11-25):
                   the "what kind of order" toggle rides the operator's entry toolbar.
-                  Alarm-red styling (user ruling 2026-11-25): the label runs the error
-                  color at body size + weight, the checked switch turns alarm red via
-                  the --lumen-switch-emg-bg pipeline (red = clinical-alarm semantics). */}
-              <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 7, color: token.colorError, fontSize: 16, fontWeight: 700 }}>
-                急诊
-                <Switch id="us-emg" className="lumen-switch-emg" aria-label="急诊" size="small" checked={emg} onChange={(v) => setEmg(v)} />
+                  Alarm-red styling (user rulings 2026-11-25 + 2026-12-01): the label
+                  runs the error color at the card mark's scale — 20px / weight 500 —
+                  the checked switch turns alarm red via the --lumen-switch-emg-bg
+                  pipeline (red = clinical-alarm semantics). */}
+              <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 7, color: token.colorError, fontSize: 20, fontWeight: 500 }}>
+                急
+                <Switch id="us-emg" className="lumen-switch-emg" aria-label="急" size="small" checked={emg} onChange={(v) => setEmg(v)} />
               </span>
             </div>
 
@@ -2894,9 +3148,7 @@ export default function UsRegistrationPage() {
                             <td style={tdStyle}>{item.bodyName ?? '—'}</td>
                             <td style={{ ...tdStyle, textAlign: 'right', fontFamily: 'monospace' }}>{(item.price ?? 0).toFixed(2)}</td>
                             <td style={{ ...tdStyle, textAlign: 'center' }}>
-                              <Tooltip title="删除">
-                                <Button type="text" size="small" danger aria-label={`删除 ${item.exam}`} icon={<DeleteOutlined />} onClick={() => removePick(item.id)} />
-                              </Tooltip>
+                              <Button type="text" size="small" danger aria-label={`删除 ${item.exam}`} icon={<DeleteOutlined />} onClick={() => removePick(item.id)} />
                             </td>
                           </tr>
                         ))}
@@ -3146,7 +3398,9 @@ export default function UsRegistrationPage() {
         </div>
       </Modal>
 
-      {/* the cancel-reason modal (取消 requires a reason with confirmation) */}
+      {/* the cancel-reason modal (取消 requires a reason with confirmation); the
+          2026-12-02 user ask: 弹框高一点、输入框大一点 — the 4-row textarea lifts
+          both (the 255-char reason reads roomier) */}
       <Modal
         title={`取消登记单 ${cancelTarget?.accessionNo ?? ''}`}
         open={cancelTarget != null}
@@ -3157,7 +3411,7 @@ export default function UsRegistrationPage() {
       >
         <Input.TextArea
           aria-label="取消原因"
-          rows={2}
+          rows={4}
           maxLength={255}
           showCount
           placeholder="取消原因（必填，入档可溯）"
@@ -3209,6 +3463,7 @@ export default function UsRegistrationPage() {
         {editingOrder && (
           <RegistrationEditForm
             order={editingOrder}
+            inDrawer
             items={items}
             genderItems={genderItems}
             pregnancyItems={pregnancyItems}
@@ -3358,6 +3613,7 @@ export default function UsRegistrationPage() {
  * closed, so the duplicates never show together. */
 function RegistrationEditForm({
   order,
+  inDrawer = false,
   items,
   genderItems,
   pregnancyItems,
@@ -3371,6 +3627,11 @@ function RegistrationEditForm({
 }: {
   /** the order under amendment (the edit banner reports its facts) */
   order: UsOrderView
+  /** the drawer host paints its own 修改登记单 + accession title — the banner's
+   *  identity unit (icon + label + number) retires there so the header is not
+   *  duplicated (2026-12-02 user ask: 显示内容是重复的); the compact bench host
+   *  keeps the full banner (its banner IS the title) */
+  inDrawer?: boolean
   /** the loaded exam-item catalog (shared read — the page owns the load) */
   items: ExamItem[]
   genderItems: DictItem[]
@@ -3758,11 +4019,18 @@ function RegistrationEditForm({
           aria-label="编辑横条"
           style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '9px 14px', flexWrap: 'wrap', background: token.colorPrimaryBg, borderBottom: `1px solid ${token.colorPrimaryBorder}`, borderLeft: `3px solid ${token.colorPrimary}` }}
         >
-          <span style={{ width: 26, height: 26, borderRadius: 6, background: token.colorPrimary, color: token.colorBgContainer, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
-            <EditOutlined style={{ fontSize: 14 }} />
-          </span>
-          <span style={{ fontSize: 16, fontWeight: 600 }}>修改登记单</span>
-          <span style={{ fontFamily: 'monospace', fontSize: 16, color: token.colorText }}>{order.accessionNo}</span>
+          {/* the identity unit (icon + label + mono accession) retires in the
+              drawer host — the drawer header paints exactly those facts; the
+              banner keeps its data strip (chip + stamp + 急) in both hosts */}
+          {!inDrawer && (
+            <>
+              <span style={{ width: 26, height: 26, borderRadius: 6, background: token.colorPrimary, color: token.colorBgContainer, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none' }}>
+                <EditOutlined style={{ fontSize: 14 }} />
+              </span>
+              <span style={{ fontSize: 16, fontWeight: 600 }}>修改登记单</span>
+              <span style={{ fontFamily: 'monospace', fontSize: 16, color: token.colorText }}>{order.accessionNo}</span>
+            </>
+          )}
           {statusChip(order)}
           {/* the registration stamp rides the preview chip's former slot
               (user ruling 2026-11-30: the chip retired — the server
@@ -3777,8 +4045,8 @@ function RegistrationEditForm({
                 right edge) and its alarm-red semantics (2026-11-25 ruling) —
                 the edit loads the ROW's flag and submits it via the amend body */}
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, color: token.colorError, fontSize: 16, fontWeight: 700 }}>
-              急诊
-              <Switch aria-label="急诊" className="lumen-switch-emg" size="small" checked={emg} onChange={(v) => setEmg(v)} />
+              急
+              <Switch aria-label="急" className="lumen-switch-emg" size="small" checked={emg} onChange={(v) => setEmg(v)} />
             </span>
           </span>
         </div>
@@ -4034,9 +4302,7 @@ function RegistrationEditForm({
                         <td style={tdStyle}>{item.bodyName ?? '—'}</td>
                         <td style={{ ...tdStyle, textAlign: 'right', fontFamily: 'monospace' }}>{(item.price ?? 0).toFixed(2)}</td>
                         <td style={{ ...tdStyle, textAlign: 'center' }}>
-                          <Tooltip title="删除">
-                            <Button type="text" size="small" danger aria-label={`删除 ${item.exam}`} icon={<DeleteOutlined />} onClick={() => removePick(item.id)} />
-                          </Tooltip>
+                          <Button type="text" size="small" danger aria-label={`删除 ${item.exam}`} icon={<DeleteOutlined />} onClick={() => removePick(item.id)} />
                         </td>
                       </tr>
                     ))}

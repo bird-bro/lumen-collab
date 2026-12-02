@@ -268,7 +268,7 @@ the ‹ › punctuation-glyph buttons — 上一日/下一日/跳转上一月/�
 `LeftOutlined`/`RightOutlined`; word-tags 急/占位/预约 stay text). The compact rail and
 the autorefresh mini switch follow the prototype's 紧凑化对照. The 2026-11-30 visual review reworks the WIDE table's geometry and
 columns (us-registration-wide-list amendment): the table scrolls HORIZONTALLY when narrow
-(data columns carry min-widths — never squeeze-to-fit) with the 操作 column pinned right
+(data columns carry FIXED widths — width + minWidth together — never squeeze-to-fit) with the 操作 column pinned right
 via `position: sticky; right: 0` + an opaque backdrop + a left shadow divider (the RCP
 `fixed: 'right'` pattern; the pinned column never joins the drag set); the 检查项目 column
 narrows; the column set gains 检查医生 (`registrarName` — the backend registrar join per
@@ -462,8 +462,9 @@ chip) survives only in this comment for history -->
 
 <!-- us-registration-wide-list 2026-11-30 amendment: the RCP fixed-right pattern -->
 
-- **WHEN** the wide table renders narrower than its columns' min-widths
-- **THEN** the table scrolls HORIZONTALLY (the columns keep their min-widths and never
+- **WHEN** the wide table renders narrower than its columns' fixed widths (width +
+  minWidth together)
+- **THEN** the table scrolls HORIZONTALLY (the columns keep their fixed widths and never
   squeeze), and the 操作 column pins to the right edge via `position: sticky; right: 0`
   over an opaque backdrop with a left shadow divider — the pinned ops header cell keeps
   the 列设置 trigger usable while scrolled
