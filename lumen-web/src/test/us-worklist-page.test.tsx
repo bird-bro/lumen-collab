@@ -376,14 +376,36 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     // the live row rides the dict-1031 hue (已登记 = blue) via the row attribute
     const regRow = screen.getByText('张三').closest('tr') as HTMLElement
     expect(regRow.getAttribute('data-stripe')).toBe('blue')
-    // the first cell carries the 3px stripe bar
+    // the first cell carries the 6px stripe bar (the 2026-12-02 registration mirror)
     const bar = regRow.children[0].querySelector('[data-stripe]') as HTMLElement
     expect(bar).toBeTruthy()
-    expect(bar.style.width).toBe('3px')
+    expect(bar.style.width).toBe('6px')
     // CANCELLED hatches + dims (the card stripe grammar)
     const cancelledRow = screen.getByText('赵六').closest('tr') as HTMLElement
     expect(cancelledRow.getAttribute('data-stripe')).toBe('hatch')
     expect(cancelledRow.style.opacity).toBe('0.55')
+  })
+
+  it('the 2026-12-02 registration mirror sync: 16px first-cell pad + centered stamps on the default font', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    const row = screen.getByText('张三').closest('tr') as HTMLElement
+    // the registration gap ruling: the 6px stripe pushes the first cell's left
+    // padding to 16 (the 8px/5px pair retired there)
+    expect((row.children[0] as HTMLElement).style.paddingLeft).toBe('16px')
+    // the worklist's members of the registration centered family center
+    // (检查室/状态/登记时间/检查号); the unlisted stay left
+    for (const key of ['examRoom', 'status', 'createTime', 'accessionNo']) {
+      const td = row.querySelector(`td[data-col="${key}"]`) as HTMLElement
+      expect(td.style.textAlign, key).toBe('center')
+    }
+    // the stamps read the DEFAULT font (the 全部换默认 settlement — the worklist
+    // table mono retires with it; the patient line 2 drops its mono too)
+    expect((row.querySelector('td[data-col="accessionNo"]') as HTMLElement).style.fontFamily).toBe('')
+    expect((row.querySelector('td[data-col="createTime"]') as HTMLElement).style.fontFamily).toBe('')
+    const patientCell = row.querySelector('td[data-col="patient"]') as HTMLElement
+    const line2 = patientCell.querySelector('div:nth-of-type(2)') as HTMLElement
+    expect(line2.style.fontFamily).toBe('')
   })
 
   // us-worklist-style-sync-web: the outlined RCP `.common-tag` port (the 2026-12-01

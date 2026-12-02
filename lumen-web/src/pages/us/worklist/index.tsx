@@ -448,9 +448,15 @@ export default function UsWorklistPage() {
       case 'items':
       case 'diagDoc':
         return { ...tdStyle, color: token.colorTextSecondary }
-      case 'accessionNo':
+      // the 2026-12-02 registration mirror sync: 检查室/状态/登记时间/检查号
+      // join the centered family on the DEFAULT font (the mono ledger grammar
+      // retired there — the worklist table stamps follow; the query inputs keep
+      // their mono, out of the table-cell scope)
+      case 'examRoom':
+      case 'status':
       case 'createTime':
-        return { ...tdStyle, fontFamily: 'monospace', color: token.colorTextSecondary }
+      case 'accessionNo':
+        return { ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap', color: token.colorTextSecondary }
       default:
         return tdStyle
     }
@@ -471,7 +477,7 @@ export default function UsWorklistPage() {
         ].filter(Boolean).join(' · ')
         const placeholder = snap?.name == null
         const line2 = (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, fontFamily: 'monospace', marginTop: 2 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, marginTop: 2 }}>
             {snap?.cardNo ? <span>{snap.cardNo}</span> : null}
             {sourceTag(snap?.patientSource)}
             {row.emgFlag === 1 && <Tooltip title="急诊">{emgChip}</Tooltip>}
@@ -1190,12 +1196,19 @@ export default function UsWorklistPage() {
                       <td
                         key={col.key}
                         data-col={col.key}
-                        style={{ ...wideCellStyle(col.key), position: idx === 0 ? 'relative' : undefined }}
+                        style={{
+                          ...wideCellStyle(col.key),
+                          // the 2026-12-02 mirror: the 6px stripe pushes the
+                          // first cell's left padding to 16 (the registration
+                          // 6px + 10px-gap pair)
+                          ...(idx === 0 ? { position: 'relative' as const, paddingLeft: 16 } : {}),
+                        }}
                       >
-                        {/* the 3px state stripe rides the first cell (the
-                            registration wide grammar — hatch for CANCELLED) */}
+                        {/* the 6px state stripe rides the first cell (the
+                            registration wide grammar — hatch for CANCELLED;
+                            the 2026-12-02 ask: 状态线粗一些 3 → 6) */}
                         {idx === 0 && (
-                          <span aria-hidden data-stripe style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3, background: rowStripe(row) }} />
+                          <span aria-hidden data-stripe style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 6, background: rowStripe(row) }} />
                         )}
                         {wideCellContent(row, col.key)}
                       </td>
