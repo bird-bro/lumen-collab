@@ -173,6 +173,21 @@ describe('console page chrome (web-foundation-auth-console 6.1-6.3 shared layer)
     await waitFor(() => expect(tooltip.closest('.ant-tooltip-inner')).toBeInTheDocument())
   })
 
+  it('danger verbs (删除/取消) render NO hover tooltip - it covers the confirm popover', async () => {
+    // User ruling 2026-12-01: the danger family is exactly the 删除/取消 verbs;
+    // their tooltip anchors on the same trigger as the confirm popover (Popconfirm /
+    // cancel modal) and covers its 删除/取消 choices. The aria-label keeps the verb
+    // announceable, so icon-only discoverability is preserved without the tooltip.
+    renderWithTheme(<ConsoleAction label="删除" icon="remove" danger onClick={() => undefined} />)
+    expect(screen.getByRole('button', { name: '删除' })).toBeInTheDocument()
+    await userEvent.hover(screen.getByRole('button', { name: '删除' }))
+    // The same mount budget the positive control above relies on (its findByText
+    // only succeeds once rc-trigger has mounted the portal) - after it elapses
+    // with no .ant-tooltip, the tooltip is genuinely absent, not merely pending.
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(document.querySelector('.ant-tooltip')).toBeNull()
+  })
+
   it('ConsolePagination shows the OPS total counter and is absent when there is nothing to page', () => {
     const { rerender } = renderWithTheme(
       <ConsolePagination total={25} current={1} pageSize={10} onChange={() => undefined} />,

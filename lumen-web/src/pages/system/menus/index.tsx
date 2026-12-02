@@ -426,16 +426,16 @@ export default function MenusPage() {
               void remove(node)
             }}
           >
-            <Tooltip title="删除">
-              <Button
-                type="link"
-                size="small"
-                danger
-                aria-label="删除菜单"
-                icon={<DeleteOutlined />}
-                onClick={() => undefined}
-              />
-            </Tooltip>
+            {/* no hover tooltip (user ruling 2026-12-01): it anchors on the same
+                trigger as this Popconfirm and covers its 删除/取消 choices */}
+            <Button
+              type="link"
+              size="small"
+              danger
+              aria-label="删除菜单"
+              icon={<DeleteOutlined />}
+              onClick={() => undefined}
+            />
           </Popconfirm>
         ) : null}
       </Space>

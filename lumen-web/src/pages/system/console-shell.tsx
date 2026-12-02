@@ -234,12 +234,20 @@ export function ConsoleAction({
   label,
   icon = 'edit',
   danger,
+  neutral,
   disabled,
   onClick,
 }: {
   label: string
   icon?: keyof typeof ACTION_ICONS
   danger?: boolean
+  /** Neutral glyph (user picks 2026-12-01): the confirm-gated verbs that are
+   * state transitions — 取消's ×-circle — render tertiary gray, NOT the danger
+   * red (red stays reserved for the clinical-alarm semantics; 删除 keeps
+   * `danger`). The tooltip STAYS (follow-up same day: "取消登记需要和修改登记单
+   * 一样有鼠标悬停提示") — 取消's confirm is a centered MODAL, not a
+   * trigger-anchored popover, so the tooltip covers nothing. */
+  neutral?: boolean
   disabled?: boolean
   onClick: () => void
 }) {
@@ -249,8 +257,28 @@ export function ConsoleAction({
   // Glyph color (user feedback 2026-11-05): the verb icon carries the action
   // primary - the same blue as the primary buttons' background - instead of
   // the plain text black; `danger` verbs keep AntD's danger red.
+  //
+  // DANGER VERBS SKIP THE TOOLTIP (user ruling 2026-12-01): the danger family is
+  // exactly the 删除 actions, and their Popconfirm anchors on the same trigger -
+  // on hover-then-click it covers the popover's 删除 choice. The neutral 取消
+  // keeps its tooltip (its confirm rides a modal, not the trigger). The
+  // aria-label keeps the verb announceable either way.
   const { token } = theme.useToken()
   const Icon = ACTION_ICONS[icon]
+  const button = (
+    <Button
+      type="text"
+      size="small"
+      danger={danger}
+      disabled={disabled}
+      aria-label={label}
+      icon={<Icon style={neutral ? { color: token.colorTextTertiary } : danger ? undefined : { color: token.colorPrimary }} />}
+      onClick={onClick}
+    />
+  )
+  if (danger) {
+    return button
+  }
   return (
     <Tooltip
       title={label}
@@ -261,15 +289,7 @@ export function ConsoleAction({
         },
       }}
     >
-      <Button
-        type="text"
-        size="small"
-        danger={danger}
-        disabled={disabled}
-        aria-label={label}
-        icon={<Icon style={danger ? undefined : { color: token.colorPrimary }} />}
-        onClick={onClick}
-      />
+      {button}
     </Tooltip>
   )
 }
