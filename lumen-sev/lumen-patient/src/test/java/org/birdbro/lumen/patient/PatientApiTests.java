@@ -154,6 +154,29 @@ class PatientApiTests extends PatientApiTestBase {
     }
 
     @Test
+    void pageFiltersByTheCardIdentifier() throws Exception {
+        long ts = stamp();
+        // the correction page's 就诊卡号 band (patient-archive-correction-sev): the card
+        // lives in the IDENTIFIER rows (type card - the resolve chain's decision-6
+        // anchor), so the page filter must reach across via an EXISTS probe
+        String body = "{\"idType\":\"01\",\"idNo\":\"B4CARD-ID-" + ts + "\","
+                + "\"name\":\"b4卡号张三" + ts + "\",\"gender\":2,\"cardNo\":\"B4CARD-" + ts + "\"}";
+        JsonNode created = parse(exchangeJson(HttpMethod.POST, PATIENTS_URL, body, fullPermToken()));
+        assertEquals("200", created.path("code").asText(), "the create must succeed: " + created);
+        int id = created.path("data").path("id").asInt(-1);
+        assertTrue(id > 0, "the create must return the archive id");
+        PatientB4Fixtures.registerArchive(id);
+
+        JsonNode byCard = parse(exchangeJson(HttpMethod.GET,
+                PATIENTS_URL + "?pageNum=1&pageSize=50&cardNo=B4CARD-" + ts, null, fullPermToken()));
+        assertEquals("200", byCard.path("code").asText(), "the page must succeed: " + byCard);
+        assertEquals(1, byCard.path("data").path("total").asLong(-1),
+                "the card-identifier filter must isolate the archive: " + byCard);
+        assertEquals(id, byCard.path("data").path("records").get(0).path("id").asInt(-1),
+                "the card filter must return the archive");
+    }
+
+    @Test
     void resolveChainRunsThroughTheRoute() throws Exception {
         long ts = stamp();
         // exact (id_type, id_no) -> MATCHED

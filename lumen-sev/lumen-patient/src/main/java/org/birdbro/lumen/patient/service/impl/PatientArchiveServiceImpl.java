@@ -234,6 +234,15 @@ public class PatientArchiveServiceImpl implements PatientArchiveService {
                 .likeRight(pinyinPrefix != null, PatientMaster::getPinyin, pinyinPrefix)
                 .eq(StrUtil.isNotBlank(query.getPatId()), PatientMaster::getPatId, query.getPatId())
                 .eq(StrUtil.isNotBlank(query.getIdNo()), PatientMaster::getIdNo, query.getIdNo())
+                // the card filter reaches across to the identifier rows (the card lives
+                // as a type-card identifier, the resolve chain's decision-6 anchor -
+                // patient-archive-correction-sev; the parameterized {0} binds the
+                // value, the master table name anchors the correlation)
+                .exists(StrUtil.isNotBlank(query.getCardNo()),
+                        "SELECT 1 FROM patient_identifier pi WHERE pi.patient_id = "
+                                + "patient_master.id AND pi.id_no = {0} "
+                                + "AND pi.id_type = 'card' AND pi.deleted = 0",
+                        query.getCardNo())
                 .like(StrUtil.isNotBlank(query.getPhone()), PatientMaster::getPhone, query.getPhone())
                 .isNull(PatientMaster::getMergedInto) // the default list hides merged rows
                 .orderByDesc(PatientMaster::getId);

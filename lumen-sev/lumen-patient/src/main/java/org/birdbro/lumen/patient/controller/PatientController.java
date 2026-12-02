@@ -11,6 +11,7 @@ import org.birdbro.common.annotation.Log;
 import org.birdbro.common.core.pojo.user.UserLogin;
 import org.birdbro.common.core.pojo.user.UserSign;
 import org.birdbro.common.utils.SecurityUtils;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 import org.birdbro.lumen.patient.dto.PatientArchivePageQuery;
 import org.birdbro.lumen.patient.dto.PatientArchiveSaveRequest;
@@ -79,6 +80,7 @@ public class PatientController {
     /** Full demographics update (merged rows are immutable history - service guard). */
     @Log(title = "患者档案", type = "修改")
     @ApiOperation("档案人口学信息更新")
+    @PreAuthorize("hasAuthority('patient:archive:update')")
     @PutMapping("/{id}")
     public PatientMaster update(@PathVariable Integer id,
             @Valid @RequestBody PatientArchiveUpdateRequest request) {
@@ -90,6 +92,7 @@ public class PatientController {
      * a missing id answers {@code data:null} (the house GET-by-id read precedent).
      */
     @ApiOperation("档案详情（合并行仍可查）")
+    @PreAuthorize("hasAuthority('patient:archive:list')")
     @GetMapping("/{id}")
     public PatientMaster getById(@PathVariable Integer id) {
         return patientArchiveService.getById(id);
@@ -97,6 +100,7 @@ public class PatientController {
 
     /** Paged live-unmerged archive list (multi-number + name/pinyin search). */
     @ApiOperation("档案分页列表（姓名/拼音/号码过滤）")
+    @PreAuthorize("hasAuthority('patient:archive:list')")
     @GetMapping
     public IPage<PatientMaster> page(PatientArchivePageQuery query) {
         return patientArchiveService.page(query);
@@ -105,6 +109,7 @@ public class PatientController {
     /** The minimal merge; an already-merged row replays idempotently (spec). */
     @Log(title = "患者档案", type = "修改")
     @ApiOperation("最小合并（幂等：已合并行返回既有幸存者）")
+    @PreAuthorize("hasAuthority('patient:archive:update')")
     @PostMapping("/{id}/resolve-or-merge")
     public PatientMaster resolveOrMerge(@PathVariable Integer id,
             @Valid @RequestBody PatientMergeRequest request) {

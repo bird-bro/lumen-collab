@@ -170,7 +170,11 @@ public abstract class PatientApiTestBase extends PatientIntegrationTestBase {
     /** Token carrying every rule perm (the all-granted administrator shape). */
     protected String fullPermToken() {
         return mintToken("patient:rule:list", "patient:rule:create",
-                "patient:rule:update", "patient:rule:delete");
+                "patient:rule:update", "patient:rule:delete",
+                // the archive-governance family (patient-archive-correction-sev):
+                // the public archive surface gates behind it, so the shared
+                // all-granted token must carry BOTH families
+                "patient:archive:list", "patient:archive:update");
     }
 
     /** Token carrying NO permissions (every perm-gated path must refuse it). */
