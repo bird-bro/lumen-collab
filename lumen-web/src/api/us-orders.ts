@@ -50,6 +50,10 @@ export interface UsPatientSnapshot {
   phone?: string | null;
   age?: string | null;
   patientSource?: string | null;
+  /** 住院号/床位号 (the 2026-12-01 wide-table columns): the kernel PatientSnapshot
+   *  jsonb keys — absent on pre-widening rows (the UI em dash). */
+  admissionNumber?: string | null;
+  bedNumber?: string | null;
   [key: string]: unknown;
 }
 
