@@ -40,6 +40,9 @@ const CONSOLE_ROUTE_BY_COMPONENT: Record<string, string> = {
   'setting/exam-slot/index': '/setting/exam-slots',
   // 患者配置 (patient-domain task 5.1 - component key verbatim from the V2 seed).
   'system/number-rule/index': '/system/number-rules',
+  // 患者档案 (patient-archive-correction-sev V60 seed - component key verbatim from
+  // the seed; the 数据 → 档案 → 患者档案 governance page, user ruling A 案 2026-12-02).
+  'system/patients/index': '/system/patients',
   // US 工作站 (us-station-registration-sev V3 seed / us-station-registration-web
   // task 1.1 - the first department-workstation page; promoted W-child click).
   'us/registration/index': '/us/registration',

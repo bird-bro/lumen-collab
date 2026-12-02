@@ -43,6 +43,7 @@ const ExamMethodPage = lazy(() => import('@/pages/setting/exam-method'))
 const RepTemplatePage = lazy(() => import('@/pages/setting/rep-template'))
 const ExamSlotPage = lazy(() => import('@/pages/setting/exam-slot'))
 const NumberRulePage = lazy(() => import('@/pages/system/number-rule'))
+const PatientArchivePage = lazy(() => import('@/pages/system/patients'))
 const RadiologyPage = lazy(() => import('@/pages/radiology'))
 const UltrasoundPage = lazy(() => import('@/pages/ultrasound'))
 const EndoscopyPage = lazy(() => import('@/pages/endoscopy'))
@@ -94,6 +95,7 @@ export const appRoutes: RouteObject[] = [
       { path: 'system/menus', element: <MenusPage /> },
       { path: 'system/dicts', element: <DictsPage /> },
       { path: 'system/number-rules', element: <NumberRulePage /> },
+      { path: 'system/patients', element: <PatientArchivePage /> },
       { path: 'system/logs', element: <LogsPage /> },
       { path: 'setting/exam-items', element: <ExamItemPage /> },
       { path: 'setting/exam-bodies', element: <ExamBodyPage /> },
