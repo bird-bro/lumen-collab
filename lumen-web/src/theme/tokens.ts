@@ -85,3 +85,19 @@ export const themeConfig: ThemeConfig = {
   token: themeTokens,
   components: themeComponents,
 }
+
+/**
+ * The US patient-source tag palette (user ruling 2026-12-01, after two rejected
+ * rounds — the RCP orange and the camel were both 不合适): a LOW-SATURATION cool
+ * trio for the outlined `.common-tag` port — 门诊 sage, 住院 misty blue, 体检
+ * mauve. 急诊 stays OUT of this map by design: the alarm token red
+ * (`token.colorError`) is the only loud tag and rides the semantic token at the
+ * call site. The worklist mirror swaps its retired RCP dict hues for this trio
+ * (us-worklist-exam-time-default-web 2026-12-02 — the live-idiom sync the
+ * 2026-12-01 landing missed).
+ */
+export const sourceTagHues = {
+  门诊: '#7aa393',
+  住院: '#809dc4',
+  体检: '#a290bd',
+} as const

@@ -13,4 +13,4 @@
  */
 import './fonts.css'
 
-export { themeConfig, themeTokens } from './tokens';
+export { themeConfig, themeTokens, sourceTagHues } from './tokens';

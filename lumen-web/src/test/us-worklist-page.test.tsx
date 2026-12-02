@@ -14,8 +14,11 @@ import { themeConfig } from '@/theme'
 /**
  * US 诊断页 (us-worklist-web tasks 3.1-3.2; spec delta `web-us-station` §
  * Worklist Page — the FOUR scenarios, the 2026-12-01 band-grammar revision, the
- * 2026-12-02 report-status vocabulary): the page opens on the TODAY 登记时间
- * range (the day query IS create-time) with the merged 待诊断 chip active (the
+ * 2026-12-02 report-status vocabulary, the 2026-12-02 exam-time default): the
+ * page opens on the TODAY 检查时间 range (the diagnostic day query IS exam-time
+ * — the anchor COALESCE(booking_time, create_time) catches today's walk-ins AND
+ * today's scheduled pre-registrations; the 登记时间 pair rides EMPTY) with the
+ * merged 待诊断 chip active (the
  * token union REGISTERED + IN_EXAM), the dict-1032 five report-status chips
  * filter the list through the IN-set (each chip expands to its token set; the
  * meter aggregates per-chip), the band mirrors the registration grid (default
@@ -167,28 +170,32 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
   })
 
   // Scenario: Worklist opens on today's pending queue
-  it('opens on the TODAY 登记时间 range with the 待诊断 chip active, the six-field band, and the two-line patient rows', async () => {
+  it('opens on the TODAY 检查时间 range with the 待诊断 chip active, the six-field band, and the two-line patient rows', async () => {
     renderPage()
     expect(await screen.findByText('张三')).toBeInTheDocument()
-    // the default query = the 登记时间 pair bounded to today (the day query IS
-    // create-time) + the MERGED 待诊断 chip's token union (REGISTERED + IN_EXAM
-    // — the report has not started under either); the 检查时间 anchor rides EMPTY
+    // the default query = the 检查时间 pair bounded to today (the day query IS
+    // exam-time, 2026-12-02: the anchor COALESCE(booking_time, create_time)
+    // catches today's walk-ins AND today's scheduled pre-registrations) + the
+    // MERGED 待诊断 chip's token union (REGISTERED + IN_EXAM — the report has
+    // not started under either); the 登记时间 pair rides EMPTY (不过滤)
     const call = vi.mocked(usOrdersApi.pageOrders).mock.calls[0]?.[0]
     expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM'])
-    expect(call?.createTimeStart).toBe(TODAY_START())
-    expect(call?.createTimeEnd).toBe(TODAY_END())
-    expect(call?.applyTimeStart).toBe('')
-    expect(call?.applyTimeEnd).toBe('')
+    expect(call?.applyTimeStart).toBe(TODAY_START())
+    expect(call?.applyTimeEnd).toBe(TODAY_END())
+    expect(call?.createTimeStart).toBe('')
+    expect(call?.createTimeEnd).toBe('')
     // the chips meter rides /orders/status-counts with the same scope
     expect(usOrdersApi.statusCounts).toHaveBeenCalled()
     // the 待诊断 chip is the ONLY active chip; its meter count is the SUM of the
     // member tokens (REGISTERED 2 + IN_EXAM 3 = 5, the per-chip aggregation)
     expect(await screen.findByRole('button', { name: '待诊断 5' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: '诊断中 1' })).toHaveAttribute('aria-pressed', 'false')
-    // the band's default six fields + the action cluster render (the registration
-    // band's vocabulary — 患者来源/登记时间, NOT 来源/影像号; a RangePicker's
-    // aria-label rides BOTH its start/end inputs — query all)
-    expect(screen.getAllByLabelText('登记时间条件').length).toBeGreaterThan(0)
+    // the band's default six fields + the action cluster render with the
+    // 检查时间 pair as the LEAD (the diagnostic day query's home, 2026-12-02);
+    // the demoted 登记时间 pair parks in the collapsed extras — a RangePicker's
+    // aria-label rides BOTH its start/end inputs — query all
+    expect(screen.getAllByLabelText('检查时间条件').length).toBeGreaterThan(0)
+    expect(screen.queryAllByLabelText('登记时间条件')).toHaveLength(0)
     expect(screen.getAllByLabelText('检查室条件').length).toBeGreaterThan(0)
     expect(screen.getByLabelText('检查号条件')).toBeInTheDocument()
     expect(screen.getByLabelText('患者姓名条件')).toBeInTheDocument()
@@ -198,8 +205,8 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     expect(screen.getByRole('button', { name: '重置条件' })).toBeInTheDocument()
     expect(screen.getByLabelText('我的查询')).toBeInTheDocument()
     expect(screen.getByLabelText('更多条件')).toBeInTheDocument()
-    // the extras ride collapsed by default — the anchor/extras fields stay off
-    expect(screen.queryAllByLabelText('检查时间条件')).toHaveLength(0)
+    // the extras ride collapsed by default — the demoted 登记时间 pair (asserted
+    // above) and the remaining extras fields stay off
     expect(screen.queryByLabelText('项目名称条件')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('报告医生条件')).not.toBeInTheDocument()
     expect(screen.queryAllByLabelText('报告时间条件')).toHaveLength(0)
@@ -290,12 +297,15 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
   it('the 更多条件 toggle expands/collapses the extras layer without losing entries', async () => {
     renderPage()
     await screen.findByText('张三')
-    // expand: the extras fields appear (the anchor leads them, EMPTY by default)
+    // expand: the extras fields appear (the demoted 登记时间 pair heads them,
+    // EMPTY by default; the 检查时间 lead keeps its default-owns home in the key
+    // fields per the 2026-12-02 ruling)
     fireEvent.click(screen.getByLabelText('更多条件'))
+    expect(screen.getAllByLabelText('登记时间条件').length).toBeGreaterThan(0)
     expect(screen.getAllByLabelText('检查时间条件').length).toBeGreaterThan(0)
     expect(screen.getByLabelText('项目名称条件')).toBeInTheDocument()
-    expect(screen.getByLabelText('报告医生条件')).toBeInTheDocument()
     expect(screen.getAllByLabelText('报告时间条件').length).toBeGreaterThan(0)
+    expect(screen.getByLabelText('报告医生条件')).toBeInTheDocument()
     expect(screen.getAllByLabelText('申请时间条件').length).toBeGreaterThan(0)
     expect(screen.getByLabelText('申请医生条件')).toBeInTheDocument()
     expect(screen.getByLabelText('申请科室条件')).toBeInTheDocument()
@@ -325,7 +335,7 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     expect(vi.mocked(usOrdersApi.pageOrders).mock.calls.length).toBe(1)
   })
 
-  it('重置 clears the typed filters back to the defaults (today 登记时间 + empty fields, chips untouched)', async () => {
+  it('重置 clears the typed filters back to the defaults (today 检查时间 + empty fields, chips untouched)', async () => {
     renderPage()
     await screen.findByText('张三')
     fireEvent.change(screen.getByLabelText('检查号条件'), { target: { value: 'US26000009' } })
@@ -346,12 +356,12 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     // the IN-sets clear to the empty arrays (不过滤)
     expect(call?.roomId).toEqual([])
     expect(call?.patientSource).toEqual([])
-    // the 登记时间 pair falls back to the TODAY default bounds; the 检查时间
-    // anchor stays EMPTY
-    expect(call?.createTimeStart).toBe(TODAY_START())
-    expect(call?.createTimeEnd).toBe(TODAY_END())
-    expect(call?.applyTimeStart).toBe('')
-    expect(call?.applyTimeEnd).toBe('')
+    // the 检查时间 pair falls back to the TODAY default bounds; the demoted
+    // 登记时间 pair stays EMPTY (不过滤)
+    expect(call?.applyTimeStart).toBe(TODAY_START())
+    expect(call?.applyTimeEnd).toBe(TODAY_END())
+    expect(call?.createTimeStart).toBe('')
+    expect(call?.createTimeEnd).toBe('')
     // the chips own the status filter — the default state rides unchanged (the
     // merged 待诊断 chip's token union)
     expect(call?.status).toEqual(['REGISTERED', 'IN_EXAM'])
@@ -441,14 +451,15 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
   it('the visit source rides the outlined tag (border + hue, 20px tall) at both render spots', async () => {
     renderPage()
     await screen.findByText('张三')
-    // the fixture row rides 门诊 (#ffa05c) at two spots: the patient cell line 2
-    // AND its own 来源 column
+    // the fixture row rides 门诊 at two spots: the patient cell line 2 AND its own
+    // 来源 column — the hue is the registration pick's ruled cool trio (sage, the
+    // `sourceTagHues` token; the 2026-12-02 sync retires the RCP orange)
     const instances = screen.getAllByText('门诊')
     expect(instances.length).toBeGreaterThanOrEqual(2)
     // cssstyle serializes hex as rgb() — normalize through a detached probe
     const probe = document.createElement('span')
-    probe.style.color = '#ffa05c'
-    probe.style.borderColor = '#ffa05c'
+    probe.style.color = '#7aa393'
+    probe.style.borderColor = '#7aa393'
     for (const el of instances) {
       expect(el.style.color.toLowerCase()).toBe(probe.style.color.toLowerCase())
       expect(el.style.borderColor.toLowerCase()).toBe(probe.style.borderColor.toLowerCase())

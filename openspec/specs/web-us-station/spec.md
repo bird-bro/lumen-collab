@@ -186,9 +186,11 @@ confirmation is retired; the scenario pins its absence -->
 
 The registration workbench SHALL present orders in BOTH states from the real page endpoint:
 the COMPACT rail renders the day's 今日登记单 as the v2 card anatomy (user-drawn prototype
-`docs/prototypes/us-rail-card-v2.html` variant A, approved 2026-11-26): identity band,
-hairline separator, time band, items row, ids row, the left state stripe — with the visit
-source in the head lead and ONE 检查时间 anchor — under the status chips; the WIDE state
+`docs/prototypes/us-rail-card-v2.html` variant A, approved 2026-11-26; the row order
+amended 2026-12-02): identity band, hairline separator, items row, ids row, and the time
+band as the card's BOTTOM row (检查时间 + 检查室 slide below the retrieval ids; the status
+chip keeps the band's right edge — the bottom-right corner answers 到哪步), the left state
+stripe throughout, ONE 检查时间 anchor, the visit source leading the ids row; the WIDE state
 renders the full paged table (us-registration-wide-list 9 columns: 患者 / 检查项目 / 检查室 /
 状态 / 检查号 / 检查时间 / 创建时间 / 临床诊断 / 操作 — prototype authority
 `docs/prototypes/us-registration-wide-list.html`, 拍板 01-07 settled 2026-11-27). The 类别
@@ -226,8 +228,9 @@ free grid cell after the fields — no reserved side column, no blank area below
 buttons). The default view carries the six key fields in the user's 2026-12-01 fixed order
 登记时间 · 检查室 · 检查号 · 患者姓名 · 就诊卡号 · 患者来源 (影像号 LEFT the band per the
 same field list; the 来源 label reads 患者来源 from 2026-12-01); the extras ride the same
-grid in the fixed tail order 检查时间 · 检查项目 · 报告医生 · 报告时间 · 申请科室 ·
-申请医生 · 申请时间. The shared date — the compact datenav day, default today — bounds
+grid in the fixed tail order 检查时间 · 检查项目 · 报告时间 · 报告医生 · 申请时间 ·
+申请医生 · 申请科室 (the 2026-12-02 order tweak: the time picker LEADS each cluster).
+The shared date — the compact datenav day, default today — bounds
 登记时间 (full-day bounds into `createTimeStart`/`createTimeEnd` with the
 今天/昨天/近7天/近30天 presets): the day query IS create-time (2026-12-01 — the page query
 and the status meter both bound create time). 检查时间 stays the
@@ -237,8 +240,11 @@ it (no shared-date fallback, 2026-12-01; full-day bounds into
 anchors `COALESCE(booking_time, create_time)` per us-order-query-extend 拍板 05-A, and the
 filter is LABELED 检查时间, never 申请时间); 检查室 and 患者来源 render `mode="multiple"`
 selects (empty = 不过滤, comma-IN wire semantics per us-order-query-extend-2); 报告时间/
-申请时间 render date-granularity RangePickers (full-day bounds into
-`reportTimeStart`/`reportTimeEnd`, `hisApplyTimeStart`/`hisApplyTimeEnd` respectively);
+申请时间 render date-granularity RangePickers with the SAME 今天/昨天/近7天/近30天 preset
+group as every range pair in the band (us-worklist-exam-time-default-web 2026-12-02 — the
+two extras pairs were the last missing it; full-day bounds into
+`reportTimeStart`/`reportTimeEnd`, `hisApplyTimeStart`/`hisApplyTimeEnd` respectively, the
+pairs still ride EMPTY);
 报告医生/申请医生/申请科室 render text
 inputs; the query inputs carry NO placeholder hints (user ruling 2026-11-30). The query
 labels pin at a 4em width (tracking `token.fontSize`) so every control starts at the same
@@ -267,7 +273,11 @@ components only (查询 `SearchOutlined`, 重置 `UndoOutlined`, 我的查询 `S
 (user ruling 2026-11-27; the 2026-12-01 pass extends the discipline to the compact datenav:
 the ‹ › punctuation-glyph buttons — 上一日/下一日/跳转上一月/下一月 — render
 `LeftOutlined`/`RightOutlined`; word-tags 急/占位/预约 stay text). The compact rail and
-the autorefresh mini switch follow the prototype's 紧凑化对照. The 2026-11-30 visual review reworks the WIDE table's geometry and
+the autorefresh mini switch follow the prototype's 紧凑化对照; the compact head row is
+NOWRAP (2026-12-02, no rail-width increase — the 30px 工作台切换 circle never wraps off
+line 1 on a narrow rail; the datenav picker yields the room, its 280 floor dropping to a
+shrinkable basis `width 280 + minWidth 0`, while the wide head keeps its wrap for the
+chips flow). The 2026-11-30 visual review reworks the WIDE table's geometry and
 columns (us-registration-wide-list amendment): the table scrolls HORIZONTALLY when narrow
 (data columns carry FIXED widths — width + minWidth together — never squeeze-to-fit) with the 操作 column pinned right
 via `position: sticky; right: 0` + an opaque backdrop + a left shadow divider (the RCP
@@ -370,9 +380,12 @@ effects.
   检查室 (multi-select), 检查号, 患者姓名, 就诊卡号, 患者来源 (multi-select) — followed by
   the ACTION CELL (查询/重置/我的查询/更多条件) riding the same grid flow (no reserved
   side column, no blank area below the buttons); the extras — 检查时间 RangePicker (the
-  今天/昨天/近7天/近30天 presets, NO default), 检查项目, 报告医生, 报告时间 RangePicker,
-  申请科室, 申请医生, 申请时间 RangePicker — collapse behind the 更多条件 icon-chip
-  toggle and share the SAME grid when expanded (fold/expand never reflows the default row)
+  今天/昨天/近7天/近30天 presets, NO default), 检查项目, 报告时间 RangePicker (the same
+  presets — the 2026-12-02 preset-group completion), 报告医生,
+  申请时间 RangePicker (the same presets), 申请医生, 申请科室 — collapse behind the
+  更多条件 icon-chip
+  toggle and share the SAME grid when expanded (fold/expand never reflows the default row;
+  the 2026-12-02 order tweak puts the time picker first in each cluster)
 - **AND** the shared date (the compact datenav day, default today) bounds 登记时间 — the
   day query IS create-time (the page query and the status meter); the 检查时间 anchor
   rides EMPTY until the operator sets it
@@ -404,8 +417,8 @@ effects.
 #### Scenario: Status chips carry the meter and multi-select
 
 <!-- scenario superseded in place by the 2026-11-26 six-state ruling: the retired
-shape (hard-coded STATUS_LABELS over the former enum incl. a zero-rendering 预登记
-chip) survives only in this comment for history -->
+     shape (hard-coded STATUS_LABELS over the former enum incl. a zero-rendering 预登记
+     chip) survives only in this comment for history -->
 
 - **WHEN** the workbench loads (or refreshes) in either state
 - **THEN** the six chips render in dict-1031 `sort` order with the dict-resolved labels
@@ -864,17 +877,20 @@ shared ConsolePagination foot, separated by hairline dividers:
   查询/重置 action cell share the grid — the action cell rides the grid flow AFTER the
   extras (the registration DOM order: the collapsed default puts it in the next free
   slot after the six fields, the expanded state puts it last), the DEFAULT view carries
-  the registration band's six key fields
-  (登记时间 · 检查室 · 检查号 · 患者姓名 · 就诊卡号 · 患者来源) with 我的查询 riding the
+  the band's six key fields with the DIAGNOSTIC day query leading
+  (检查时间 · 检查室 · 检查号 · 患者姓名 · 就诊卡号 · 患者来源 — the 2026-12-02
+  exam-time ruling: the 检查时间 pair owns the band's default, unlike the registration
+  desk whose 登记时间 leads) with 我的查询 riding the
   grid's action cell (the live idiom both station pages
   share), and the extras ride the restored
-  更多条件 toggle collapsed by default (检查时间 anchor · 报告医生 · 报告时间 · 申请科室 ·
-  申请医生 · 申请时间 — the registration band's exact extras order — plus the worklist-only
-  检查项目 tail, every field riding a live wire param, the report pair's truthful-empty
-  semantics
-  included); 检查室/患者来源 are the IN-set multi-selects (arrays on the wire, empty =
+  更多条件 toggle collapsed by default (登记时间 · 检查项目 · 报告时间 · 报告医生 ·
+  申请时间 · 申请医生 · 申请科室 — the registration band's relative extras order with
+  the demoted 登记时间 pair at the HEAD riding EMPTY and 检查项目 in registration's slot
+  right after the time pair — the stale worklist-only tail placement is retired, the
+  report pair's truthful-empty semantics included; every range pair carries the
+  今天/昨天/近7天/近30天 preset group); 检查室/患者来源 are the IN-set multi-selects (arrays on the wire, empty =
   不过滤); the 我的查询 rides the shared search-filters API with page key `us/worklist` and
-  its saved payload reproduces the band window (the applyTime pair INCLUDED here — the
+  its saved payload reproduces the band window (all four range pairs INCLUDED here — the
   band owns the page's day query, unlike the registration desk whose datenav owns it).
 
 The wide table SHALL render the worklist columns 患者信息 (two-line patient cell, the
@@ -898,10 +914,14 @@ and queue proposals per the prototype's placement record. The page SHALL NOT exp
 actions or filters without a live backend contract; the pending six query fields and any
 report-domain affordance stay out of scope here.
 
-The page SHALL default to the 今日 登记时间 range with the 待诊断 chip active (the diagnostic
+The page SHALL default to the 今日 检查时间 range with the 待诊断 chip active (the diagnostic
 surface's entry state — the merged chip covers both not-yet-scanned and scanned-not-reported
-orders, the EIS US worklist semantics; the day query IS create-time, the 登记时间 pair owns the
-shared-date default exactly as the registration band does, the 检查时间 anchor rides empty;
+orders, the EIS US worklist semantics; the diagnostic day query IS exam-time — the
+2026-12-02 ruling superseding the create-time mirror for THIS page while the registration
+desk keeps create-time: the queue is organized by exam day, the anchor
+`COALESCE(booking_time, create_time)` catching today's walk-ins AND today's scheduled
+pre-registrations — so the 检查时间 pair owns the today default and clears to an honest
+不过滤, the 登记时间 pair rides EMPTY in the extras;
 wider scopes ride the chips, the extras toggle and the saved queries). Pagination SHALL ride
 the shared `ConsolePagination`. The page SHALL gate affordances behind the same `us:order:*`
 perms as the registration surface and SHALL follow the workstation viewport conventions (the
@@ -911,12 +931,16 @@ page body scrolls inside its cards).
 
 <!-- vocabulary superseded in place by the 2026-12-02 ruling: the page's chips ride catalog
      1032 报告状态 now; the retired shape (six dict-1031 order chips, REGISTERED default)
-     survives only in this comment for history -->
+     survives only in this comment for history. The day anchor flipped to 检查时间 by
+     us-worklist-exam-time-default-web (2026-12-02). -->
 
 - **WHEN** a user holding `us:order:list` opens `us/worklist` fresh
-- **THEN** the page queries the today 登记时间 range with the 待诊断 chip active — the status
+- **THEN** the page queries the today 检查时间 range (the anchor pair
+  `applyTimeStart`/`applyTimeEnd` bounding the COALESCE(booking_time, create_time) day)
+  with the 待诊断 chip active — the status
   IN-filter carrying the merged chip's token union `REGISTERED` + `IN_EXAM` — and the chips
-  row shows the five report statuses (1032 labels/colors) with the meter counts
+  row shows the five report statuses (1032 labels/colors) with the meter counts; the
+  登记时间 pair rides EMPTY (不过滤) until the operator sets it in the extras
 
 #### Scenario: Diagnosis action navigates to the workbench placeholder
 

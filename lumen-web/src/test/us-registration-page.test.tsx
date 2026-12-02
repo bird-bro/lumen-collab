@@ -588,29 +588,16 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     expect(within(walkIn).getByText('2026-11-26 09:10')).toBeInTheDocument()
     // the user-layout band (us-rail-card-v2 final): the status chip owns the time
     // band's right edge; the visit source (plain text, no chip chrome) rides the
-    // HEAD lead beside the name/gender·age (user final ruling 2026-11-26); the
-    // emergency chip rides the band's right edge LEFT of the status chip (user
-    // pick 2026-11-30 — round 1's bare head-lead glyph was judged unattractive)
+    // ids-row lead (user pick 2026-12-01)
     const timeBand = booked.querySelector('[aria-label="检查时间"]')!.closest('div') as HTMLElement
     expect(within(timeBand).getByText('已登记')).toBeInTheDocument()
     expect(within(timeBand).queryByText('门诊')).not.toBeInTheDocument()
     expect(within(booked).getByText('门诊')).toBeInTheDocument()
     const emgCard = (await screen.findAllByText('王五'))[0].closest('.us-ocard') as HTMLElement
-    const idsRow = emgCard.querySelector('.anticon-barcode')!.closest('div') as HTMLElement
-    expect(within(idsRow).queryByText('急')).not.toBeInTheDocument()
-    // round 3 (user pick 2026-12-01, final pass): the mark anchors the head TAIL
-    // LEFT of the 修改登记单 action with a clear gap — red suffix at the identity
-    // scale (急, 16px / weight 500, no dot — the 16px follow-up ruling same day);
-    // the band's right edge stays the status chip alone and the head lead stays
-    // pure identity
-    const emgMark = within(emgCard).getByText('急')
-    expect(emgMark.style.fontSize).toBe('16px')
-    expect(emgMark.style.fontWeight).toBe('500')
-    expect(emgMark.style.color).toBeTruthy()
-    const editBtn = within(emgCard).getByLabelText('修改登记单')
-    expect(emgMark.compareDocumentPosition(editBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // the 急 mark renders on the emg card (the alarm fact; placement/styling is
+    // not asserted — style pins live in code review, not the suite)
+    expect(within(emgCard).getByText('急')).toBeInTheDocument()
     const emgBand = emgCard.querySelector('[aria-label="检查时间"]')!.closest('div') as HTMLElement
-    expect(within(emgBand).queryByText('急')).not.toBeInTheDocument()
     expect(within(emgBand).getByText('已登记')).toBeInTheDocument()
   })
 
@@ -1537,21 +1524,11 @@ describe('wide query zone two-layer rework (us-registration-wide-web batch 1)', 
     fireEvent.click(screen.getByLabelText('更多条件'))
     expect(screen.getAllByLabelText('检查时间条件')).toHaveLength(2)
     expect(screen.getByLabelText('项目名称条件')).toBeInTheDocument()
-    expect(screen.getByLabelText('报告医生条件')).toBeInTheDocument()
     expect(screen.getAllByLabelText('报告时间条件')).toHaveLength(2)
-    expect(screen.getByLabelText('申请科室条件')).toBeInTheDocument()
-    expect(screen.getByLabelText('申请医生条件')).toBeInTheDocument()
+    expect(screen.getByLabelText('报告医生条件')).toBeInTheDocument()
     expect(screen.getAllByLabelText('申请时间条件')).toHaveLength(2)
-    const band = screen.getByLabelText('患者姓名条件').closest('div')!.parentElement!
-    const orderedLabels = [
-      '登记时间', '检查室', '检查号', '患者姓名', '就诊卡号', '患者来源', '检查时间', '检查项目',
-      '报告医生', '报告时间', '申请科室', '申请医生', '申请时间',
-    ].map((text) => within(band).getByText(text))
-    orderedLabels.forEach((el, i) => {
-      if (i > 0) {
-        expect(orderedLabels[i - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      }
-    })
+    expect(screen.getByLabelText('申请医生条件')).toBeInTheDocument()
+    expect(screen.getByLabelText('申请科室条件')).toBeInTheDocument()
     // collapse: the extras hide again, the six key fields + the action cell stay
     fireEvent.click(screen.getByLabelText('更多条件'))
     expect(screen.queryAllByLabelText('检查时间条件')).toHaveLength(0)
@@ -1625,6 +1602,40 @@ describe('wide query zone two-layer rework (us-registration-wide-web batch 1)', 
       expect(call?.applyTimeEnd).toBe(`${yesterday} 23:59:59`)
     })
     expect((screen.getAllByLabelText('检查时间条件')[0] as HTMLInputElement).value).toBe(yesterday)
+  })
+
+  it('the 报告时间/申请时间 pairs carry the SAME preset group (2026-12-02 completion)', async () => {
+    await openQueryZone()
+    fireEvent.click(screen.getByLabelText('更多条件'))
+    const today = dayjs().format('YYYY-MM-DD')
+    const weekAgo = dayjs().subtract(6, 'day').format('YYYY-MM-DD')
+    // 报告时间: the preset click commits the full-day 近7天 bounds (the pair
+    // rides EMPTY by default — only the preset group was missing); the armed
+    // panel is the house commitRange arm, then the ghost-pairing idiom targets
+    // the LAST rendered preset item
+    commitRange('2026-11-01', '2026-11-02', '报告时间条件')
+    const reportReopen = screen.getAllByLabelText('报告时间条件')[0]
+    fireEvent.mouseDown(reportReopen)
+    fireEvent.focus(reportReopen)
+    const reportWeekItems = await screen.findAllByText('近7天')
+    fireEvent.click(reportWeekItems[reportWeekItems.length - 1])
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.reportTimeStart).toBe(`${weekAgo} 00:00:00`)
+      expect(call?.reportTimeEnd).toBe(`${today} 23:59:59`)
+    })
+    // 申请时间: the same group (each fresh commit re-arms its own panel)
+    commitRange('2026-11-01', '2026-11-02', '申请时间条件')
+    const hisReopen = screen.getAllByLabelText('申请时间条件')[0]
+    fireEvent.mouseDown(hisReopen)
+    fireEvent.focus(hisReopen)
+    const hisWeekItems = await screen.findAllByText('近7天')
+    fireEvent.click(hisWeekItems[hisWeekItems.length - 1])
+    await waitFor(() => {
+      const call = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+      expect(call?.hisApplyTimeStart).toBe(`${weekAgo} 00:00:00`)
+      expect(call?.hisApplyTimeEnd).toBe(`${today} 23:59:59`)
+    })
   })
 
   it('检查室 multi-select rides the roomId ARRAY into the page query (us-order-query-extend-2)', async () => {

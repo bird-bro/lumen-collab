@@ -28,6 +28,7 @@ import { listStationRooms, pageOrders, statusCounts } from '@/api/us-orders'
 import type { StationRoomRow, UsOrderStatus, UsOrderView } from '@/api/us-orders'
 import type { DictItem } from '@/api/types'
 import { ApiError } from '@/api/client'
+import { sourceTagHues } from '@/theme'
 import {
   createFilter,
   deleteFilter,
@@ -89,14 +90,17 @@ import {
  * order owns the chip order; the registration desk keeps ITS dict-1031
  * order-status vocabulary untouched. */
 const US_REPORT_STATUS_BRIDGE = REPORT_STATUS_BRIDGES[US_REPORT_STATUS_DICT_ID]
-/** The worklist default (拍板 ③ adapted to the 2026-12-01 day-anchor ruling +
- * the 2026-12-02 report-status vocabulary): the diagnostic entry state —
- * TODAY's 登记时间 range with the MERGED 待诊断 chip active (its token union
- * REGISTERED + IN_EXAM covers both not-yet-scanned and scanned-not-reported
- * orders — the EIS US worklist semantics); the day query IS create_time, the
- * 登记时间 pair owns the shared-date default exactly as the registration band
- * does; the 检查时间 anchor rides EMPTY. Wider scopes ride the chips, the
- * extras toggle and the saved queries. */
+/** The worklist default (拍板 ③ adapted to the 2026-12-02 exam-time ruling +
+ * the report-status vocabulary): the diagnostic entry state — TODAY's 检查时间
+ * range with the MERGED 待诊断 chip active (its token union REGISTERED + IN_EXAM
+ * covers both not-yet-scanned and scanned-not-reported orders — the EIS US
+ * worklist semantics); the diagnostic day query IS the exam-time anchor
+ * COALESCE(booking_time, create_time) (2026-12-02 ruling, superseding the
+ * create-time mirror for THIS page while the registration desk keeps create-time
+ * — the queue is organized by exam day: today's walk-ins AND today's scheduled
+ * pre-registrations), so the 检查时间 pair owns the today default; the 登记时间
+ * pair rides EMPTY in the extras. Wider scopes ride the chips, the extras
+ * toggle and the saved queries. */
 const DEFAULT_STATUS_FILTER: UsOrderStatus[] = [...US_REPORT_STATUS_BRIDGE[0].tokens]
 
 /** The saved-search page key (the 我的查询 shared search-filters API). */
@@ -104,7 +108,7 @@ const PAGE_KEY = 'us/worklist'
 /** The saved-search keys: the band's text + IN-set fields AND the four range
  * pairs. The registration desk excludes the range pairs because its day default
  * rides the EXTERNAL datenav state — this band owns the page's day query (the
- * 2026-12-01 ruling: 登记时间 pair = the shared-date default), so a saved
+ * 2026-12-02 ruling: the 检查时间 pair = the today default), so a saved
  * payload must reproduce the window. `status` stays OUTSIDE the list (the
  * registration precedent): the chips own it, neither the band reset nor a saved
  * apply touches it. */
@@ -146,12 +150,13 @@ interface WorklistFilters {
   patientSource: string[]
   /** 检查项目 contains (the extras toggle). */
   examItemName: string
-  /** 登记时间 range (bounds create_time) — the band's lead pair, the DEFAULT
-   * bounds today 00:00:00~23:59:59 (the day query IS create-time). */
+  /** 登记时间 range (bounds create_time) — rides EMPTY by default (the demoted
+   * extras pair, 2026-12-02; the operator sets it for the audit-day sweep). */
   createTimeStart: string
   createTimeEnd: string
-  /** 检查时间 anchor (COALESCE(booking_time, create_time)) — rides EMPTY until
-   * the operator sets it (the extras toggle). */
+  /** 检查时间 anchor (COALESCE(booking_time, create_time)) — the band's LEAD
+   * pair, the DEFAULT bounds today 00:00:00~23:59:59 (the diagnostic day query
+   * IS exam-time, 2026-12-02). */
   applyTimeStart: string
   applyTimeEnd: string
   /** 报告医生 contains filter (the truthful-empty placeholder — any report
@@ -172,7 +177,8 @@ interface WorklistFilters {
 
 /** The default query state, re-derived per call (a midnight rollover never
  * serves stale anchors — the registration presets' per-render rule): the
- * 登记时间 pair carries the today default; the 检查时间 anchor rides empty. */
+ * 检查时间 pair carries the today default (the diagnostic day query IS
+ * exam-time, 2026-12-02); the 登记时间 pair rides empty. */
 const defaultFilters = (): WorklistFilters => ({
   status: [...DEFAULT_STATUS_FILTER],
   roomId: [],
@@ -181,10 +187,10 @@ const defaultFilters = (): WorklistFilters => ({
   cardNo: '',
   patientSource: [],
   examItemName: '',
-  createTimeStart: dayjs().format('YYYY-MM-DD 00:00:00'),
-  createTimeEnd: dayjs().format('YYYY-MM-DD 23:59:59'),
-  applyTimeStart: '',
-  applyTimeEnd: '',
+  createTimeStart: '',
+  createTimeEnd: '',
+  applyTimeStart: dayjs().format('YYYY-MM-DD 00:00:00'),
+  applyTimeEnd: dayjs().format('YYYY-MM-DD 23:59:59'),
   reportDoc: '',
   reportTimeStart: '',
   reportTimeEnd: '',
@@ -415,14 +421,13 @@ export default function UsWorklistPage() {
   // pick's mirror: the RCP UserInfoColumn `.common-tag` port): an OUTLINED tag —
   // colored text with the matching currentcolor border, transparent fill, 20px tall.
   // The font does NOT shrink (the registration ruling "来源字体不要变小") — the wide
-  // table inherits its own scale. Hues are RCP's dict colors (--color-outpatient
-  // #ffa05c, --color-examination #60aba9); the semantic matches ride lumen tokens
-  // (住院 = primary blue, 急诊 = alarm red). Unmapped sources fall back to plain
-  // tertiary text.
+  // table inherits its own scale. Hues = the registration pick's ruled LOW-SATURATION
+  // cool trio (`sourceTagHues` lives in src/theme/tokens.ts, the sanctioned hex
+  // home; us-worklist-exam-time-default-web 2026-12-02 syncs this mirror off the
+  // retired RCP dict hues it landed with); 急诊 keeps the alarm token red. Unmapped
+  // sources fall back to plain tertiary text.
   const SOURCE_TAG_HUE: Record<string, string> = {
-    门诊: '#ffa05c',
-    住院: token.colorPrimary,
-    体检: '#60aba9',
+    ...sourceTagHues,
     急诊: token.colorError,
   }
   const sourceTag = (source: string | null | undefined) => {
@@ -571,38 +576,18 @@ export default function UsWorklistPage() {
     { label: '近7天', value: [dayjs().subtract(6, 'day'), dayjs()] },
     { label: '近30天', value: [dayjs().subtract(29, 'day'), dayjs()] },
   ]
-  // the 检查时间 anchor range (the extras toggle): the backend anchors
+  // the 检查时间 anchor range (the band's LEAD, 2026-12-02): the backend anchors
   // COALESCE(booking_time, create_time) behind the SAME applyTimeStart/End
   // params — the frontend completes the full-day bounds and never sends the
-  // predicate. The anchor YIELDS the shared-date default to 登记时间 and rides
-  // EMPTY until the operator sets it; the presets stay for the manual sweep.
-  const applyRangeValue: [Dayjs, Dayjs] | null =
-    filters.applyTimeStart && filters.applyTimeEnd
-      ? [dayjs(filters.applyTimeStart), dayjs(filters.applyTimeEnd)]
-      : null
-  // D1: the anchor range completes FULL-DAY bounds into the applyTimeStart/End
-  // filter fields (the param names never change). A cleared value empties the
-  // pair (不过滤).
-  const onApplyRangeChange = (values: [Dayjs | null, Dayjs | null] | null) => {
-    const start = values?.[0]
-    const end = values?.[1]
-    if (start && end) {
-      setFilters((prev) => ({
-        ...prev,
-        applyTimeStart: start.format('YYYY-MM-DD 00:00:00'),
-        applyTimeEnd: end.format('YYYY-MM-DD 23:59:59'),
-      }))
-    } else {
-      setFilters((prev) => ({ ...prev, applyTimeStart: '', applyTimeEnd: '' }))
-    }
-  }
-  // the NON-anchor range pairs (登记时间/报告时间/申请时间) complete the SAME
-  // full-day bounds, parameterized over the filter keys — but carry NO hidden
-  // default: the 登记时间 pair's today default LIVES in the filters state (the
-  // band owns the page's day query — no external datenav to fall back to), so a
-  // user-clear is an honest 不过滤 and 重置 restores the default bounds.
+  // predicate. The diagnostic day query IS exam-time, so the pair OWNS the
+  // today default; the presets stay for the manual sweep.
+  // The range pairs complete the SAME full-day bounds, parameterized over the
+  // filter keys — the lead 检查时间 pair's today default LIVES in the filters
+  // state (the band owns the page's day query — no external datenav to fall
+  // back to); the demoted 登记时间 pair rides EMPTY (a user-clear is an honest
+  // 不过滤 and 重置 restores the default bounds).
   const onFilterRangeChange =
-    (startKey: 'createTimeStart' | 'reportTimeStart' | 'hisApplyTimeStart', endKey: 'createTimeEnd' | 'reportTimeEnd' | 'hisApplyTimeEnd') =>
+    (startKey: 'applyTimeStart' | 'createTimeStart' | 'reportTimeStart' | 'hisApplyTimeStart', endKey: 'applyTimeEnd' | 'createTimeEnd' | 'reportTimeEnd' | 'hisApplyTimeEnd') =>
     (values: [Dayjs | null, Dayjs | null] | null) => {
       const start = values?.[0]
       const end = values?.[1]
@@ -616,10 +601,11 @@ export default function UsWorklistPage() {
         setFilters((prev) => ({ ...prev, [startKey]: '', [endKey]: '' }))
       }
     }
-  // the non-anchor pickers derive from the SAME filter fields (the D1 no-drift
-  // rule); the 登记时间 pair DISPLAYS its today default straight from the state.
+  // the pickers derive from the SAME filter fields (the D1 no-drift rule); the
+  // 检查时间 lead DISPLAYS its today default straight from the state.
   const filterRangeValue = (start: string, end: string): [Dayjs, Dayjs] | null =>
     start && end ? [dayjs(start), dayjs(end)] : null
+  const applyTimeRangeValue = filterRangeValue(filters.applyTimeStart, filters.applyTimeEnd)
   const createTimeRangeValue = filterRangeValue(filters.createTimeStart, filters.createTimeEnd)
   const reportTimeRangeValue = filterRangeValue(filters.reportTimeStart, filters.reportTimeEnd)
   const hisApplyTimeRangeValue = filterRangeValue(filters.hisApplyTimeStart, filters.hisApplyTimeEnd)
@@ -640,8 +626,8 @@ export default function UsWorklistPage() {
           cardNo: filters.cardNo,
           examItemName: filters.examItemName,
           // the IN-set arrays ride raw — the serializer drops an empty set (不过滤)
-          // 2026-12-01 ruling: the 登记时间 pair (the band's lead, default today)
-          // bounds create time; the anchor pair rides raw (empty = 不过滤)
+          // 2026-12-02 ruling: the 检查时间 pair (the band's lead, default today)
+          // bounds the exam-time anchor; the 登记时间 pair rides raw (empty = 不过滤)
           createTimeStart: filters.createTimeStart,
           createTimeEnd: filters.createTimeEnd,
           applyTimeStart: filters.applyTimeStart,
@@ -801,7 +787,7 @@ export default function UsWorklistPage() {
     }
   }, [])
 
-  // the band reset restores the DEFAULT query state (the today 登记时间 bounds +
+  // the band reset restores the DEFAULT query state (the today 检查时间 bounds +
   // the empty fields, the registration band-reset's full key list); the chips
   // own the status IN-set — a reset never touches them (the registration
   // precedent: the chip row sits OUTSIDE the reset field list).
@@ -922,7 +908,10 @@ export default function UsWorklistPage() {
             defaults ON — the board stays live without a flip) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '10px 10px', borderBottom: `1px solid ${line}`, background: token.colorFillQuaternary }}>
           {chipsRow}
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, marginLeft: 12, fontSize: 16 }}>
+          {/* flex none + nowrap (the 2026-12-02 squeeze ruling's mirror): the CJK
+              label's min-content is ONE character — a narrow line would wrap it
+              自动刷/新; the cluster never shrinks, the chips row owns the wrap */}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, marginLeft: 12, fontSize: 16, flex: 'none', whiteSpace: 'nowrap' }}>
             自动刷新
             <Switch id="us-worklist-autorefresh" aria-label="自动刷新" size="small" checked={autoRefresh} onChange={setAutoRefresh} />
           </span>
@@ -936,32 +925,36 @@ export default function UsWorklistPage() {
             reserved side column and no blank area below the buttons). Cells are
             generous and uniform: minmax(380px, 1fr) keeps every cell ≥ 380px at
             ANY viewport; a viewport-driven wrap snaps to the column edges.
-            DEFAULT view = the six key fields (登记时间 · 检查室 · 检查号 · 患者姓名
-            · 就诊卡号 · 患者来源) + the action cell; the extras (检查时间 anchor ·
-            检查项目 → 申请时间) ride behind the restored 更多条件 toggle, collapsed
-            by default. The 登记时间 pair owns the shared-date default (the day
-            query IS create-time — default today); the 检查时间 anchor rides empty
-            until set. 影像号 stays OFF the band (the 2026-12-01 row ruling). Every
+            DEFAULT view = the six key fields (检查时间 · 检查室 · 检查号 · 患者姓名
+            · 就诊卡号 · 患者来源 — the diagnostic day query LEADS, 2026-12-02) +
+            the action cell; the extras (登记时间 · 检查项目 → 申请时间) ride behind
+            the restored 更多条件 toggle, collapsed by default. The 检查时间 pair
+            owns the today default (the day query IS exam-time — 2026-12-02 ruling;
+            the registration desk keeps its create-time default); the demoted
+            登记时间 pair rides empty until set. 影像号 stays OFF the band (the
+            2026-12-01 row ruling). Every
             rendered field rides a live wire param — never a dead input; no
             placeholder hints on the query inputs (user ruling 2026-11-30): the
             label names the field already. */}
         <div style={{ padding: '9px 10px', borderBottom: `1px solid ${line}`, background: token.colorBgContainer }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(380px, 1fr))', columnGap: 12, rowGap: 8 }}>
             <span style={qFieldStyle}>
-              {/* the 登记时间 range (the row-1 lead per the 2026-12-01 row ruling
-                  AND the owner of the shared-date default: the day query IS
-                  create-time — the default today bounds this pair; the 检查时间
-                  anchor rides empty in the extras) */}
-              <span style={qLabelStyle}>登记时间</span>
+              {/* the 检查时间 range (the band's LEAD per the 2026-12-02 exam-time
+                  ruling AND the owner of the today default: the diagnostic day
+                  query IS exam-time — COALESCE(booking_time, create_time) catches
+                  today's walk-ins AND today's scheduled pre-registrations; a
+                  user-clear is an honest 不过滤, 重置 restores the default bounds;
+                  the demoted 登记时间 pair rides empty in the extras) */}
+              <span style={qLabelStyle}>检查时间</span>
               <DatePicker.RangePicker
-                aria-label="登记时间条件"
+                aria-label="检查时间条件"
                 size="small"
                 allowClear
-                // the 登记时间 pair carries the SAME preset group as the anchor
+                // the lead pair carries the SAME preset group as every range pair
                 presets={rangePresets}
                 style={{ flex: 1, minWidth: 0 }}
-                value={createTimeRangeValue}
-                onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
+                value={applyTimeRangeValue}
+                onChange={onFilterRangeChange('applyTimeStart', 'applyTimeEnd')}
               />
             </span>
             <span style={qFieldStyle}>
@@ -1013,51 +1006,50 @@ export default function UsWorklistPage() {
               <>
                 {/* the extras ride the SAME grid (fixed order holds within the
                     layer; values live in the filters state, so a fold/unfold
-                    round-trip never loses an entry) */}
+                    round-trip never loses an entry) — the registration band's
+                    relative extras order: the demoted 登记时间 pair at the head,
+                    检查项目 in registration's slot right after the time pair
+                    (2026-12-02 sync; the worklist-only tail placement retired) */}
                 <span style={qFieldStyle}>
-                  {/* the 检查时间 anchor range (D1): the backend anchors
-                      COALESCE(booking_time, create_time) behind the SAME
-                      applyTimeStart/applyTimeEnd params (the old create_time-only
-                      binding is gone) — the frontend completes the full-day bounds
-                      and never sends the predicate. 2026-12-01 ruling: the anchor
-                      YIELDS the shared-date default to 登记时间 and rides EMPTY
-                      until the operator sets it; the presets stay for the manual
-                      exam-time sweep */}
-                  <span style={qLabelStyle}>检查时间</span>
+                  {/* the 登记时间 range — the demoted pair (2026-12-02): the audit
+                      create_time sweep rides the extras head EMPTY by default;
+                      the presets stay */}
+                  <span style={qLabelStyle}>登记时间</span>
                   <DatePicker.RangePicker
-                    aria-label="检查时间条件"
+                    aria-label="登记时间条件"
                     size="small"
-                    allowClear={false}
-                    style={{ flex: 1, minWidth: 0 }}
-                    value={applyRangeValue}
+                    allowClear
                     presets={rangePresets}
-                    onChange={onApplyRangeChange}
+                    style={{ flex: 1, minWidth: 0 }}
+                    value={createTimeRangeValue}
+                    onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
                   />
                 </span>
-                {/* the report pair rides the params as plain filters — the backend
-                    truthfully answers 0 rows until the report workflow lands */}
                 <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>报告医生</span>
-                  <Input aria-label="报告医生条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.reportDoc} onChange={(e) => setFilters((p) => ({ ...p, reportDoc: e.target.value }))} allowClear />
+                  <span style={qLabelStyle}>检查项目</span>
+                  <Input aria-label="项目名称条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.examItemName} onChange={(e) => setFilters((p) => ({ ...p, examItemName: e.target.value }))} allowClear />
                 </span>
+                {/* the report pair rides the params as plain filters — the backend
+                    truthfully answers 0 rows until the report workflow lands.
+                    2026-12-02 order tweak (both station pages): the time picker
+                    LEADS each cluster (报告时间 → 报告医生; the 申请 trio follows
+                    the same 时间-first rule) */}
                 <span style={qFieldStyle}>
                   <span style={qLabelStyle}>报告时间</span>
                   <DatePicker.RangePicker
                     aria-label="报告时间条件"
                     size="small"
                     allowClear
+                    // the preset group rides EVERY range pair (2026-12-02 sync)
+                    presets={rangePresets}
                     style={{ flex: 1, minWidth: 0 }}
                     value={reportTimeRangeValue}
                     onChange={onFilterRangeChange('reportTimeStart', 'reportTimeEnd')}
                   />
                 </span>
                 <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>申请科室</span>
-                  <Input aria-label="申请科室条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDept} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDept: e.target.value }))} allowClear />
-                </span>
-                <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>申请医生</span>
-                  <Input aria-label="申请医生条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDoctor} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDoctor: e.target.value }))} allowClear />
+                  <span style={qLabelStyle}>报告医生</span>
+                  <Input aria-label="报告医生条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.reportDoc} onChange={(e) => setFilters((p) => ({ ...p, reportDoc: e.target.value }))} allowClear />
                 </span>
                 <span style={qFieldStyle}>
                   <span style={qLabelStyle}>申请时间</span>
@@ -1065,16 +1057,20 @@ export default function UsWorklistPage() {
                     aria-label="申请时间条件"
                     size="small"
                     allowClear
+                    // the preset group rides EVERY range pair (2026-12-02 sync)
+                    presets={rangePresets}
                     style={{ flex: 1, minWidth: 0 }}
                     value={hisApplyTimeRangeValue}
                     onChange={onFilterRangeChange('hisApplyTimeStart', 'hisApplyTimeEnd')}
                   />
                 </span>
-                {/* the worklist-only extra (registration's 2026-12-01 rework dropped
-                    the exam-name filter; the worklist keeps it — live examItemName) */}
                 <span style={qFieldStyle}>
-                  <span style={qLabelStyle}>检查项目</span>
-                  <Input aria-label="项目名称条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.examItemName} onChange={(e) => setFilters((p) => ({ ...p, examItemName: e.target.value }))} allowClear />
+                  <span style={qLabelStyle}>申请医生</span>
+                  <Input aria-label="申请医生条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDoctor} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDoctor: e.target.value }))} allowClear />
+                </span>
+                <span style={qFieldStyle}>
+                  <span style={qLabelStyle}>申请科室</span>
+                  <Input aria-label="申请科室条件" style={{ flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDept} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDept: e.target.value }))} allowClear />
                 </span>
               </>
             )}

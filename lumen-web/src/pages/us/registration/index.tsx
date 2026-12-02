@@ -53,6 +53,7 @@ import type {
 import { pageExamItems } from '@/api/exam-item'
 import type { DictItem, ExamItem } from '@/api/types'
 import { ApiError } from '@/api/client'
+import { sourceTagHues } from '@/theme'
 import { usePerm } from '@/utils/perm'
 import {
   createFilter,
@@ -1489,7 +1490,12 @@ export default function UsRegistrationPage() {
   const line = token.colorBorderSecondary
   const headBg = token.colorFillQuaternary
   const railHeadStyle: React.CSSProperties = {
-    display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
+    display: 'flex', alignItems: 'center', gap: 8,
+    // 2026-12-02 ruling (no rail-width increase): the COMPACT head is NOWRAP —
+    // the 30px 工作台切换 circle never wraps off line 1 on a narrow rail; the
+    // datenav picker yields the room instead (width 280 floor → minWidth 0).
+    // The wide head keeps its wrap (the chips row legitimately flows).
+    flexWrap: mode === 'compact' ? 'nowrap' : 'wrap',
     padding: '10px 10px', borderBottom: `1px solid ${line}`, background: headBg,
   }
   // the prototype's .rail-chips block (us-diagnosis-workbench): chips + quick-search
@@ -1653,14 +1659,13 @@ export default function UsRegistrationPage() {
   // 16px). Box follow-up same day ("边框压到文字"): the 20px box cramped the 16px
   // glyphs against the border — the fix sizes the BOX, never the font (the
   // standing ruling): height 24 + 8px side padding + 48px floor. Hue follow-ups
-  // ("橘色不太合适" then "太丑了"): the RCP hues retire for a LOW-SATURATION
-  // cool trio — 门诊 sage #7aa393, 住院 misty blue #809dc4, 体检 mauve #a290bd;
-  // 急诊 keeps the alarm token red (the only loud tag by design). Unmapped
-  // sources fall back to plain tertiary text.
+  // ("橘色不太合适" then "太丑了"): the RCP hues retire for the LOW-SATURATION
+  // cool trio — the ruled hues live in `sourceTagHues` (src/theme/tokens.ts, the
+  // sanctioned hex home; us-worklist-exam-time-default-web 2026-12-02 moved them
+  // out of the page for the hex discipline); 急诊 keeps the alarm token red (the
+  // only loud tag by design). Unmapped sources fall back to plain tertiary text.
   const SOURCE_TAG_HUE: Record<string, string> = {
-    门诊: '#7aa393',
-    住院: '#809dc4',
-    体检: '#a290bd',
+    ...sourceTagHues,
     急诊: token.colorError,
   }
   const sourceTag = (source: string | null | undefined, size?: number) => {
@@ -2011,7 +2016,7 @@ export default function UsRegistrationPage() {
               third row; the wide mode keeps chips-first + autorefresh right */}
           <div style={railHeadStyle}>
             {mode === 'compact' && (
-              <span role="group" aria-label="日期导航" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 20 }}>
+              <span role="group" aria-label="日期导航" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 20, minWidth: 0 }}>
                 {/* us-wide-band-collapse-web: real chevron icons — the ‹ › punctuation
                     glyphs read too small and hang below the optical center (2026-12-01) */}
                 <Button size="small" aria-label="上一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<LeftOutlined />} onClick={() => shiftDate(-1)} />
@@ -2026,7 +2031,10 @@ export default function UsRegistrationPage() {
                   size="small"
                   allowClear
                   presets={rangePresets}
-                  style={{ width: 280 }}
+                  // the 280 floor drops to a shrinkable basis (2026-12-02: on a
+                  // narrow rail the picker YIELDS the room so the workbench
+                  // toggle never wraps — the head row is nowrap)
+                  style={{ width: 280, minWidth: 0 }}
                   value={createTimeRangeValue}
                   onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
                 />
@@ -2034,14 +2042,19 @@ export default function UsRegistrationPage() {
               </span>
             )}
             {mode === 'compact' && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, marginLeft: 'auto', fontSize: 16 }}>
+              // flex none + nowrap (2026-12-02 squeeze ruling): the CJK label's
+              // min-content is ONE character — under the head's nowrap squeeze it
+              // would wrap 自动刷/新; the cluster never shrinks, the datenav
+              // picker owns ALL the yield
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, marginLeft: 'auto', fontSize: 16, flex: 'none', whiteSpace: 'nowrap' }}>
                 自动刷新
                 <Switch id="us-autorefresh" aria-label="自动刷新" size="small" checked={autoRefresh} onChange={setAutoRefresh} />
               </span>
             )}
             {mode === 'wide' && chipsRow}
             {mode === 'wide' && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, marginLeft: 12, fontSize: 16 }}>
+              // flex none + nowrap — the same squeeze guard as the compact twin
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, marginLeft: 12, fontSize: 16, flex: 'none', whiteSpace: 'nowrap' }}>
                 自动刷新
                 <Switch id="us-autorefresh" aria-label="自动刷新" size="small" checked={autoRefresh} onChange={setAutoRefresh} />
               </span>
@@ -2187,29 +2200,26 @@ export default function UsRegistrationPage() {
                       </span>
                       {/* the report pair rides the params as plain filters — the
                           backend truthfully answers 0 rows until the report
-                          workflow lands */}
-                      <span style={qFieldStyle}>
-                        <span style={qLabelStyle}>报告医生</span>
-                        <Input aria-label="报告医生条件" style={{ ...inputStyle, flex: 1, minWidth: 0 }} size="small" value={filters.reportDoc} onChange={(e) => setFilters((p) => ({ ...p, reportDoc: e.target.value }))} allowClear />
-                      </span>
+                          workflow lands. 2026-12-02 order tweak: the time picker
+                          LEADS each cluster (报告时间 → 报告医生; the 申请 trio
+                          follows the same 时间-first rule) */}
                       <span style={qFieldStyle}>
                         <span style={qLabelStyle}>报告时间</span>
                         <DatePicker.RangePicker
                           aria-label="报告时间条件"
                           size="small"
                           allowClear
+                          // the preset group rides EVERY band range pair (2026-12-02
+                          // completion — this pair was one of the last two missing it)
+                          presets={rangePresets}
                           style={{ flex: 1, minWidth: 0 }}
                           value={reportTimeRangeValue}
                           onChange={onFilterRangeChange('reportTimeStart', 'reportTimeEnd')}
                         />
                       </span>
                       <span style={qFieldStyle}>
-                        <span style={qLabelStyle}>申请科室</span>
-                        <Input aria-label="申请科室条件" style={{ ...inputStyle, flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDept} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDept: e.target.value }))} allowClear />
-                      </span>
-                      <span style={qFieldStyle}>
-                        <span style={qLabelStyle}>申请医生</span>
-                        <Input aria-label="申请医生条件" style={{ ...inputStyle, flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDoctor} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDoctor: e.target.value }))} allowClear />
+                        <span style={qLabelStyle}>报告医生</span>
+                        <Input aria-label="报告医生条件" style={{ ...inputStyle, flex: 1, minWidth: 0 }} size="small" value={filters.reportDoc} onChange={(e) => setFilters((p) => ({ ...p, reportDoc: e.target.value }))} allowClear />
                       </span>
                       <span style={qFieldStyle}>
                         <span style={qLabelStyle}>申请时间</span>
@@ -2217,10 +2227,21 @@ export default function UsRegistrationPage() {
                           aria-label="申请时间条件"
                           size="small"
                           allowClear
+                          // the preset group rides EVERY band range pair (2026-12-02
+                          // completion — this pair was one of the last two missing it)
+                          presets={rangePresets}
                           style={{ flex: 1, minWidth: 0 }}
                           value={hisApplyTimeRangeValue}
                           onChange={onFilterRangeChange('hisApplyTimeStart', 'hisApplyTimeEnd')}
                         />
+                      </span>
+                      <span style={qFieldStyle}>
+                        <span style={qLabelStyle}>申请医生</span>
+                        <Input aria-label="申请医生条件" style={{ ...inputStyle, flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDoctor} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDoctor: e.target.value }))} allowClear />
+                      </span>
+                      <span style={qFieldStyle}>
+                        <span style={qLabelStyle}>申请科室</span>
+                        <Input aria-label="申请科室条件" style={{ ...inputStyle, flex: 1, minWidth: 0 }} size="small" value={filters.hisApplyDept} onChange={(e) => setFilters((p) => ({ ...p, hisApplyDept: e.target.value }))} allowClear />
                       </span>
                     </>
                   )}
@@ -2422,59 +2443,16 @@ export default function UsRegistrationPage() {
                           line — the head stays one nowrap cluster */}
                       {rowPregnancy(row) && <span style={{ flex: 'none', fontSize: 16, color: token.colorInfo }}> · {rowPregnancy(row)}</span>}
                     </span>
-                    {/* the head tail: the emergency mark (user pick 2026-12-01, final
-                        pass — after the after-name / before-gender / after-room trials
-                        all read badly) anchors LEFT of the 修改登记单 action with a
-                        clear gap (marginRight 8 + the tail's gap 4); the alarm red
-                        stays the clinical semantics, 16px / weight 500, no dot
-                        (the 16px follow-up — the head tail reads at the identity
-                        scale, not the name scale). The wide table keeps 20px. */}
+                    {/* the head tail: the 修改登记单 action alone (2026-12-02 ruling —
+                        the emergency mark LEFT the head for the ids row's right
+                        edge; the head stays pure identity + action) */}
                     <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto', flex: 'none' }}>
-                      {row.emgFlag === 1 && (
-                        <span style={{ flex: 'none', marginRight: 8, fontSize: 16, fontWeight: 500, color: token.colorError, whiteSpace: 'nowrap' }}>急</span>
-                      )}
                       {railRowActions(row, openEdit)}
                     </span>
                   </div>
-                  {/* the head/body hairline (user ruling 2026-11-26): the identity+status
-                      band separates from the clinical body */}
+                  {/* the head/body hairline (user ruling 2026-11-26): the identity head
+                      separates from the clinical body */}
                   <div style={{ height: 1, background: line, marginTop: 7 }} />
-                  {/* the TIME BAND (user layout 2026-11-26, us-rail-card-v2 final): the
-                      exam-time anchor + room chain on the left, the status chip on the
-                      right whitespace — the right edge answers 到哪步 and nothing else
-                      (the visit source rides the head lead, user final ruling) */}
-                  <div style={{ fontSize: 16, color: token.colorText, marginTop: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    {/* the card carries NO field-label hover hints (user pick
-                        2026-12-01): the glyph's aria-label keeps the verb
-                        announceable, no Tooltip bubble */}
-                    <span
-                      role="img"
-                      aria-label="检查时间"
-                      style={{ display: 'inline-flex', alignItems: 'center', flex: 'none', color: token.colorTextTertiary }}
-                    >
-                      <ClockCircleOutlined style={{ fontSize: 16 }} />
-                    </span>
-                    <span style={{ fontFamily: 'monospace', flex: 'none' }}>
-                      {formatStamp(timeIsBooking ? row.bookingTime : row.createTime, 'YYYY-MM-DD HH:mm')}
-                    </span>
-                    {/* the room rides THIS band (us-order-exam-room-web task 4.2; the
-                        card-flow ruling - no fifth row): WHEN + WHERE read as one
-                        line; a legacy/dangling room renders nothing. The pin glyph
-                        replaces the old dot separator (the icons delimit — same
-                        idiom as the ids row) */}
-                    {row.roomName && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-                        <EnvironmentOutlined style={{ fontSize: 14, color: token.colorTextTertiary, flex: 'none' }} />
-                        <span style={{ ...ellipsis }} title={row.roomName}>{row.roomName}</span>
-                      </span>
-                    )}
-                    <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, flex: 'none' }}>
-                      {/* the emergency chip LEFT the band (user pick 2026-12-01: it rides
-                          the head lead after the gender·age) — the right edge is the
-                          status chip alone again */}
-                      {statusChip(row)}
-                    </span>
-                  </div>
                   {/* the items line (user ruling 2026-11-26): ONE line by default, the
                       chevron expands to the full list on CLICK — no hover tooltips
                       (they jitter the layout). Multi-item cards only; single-item
@@ -2528,6 +2506,49 @@ export default function UsRegistrationPage() {
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       <BarcodeOutlined style={{ fontSize: 14 }} />
                       {row.accessionNo}
+                    </span>
+                    {/* the 急 mark anchors the ids row's RIGHT edge (user ruling
+                        2026-12-02 — the v2 placement returns; the head tail keeps
+                        the 修改登记单 action alone): marginLeft auto pins it right,
+                        the alarm styling stays the identity scale (16px / weight
+                        500 red; the live-emergency card border remains the louder
+                        alarm channel) */}
+                    {row.emgFlag === 1 && (
+                      <span style={{ marginLeft: 'auto', flex: 'none', fontSize: 16, fontWeight: 500, color: token.colorError, whiteSpace: 'nowrap' }}>急</span>
+                    )}
+                  </div>
+                  {/* the TIME BAND — the card's BOTTOM row (user ruling 2026-12-02):
+                      the exam-time anchor + room chain slide BELOW the retrieval ids;
+                      the status chip keeps the band's right edge (the bottom-right
+                      corner answers 到哪步). 预约单 renders the booked slot datetime,
+                      现场单 the registration moment; no field-label hover hints —
+                      the glyph's aria-label announces the verb. */}
+                  <div style={{ fontSize: 16, color: token.colorText, marginTop: 7, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span
+                      role="img"
+                      aria-label="检查时间"
+                      style={{ display: 'inline-flex', alignItems: 'center', flex: 'none', color: token.colorTextTertiary }}
+                    >
+                      <ClockCircleOutlined style={{ fontSize: 16 }} />
+                    </span>
+                    <span style={{ fontFamily: 'monospace', flex: 'none' }}>
+                      {formatStamp(timeIsBooking ? row.bookingTime : row.createTime, 'YYYY-MM-DD HH:mm')}
+                    </span>
+                    {/* the room rides THIS band (us-order-exam-room-web task 4.2):
+                        WHEN + WHERE read as one line; a legacy/dangling room renders
+                        nothing. The pin glyph replaces the old dot separator (the
+                        icons delimit — same idiom as the ids row) */}
+                    {row.roomName && (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+                        <EnvironmentOutlined style={{ fontSize: 14, color: token.colorTextTertiary, flex: 'none' }} />
+                        <span style={{ ...ellipsis }} title={row.roomName}>{row.roomName}</span>
+                      </span>
+                    )}
+                    <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, flex: 'none' }}>
+                      {/* the emergency chip LEFT the band (user pick 2026-12-01: it rides
+                          the head lead after the gender·age) — the right edge is the
+                          status chip alone */}
+                      {statusChip(row)}
                     </span>
                   </div>
                 </div>
