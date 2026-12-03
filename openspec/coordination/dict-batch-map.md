@@ -75,8 +75,8 @@ complete the dict-lookup-by-id ruling's pending migration and anchor on ids.
 
 | Stack | Change | Status | Verify |
 |:--|:--|:--|:--|
-| backend | dict-batch-map-sev | applied (7/7) | PASS (357/357, L2 4/4) |
-| frontend | dict-batch-map-web | applied (15/15) | PASS (663/663, L2 30/30) |
+| backend | dict-batch-map-sev | archived 2026-12-03 | PASS (357/357, L2 4/4) |
+| frontend | dict-batch-map-web | archived 2026-12-03 | PASS (663/663, L2 30/30) |
 
 ## Gate
 
