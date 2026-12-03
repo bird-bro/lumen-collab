@@ -136,6 +136,13 @@ export interface UsOrderView {
    * the page read batch-resolves create_by; an unresolvable uid renders null and
    * the UI em dash). */
   registrarName: string | null;
+  /** 检查类型 / 检查部位 (us-order-type-body-projection): the catalog-joined
+   * display projection — the modality token (dict-1024 values ARE the tokens,
+   * rendered verbatim) and the resolved exam-body display name, aggregated over
+   * the order's items with 「、」 (AD-3/AD-4). An unresolvable/empty join renders
+   * null → the UI blank cell (no filler). */
+  examType?: string | null;
+  examBody?: string | null;
   /** The server-stamped entry category (us-prereg-as-registered). */
   registrationType: UsRegistrationType | null;
   /** 预登记时段锚点 (null = 现场单/无预约; 拍板 02-B). */

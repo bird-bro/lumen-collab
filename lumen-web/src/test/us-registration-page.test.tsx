@@ -70,6 +70,10 @@ function orderView(partial: Partial<UsOrderView> & { orderId: number }): UsOrder
     applyTime: null,
     applyDeptId: null,
     applyDoctorId: null,
+    // the catalog-joined display projection (us-order-type-body-projection):
+    // null by default - the type/body cells render BLANK (the no-filler grammar)
+    examType: null,
+    examBody: null,
     ...partial,
   }
 }
@@ -2154,7 +2158,7 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
       { id: 2, name: '2 号诊室' },
     ])
     localStorage.setItem('us-last-room', '2')
-    localStorage.removeItem('us-registration.columns.v2')
+    localStorage.removeItem('us-registration.columns.v3')
     vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
       if (catalId === 1004) {
         return [
@@ -2204,6 +2208,9 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
           createTime: '2026-11-20 15:00:00',
           roomId: 1,
           roomName: '1 号诊室',
+          // the backend projection (us-order-type-body-projection) verbatim
+          examType: 'US',
+          examBody: '肝胆',
           patientSnapshot: { name: '张三', patId: 'P00000100', gender: 100401, age: '34岁', cardNo: 'M0001120001', patientSource: '门诊', phone: '13800000001' },
         }),
         orderView({
@@ -2338,17 +2345,21 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     const headers = Array.from(document.querySelectorAll('thead th')).map(
       (th) => th.textContent ?? '', // the 列设置 icon svg contributes no text (batch 3 swapped the gear)
     )
-    // the 2026-12-02 order rulings (user asks): 影像号 rides right after 状态,
-    // 检查时间 slots right after 检查号 (the exam chronology: room → number →
-    // time → items), 就诊卡号/住院号 right after 检查项目; the report pair reads
-    // 报告时间 THEN 报告医生 and the apply trio closes REVERSED (申请时间→申请
-    // 医生→申请科室)
+    // the 2026-12-02 order rulings (user asks) + us-worklist-ops-columns
+    // (AD-7/AD-8): 影像号 rides right after 状态, 检查时间 slots right after
+    // 检查号 (the exam chronology: room → number → time), 检查类型/检查部位
+    // insert before 检查项目 (the backend projection), 就诊卡号/住院号 follows;
+    // the report pair reads 报告时间 THEN 报告医生 and the row tail merges the
+    // doctor+dept pair into ONE 申请医生/科室 column (申请时间 leads it)
     expect(headers).toEqual([
-      '患者', '状态', '影像号', '登记时间', '检查室', '检查号', '检查时间', '检查项目', '就诊卡号/住院号', '检查医生', '报告时间', '报告医生', '临床诊断', '申请时间', '申请医生', '申请科室', '操作',
+      '患者', '状态', '影像号', '登记时间', '检查室', '检查号', '检查时间', '检查类型', '检查部位', '检查项目', '就诊卡号/住院号', '检查医生', '报告时间', '报告医生', '临床诊断', '申请时间', '申请医生/科室', '操作',
     ])
     expect(screen.queryByRole('columnheader', { name: '孕检' })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: '急诊' })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: /类别/ })).not.toBeInTheDocument()
+    // the retired pair's headers are gone (the merge, AD-7)
+    expect(screen.queryByRole('columnheader', { name: '申请医生' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: '申请科室' })).not.toBeInTheDocument()
   })
 
   it('the patient cell reads the RCP two lines — 姓名, then 来源·性别·年龄 (no cardNo/patId)', async () => {
@@ -2448,10 +2459,10 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     const walkRow = screen.getByText('李四').closest('tr') as HTMLElement
     expect(walkRow.children[examTimeCol].textContent).toBe('2026-11-26 09:10')
     expect(walkRow.children[createTimeCol].textContent).toBe('2026-11-26 09:10')
-    // the centered seven (2026-12-01 four + the 2026-12-02 asks: 检查号/影像号
-    // join, then 申请时间): 检查室/状态/检查时间/登记时间/检查号/影像号/申请时间
-    // center in the body cells (headers center since 2026-11-30); the unlisted
-    // stay left
+    // the centered eight (2026-12-01 four + the 2026-12-02 asks: 检查号/影像号
+    // join, then 申请时间; us-worklist-ops-columns AD-8 adds 检查类型):
+    // 检查室/状态/检查时间/登记时间/检查号/影像号/申请时间/检查类型 center in
+    // the body cells (headers center since 2026-11-30); the unlisted stay left
     const roomCol = colIndex('检查室')
     const statusCol = colIndex('状态')
     expect((preRow.children[roomCol] as HTMLElement).style.textAlign).toBe('center')
@@ -2461,8 +2472,10 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     expect((preRow.children[colIndex('检查号')] as HTMLElement).style.textAlign).toBe('center')
     expect((preRow.children[colIndex('影像号')] as HTMLElement).style.textAlign).toBe('center')
     expect((preRow.children[colIndex('申请时间')] as HTMLElement).style.textAlign).toBe('center')
+    expect((preRow.children[colIndex('检查类型')] as HTMLElement).style.textAlign).toBe('center')
     expect((preRow.children[colIndex('检查项目')] as HTMLElement).style.textAlign).not.toBe('center')
     expect((preRow.children[colIndex('就诊卡号/住院号')] as HTMLElement).style.textAlign).not.toBe('center')
+    expect((preRow.children[colIndex('检查部位')] as HTMLElement).style.textAlign).not.toBe('center')
     // the stamps stay single-line (user ask 2026-12-02: 时间列不折行)
     expect((preRow.children[examTimeCol] as HTMLElement).style.whiteSpace).toBe('nowrap')
     expect((preRow.children[createTimeCol] as HTMLElement).style.whiteSpace).toBe('nowrap')
@@ -2491,19 +2504,37 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     expect(walkLines[1].style.fontSize).toBe('16px')
     expect(walkLines[1].style.color).toBeTruthy()
     expect(walkRow.children[colIndex('影像号')].textContent).toBe('P00000200')
-    // 王五: the HIS apply trio (us-apply-info wire fields)
+    // 张三: the type/body pair (us-worklist-ops-columns AD-8 — the backend
+    // projection verbatim): 检查类型 centered, 检查部位 left secondary ink
+    const preRow = screen.getByText('张三').closest('tr') as HTMLElement
+    expect(preRow.children[colIndex('检查类型')].textContent).toBe('US')
+    expect(preRow.children[colIndex('检查部位')].textContent).toBe('肝胆')
+    // 王五: the merged apply column (AD-7 — the cardNo cell's two-line grammar):
+    // L1 = the doctor (default ink, ellipsis + title), L2 = the department
+    // (16px tertiary); the type/body cells render BLANK on the null projection
     const emgRow = screen.getByText('王五').closest('tr') as HTMLElement
-    expect(emgRow.children[colIndex('申请科室')].textContent).toBe('急诊外科')
-    expect(emgRow.children[colIndex('申请医生')].textContent).toBe('刘医生')
+    expect(emgRow.children[colIndex('检查类型')].textContent).toBe('')
+    expect(emgRow.children[colIndex('检查部位')].textContent).toBe('')
+    const emgApply = emgRow.children[colIndex('申请医生/科室')] as HTMLElement
+    const emgApplyLines = Array.from(emgApply.querySelectorAll<HTMLElement>(':scope > div'))
+    expect(emgApplyLines).toHaveLength(2)
+    expect(emgApplyLines[0].textContent).toBe('刘医生')
+    expect(emgApplyLines[0].style.whiteSpace).toBe('nowrap')
+    expect(emgApplyLines[0].style.overflow).toBe('hidden')
+    expect(emgApplyLines[0].getAttribute('title')).toBe('刘医生')
+    expect(emgApplyLines[1].textContent).toBe('急诊外科')
+    expect(emgApplyLines[1].style.fontSize).toBe('16px')
+    expect(emgApplyLines[1].style.color).toBeTruthy()
     expect(emgRow.children[colIndex('申请时间')].textContent).toBe('2026-11-26 08:12:00')
     // 张三: no admission/bed/apply source rows — line 1 alone, the absent line
-    // renders NOTHING (2026-12-02 user ask: no em-dash filler)
-    const preRow = screen.getByText('张三').closest('tr') as HTMLElement
+    // renders NOTHING (2026-12-02 user ask: no em-dash filler); the merged apply
+    // column carries no divs at all
     const preCell = preRow.children[colIndex('就诊卡号/住院号')] as HTMLElement
     const preLines = Array.from(preCell.querySelectorAll(':scope > div'))
     expect(preLines).toHaveLength(1)
     expect(preLines[0].textContent).toBe('M0001120001')
-    expect(preRow.children[colIndex('申请科室')].textContent).toBe('')
+    expect(preRow.children[colIndex('申请医生/科室')].textContent).toBe('')
+    expect(preRow.children[colIndex('申请医生/科室')].querySelectorAll('div')).toHaveLength(0)
   })
 
   it('the wide status chip rides the RCP status-tag grammar (weight 400, roomy pill, size untouched)', async () => {
@@ -3138,7 +3169,7 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
       { id: 2, name: '2 号诊室' },
     ])
     localStorage.setItem('us-last-room', '2')
-    localStorage.removeItem('us-registration.columns.v2')
+    localStorage.removeItem('us-registration.columns.v3')
     // the 1031 catalog drives the chips row + the status cells (1031 only — the
     // drag/toggle flows read the keyed columns, not the dict-heavy cells)
     vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
@@ -3220,9 +3251,10 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
   // block leads after 患者; the 2026-12-02 merge: admissionNumber/bedNumber fold
   // into cardNo; the 2026-12-02 order rulings: patId rides right after status,
   // examTime right after accessionNo, cardNo right after items, 报告时间 precedes
-  // 报告医生, the apply trio closes reversed (applyTime→applyDoctor→applyDept)
-  const DEFAULT_HEAD = ['patient', 'status', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept', 'ops']
-  const DEFAULT_ORDER = ['patient', 'status', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept']
+  // 报告医生; us-worklist-ops-columns (AD-7/AD-8): examType/examBody insert
+  // between examTime and items and the apply pair merges into applyDocDept
+  const DEFAULT_HEAD = ['patient', 'status', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'examType', 'examBody', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDocDept', 'ops']
+  const DEFAULT_ORDER = ['patient', 'status', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'examType', 'examBody', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDocDept']
 
   it('the ops header swaps the ⚙ Dropdown for the SettingOutlined popover (D6 trigger)', async () => {
     await openWide()
@@ -3273,10 +3305,10 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
     fireEvent.click(within(colRow('shown', 'status')).getByRole('switch'))
     // the row crosses sections AND the column leaves the table live
     expect(sectionKeys('hidden')).toEqual(['status'])
-    expect(sectionKeys('shown')).toEqual(['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept'])
-    expect(headerKeys()).toEqual(['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
+    expect(sectionKeys('shown')).toEqual(['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'examType', 'examBody', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDocDept'])
+    expect(headerKeys()).toEqual(['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'examType', 'examBody', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDocDept', 'ops'])
     // the record rides the new {order, hidden} shape — the order keeps every slot
-    expect(JSON.parse(localStorage.getItem('us-registration.columns.v2') ?? 'null')).toEqual({
+    expect(JSON.parse(localStorage.getItem('us-registration.columns.v3') ?? 'null')).toEqual({
       order: DEFAULT_ORDER,
       hidden: ['status'],
     })
@@ -3284,23 +3316,23 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
 
   it('toggling a hidden row returns it at its stored order slot', async () => {
     localStorage.setItem(
-      'us-registration.columns.v2',
+      'us-registration.columns.v3',
       JSON.stringify({ order: ['patient', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note'], hidden: ['status'] }),
     )
     await openWide()
     // the stored 10 shown keys hold their slots; the keys missing from the seed
     // repair-append at the tail IN THE DEFAULT ORDER
-    expect(headerKeys()).toEqual(['patient', 'examRoom', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'patId', 'cardNo', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'examRoom', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'patId', 'examType', 'examBody', 'cardNo', 'applyTime', 'applyDocDept', 'ops'])
     fireEvent.click(screen.getByRole('button', { name: '列设置' }))
     await screen.findByText('表头设置')
     fireEvent.click(within(colRow('hidden', 'status')).getByRole('switch'))
-    // 状态 re-enters BETWEEN 检查室 and 检查项目 — its stored slot; the five
+    // 状态 re-enters BETWEEN 检查室 and 检查项目 — its stored slot; the six
     // keys missing from the seed repair-append at the tail (default order)
-    expect(sectionKeys('shown')).toEqual(['patient', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'patId', 'cardNo', 'applyTime', 'applyDoctor', 'applyDept'])
+    expect(sectionKeys('shown')).toEqual(['patient', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'patId', 'examType', 'examBody', 'cardNo', 'applyTime', 'applyDocDept'])
     expect(sectionKeys('hidden')).toEqual([])
-    expect(headerKeys()).toEqual(['patient', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'patId', 'cardNo', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
-    expect(JSON.parse(localStorage.getItem('us-registration.columns.v2') ?? 'null')).toEqual({
-      order: ['patient', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'patId', 'cardNo', 'applyTime', 'applyDoctor', 'applyDept'],
+    expect(headerKeys()).toEqual(['patient', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'patId', 'examType', 'examBody', 'cardNo', 'applyTime', 'applyDocDept', 'ops'])
+    expect(JSON.parse(localStorage.getItem('us-registration.columns.v3') ?? 'null')).toEqual({
+      order: ['patient', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'note', 'patId', 'examType', 'examBody', 'cardNo', 'applyTime', 'applyDocDept'],
       hidden: [],
     })
   })
@@ -3309,89 +3341,92 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
     await openWide()
     fireEvent.click(screen.getByRole('button', { name: '列设置' }))
     await screen.findByText('表头设置')
-    // 状态 onto the TOP half of 检查项目 → inserts BEFORE it
+    // 状态 onto the TOP half of 检查项目 → inserts BEFORE it (after the
+    // type/body pair — examType/examBody sit between examTime and items)
     fireEvent.dragStart(colRow('shown', 'status'))
     dragOver(colRow('shown', 'items'), 0)
     fireEvent.dragEnd(colRow('shown', 'status'))
-    expect(headerKeys()).toEqual(['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'status', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
-    expect(JSON.parse(localStorage.getItem('us-registration.columns.v2') ?? 'null')).toEqual({
-      order: ['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'status', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept'],
+    expect(headerKeys()).toEqual(['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'examType', 'examBody', 'status', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDocDept', 'ops'])
+    expect(JSON.parse(localStorage.getItem('us-registration.columns.v3') ?? 'null')).toEqual({
+      order: ['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'examType', 'examBody', 'status', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDocDept'],
       hidden: [],
     })
     // 临床诊断 onto the BOTTOM half of 检查室 → inserts AFTER it
     fireEvent.dragStart(colRow('shown', 'note'))
     dragOver(colRow('shown', 'examRoom'), 10)
     fireEvent.dragEnd(colRow('shown', 'note'))
-    expect(headerKeys()).toEqual(['patient', 'patId', 'createTime', 'examRoom', 'note', 'accessionNo', 'examTime', 'status', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'patId', 'createTime', 'examRoom', 'note', 'accessionNo', 'examTime', 'examType', 'examBody', 'status', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'applyTime', 'applyDocDept', 'ops'])
   })
 
   it('the record rehydrates: the stored order and hidden drive the render', async () => {
     localStorage.setItem(
-      'us-registration.columns.v2',
+      'us-registration.columns.v3',
       JSON.stringify({ order: ['patient', 'note', 'items', 'examRoom', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime'], hidden: ['accessionNo'] }),
     )
     await openWide()
-    expect(headerKeys()).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'patId', 'cardNo', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'patId', 'examType', 'examBody', 'cardNo', 'applyTime', 'applyDocDept', 'ops'])
     fireEvent.click(screen.getByRole('button', { name: '列设置' }))
     await screen.findByText('表头设置')
-    expect(sectionKeys('shown')).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'patId', 'cardNo', 'applyTime', 'applyDoctor', 'applyDept'])
+    expect(sectionKeys('shown')).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'patId', 'examType', 'examBody', 'cardNo', 'applyTime', 'applyDocDept'])
     expect(sectionKeys('hidden')).toEqual(['accessionNo'])
     const hiddenRow = colRow('hidden', 'accessionNo')
     expect((within(hiddenRow).getByRole('switch') as HTMLButtonElement).getAttribute('aria-checked')).toBe('false')
   })
 
   it('the landed flat map migrates free: default order + hidden derived (patient never hides)', async () => {
-    localStorage.setItem('us-registration.columns.v2', JSON.stringify({ note: true, examRoom: true, patient: true, pregnancy: true }))
+    localStorage.setItem('us-registration.columns.v3', JSON.stringify({ note: true, examRoom: true, patient: true, pregnancy: true }))
     await openWide()
     // the default order holds; examRoom/note hide; a 患者 truthy entry is inert
-    expect(headerKeys()).toEqual(['patient', 'status', 'patId', 'createTime', 'accessionNo', 'examTime', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'status', 'patId', 'createTime', 'accessionNo', 'examTime', 'examType', 'examBody', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'applyTime', 'applyDocDept', 'ops'])
     fireEvent.click(screen.getByRole('button', { name: '列设置' }))
     await screen.findByText('表头设置')
-    expect(sectionKeys('shown')).toEqual(['patient', 'status', 'patId', 'createTime', 'accessionNo', 'examTime', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'applyTime', 'applyDoctor', 'applyDept'])
+    expect(sectionKeys('shown')).toEqual(['patient', 'status', 'patId', 'createTime', 'accessionNo', 'examTime', 'examType', 'examBody', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'applyTime', 'applyDocDept'])
     expect(sectionKeys('hidden')).toEqual(['examRoom', 'note'])
     // the first NEW write lands the new shape (a free migration, no data rewrite)
     fireEvent.click(within(colRow('shown', 'items')).getByRole('switch'))
-    expect(JSON.parse(localStorage.getItem('us-registration.columns.v2') ?? 'null')).toEqual({
+    expect(JSON.parse(localStorage.getItem('us-registration.columns.v3') ?? 'null')).toEqual({
       order: DEFAULT_ORDER,
       hidden: ['examRoom', 'note', 'items'],
     })
   })
 
-  it('a stale v1 record under the OLD key degrades to the defaults (the re-ruled order shows without a manual 重置)', async () => {
-    // the v2 key bump (2026-12-02): v1 records under 'us-registration.columns'
-    // carry slots remembered from the retired order — they must NOT mask the
-    // new default; the reader reads the v2 key only
+  it('a stale v2 record under the OLD key degrades to the defaults (the re-ruled order shows without a manual 重置)', async () => {
+    // the v3 key bump (us-worklist-ops-columns AD-8): v2 records under
+    // 'us-registration.columns.v2' carry slots remembered from the retired
+    // order (the old applyDoctor/applyDept keys among them) — they must NOT
+    // mask the new default; the reader reads the v3 key only, so fresh
+    // defaults win with NO migration code
     localStorage.setItem(
-      'us-registration.columns',
+      'us-registration.columns.v2',
       JSON.stringify({ order: ['patient', 'note', 'examRoom', 'status', 'createTime', 'accessionNo', 'items', 'examTime', 'registrar', 'cardNo', 'patId', 'applyDept', 'applyDoctor', 'applyTime', 'reportDoc', 'reportTime'], hidden: [] }),
     )
     await openWide()
     expect(headerKeys()).toEqual(DEFAULT_HEAD)
-    // the v1 record stays inert chrome — the first write lands the v2 key
+    // the v2 record stays inert chrome — the first write lands the v3 key
     fireEvent.click(screen.getByRole('button', { name: '列设置' }))
     await screen.findByText('表头设置')
     fireEvent.click(within(colRow('shown', 'items')).getByRole('switch'))
-    expect(JSON.parse(localStorage.getItem('us-registration.columns.v2') ?? 'null')).toEqual({
+    expect(JSON.parse(localStorage.getItem('us-registration.columns.v3') ?? 'null')).toEqual({
       order: DEFAULT_ORDER,
       hidden: ['items'],
     })
   })
 
   it('an absent order with the new hidden half falls back to the default order', async () => {
-    localStorage.setItem('us-registration.columns.v2', JSON.stringify({ hidden: ['note'] }))
+    localStorage.setItem('us-registration.columns.v3', JSON.stringify({ hidden: ['note'] }))
     await openWide()
-    expect(headerKeys()).toEqual(['patient', 'status', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'status', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'examType', 'examBody', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'applyTime', 'applyDocDept', 'ops'])
   })
 
   it('重置 restores the default order and visibility and re-renders (3.3)', async () => {
     localStorage.setItem(
-      'us-registration.columns.v2',
+      'us-registration.columns.v3',
       JSON.stringify({ order: ['patient', 'note', 'examRoom', 'status', 'items', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime'], hidden: ['items'] }),
     )
     await openWide()
-    // the seed holds its slots; the five keys missing from the seed repair-append
+    // the seed holds its slots; the six keys missing from the seed repair-append
     // at the tail (default order)
-    expect(headerKeys()).toEqual(['patient', 'note', 'examRoom', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'patId', 'cardNo', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
+    expect(headerKeys()).toEqual(['patient', 'note', 'examRoom', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'patId', 'examType', 'examBody', 'cardNo', 'applyTime', 'applyDocDept', 'ops'])
     fireEvent.click(screen.getByRole('button', { name: '列设置' }))
     await screen.findByText('表头设置')
     fireEvent.click(within(colPop()).getByRole('button', { name: /重置/ }))
@@ -3399,7 +3434,7 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
     expect(sectionKeys('shown')).toEqual(DEFAULT_ORDER)
     expect(sectionKeys('hidden')).toEqual([])
     expect(headerKeys()).toEqual(DEFAULT_HEAD)
-    expect(JSON.parse(localStorage.getItem('us-registration.columns.v2') ?? 'null')).toEqual({
+    expect(JSON.parse(localStorage.getItem('us-registration.columns.v3') ?? 'null')).toEqual({
       order: DEFAULT_ORDER,
       hidden: [],
     })
@@ -3654,8 +3689,11 @@ describe('wide horizontal scroll + pinned ops + EIS columns (us-registration-wid
     cardNo: 200,
     patId: 160,
     registrar: 120,
-    applyDept: 130,
-    applyDoctor: 110,
+    // us-worklist-ops-columns (AD-7/AD-8): the type/body pair + the merged
+    // apply column (the doctor+dept pair folds into ONE 160)
+    examType: 100,
+    examBody: 120,
+    applyDocDept: 160,
     applyTime: 200,
     examTime: 175,
     reportDoc: 120,
@@ -3663,7 +3701,7 @@ describe('wide horizontal scroll + pinned ops + EIS columns (us-registration-wid
     createTime: 175,
     note: 190,
   }
-  const EIS_DEFAULT_ORDER = ['patient', 'status', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept']
+  const EIS_DEFAULT_ORDER = ['patient', 'status', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'examType', 'examBody', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDocDept']
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -3678,7 +3716,7 @@ describe('wide horizontal scroll + pinned ops + EIS columns (us-registration-wid
     // whole describe before any assertion ran)
     vi.mocked(usOrdersApi.listSlotOptions).mockResolvedValue({ configured: false, slots: [] })
     localStorage.setItem('us-last-room', '2')
-    localStorage.removeItem('us-registration.columns.v2')
+    localStorage.removeItem('us-registration.columns.v3')
     vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
       if (catalId === 1031) {
         return [

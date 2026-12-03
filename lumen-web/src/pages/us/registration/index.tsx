@@ -129,13 +129,14 @@ const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
  *  sibling content nor stretched by spare space) and the ops column pins last
  *  (sticky right — never in this list). */
 const WIDE_COLUMNS: { key: string; label: string; head?: React.CSSProperties }[] = [
-  // the column order (user ruling 2026-12-01, through the 2026-12-02 asks):
-  // 影像号 rides right after 状态, the state block (登记时间/检查室) follows,
-  // then the exam chronology 检查号 → 检查时间 → 检查项目 → 就诊卡号/住院号 →
-  // 检查医生, the report pair (报告时间 THEN 报告医生), 临床诊断, and the apply
-  // trio closes REVERSED (申请时间→申请医生→申请科室 — the trailing 申请科室
-  // ends the row). Stored column permutations survive: the {order, hidden}
-  // prefs are keyed, not positional.
+  // the column order (user ruling 2026-12-01, through the 2026-12-02 asks +
+  // us-worklist-ops-columns AD-7/AD-8): 影像号 rides right after 状态, the
+  // state block (登记时间/检查室) follows, then the exam chronology 检查号 →
+  // 检查时间 → 检查类型 → 检查部位 → 检查项目 → 就诊卡号/住院号 → 检查医生, the
+  // report pair (报告时间 THEN 报告医生), 临床诊断, and the row tail keeps
+  // 申请时间 before the merged 申请医生/科室 column (the doctor+dept pair folds
+  // into ONE two-line column — AD-7). Stored column permutations survive: the
+  // {order, hidden} prefs are keyed, not positional.
   // the 2026-12-02 width pass (user ask: 时间列别折行、每列都可以增大一些): the
   // theme renders 16px text — the mono stamps need ~154px content alone, so the
   // time family takes 175+ and EVERY column rides up with it (the fixed-layout
@@ -151,6 +152,14 @@ const WIDE_COLUMNS: { key: string; label: string; head?: React.CSSProperties }[]
   // 检查时间 (2026-12-02 ask: right after 检查号 — the exam chronology reads
   // room → number → time).
   { key: 'examTime', label: '检查时间', head: { width: 175, minWidth: 175 } },
+  // the type/body pair (us-worklist-ops-columns AD-8, the backend projection
+  // us-order-type-body-projection): 检查类型 = the catalog modality token
+  // VERBATIM (dict-1024 values ARE the tokens; a US-station page reads a
+  // constant US — accepted), 检查部位 = the resolved exam-body display name.
+  // examType joins the centered family, examBody the left secondary-ink
+  // family; the null projection renders blank (the no-filler rule).
+  { key: 'examType', label: '检查类型', head: { width: 100, minWidth: 100 } },
+  { key: 'examBody', label: '检查部位', head: { width: 120, minWidth: 120 } },
   // 检查项目 (2026-12-02 user ask: 列宽要大一点 — 220 → 280): the item lists
   // read wider and the hover tooltip carries the pathological overflow.
   { key: 'items', label: '检查项目', head: { width: 280, minWidth: 280 } },
@@ -171,11 +180,12 @@ const WIDE_COLUMNS: { key: string; label: string; head?: React.CSSProperties }[]
   { key: 'reportTime', label: '报告时间', head: { width: 175, minWidth: 175 } },
   { key: 'reportDoc', label: '报告医生', head: { width: 120, minWidth: 120 } },
   { key: 'note', label: '临床诊断', head: { width: 190, minWidth: 190 } },
-  // the HIS apply trio (user ask 2026-12-01; us-apply-info wire fields) closes
-  // the row REVERSED (2026-12-02 order ruling: 申请时间→申请医生→申请科室).
+  // the HIS apply tail (user ask 2026-12-01; us-apply-info wire fields):
+  // 申请时间 holds its own column and the doctor+dept pair merges into ONE
+  // two-line column (us-worklist-ops-columns AD-7 — the 就诊卡号/住院号
+  // merged-column grammar) to end the row.
   { key: 'applyTime', label: '申请时间', head: { width: 200, minWidth: 200 } },
-  { key: 'applyDoctor', label: '申请医生', head: { width: 110, minWidth: 110 } },
-  { key: 'applyDept', label: '申请科室', head: { width: 130, minWidth: 130 } },
+  { key: 'applyDocDept', label: '申请医生/科室', head: { width: 160, minWidth: 160 } },
 ]
 
 /** The exact elapsed years/months/days between two dates (us-registration-birthdate-web
@@ -316,15 +326,15 @@ interface WorkbenchFilters {
 }
 
 const PAGE_KEY = 'us-registration'
-// v2 (2026-12-02): the default column order was re-ruled twice in one day (the
-// number merge + the 影像号/检查项目 passes) — v1 records under
-// 'us-registration.columns' carry slots remembered from the RETIRED order, and a
-// remembered slot masks the new default (the user saw the moved column stay put).
-// The key bump degrades those stale dev artifacts to the defaults — the re-ruled
-// order shows on plain refresh, no manual 重置. Convention: bump per dev-stage
-// default-order re-rule; keep the key stable across releases (real users'
-// arrangements survive upgrades).
-const COLUMNS_KEY = 'us-registration.columns.v2'
+// v3 (us-worklist-ops-columns AD-8, 2026-12-03): the type/body insert + the
+// apply merge re-ruled the default order — v2 records under
+// 'us-registration.columns.v2' carry slots remembered from the RETIRED order,
+// and a remembered slot masks the new default (the v2 bump precedent, the user
+// saw the moved column stay put). The key bump degrades those stale records to
+// the defaults — the re-ruled order shows on plain refresh, no manual 重置, no
+// migration code. Convention: bump per default-order re-rule; keep the key
+// stable across releases (real users' arrangements survive upgrades).
+const COLUMNS_KEY = 'us-registration.columns.v3'
 const SAVED_FILTER_KEYS = [
   'accessionNo',
   'patientName',
@@ -1745,30 +1755,34 @@ export default function UsRegistrationPage() {
       case 'registrar':
       case 'reportDoc':
       case 'reportTime':
+      // 检查部位 rides the left secondary-ink family (us-worklist-ops-columns
+      // AD-8 — the old apply pair's family)
+      case 'examBody':
         return { ...tdStyle, color: token.colorTextSecondary }
       // the centered stamp family (2026-12-02 asks: 影像号/检查号/申请时间居中,
       // then the 统一 mono unification, then the 全部换默认 trial — the WHOLE
       // stamp family reads the DEFAULT font at the user's call; the mono ledger
       // grammar may return on their verdict): center + nowrap; headers center
-      // since 2026-11-30.
+      // since 2026-11-30. 检查类型 joins it (AD-8, the RCP modality-column
+      // mirror).
       case 'examRoom':
       case 'examTime':
       case 'createTime':
       case 'accessionNo':
       case 'patId':
       case 'applyTime':
+      case 'examType':
         return { ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap', color: token.colorTextSecondary }
       case 'status':
         return { ...tdStyle, textAlign: 'center' }
-      // the merged number column: the td keeps the nowrap secondary-ink family;
-      // line 2 reads the PATIENT line-2 grammar (2026-12-02 user ask: 字体颜色
-      // 参考患者列 — 16px tertiary); both lines read the default font since the
-      // 全部换默认 trial (2026-12-02)
+      // the merged columns (the number pair + the AD-7 doctor/dept pair): the
+      // td keeps the nowrap secondary-ink family; line 2 reads the PATIENT
+      // line-2 grammar (2026-12-02 user ask: 字体颜色参考患者列 — 16px
+      // tertiary); both lines read the default font since the 全部换默认 trial
+      // (2026-12-02)
       case 'cardNo':
+      case 'applyDocDept':
         return { ...tdStyle, whiteSpace: 'nowrap', color: token.colorTextSecondary }
-      case 'applyDept':
-      case 'applyDoctor':
-        return { ...tdStyle, color: token.colorTextSecondary }
       case 'note':
         // the cap rides the column width up (us-wide-table-fixed-widths-web) —
         // the ellipsis clips only the pathological diagnosis, never the viewport
@@ -1902,16 +1916,32 @@ export default function UsRegistrationPage() {
         // D7: the anchor — bookingTime when set else createTime (the card's read;
         // the real VO carries only the booking START, no slot range on the wire)
         return formatStamp(row.bookingTime || row.createTime, 'YYYY-MM-DD HH:mm')
+      // the type/body pair (us-worklist-ops-columns AD-8): the backend's
+      // catalog-joined aggregates VERBATIM — the frontend never re-joins the
+      // catalog; a null projection renders BLANK (no em-dash filler), the raw
+      // token renders as-is
+      case 'examType':
+        return row.examType ?? ''
+      case 'examBody':
+        return row.examBody ?? ''
       case 'registrar':
         // batch 7 (D8): the LIVE wire field (us-order-registrar-column) — the
         // joined display name; an unresolvable registrar renders blank
         return row.registrarName ?? ''
-      // the HIS apply trio (us-apply-info): the free-text ext block verbatim —
-      // the server stores what HIS sent; blank rows render blank
-      case 'applyDept':
-        return row.applyDept ?? ''
-      case 'applyDoctor':
-        return row.applyDoctor ?? ''
+      // the merged apply column (AD-7 — the cardNo cell's two-line grammar):
+      // L1 = the doctor (default ink, ellipsis + title), L2 = the department
+      // (16px tertiary); either line renders NOTHING when its value is absent
+      case 'applyDocDept':
+        return (
+          <>
+            {row.applyDoctor ? (
+              <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.applyDoctor}>
+                {row.applyDoctor}
+              </div>
+            ) : null}
+            {row.applyDept ? <div style={{ fontSize: 16, color: token.colorTextTertiary, marginTop: 2 }}>{row.applyDept}</div> : null}
+          </>
+        )
       case 'applyTime':
         return row.applyTime ?? ''
       case 'reportDoc':

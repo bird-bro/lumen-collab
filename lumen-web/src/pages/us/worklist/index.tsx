@@ -271,7 +271,9 @@ function hueChipColors(hue: string | null | undefined, token: {
  * of this list (pinned last in the table markup, the registration grammar) and
  * keeps the worklist's own 诊断 verb. The old nine-column set (来源 column +
  * 诊断医生) retires: 来源 rides the patient cell's line 2, 报告医生 holds the
- * report-domain slot. */
+ * report-domain slot. us-worklist-ops-columns (AD-7/AD-8): the type/body pair
+ * inserts between 检查时间 and 检查项目 (the backend projection verbatim) and the
+ * apply doctor+dept pair merges into ONE two-line column at the row tail. */
 const WORKLIST_COLUMNS: { key: string; label: string; head?: React.CSSProperties }[] = [
   { key: 'patient', label: '患者', head: { width: 220, minWidth: 220 } },
   { key: 'status', label: '状态', head: { width: 110, minWidth: 110 } },
@@ -282,6 +284,13 @@ const WORKLIST_COLUMNS: { key: string; label: string; head?: React.CSSProperties
   { key: 'examRoom', label: '检查室', head: { width: 130, minWidth: 130 } },
   { key: 'accessionNo', label: '检查号', head: { width: 160, minWidth: 160 } },
   { key: 'examTime', label: '检查时间', head: { width: 175, minWidth: 175 } },
+  // the type/body pair (us-worklist-ops-columns AD-8, the backend projection):
+  // 检查类型 = the catalog modality token VERBATIM (dict-1024 values ARE the
+  // tokens; a US-station page reads a constant US — accepted), 检查部位 = the
+  // resolved exam-body display name. examType joins the centered family,
+  // examBody the left secondary-ink family.
+  { key: 'examType', label: '检查类型', head: { width: 100, minWidth: 100 } },
+  { key: 'examBody', label: '检查部位', head: { width: 120, minWidth: 120 } },
   { key: 'items', label: '检查项目', head: { width: 280, minWidth: 280 } },
   // the merged number column: the snapshot's 就诊卡号/住院号/床位号 fold into ONE
   // two-line column (header 就诊卡号/住院号) — the registration grammar.
@@ -292,10 +301,11 @@ const WORKLIST_COLUMNS: { key: string; label: string; head?: React.CSSProperties
   { key: 'reportTime', label: '报告时间', head: { width: 175, minWidth: 175 } },
   { key: 'reportDoc', label: '报告医生', head: { width: 120, minWidth: 120 } },
   { key: 'note', label: '临床诊断', head: { width: 190, minWidth: 190 } },
-  // the HIS apply trio closes the row REVERSED (申请时间→申请医生→申请科室).
+  // the HIS apply tail: 申请时间 holds its own column and the doctor+dept pair
+  // merges into ONE two-line column (us-worklist-ops-columns AD-7 — the
+  // 就诊卡号/住院号 merged-column grammar).
   { key: 'applyTime', label: '申请时间', head: { width: 200, minWidth: 200 } },
-  { key: 'applyDoctor', label: '申请医生', head: { width: 110, minWidth: 110 } },
-  { key: 'applyDept', label: '申请科室', head: { width: 130, minWidth: 130 } },
+  { key: 'applyDocDept', label: '申请医生/科室', head: { width: 160, minWidth: 160 } },
 ]
 
 // ── the column-preference model (the registration D3/D4 model's mirror — the
@@ -304,10 +314,14 @@ const WORKLIST_COLUMNS: { key: string; label: string; head?: React.CSSProperties
 // pinned at slot 0 (never draggable/hidden) and the ops column absent (pinned
 // last in the table) — `hidden` = the hidden subset of the hideable keys.
 // Sections AND the table render FROM the order (projection), so a toggled row
-// keeps its slot and drag commits a full-key permutation. The v1 key: the
-// worklist prefs start fresh — the registration convention (bump on a
-// default-order re-rule, stable across releases) applies from here.
-const COLUMNS_KEY = 'us-worklist.columns.v1'
+// keeps its slot and drag commits a full-key permutation. The v2 key
+// (us-worklist-ops-columns AD-8, 2026-12-03): the type/body insert + the apply
+// merge re-ruled the default order — v1 records under 'us-worklist.columns.v1'
+// carry slots remembered from the RETIRED order (the registration v2-bump
+// precedent), and a remembered slot masks the new default. The bump degrades
+// those stale records to the defaults — no migration code. Convention: bump per
+// default-order re-rule, stable across releases.
+const COLUMNS_KEY = 'us-worklist.columns.v2'
 
 type WideColumn = (typeof WORKLIST_COLUMNS)[number]
 const COLUMN_LABELS: Record<string, string> = Object.fromEntries(
@@ -701,7 +715,7 @@ export default function UsWorklistPage() {
 
   // the visible column list (the registration batch-3 grammar's mirror — the
   // 2026-12-02 final ruling 把列都加上 supersedes the same-day data-empty
-  // suppression trial: the worklist renders the FULL 17-column set exactly like
+  // suppression trial: the worklist renders the FULL 18-column set exactly like
   // the registration wide list, the placeholder pair and the unfilled HIS/doctor
   // columns riding their blank cells): the stored order minus the manually
   // hidden set, mapped to the column defs — 患者 rides order's slot 0
@@ -720,25 +734,29 @@ export default function UsWorklistPage() {
       case 'registrar':
       case 'reportDoc':
       case 'reportTime':
+      // 检查部位 rides the left secondary-ink family (us-worklist-ops-columns
+      // AD-8 — the old apply pair's family)
+      case 'examBody':
         return { ...tdStyle, color: token.colorTextSecondary }
       // the centered stamp family (the registration ruling set: 影像号/检查号/
-      // 申请时间居中 then the default-font unification): center + nowrap
+      // 申请时间居中 then the default-font unification): center + nowrap —
+      // 检查类型 joins it (AD-8, the RCP modality-column mirror)
       case 'examRoom':
       case 'examTime':
       case 'createTime':
       case 'accessionNo':
       case 'patId':
       case 'applyTime':
+      case 'examType':
         return { ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap', color: token.colorTextSecondary }
       case 'status':
         return { ...tdStyle, textAlign: 'center' }
-      // the merged number column: the td keeps the nowrap secondary-ink family;
-      // line 2 reads the PATIENT line-2 grammar (16px tertiary)
+      // the merged columns (the number pair + the AD-7 doctor/dept pair): the
+      // td keeps the nowrap secondary-ink family; line 2 reads the PATIENT
+      // line-2 grammar (16px tertiary)
       case 'cardNo':
+      case 'applyDocDept':
         return { ...tdStyle, whiteSpace: 'nowrap', color: token.colorTextSecondary }
-      case 'applyDept':
-      case 'applyDoctor':
-        return { ...tdStyle, color: token.colorTextSecondary }
       case 'note':
         // the cap rides the column width — the ellipsis clips only the
         // pathological diagnosis, never the viewport
@@ -751,7 +769,7 @@ export default function UsWorklistPage() {
   // the per-key cell content — the registration wideCellContent's mirror (the
   // 2026-12-02 column sync rides it cell-for-cell): the two-line patient cell,
   // the items hover tooltip, the merged number column, the placeholder report
-  // pair, the HIS apply trio
+  // pair, the type/body pair + the merged apply column
   const wideCellContent = (row: UsOrderView, key: string): ReactNode => {
     const snap = row.patientSnapshot
     switch (key) {
@@ -851,16 +869,32 @@ export default function UsWorklistPage() {
       case 'examTime':
         // the anchor — bookingTime when set else createTime (the card's read)
         return formatStamp(row.bookingTime || row.createTime, 'YYYY-MM-DD HH:mm')
+      // the type/body pair (us-worklist-ops-columns AD-8): the backend's
+      // catalog-joined aggregates VERBATIM — the frontend never re-joins the
+      // catalog; a null projection renders BLANK (no em-dash filler), the raw
+      // token renders as-is
+      case 'examType':
+        return row.examType ?? ''
+      case 'examBody':
+        return row.examBody ?? ''
       case 'registrar':
         // the LIVE wire field — the joined display name; an unresolvable
         // registrar renders blank
         return row.registrarName ?? ''
-      // the HIS apply trio: the free-text ext block verbatim — blank rows render
-      // blank
-      case 'applyDept':
-        return row.applyDept ?? ''
-      case 'applyDoctor':
-        return row.applyDoctor ?? ''
+      // the merged apply column (AD-7 — the cardNo cell's two-line grammar):
+      // L1 = the doctor (default ink, ellipsis + title), L2 = the department
+      // (16px tertiary); either line renders NOTHING when its value is absent
+      case 'applyDocDept':
+        return (
+          <>
+            {row.applyDoctor ? (
+              <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.applyDoctor}>
+                {row.applyDoctor}
+              </div>
+            ) : null}
+            {row.applyDept ? <div style={{ fontSize: 16, color: token.colorTextTertiary, marginTop: 2 }}>{row.applyDept}</div> : null}
+          </>
+        )
       case 'applyTime':
         return row.applyTime ?? ''
       case 'reportDoc':

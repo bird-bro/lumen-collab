@@ -67,6 +67,10 @@ function orderView(partial: Partial<UsOrderView> & { orderId: number }): UsOrder
     applyTime: null,
     applyDeptId: null,
     applyDoctorId: null,
+    // the catalog-joined display projection (us-order-type-body-projection):
+    // null by default - the type/body cells render BLANK (the no-filler grammar)
+    examType: null,
+    examBody: null,
     ...partial,
   }
 }
@@ -120,7 +124,7 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     ])
     vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
       pageFixture([
-        orderView({ orderId: 11, roomName: '超声1室' }),
+        orderView({ orderId: 11, roomName: '超声1室', examType: 'US', examBody: '肝胆' }),
         orderView({
           orderId: 12,
           accessionNo: 'US26000002',
@@ -231,13 +235,25 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     const row = screen.getByText('张三').closest('tr') as HTMLElement
     expect(row.querySelector('td[data-col="createTime"]')!.textContent).toBe('2026-11-20 15:00')
     expect(row.querySelector('td[data-col="examTime"]')!.textContent).toBe('2026-11-20 15:00')
+    // the type/body pair (us-worklist-ops-columns AD-8 — the backend projection
+    // verbatim): 检查类型 rides the centered family, 检查部位 the left
+    // secondary-ink family; the raw token renders as-is (dict-1024 values ARE
+    // the tokens)
+    expect(row.querySelector('td[data-col="examType"]')!.textContent).toBe('US')
+    expect((row.querySelector('td[data-col="examType"]') as HTMLElement).style.textAlign).toBe('center')
+    expect(row.querySelector('td[data-col="examBody"]')!.textContent).toBe('肝胆')
+    expect((row.querySelector('td[data-col="examBody"]') as HTMLElement).style.textAlign).not.toBe('center')
     // the second row renders (its null room/doctor slots render BLANK — the
-    // no-em-dash-filler grammar; 临床诊断 keeps its em dash — the full 17-column
+    // no-em-dash-filler grammar; 临床诊断 keeps its em dash — the full 18-column
     // set renders like the registration wide list, the 2026-12-02 final ruling)
     expect(screen.getByText('李四')).toBeInTheDocument()
     const row2 = screen.getByText('李四').closest('tr') as HTMLElement
     expect(row2.querySelector('td[data-col="createTime"]')!.textContent).toBe('2026-11-20 16:30')
     expect(within(row2).getAllByText('—').length).toBeGreaterThanOrEqual(1)
+    // the null-projection row renders BLANK type/body cells (AD-4: zero
+    // resolvable items → null → blank, no filler)
+    expect(row2.querySelector('td[data-col="examType"]')!.textContent).toBe('')
+    expect(row2.querySelector('td[data-col="examBody"]')!.textContent).toBe('')
   })
 
   // Scenario: Status chips filter the list
@@ -561,9 +577,10 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
 
 // 列设置 drag popover (the registration batch-3 model's mirror — the 2026-12-02
 // user ask 诊断页缺少列设置): the RCP TableHeader isomorph lives in the ops th,
-// the {order, hidden} record rides localStorage us-worklist.columns.v1, the
-// projection + drag + toggle grammar is the registration suite's mirror over the
-// worklist's own key.
+// the {order, hidden} record rides localStorage us-worklist.columns.v2 (the
+// us-worklist-ops-columns AD-8 bump — the type/body insert + the apply merge
+// re-ruled the default order), the projection + drag + toggle grammar is the
+// registration suite's mirror over the worklist's own key.
 describe('列设置 drag popover (the registration model mirror)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -592,7 +609,7 @@ describe('列设置 drag popover (the registration model mirror)', () => {
       }
       return []
     })
-    localStorage.removeItem('us-worklist.columns.v1')
+    localStorage.removeItem('us-worklist.columns.v2')
   })
 
   afterEach(() => {
@@ -632,11 +649,11 @@ describe('列设置 drag popover (the registration model mirror)', () => {
     await screen.findByText('表头设置')
   }
 
-  // the 2026-12-02 final ruling (把列都加上): the FULL 17-column set renders —
-  // the data-empty suppression trial is superseded; the placeholder pair and
-  // the unfilled doctor/HIS columns ride their blank cells like the
-  // registration wide list
-  const DEFAULT_ORDER = ['patient', 'status', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept']
+  // the 2026-12-02 final ruling (把列都加上) + the us-worklist-ops-columns
+  // surgery (AD-7/AD-8): the FULL 18-column set renders — 检查类型/检查部位
+  // insert between 检查时间 and 检查项目 (the backend projection), and the apply
+  // doctor+dept pair merges into ONE applyDocDept column at the row tail
+  const DEFAULT_ORDER = ['patient', 'status', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'examType', 'examBody', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDocDept']
   const DEFAULT_HEAD = [...DEFAULT_ORDER, 'ops']
 
   it('the ops header hosts the gear popover (title + 重置 + the two sections)', async () => {
@@ -668,7 +685,7 @@ describe('列设置 drag popover (the registration model mirror)', () => {
     fireEvent.click(within(colRow('shown', 'status')).getByRole('switch'))
     expect(sectionKeys('hidden')).toEqual(['status'])
     expect(headerKeys()).toEqual([...DEFAULT_ORDER.filter((key) => key !== 'status'), 'ops'])
-    expect(JSON.parse(localStorage.getItem('us-worklist.columns.v1') ?? 'null')).toEqual({
+    expect(JSON.parse(localStorage.getItem('us-worklist.columns.v2') ?? 'null')).toEqual({
       order: DEFAULT_ORDER,
       hidden: ['status'],
     })
@@ -676,34 +693,55 @@ describe('列设置 drag popover (the registration model mirror)', () => {
 
   it('dragging a shown row reorders the table columns and commits the permutation', async () => {
     await openPopover()
-    // 状态 onto the TOP half of 检查项目 → inserts BEFORE it
+    // 状态 onto the TOP half of 检查项目 → inserts BEFORE it (after the
+    // type/body pair — 检查类型/检查部位 sit between 检查时间 and 检查项目)
     fireEvent.dragStart(colRow('shown', 'status'))
     dragOver(colRow('shown', 'items'), 0)
     fireEvent.dragEnd(colRow('shown', 'status'))
-    expect(headerKeys()).toEqual(['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'status', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
-    expect(JSON.parse(localStorage.getItem('us-worklist.columns.v1') ?? 'null')).toEqual({
-      order: ['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'status', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDoctor', 'applyDept'],
+    expect(headerKeys()).toEqual(['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'examType', 'examBody', 'status', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDocDept', 'ops'])
+    expect(JSON.parse(localStorage.getItem('us-worklist.columns.v2') ?? 'null')).toEqual({
+      order: ['patient', 'patId', 'createTime', 'examRoom', 'accessionNo', 'examTime', 'examType', 'examBody', 'status', 'items', 'cardNo', 'registrar', 'reportTime', 'reportDoc', 'note', 'applyTime', 'applyDocDept'],
       hidden: [],
     })
   })
 
   it('the record rehydrates: the stored order and hidden drive the render; 重置 restores', async () => {
     localStorage.setItem(
-      'us-worklist.columns.v1',
+      'us-worklist.columns.v2',
       JSON.stringify({ order: ['patient', 'note', 'items', 'examRoom', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime'], hidden: ['accessionNo'] }),
     )
     await openPopover()
     // the stored shown keys hold their slots; the keys missing from the seed
     // repair-append at the tail IN THE DEFAULT ORDER
-    expect(headerKeys()).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'patId', 'cardNo', 'applyTime', 'applyDoctor', 'applyDept', 'ops'])
-    expect(sectionKeys('shown')).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'patId', 'cardNo', 'applyTime', 'applyDoctor', 'applyDept'])
+    expect(headerKeys()).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'patId', 'examType', 'examBody', 'cardNo', 'applyTime', 'applyDocDept', 'ops'])
+    expect(sectionKeys('shown')).toEqual(['patient', 'note', 'items', 'examRoom', 'status', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'patId', 'examType', 'examBody', 'cardNo', 'applyTime', 'applyDocDept'])
     expect(sectionKeys('hidden')).toEqual(['accessionNo'])
     // 重置 restores the full default (the record rides it too)
     fireEvent.click(within(colPop()).getByRole('button', { name: /重置/ }))
     expect(headerKeys()).toEqual(DEFAULT_HEAD)
-    expect(JSON.parse(localStorage.getItem('us-worklist.columns.v1') ?? 'null')).toEqual({
+    expect(JSON.parse(localStorage.getItem('us-worklist.columns.v2') ?? 'null')).toEqual({
       order: DEFAULT_ORDER,
       hidden: [],
     })
+  })
+
+  // the AD-8 key bump: records under the OLD us-worklist.columns.v1 key carry
+  // slots remembered from the retired order (the old applyDoctor/applyDept keys
+  // among them) — they must NOT mask the new default; the reader reads the v2
+  // key only, so fresh defaults win with NO migration code
+  it('a stale record under the OLD v1 key degrades to the defaults (fresh defaults win, no migration)', async () => {
+    localStorage.setItem(
+      'us-worklist.columns.v1',
+      JSON.stringify({ order: ['patient', 'note', 'items', 'examRoom', 'status', 'accessionNo', 'registrar', 'examTime', 'reportDoc', 'reportTime', 'createTime', 'applyDoctor', 'applyDept'], hidden: ['patId'] }),
+    )
+    await openPopover()
+    expect(headerKeys()).toEqual(DEFAULT_HEAD)
+    // the old record stays inert chrome — the first write lands the v2 key
+    fireEvent.click(within(colRow('shown', 'items')).getByRole('switch'))
+    expect(JSON.parse(localStorage.getItem('us-worklist.columns.v2') ?? 'null')).toEqual({
+      order: DEFAULT_ORDER,
+      hidden: ['items'],
+    })
+    expect(localStorage.getItem('us-worklist.columns.v1')).not.toBeNull()
   })
 })
