@@ -44,9 +44,10 @@ spacer. The former AntD `ConsoleTable` chrome is RETIRED (zero consumers).
 - **THEN** every level starts expanded, the caret rotates on open without
   leaking to a row click, and leaf rows align through an equal-width spacer
 
+<!-- synced from: dict-batch-map-web 2026-12-03 (MODIFIED) -->
 ### Requirement: User Management
-The console SHALL provide a user list view (`GET /api/v1/system/users/list/profile`,
-which returns a plain list - the view paginates client-side) with create
+
+The console SHALL provide user management backed by paged list
 (`POST /api/v1/system/users`), profile detail (`GET /api/v1/system/users/{id}`), profile
 edit (`PUT /api/v1/system/users/{id}`), delete (`DELETE /api/v1/system/users/{id}`),
 password reset (`PUT /api/v1/system/users/{id}/password`), and
@@ -62,12 +63,15 @@ role chips come from the row payload's `roleNames` (no session-profile substitut
 create and edit dialogs SHALL carry the shared profile form (姓名/手机号/邮箱/性别/职称/
 所属科室/角色/检查类型/审核权限/签名) — the edit dialog prefills from the detail endpoint
 and keeps 登录账号 disabled. Gender/title/exam-type/audit-tier options SHALL resolve through
-the dict-items-by-name lookup with raw-code fallback; the department options SHALL come from
-the departments list client; the signature SHALL upload through the common image upload
-endpoint as a controlled form control. Edit and delete affordances SHALL be gated by the
-seeded `system:user:update` / `system:user:delete` button permissions; delete SHALL confirm
-before calling the endpoint and a protected-account rejection SHALL surface the backend's
-`msg`.
+the id-anchored session dict resolver (the batch map per the web-app-shell Dict Vocabulary
+Batch Resolution requirement: 性别 = catalog 1004, 职称 = catalog 1005, the 检查类型 field =
+the unified 设备类型 catalog 1024 per the 2026-11-12 modality unification ruling - the form
+LABEL stays 检查类型, 审核权限 = catalog 1022) with raw-code fallback; the department options
+SHALL come from the departments list client; the signature SHALL upload through the common
+image upload endpoint as a controlled form control. Edit and delete affordances SHALL be
+gated by the seeded `system:user:update` / `system:user:delete` button permissions; delete
+SHALL confirm before calling the endpoint and a protected-account rejection SHALL surface the
+backend's `msg`.
 
 #### Scenario: Paged user list
 
@@ -105,9 +109,10 @@ before calling the endpoint and a protected-account rejection SHALL surface the 
 #### Scenario: Exam-type and audit-tier selects are dict-driven
 
 - **WHEN** the 检查类型 multi-select or the 审核权限 select renders its options
-- **THEN** the options resolve through the dict-by-name lookup (catalogs 检查类型 /
-  审核权限) with the raw-code fallback on a missing catalog or failed fetch (the
-  role-type-dict-web D4 precedent); 检查类型 submits a code array serialized as CSV
+- **THEN** the options resolve through the id-anchored session dict resolver (the 检查类型
+  field from catalog 1024, 审核权限 from catalog 1022) with the raw-code fallback on a
+  missing catalog or failed fetch (the role-type-dict-web D4 precedent); 检查类型 submits a
+  code array serialized as CSV
 
 #### Scenario: Signature upload reuses the common transport
 
@@ -140,7 +145,7 @@ before calling the endpoint and a protected-account rejection SHALL surface the 
 
 #### Scenario: Dict-driven gender and title with raw-code fallback
 
-- **WHEN** the 性别/职称 options resolve (dict catalogs 性别/职称)
+- **WHEN** the 性别/职称 options resolve (dict catalogs 1004/1005)
 - **THEN** the selects render dict labels for stored codes; a code missing from the dict
   or a failed fetch renders the raw code as the label and one error message, never
   blocking the page (the role-type-dict-web D4 precedent)
@@ -162,7 +167,6 @@ before calling the endpoint and a protected-account rejection SHALL surface the 
 - **THEN** the captured request body's `password` / `newPassword` value is a hex SM2
   ciphertext that differs from the typed value
 - **AND** the backend accepts it (decrypt-then-BCrypt), so the operation succeeds exactly
-  as the plaintext flow did before password-transport-encryption
 
 #### Scenario: Edit and delete follow the new button permissions
 
@@ -172,7 +176,9 @@ before calling the endpoint and a protected-account rejection SHALL surface the 
 
 <!-- synced from: user-edit-delete-profile-web 2026-11-11 -->
 
+<!-- synced from: dict-batch-map-web 2026-12-03 (MODIFIED) -->
 ### Requirement: Role Management and Menu Assignment
+
 The console SHALL provide role management backed by `GET /api/v1/system/roles/list`,
 create (`POST /api/v1/system/roles`), edit (`PUT /api/v1/system/roles/{id}`), and delete
 (`DELETE /api/v1/system/roles/{id}`). For each role, menus SHALL be assignable via a tree
@@ -180,9 +186,10 @@ with checkboxes that full-replaces the grant through `PUT /api/v1/system/roles/{
 The list is served by the real backend endpoint (the former dev-mock arrangement is
 retired); its rows carry the `menuIds` grant echo that drives the assignment dialog's
 initial checked set. The 类型 vocabulary SHALL be resolved from the data dictionary
-(catalog 「角色类型」 via `GET /api/v1/system/dicts/items/{catalogName}`) instead of a
-compile-time label map: the column renders the dict `value` matched by the row's `type`
-code, and the create/edit drawers offer the dict's items as a Select (option value =
+(catalog 1020 「角色类型」 through the id-anchored session dict resolver - the
+dict-lookup-by-id ruling 2026-11-19; the former by-name endpoint call is retired) instead
+of a compile-time label map: the column renders the dict `value` matched by the row's
+`type` code, and the create/edit drawers offer the dict's items as a Select (option value =
 `code`, initialValue 10). When the dictionary lacks a code or the lookup fails, the
 column falls back to raw-code rendering and one error message is surfaced — the page
 never blocks, and the drawer's Select stays empty without breaking the CRUD round-trip
@@ -221,7 +228,8 @@ never blocks, and the drawer's Select stays empty without breaking the CRUD roun
 #### Scenario: One wire call per catalog per session
 - **WHEN** the roles page re-lists, reopens a drawer, or the user navigates
   away and back within the session
-- **THEN** the dict lookup resolves from the session cache without re-fetching
+- **THEN** the dict vocabulary resolves from the session batch map without any
+  further dict wire call
 
 #### Scenario: Status switch reflects and toggles the enable flag
 - **WHEN** the roles table renders with the 状态 column and a row carries
@@ -1194,17 +1202,21 @@ Rule create/edit SHALL use a system-console drawer (`destroyOnHidden`, controls 
 <!-- synced from: number-rule-unification-web 2026-11-19 (the page migrated to the system IA: system:number:* perms, /system/number-rules, platform-family type select; the patient-side surface retired) -->
 <!-- synced from: number-rule-format-dict-web 2026-11-20 (dict-backed 格式 Select over the id-anchored 「编号格式」 catalog 1029; drawer chrome per the system-console conventions; 流水长度 renamed 编号长度) -->
 
+<!-- synced from: dict-batch-map-web 2026-12-03 (MODIFIED) -->
 ### Requirement: Modality Catalog Resolution by Id
+
 The setting pages (检查项目/检查部位/检查方法/报告模板) SHALL resolve the shared
-modality dict catalog by its deterministic id 1024 through the items-by-id
-endpoint - never by catalog name (dict-lookup-by-id ruling 2026-11-19: the id
-never moves, the operator may rename the catalog).
+modality dict catalog by its deterministic id 1024 through the session dict resolver's
+batch map (the web-app-shell Dict Vocabulary Batch Resolution requirement) - never by
+catalog name (dict-lookup-by-id ruling 2026-11-19: the id never moves, the operator may
+rename the catalog). The single `items-by-id` endpoint remains the live fallback transport;
+the pages' runtime wire call is the one session batch.
 
 #### Scenario: Pages load against the id anchor
 
 - **WHEN** a setting page loads its 检查类型 filter options
-- **THEN** the options come from the items-by-id lookup of catalog 1024, and the
-  page loads its list against the real setting endpoints
+- **THEN** the options come from the session resolver's catalog-1024 lookup (the session's
+  one batch wire call), and the page loads its list against the real setting endpoints
 
 #### Scenario: Catalog rename is invisible to the pages
 
