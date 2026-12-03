@@ -12,6 +12,38 @@ aside plus a right work area where applicable.
 
 <!-- synced from: password-transport-encryption-web 2026-11-09 -->
 
+### Requirement: Console Station Table
+
+The console lists SHALL ride the station table grammar
+(console-station-table-web 2026-12-03, user direction 其他控制台页跟车站表格语法):
+the shared additive `ConsoleStationTable` (the `/us/worklist` `us-otable` grammar
+generalized) renders EVERY console list — the sticky opaque-composite header
+(centered weight-500 titles), the injected row-hover fill, width+minWidth
+double-pinned columns with the horizontal scrollbar as the release valve, the
+identity column pinned LEFT and the ops column pinned RIGHT (the refresh glyph in
+the header verbatim), the selected-row rule for master-detail surfaces, the plain
+tertiary empty row, and 没有数据不要显示 (project rule 2026-12-03): absent values
+render BLANK cells — never an em-dash filler, never a placeholder word; semantic
+state notes (未绑定 / 全局 / 不带 / 未放号) are content, not fillers, and stay.
+NO row stripe anywhere (a stripe needs per-row hue data). Tree surfaces
+(exam-body bodies, menus) ride the hand-rolled expand/indent idiom: the forest
+flattens to visible rows, the pinned first cell carries the depth×16 indent and
+the rotating caret (stopPropagation, aria-expanded), leaves keep an equal-width
+spacer. The former AntD `ConsoleTable` chrome is RETIRED (zero consumers).
+
+#### Scenario: A console list renders the station grammar
+
+- **WHEN** any console list page renders its table
+- **THEN** the sticky header centers its titles, rows highlight on hover, columns
+  hold their width+minWidth floors (the horizontal scrollbar releases), and an
+  absent cell value renders BLANK
+
+#### Scenario: A tree surface renders the hand-rolled idiom
+
+- **WHEN** the exam-body bodies tree or the menus tree renders
+- **THEN** every level starts expanded, the caret rotates on open without
+  leaking to a row click, and leaf rows align through an equal-width spacer
+
 ### Requirement: User Management
 The console SHALL provide a user list view (`GET /api/v1/system/users/list/profile`,
 which returns a plain list - the view paginates client-side) with create
@@ -48,8 +80,8 @@ before calling the endpoint and a protected-account rejection SHALL surface the 
 - **THEN** the 用户 column shows the display name above the account (the first-login
   password hint follows the name), the 手机号 and 启用 cells are centered, the 角色 chip
   text uses the table's body font size, and the 用户/角色/科室/职称/手机号/邮箱/创建人/
-  创建时间 cells render the payload values (an unbound value renders as an empty dash,
-  not an error); the operation verbs order 重置密码/修改/删除 and every icon-only action
+  创建时间 cells render the payload values (an unbound value renders BLANK —
+  没有数据不要显示, project rule 2026-12-03; the empty-dash wording superseded); the operation verbs order 重置密码/修改/删除 and every icon-only action
   exposes its verb as a body-size styled hover tooltip
 
 #### Scenario: Role chips come from the row
@@ -333,9 +365,11 @@ bounds are picked; filters AND-combine server-side. The page SHALL NOT render an
 - **AND** when the dict fetch fails or lacks an entry, the column degrades to the raw
   code and one error message surfaces — the page never blocks
 
-#### Scenario: Sign rows show em-dash for operation-only columns
+#### Scenario: Sign rows render BLANK for operation-only columns
 - **WHEN** the table renders a sign-family row (type 10/11/12)
-- **THEN** the 方法/URL cells show — ; an operation row's cells show the values
+- **THEN** the 方法/URL cells render BLANK (没有数据不要显示, project rule
+  2026-12-03 — the em-dash wording superseded); an operation row's cells show the
+  values
 
 #### Scenario: Read-only surface
 - **WHEN** the audit page renders
@@ -835,7 +869,8 @@ prose-aligned and ellipsized; NO 上级部位 column — the hierarchy expresses
 parent, NO 创建时间 column). Every level SHALL start expanded, users may collapse;
 the tree re-opens on refetch. The 部位 keyword filter SHALL prune the forest to hits
 plus their ancestor chains (a no-hit keyword empties the tree). The right table's
-操作 column SHALL ride the shared console-table chrome: icon-only row verbs 编辑 /
+操作 column SHALL ride the station ops chrome (the shared `ConsoleStationTable`):
+icon-only row verbs 编辑 /
 删除 gated by `setting:body:*` (删除 carrying the delete glyph), with the refresh
 affordance pinned to the right edge of the 操作 header re-fetching the selected
 group's bodies. The Drawer form keeps (检查类型 readout, 上级部位 optional flat select
@@ -1350,8 +1385,9 @@ its device field set is the single Body Part term.
 - **THEN** the update payload carries them and the refreshed table shows them in
   the device column
 - **WHEN** the device fields are left blank
-- **THEN** the record persists with NULL device fields and the table shows an
-  em-dash
+- **THEN** the record persists with NULL device fields and the table renders the
+  device cell BLANK (没有数据不要显示, project rule 2026-12-03 — the em-dash
+  wording superseded)
 
 #### Scenario: The demo catalog ships the device values
 
