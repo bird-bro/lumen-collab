@@ -2,6 +2,9 @@ package org.birdbro.lumen.setting.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 
+import java.util.List;
+
+import org.birdbro.lumen.setting.dto.ExamItemInternalSummary;
 import org.birdbro.lumen.setting.dto.ItemCreateRequest;
 import org.birdbro.lumen.setting.dto.ItemPageQuery;
 import org.birdbro.lumen.setting.dto.ItemUpdateRequest;
@@ -49,4 +52,21 @@ public interface ExamItemService {
 
     /** Logical delete (the bindings die with the rewrite convention, not here). */
     Boolean delete(Integer id);
+
+    /**
+     * Resolves the given item ids to their slim catalog projection as the
+     * {@link ExamItemInternalSummary} rows (us-order-type-body-projection task 1.1;
+     * design D2) - the machine-facing read behind the setting internal exam-items
+     * controller (X-Internal-Key family; the console item endpoints stay JWT +
+     * perm gated and are NOT this). Missing/logically-deleted ids are OMITTED (the
+     * omission IS the degrade - the unresolvable item degrades downstream, never a
+     * failed page); a dangling body binding degrades to a null {@code bodyName}
+     * (the D2 display-resolution spirit - the modality token rides raw, no dict
+     * join anywhere). The caller passes the page's DISTINCT itemId set so the
+     * station resolves a whole page in ONE call.
+     *
+     * @param ids the exam-item ids to resolve
+     * @return the slim rows for the resolvable live ids (empty when none resolve)
+     */
+    List<ExamItemInternalSummary> listInternalByIds(List<Integer> ids);
 }

@@ -82,6 +82,12 @@ security:
     # user-token auth, guarded by the X-Internal-Key interceptor (the org-rooms
     # family precedent; the console user endpoints stay JWT + perm gated).
     - /api/v1/system/internal/users/list
+    # The INTERNAL exam-item catalog read (us-order-type-body-projection): the US
+    # station's order page projects 检查类型/检查部位 onto the order rows from the
+    # items' ids - exempt from user-token auth, guarded by the X-Internal-Key
+    # interceptor (the internal-users family precedent; the console exam-item
+    # endpoints stay JWT + setting:* gated).
+    - /api/v1/setting/internal/exam-items/list
     # The SM2 public-key distribution for password transport encryption (coordinate D3):
     # the login page must fetch the key BEFORE it can produce a login body, so the key
     # endpoint is anonymous like /login itself.

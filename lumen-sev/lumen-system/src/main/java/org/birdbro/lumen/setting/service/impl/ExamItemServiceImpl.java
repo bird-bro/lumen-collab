@@ -19,6 +19,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
+import org.birdbro.lumen.setting.dto.ExamItemInternalSummary;
 import org.birdbro.lumen.setting.dto.ItemCreateRequest;
 import org.birdbro.lumen.setting.dto.ItemPageQuery;
 import org.birdbro.lumen.setting.dto.ItemUpdateRequest;
@@ -165,6 +166,34 @@ public class ExamItemServiceImpl implements ExamItemService {
         }
         examItemMapper.deleteById(id);
         return Boolean.TRUE;
+    }
+
+    @Override
+    public List<ExamItemInternalSummary> listInternalByIds(List<Integer> ids) {
+        // us-order-type-body-projection tasks 1.1/1.2: the slim {id, modality,
+        // bodyName} projection over the LIVE rows only - the MP @TableLogic filter
+        // drops logically-deleted ids inside selectBatchIds, so missing/deleted ids
+        // are simply ABSENT from the answer (the omission IS the degrade); Hutool
+        // CollUtil guards the empty call (the baseMapper select never fires)
+        if (CollUtil.isEmpty(ids)) {
+            return Collections.emptyList();
+        }
+        List<ExamItem> items = examItemMapper.selectBatchIds(ids);
+        // ONE batched body select over the distinct bound bodyIds (the assembleVOs
+        // idiom): a dangling body binding degrades to a null bodyName, never a failure
+        Set<Integer> bodyIds = items.stream().map(ExamItem::getBodyId)
+                .collect(Collectors.toSet());
+        Map<Integer, ExamBody> bodies = bodyIds.isEmpty() ? Map.of()
+                : examBodyMapper.selectBatchIds(bodyIds).stream()
+                        .collect(Collectors.toMap(ExamBody::getId, Function.identity()));
+        return items.stream()
+                .map(item -> ExamItemInternalSummary.builder()
+                        .id(item.getId())
+                        .modality(item.getModality())
+                        .bodyName(bodies.containsKey(item.getBodyId())
+                                ? bodies.get(item.getBodyId()).getName() : null)
+                        .build())
+                .collect(Collectors.toList());
     }
 
     // ===================== internals =====================
