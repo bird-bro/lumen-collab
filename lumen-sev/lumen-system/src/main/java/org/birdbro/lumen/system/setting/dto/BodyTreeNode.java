@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting.dto;
+package org.birdbro.lumen.system.setting.dto;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -6,7 +6,7 @@ import java.util.List;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
-import org.birdbro.lumen.setting.entity.ExamBody;
+import org.birdbro.lumen.system.setting.entity.ExamBody;
 
 /**
  * Body tree node ({@code GET /api/v1/setting/exam-bodies/list}, exam-setting-api): the

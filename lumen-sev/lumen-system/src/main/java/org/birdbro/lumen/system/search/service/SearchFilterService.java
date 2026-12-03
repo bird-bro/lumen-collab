@@ -1,9 +1,9 @@
-package org.birdbro.lumen.search.service;
+package org.birdbro.lumen.system.search.service;
 
 import java.util.List;
 
-import org.birdbro.lumen.search.dto.SearchFilterRequest;
-import org.birdbro.lumen.search.dto.SearchFilterView;
+import org.birdbro.lumen.system.search.dto.SearchFilterRequest;
+import org.birdbro.lumen.system.search.dto.SearchFilterView;
 
 /**
  * The saved-search service (us-registration-redesign-api tasks 5.1-5.2, design D3):

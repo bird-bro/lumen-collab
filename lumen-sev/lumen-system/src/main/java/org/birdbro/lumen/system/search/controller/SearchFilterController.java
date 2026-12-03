@@ -1,4 +1,4 @@
-package org.birdbro.lumen.search.controller;
+package org.birdbro.lumen.system.search.controller;
 
 import java.util.List;
 
@@ -8,9 +8,9 @@ import org.birdbro.common.core.pojo.user.UserHeader;
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
 import org.birdbro.common.utils.SecurityUtils;
-import org.birdbro.lumen.search.dto.SearchFilterRequest;
-import org.birdbro.lumen.search.dto.SearchFilterView;
-import org.birdbro.lumen.search.service.SearchFilterService;
+import org.birdbro.lumen.system.search.dto.SearchFilterRequest;
+import org.birdbro.lumen.system.search.dto.SearchFilterView;
+import org.birdbro.lumen.system.search.service.SearchFilterService;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting.dto;
+package org.birdbro.lumen.system.setting.dto;
 
 import javax.validation.Valid;
 import javax.validation.constraints.NotBlank;
@@ -7,7 +7,7 @@ import javax.validation.constraints.NotNull;
 import io.swagger.annotations.ApiModelProperty;
 import lombok.Data;
 
-import org.birdbro.lumen.setting.entity.RepTempContent;
+import org.birdbro.lumen.system.setting.entity.RepTempContent;
 
 /**
  * Template-node create request ({@code POST /api/v1/setting/rep-temps},

@@ -1,13 +1,13 @@
-package org.birdbro.lumen.setting.service;
+package org.birdbro.lumen.system.setting.service;
 
 import java.util.List;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 
-import org.birdbro.lumen.setting.dto.MethodCreateRequest;
-import org.birdbro.lumen.setting.dto.MethodPageQuery;
-import org.birdbro.lumen.setting.dto.MethodUpdateRequest;
-import org.birdbro.lumen.setting.entity.ExamMethod;
+import org.birdbro.lumen.system.setting.dto.MethodCreateRequest;
+import org.birdbro.lumen.system.setting.dto.MethodPageQuery;
+import org.birdbro.lumen.system.setting.dto.MethodUpdateRequest;
+import org.birdbro.lumen.system.setting.entity.ExamMethod;
 
 /**
  * Method management (exam-setting-api task 3.1): CRUD over {@code exam_method} - one

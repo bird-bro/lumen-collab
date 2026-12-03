@@ -1,11 +1,11 @@
-package org.birdbro.lumen.setting.config;
+package org.birdbro.lumen.system.setting.config;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import org.birdbro.lumen.manage.config.InternalKeyInterceptor;
+import org.birdbro.lumen.system.manage.config.InternalKeyInterceptor;
 
 /**
  * Registers the shared {@link InternalKeyInterceptor} on the INTERNAL exam-item

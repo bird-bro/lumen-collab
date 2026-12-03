@@ -1,4 +1,4 @@
-package org.birdbro.lumen.search.mapper;
+package org.birdbro.lumen.system.search.mapper;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;

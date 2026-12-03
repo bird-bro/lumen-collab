@@ -1,14 +1,14 @@
-package org.birdbro.lumen.setting.service;
+package org.birdbro.lumen.system.setting.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 
 import java.util.List;
 
-import org.birdbro.lumen.setting.dto.ExamItemInternalSummary;
-import org.birdbro.lumen.setting.dto.ItemCreateRequest;
-import org.birdbro.lumen.setting.dto.ItemPageQuery;
-import org.birdbro.lumen.setting.dto.ItemUpdateRequest;
-import org.birdbro.lumen.setting.dto.ItemVO;
+import org.birdbro.lumen.system.setting.dto.ExamItemInternalSummary;
+import org.birdbro.lumen.system.setting.dto.ItemCreateRequest;
+import org.birdbro.lumen.system.setting.dto.ItemPageQuery;
+import org.birdbro.lumen.system.setting.dto.ItemUpdateRequest;
+import org.birdbro.lumen.system.setting.dto.ItemVO;
 
 /**
  * Item management (exam-setting-api task 4.1): CRUD over {@code exam_item} - the

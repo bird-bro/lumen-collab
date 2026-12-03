@@ -1,4 +1,4 @@
-package org.birdbro.lumen.search.dto;
+package org.birdbro.lumen.system.search.dto;
 
 import java.util.Date;
 import java.util.Map;

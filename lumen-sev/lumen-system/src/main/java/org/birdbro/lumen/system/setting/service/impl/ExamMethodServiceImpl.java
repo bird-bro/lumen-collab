@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting.service.impl;
+package org.birdbro.lumen.system.setting.service.impl;
 
 import java.util.List;
 
@@ -11,15 +11,15 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
-import org.birdbro.lumen.setting.dto.MethodCreateRequest;
-import org.birdbro.lumen.setting.dto.MethodPageQuery;
-import org.birdbro.lumen.setting.dto.MethodUpdateRequest;
-import org.birdbro.lumen.setting.entity.ExamItemMethod;
-import org.birdbro.lumen.setting.entity.ExamMethod;
-import org.birdbro.lumen.setting.mapper.ExamItemMethodMapper;
-import org.birdbro.lumen.setting.mapper.ExamMethodMapper;
-import org.birdbro.lumen.setting.service.ExamBodyGroupService;
-import org.birdbro.lumen.setting.service.ExamMethodService;
+import org.birdbro.lumen.system.setting.dto.MethodCreateRequest;
+import org.birdbro.lumen.system.setting.dto.MethodPageQuery;
+import org.birdbro.lumen.system.setting.dto.MethodUpdateRequest;
+import org.birdbro.lumen.system.setting.entity.ExamItemMethod;
+import org.birdbro.lumen.system.setting.entity.ExamMethod;
+import org.birdbro.lumen.system.setting.mapper.ExamItemMethodMapper;
+import org.birdbro.lumen.system.setting.mapper.ExamMethodMapper;
+import org.birdbro.lumen.system.setting.service.ExamBodyGroupService;
+import org.birdbro.lumen.system.setting.service.ExamMethodService;
 import org.springframework.stereotype.Service;
 
 /**

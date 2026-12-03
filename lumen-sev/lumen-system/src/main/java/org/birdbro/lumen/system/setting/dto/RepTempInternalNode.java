@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting.dto;
+package org.birdbro.lumen.system.setting.dto;
 
 import java.util.List;
 

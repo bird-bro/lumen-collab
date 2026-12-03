@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting.mapper;
+package org.birdbro.lumen.system.setting.mapper;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;

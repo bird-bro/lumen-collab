@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting.controller;
+package org.birdbro.lumen.system.setting.controller;
 
 import java.util.List;
 
@@ -11,11 +11,11 @@ import io.swagger.annotations.ApiOperation;
 
 import org.birdbro.common.annotation.Log;
 
-import org.birdbro.lumen.setting.dto.MethodCreateRequest;
-import org.birdbro.lumen.setting.dto.MethodPageQuery;
-import org.birdbro.lumen.setting.dto.MethodUpdateRequest;
-import org.birdbro.lumen.setting.entity.ExamMethod;
-import org.birdbro.lumen.setting.service.ExamMethodService;
+import org.birdbro.lumen.system.setting.dto.MethodCreateRequest;
+import org.birdbro.lumen.system.setting.dto.MethodPageQuery;
+import org.birdbro.lumen.system.setting.dto.MethodUpdateRequest;
+import org.birdbro.lumen.system.setting.entity.ExamMethod;
+import org.birdbro.lumen.system.setting.service.ExamMethodService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;

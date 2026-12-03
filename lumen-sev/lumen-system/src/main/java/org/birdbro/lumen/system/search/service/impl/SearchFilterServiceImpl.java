@@ -1,4 +1,4 @@
-package org.birdbro.lumen.search.service.impl;
+package org.birdbro.lumen.system.search.service.impl;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -10,11 +10,11 @@ import cn.hutool.core.util.StrUtil;
 
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
-import org.birdbro.lumen.search.dto.SearchFilterRequest;
-import org.birdbro.lumen.search.dto.SearchFilterView;
-import org.birdbro.lumen.search.entity.SearchFilter;
-import org.birdbro.lumen.search.mapper.SearchFilterMapper;
-import org.birdbro.lumen.search.service.SearchFilterService;
+import org.birdbro.lumen.system.search.dto.SearchFilterRequest;
+import org.birdbro.lumen.system.search.dto.SearchFilterView;
+import org.birdbro.lumen.system.search.entity.SearchFilter;
+import org.birdbro.lumen.system.search.mapper.SearchFilterMapper;
+import org.birdbro.lumen.system.search.service.SearchFilterService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

@@ -1,8 +1,8 @@
-package org.birdbro.lumen.setting.mapper;
+package org.birdbro.lumen.system.setting.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
-import org.birdbro.lumen.setting.entity.ExamItem;
+import org.birdbro.lumen.system.setting.entity.ExamItem;
 
 /**
  * MyBatis-Plus mapper for {@code ExamItem} (exam-setting-api task 1.3). Plain BaseMapper -

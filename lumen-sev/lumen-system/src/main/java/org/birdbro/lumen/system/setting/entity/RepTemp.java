@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting.entity;
+package org.birdbro.lumen.system.setting.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
@@ -12,7 +12,7 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import org.birdbro.common.core.base.EntityBase;
-import org.birdbro.lumen.setting.mapper.RepTempContentJsonbTypeHandler;
+import org.birdbro.lumen.system.setting.mapper.RepTempContentJsonbTypeHandler;
 
 /**
  * RepTemp ({@code rep_temp}, exam-setting-api): one node of the report-template

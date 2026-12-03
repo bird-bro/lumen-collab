@@ -1,8 +1,8 @@
-package org.birdbro.lumen.setting.controller;
+package org.birdbro.lumen.system.setting.controller;
 
-import org.birdbro.lumen.setting.dto.RepTempInternalContent;
-import org.birdbro.lumen.setting.dto.RepTempInternalNode;
-import org.birdbro.lumen.setting.service.RepTempService;
+import org.birdbro.lumen.system.setting.dto.RepTempInternalContent;
+import org.birdbro.lumen.system.setting.dto.RepTempInternalNode;
+import org.birdbro.lumen.system.setting.service.RepTempService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;

@@ -1,4 +1,4 @@
-package org.birdbro.lumen;
+package org.birdbro.lumen.system;
 
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;

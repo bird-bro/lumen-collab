@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting.dto;
+package org.birdbro.lumen.system.setting.dto;
 
 import io.swagger.annotations.ApiModelProperty;
 import lombok.Data;

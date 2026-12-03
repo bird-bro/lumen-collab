@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting.service.impl;
+package org.birdbro.lumen.system.setting.service.impl;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,17 +10,17 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
-import org.birdbro.lumen.setting.dto.BodyCreateRequest;
-import org.birdbro.lumen.setting.dto.BodyTreeNode;
-import org.birdbro.lumen.setting.dto.BodyUpdateRequest;
-import org.birdbro.lumen.setting.entity.ExamBody;
-import org.birdbro.lumen.setting.entity.ExamBodyGroup;
-import org.birdbro.lumen.setting.entity.ExamItem;
-import org.birdbro.lumen.setting.mapper.ExamBodyGroupMapper;
-import org.birdbro.lumen.setting.mapper.ExamBodyMapper;
-import org.birdbro.lumen.setting.mapper.ExamItemMapper;
-import org.birdbro.lumen.setting.service.ExamBodyGroupService;
-import org.birdbro.lumen.setting.service.ExamBodyService;
+import org.birdbro.lumen.system.setting.dto.BodyCreateRequest;
+import org.birdbro.lumen.system.setting.dto.BodyTreeNode;
+import org.birdbro.lumen.system.setting.dto.BodyUpdateRequest;
+import org.birdbro.lumen.system.setting.entity.ExamBody;
+import org.birdbro.lumen.system.setting.entity.ExamBodyGroup;
+import org.birdbro.lumen.system.setting.entity.ExamItem;
+import org.birdbro.lumen.system.setting.mapper.ExamBodyGroupMapper;
+import org.birdbro.lumen.system.setting.mapper.ExamBodyMapper;
+import org.birdbro.lumen.system.setting.mapper.ExamItemMapper;
+import org.birdbro.lumen.system.setting.service.ExamBodyGroupService;
+import org.birdbro.lumen.system.setting.service.ExamBodyService;
 import org.springframework.stereotype.Service;
 
 /**

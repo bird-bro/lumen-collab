@@ -1,11 +1,11 @@
-package org.birdbro.lumen.setting.mapper;
+package org.birdbro.lumen.system.setting.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
-import org.birdbro.lumen.setting.entity.ExamItemMethod;
+import org.birdbro.lumen.system.setting.entity.ExamItemMethod;
 
 /**
  * MyBatis-Plus mapper for {@code exam_item_method} (exam-setting-api task 1.3 + 4.1).

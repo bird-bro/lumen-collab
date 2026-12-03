@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting.entity;
+package org.birdbro.lumen.system.setting.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;

@@ -1,9 +1,9 @@
-package org.birdbro.lumen.setting.dto;
+package org.birdbro.lumen.system.setting.dto;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
-import org.birdbro.lumen.setting.entity.ExamItem;
+import org.birdbro.lumen.system.setting.entity.ExamItem;
 
 /**
  * Item view ({@code GET /api/v1/setting/exam-items/page|/{id}}, exam-setting-api): the

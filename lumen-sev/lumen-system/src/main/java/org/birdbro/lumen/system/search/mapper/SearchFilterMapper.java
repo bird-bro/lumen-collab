@@ -1,8 +1,8 @@
-package org.birdbro.lumen.search.mapper;
+package org.birdbro.lumen.system.search.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 
-import org.birdbro.lumen.search.entity.SearchFilter;
+import org.birdbro.lumen.system.search.entity.SearchFilter;
 
 /**
  * MyBatis-Plus mapper for the saved-search table (us-registration-redesign-api task

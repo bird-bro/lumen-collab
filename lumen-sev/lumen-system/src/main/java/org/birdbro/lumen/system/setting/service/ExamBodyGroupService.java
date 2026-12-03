@@ -1,10 +1,10 @@
-package org.birdbro.lumen.setting.service;
+package org.birdbro.lumen.system.setting.service;
 
 import java.util.List;
 
-import org.birdbro.lumen.setting.dto.BodyGroupCreateRequest;
-import org.birdbro.lumen.setting.dto.BodyGroupUpdateRequest;
-import org.birdbro.lumen.setting.entity.ExamBodyGroup;
+import org.birdbro.lumen.system.setting.dto.BodyGroupCreateRequest;
+import org.birdbro.lumen.system.setting.dto.BodyGroupUpdateRequest;
+import org.birdbro.lumen.system.setting.entity.ExamBodyGroup;
 
 /**
  * Body-group management (exam-setting-api task 2.1): CRUD over {@code exam_body_group},

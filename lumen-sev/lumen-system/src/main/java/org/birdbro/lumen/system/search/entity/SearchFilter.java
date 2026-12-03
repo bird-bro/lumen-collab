@@ -1,4 +1,4 @@
-package org.birdbro.lumen.search.entity;
+package org.birdbro.lumen.system.search.entity;
 
 import java.util.Map;
 
@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 
 import org.birdbro.common.core.base.EntityBase;
-import org.birdbro.lumen.search.mapper.SystemJsonbTypeHandler;
+import org.birdbro.lumen.system.search.mapper.SystemJsonbTypeHandler;
 
 /**
  * One saved search filter (us-registration-redesign-api tasks 5.1-5.2, design D3;

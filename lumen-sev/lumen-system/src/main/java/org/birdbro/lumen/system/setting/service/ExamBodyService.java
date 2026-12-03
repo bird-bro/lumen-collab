@@ -1,11 +1,11 @@
-package org.birdbro.lumen.setting.service;
+package org.birdbro.lumen.system.setting.service;
 
 import java.util.List;
 
-import org.birdbro.lumen.setting.dto.BodyCreateRequest;
-import org.birdbro.lumen.setting.dto.BodyTreeNode;
-import org.birdbro.lumen.setting.dto.BodyUpdateRequest;
-import org.birdbro.lumen.setting.entity.ExamBody;
+import org.birdbro.lumen.system.setting.dto.BodyCreateRequest;
+import org.birdbro.lumen.system.setting.dto.BodyTreeNode;
+import org.birdbro.lumen.system.setting.dto.BodyUpdateRequest;
+import org.birdbro.lumen.system.setting.entity.ExamBody;
 
 /**
  * Body-part management (exam-setting-api task 2.2): CRUD over {@code exam_body} - the

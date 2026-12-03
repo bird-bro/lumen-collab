@@ -1,9 +1,9 @@
-package org.birdbro.lumen.setting.controller;
+package org.birdbro.lumen.system.setting.controller;
 
 import java.util.List;
 
-import org.birdbro.lumen.setting.dto.ExamItemInternalSummary;
-import org.birdbro.lumen.setting.service.ExamItemService;
+import org.birdbro.lumen.system.setting.dto.ExamItemInternalSummary;
+import org.birdbro.lumen.system.setting.service.ExamItemService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;

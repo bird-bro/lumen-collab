@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting.service.impl;
+package org.birdbro.lumen.system.setting.service.impl;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -19,24 +19,24 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
-import org.birdbro.lumen.setting.dto.ExamItemInternalSummary;
-import org.birdbro.lumen.setting.dto.ItemCreateRequest;
-import org.birdbro.lumen.setting.dto.ItemPageQuery;
-import org.birdbro.lumen.setting.dto.ItemUpdateRequest;
-import org.birdbro.lumen.setting.dto.ItemVO;
-import org.birdbro.lumen.setting.entity.ExamBody;
-import org.birdbro.lumen.setting.entity.ExamBodyGroup;
-import org.birdbro.lumen.setting.entity.ExamItem;
-import org.birdbro.lumen.setting.entity.ExamItemMethod;
-import org.birdbro.lumen.setting.entity.ExamMethod;
-import org.birdbro.lumen.setting.mapper.ExamBodyGroupMapper;
-import org.birdbro.lumen.setting.mapper.ExamBodyMapper;
-import org.birdbro.lumen.setting.mapper.ExamItemMapper;
-import org.birdbro.lumen.setting.mapper.ExamItemMethodMapper;
-import org.birdbro.lumen.setting.mapper.ExamMethodMapper;
-import org.birdbro.lumen.setting.service.ExamBodyGroupService;
-import org.birdbro.lumen.setting.service.ExamBodyService;
-import org.birdbro.lumen.setting.service.ExamItemService;
+import org.birdbro.lumen.system.setting.dto.ExamItemInternalSummary;
+import org.birdbro.lumen.system.setting.dto.ItemCreateRequest;
+import org.birdbro.lumen.system.setting.dto.ItemPageQuery;
+import org.birdbro.lumen.system.setting.dto.ItemUpdateRequest;
+import org.birdbro.lumen.system.setting.dto.ItemVO;
+import org.birdbro.lumen.system.setting.entity.ExamBody;
+import org.birdbro.lumen.system.setting.entity.ExamBodyGroup;
+import org.birdbro.lumen.system.setting.entity.ExamItem;
+import org.birdbro.lumen.system.setting.entity.ExamItemMethod;
+import org.birdbro.lumen.system.setting.entity.ExamMethod;
+import org.birdbro.lumen.system.setting.mapper.ExamBodyGroupMapper;
+import org.birdbro.lumen.system.setting.mapper.ExamBodyMapper;
+import org.birdbro.lumen.system.setting.mapper.ExamItemMapper;
+import org.birdbro.lumen.system.setting.mapper.ExamItemMethodMapper;
+import org.birdbro.lumen.system.setting.mapper.ExamMethodMapper;
+import org.birdbro.lumen.system.setting.service.ExamBodyGroupService;
+import org.birdbro.lumen.system.setting.service.ExamBodyService;
+import org.birdbro.lumen.system.setting.service.ExamItemService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
