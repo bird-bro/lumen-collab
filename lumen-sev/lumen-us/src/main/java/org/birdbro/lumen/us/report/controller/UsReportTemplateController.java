@@ -63,11 +63,13 @@ public class UsReportTemplateController {
     /**
      * Serves the applied template's content skeleton: the REPORT v1 document rebuilt
      * from the template's sections (measures carry code/label/unit/normal verbatim,
-     * values EMPTY, the prose homes unset) which the client merges into its content
-     * after user confirmation. An unavailable template refuses A0400 (fail closed -
-     * a fabricated empty skeleton would destroy the operator's sections on confirm).
+     * values EMPTY) plus the template's fixed finding/impression pair riding the
+     * skeleton's own prose homes (rep-temp-content-v3 2026-12-03 backfill), which the
+     * client merges into its content after user confirmation. An unavailable template
+     * refuses A0400 (fail closed - a fabricated empty skeleton would destroy the
+     * operator's sections on confirm).
      */
-    @ApiOperation("套用模板（出报告 v1 骨架：节+测值锚 verbatim、值空值；客户端确认后合并）")
+    @ApiOperation("套用模板（出报告 v1 骨架：节+测值锚 verbatim、值空值、所见/意见随模板回填；客户端确认后合并）")
     @PreAuthorize("hasAuthority('us:report:enter')")
     @GetMapping("/{id}/content")
     public ReportContent content(@PathVariable("id") Integer id) {

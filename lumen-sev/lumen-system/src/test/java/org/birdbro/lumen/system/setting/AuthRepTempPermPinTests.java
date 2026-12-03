@@ -1,44 +1,49 @@
-package org.birdbro.lumen.setting;
+package org.birdbro.lumen.system.setting;
 
 import java.lang.reflect.Method;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
 
-import org.birdbro.lumen.setting.controller.ExamMethodController;
+import org.birdbro.lumen.system.setting.controller.RepTempController;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Method controller perm-pin proof (exam-setting-api task 3.2; the
- * AuthExamBodyPermPinTests shape): the mutating methods carry their exact button-perm
- * {@code @PreAuthorize} strings, the class gate is the list perm, and read methods
- * stay on the class gate only.
+ * Report-template controller perm-pin proof (exam-setting-api task 5.2; the
+ * AuthExamBodyPermPinTests shape; pins relaxed to the either-family admit by
+ * rep-temp-scope-perms task 1.3): the mutating methods carry their
+ * {@code hasAnyAuthority} button-perm strings (base OR public family - the
+ * admit-then-assert split, design D1), the class gate stays the list perm, and read
+ * methods stay on the class gate only.
  *
  * @author birdbro
  */
-class AuthExamMethodPermPinTests {
+class AuthRepTempPermPinTests {
 
     @Test
-    void methodControllerClassGateIsTheListPerm() {
-        PreAuthorize classGate = ExamMethodController.class.getAnnotation(PreAuthorize.class);
+    void tempControllerClassGateIsTheListPerm() {
+        PreAuthorize classGate = RepTempController.class.getAnnotation(PreAuthorize.class);
         assertNotNull(classGate, "the controller must carry the class-level list gate");
-        assertEquals("hasAuthority('setting:method:list')", classGate.value(),
-                "the method gate must be setting:method:list");
+        assertEquals("hasAuthority('setting:temp:list')", classGate.value(),
+                "the rep-temp gate must be setting:temp:list");
     }
 
     @Test
-    void methodMutatingMethodsPinTheirButtonPerms() throws Exception {
-        assertPin("create", "hasAuthority('setting:method:create')");
-        assertPin("update", "hasAuthority('setting:method:update')");
-        assertPin("delete", "hasAuthority('setting:method:delete')");
+    void tempMutatingMethodsPinTheirButtonPerms() throws Exception {
+        assertPin("create",
+                "hasAnyAuthority('setting:temp:create', 'setting:temp:public:create')");
+        assertPin("update",
+                "hasAnyAuthority('setting:temp:update', 'setting:temp:public:update')");
+        assertPin("delete",
+                "hasAnyAuthority('setting:temp:delete', 'setting:temp:public:delete')");
     }
 
     @Test
     void readMethodsStayOnTheClassGateOnly() {
-        for (Method method : ExamMethodController.class.getDeclaredMethods()) {
+        for (Method method : RepTempController.class.getDeclaredMethods()) {
             PreAuthorize pin = method.getAnnotation(PreAuthorize.class);
             if (pin != null) {
                 assertTrue(pin.value().contains(":create") || pin.value().contains(":update")
@@ -51,7 +56,7 @@ class AuthExamMethodPermPinTests {
     // ===================== helpers =====================
 
     private void assertPin(String methodName, String expectedPin) throws Exception {
-        for (Method method : ExamMethodController.class.getDeclaredMethods()) {
+        for (Method method : RepTempController.class.getDeclaredMethods()) {
             if (method.getName().equals(methodName)) {
                 PreAuthorize pin = method.getAnnotation(PreAuthorize.class);
                 assertNotNull(pin, "the mutating method " + methodName + " must pin a perm");

@@ -143,7 +143,8 @@ class UsReportTemplateApiTests extends UsApiTestBase {
     void applyingATemplateYieldsTheSectionSkeletonWithEmptyValues() throws Exception {
         when(settingRepTempApi.getInternalContent(eq(902)))
                 .thenAnswer(inv -> R.ofSuccess(RepTempInternalContent.builder()
-                        .id(902).name("超声心动图（成人常规）").version(2)
+                        .id(902).name("超声心动图（成人常规）").version(3)
+                        .finding("模板固定所见文本").impression("模板固定意见文本")
                         .sections(Arrays.asList(
                                 RepTempInternalSection.builder()
                                         .name("心脏")
@@ -208,13 +209,13 @@ class UsReportTemplateApiTests extends UsApiTestBase {
         assertTrue(size.path("normal").path("min").isNull()
                         || size.path("normal").path("min").isMissingNode(),
                 "the single-sided normal's open end stays absent");
-        assertTrue(skeleton.path("findingsText").isNull()
-                        || skeleton.path("findingsText").isMissingNode(),
-                "the skeleton carries NO prose - the findings home rides the writing "
-                        + "surface (ruling #9)");
-        assertTrue(skeleton.path("impression").isNull()
-                        || skeleton.path("impression").isMissingNode(),
-                "the skeleton carries no impression prose");
+        // rep-temp-content-v3: the template's fixed pair rides the apply (backfill) -
+        // the doctor never retypes it (ruling 2026-12-03; the prose homes map the
+        // template's finding/impression columns 1:1).
+        assertEquals("模板固定所见文本", skeleton.path("findingsText").asText(),
+                "the skeleton backfills findingsText from the template's finding column");
+        assertEquals("模板固定意见文本", skeleton.path("impression").asText(),
+                "the skeleton backfills impression from the template's impression column");
     }
 
     @Test

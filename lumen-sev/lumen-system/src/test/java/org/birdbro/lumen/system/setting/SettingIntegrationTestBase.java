@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting;
+package org.birdbro.lumen.system.setting;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -62,11 +62,13 @@ import org.birdbro.framework.security.TokenService;
  * @author birdbro
  */
 // Boot discovers the @SpringBootConfiguration by walking UP from the test package
-// (org.birdbro.lumen.setting -> org.birdbro.lumen), so the shell's home matters: the
-// 2026-11-13 up-move put SystemApplication at org.birdbro.lumen - the common ancestor
-// of EVERY domain test package (setting, manage) - and this class needs NO explicit
-// classes= pin. INVARIANT: the shell must stay at or above org.birdbro.lumen; if it
-// ever moves INTO a domain package again, hosted-domain suites break at discovery.
+// one DIRECT-package level at a time (the AnnotatedClassFinder scan pattern is
+// "*.class" - non-recursive, 2.5.15): from org.birdbro.lumen.system.setting the walk
+// hits org.birdbro.lumen.system, where SystemApplication sits - so this class needs
+// NO explicit classes= pin. INVARIANT: the shell must sit EXACTLY at an ancestor
+// package of every domain test package (org.birdbro.lumen.system for the
+// system.{manage,search,setting} mirrors, 2026-12-03 package alignment); a shell at
+// a SIBLING subtree breaks hosted-domain suites at discovery.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 public abstract class SettingIntegrationTestBase {

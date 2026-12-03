@@ -1,11 +1,11 @@
-package org.birdbro.lumen.setting;
+package org.birdbro.lumen.system.setting;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import org.birdbro.lumen.setting.mapper.DictModalityMapper;
+import org.birdbro.lumen.system.setting.mapper.DictModalityMapper;
 
 /**
  * Locks the modality-validation anchor at the catalog ID (dict-lookup-by-id ruling

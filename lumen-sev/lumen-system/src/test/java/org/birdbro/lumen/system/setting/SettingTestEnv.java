@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting;
+package org.birdbro.lumen.system.setting;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting;
+package org.birdbro.lumen.system.setting;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -19,12 +19,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Normal-range v2 union proof (rep-temp-normal-range-sev task 2; spec delta
- * exam-setting "Structured Template Content" v2): the tagged-union normal round-trips
- * verbatim at version 2 (two-sided / single-sided ranges with decimals, the text
- * variant), and every rule violation rejects A0400 naming the field - inverted
- * bounds, both-ends-null, blank or over-64 text, an unknown kind, a v1-shaped write
- * (version 1 or a plain-string normal). Timestamped fixtures, hard-deleted afterwards
- * (user ruling 2026-11-07 - the 「ut模板」 prefix family is already sweep-registered).
+ * exam-setting "Structured Template Content" v2, pinned to the v3 skeleton by
+ * rep-temp-content-v3 2026-12-03): the tagged-union normal round-trips verbatim at
+ * version 3 (two-sided / single-sided ranges with decimals, the text variant), and
+ * every rule violation rejects A0400 naming the field - inverted bounds,
+ * both-ends-null, blank or over-64 text, an unknown kind, an off-pin version, and a
+ * v1-shaped write (a plain-string normal). Timestamped fixtures, hard-deleted
+ * afterwards (user ruling 2026-11-07 - the 「ut模板」 prefix family is already
+ * sweep-registered).
  *
  * @author birdbro
  */
@@ -42,13 +44,15 @@ class RepTempNormalRangeApiTests extends SettingIntegrationTestBase {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void unionNormalRoundTripsVerbatimAtVersion2() throws Exception {
+    void unionNormalRoundTripsVerbatimAtVersion3() throws Exception {
         long ts = System.currentTimeMillis();
         String token = fullPermToken();
-        int folder = createTemp(token, "ut模板目录_v2区间_" + ts);
-        // The v2 union verbatim: two-sided decimal range + both single-sided shapes
-        // (null ends stay PRESENT keys) + the text variant + a null normal.
-        String content = "{\"version\":2,\"sections\":[{\"name\":\"心脏\",\"finding\":\"节内所见\","
+        int folder = createTemp(token, "ut模板目录_v3区间_" + ts);
+        // The v2 union verbatim on the v3 skeleton: two-sided decimal range + both
+        // single-sided shapes (null ends stay PRESENT keys) + the text variant + a
+        // null normal (the prose pair is out of this suite's scope - it rides the
+        // columns per RepTempContentApiTests).
+        String content = "{\"version\":3,\"sections\":[{\"name\":\"心脏\","
                 + "\"measures\":["
                 + "{\"code\":\"AO\",\"label\":\"主动脉根部内径\",\"unit\":\"mm\","
                 + "\"normal\":{\"kind\":\"range\",\"min\":19.5,\"max\":40}},"
@@ -59,14 +63,16 @@ class RepTempNormalRangeApiTests extends SettingIntegrationTestBase {
                 + "{\"code\":\"MR\",\"label\":\"二尖瓣反流\",\"unit\":null,"
                 + "\"normal\":{\"kind\":\"text\",\"text\":\"阴性\"}},"
                 + "{\"code\":\"PE\",\"label\":\"心包积液\",\"unit\":null,\"normal\":null}"
-                + "]}],\"impression\":\"超声影像学意见\"}";
-        int temp = createTempWithContent(token, "ut模板_v2区间_" + ts, folder, content);
+                + "]}]}";
+        int temp = createTempWithContent(token, "ut模板_v3区间_" + ts, folder, content);
 
-        // Stored row: REAL jsonb object, prose pair NULL (D1 unchanged), version 2.
+        // Stored row: REAL jsonb object, version 3, NO retired prose keys.
         JsonNode round = pageContent(token, folder, temp);
-        assertEquals(2, round.path("version").asInt(-1), "the stored version must be 2");
-        assertEquals("超声影像学意见", round.path("impression").asText(),
-                "impression must round-trip verbatim");
+        assertEquals(3, round.path("version").asInt(-1), "the stored version must be 3");
+        assertTrue(round.path("impression").isMissingNode(),
+                "the retired content.impression key must not round-trip");
+        assertTrue(round.path("sections").get(0).path("finding").isMissingNode(),
+                "the retired sections[].finding key must not round-trip");
         JsonNode measures = round.path("sections").get(0).path("measures");
         JsonNode range = measures.get(0).path("normal");
         assertEquals("range", range.path("kind").asText(), "the two-sided range kind");
@@ -96,7 +102,7 @@ class RepTempNormalRangeApiTests extends SettingIntegrationTestBase {
 
         // Inverted bounds: min > max.
         ResponseEntity<String> inverted = createContent(token, "ut模板_v2倒序_" + ts, folder,
-                "{\"version\":2,\"sections\":[{\"name\":\"心脏\",\"measures\":["
+                "{\"version\":3,\"sections\":[{\"name\":\"心脏\",\"measures\":["
                         + "{\"code\":\"AO\",\"label\":\"主动脉\",\"normal\":"
                         + "{\"kind\":\"range\",\"min\":40,\"max\":19}}]}]}");
         assertEquals("A0400", parse(inverted).path("code").asText(),
@@ -106,7 +112,7 @@ class RepTempNormalRangeApiTests extends SettingIntegrationTestBase {
 
         // Both ends null.
         ResponseEntity<String> empty = createContent(token, "ut模板_v2空区_" + ts, folder,
-                "{\"version\":2,\"sections\":[{\"name\":\"心脏\",\"measures\":["
+                "{\"version\":3,\"sections\":[{\"name\":\"心脏\",\"measures\":["
                         + "{\"code\":\"AO\",\"label\":\"主动脉\",\"normal\":"
                         + "{\"kind\":\"range\",\"min\":null,\"max\":null}}]}]}");
         assertEquals("A0400", parse(empty).path("code").asText(),
@@ -125,7 +131,7 @@ class RepTempNormalRangeApiTests extends SettingIntegrationTestBase {
 
         // Blank text.
         ResponseEntity<String> blank = createContent(token, "ut模板_v2空文_" + ts, folder,
-                "{\"version\":2,\"sections\":[{\"name\":\"心脏\",\"measures\":["
+                "{\"version\":3,\"sections\":[{\"name\":\"心脏\",\"measures\":["
                         + "{\"code\":\"AO\",\"label\":\"主动脉\",\"normal\":"
                         + "{\"kind\":\"text\",\"text\":\"   \"}}]}]}");
         assertEquals("A0400", parse(blank).path("code").asText(),
@@ -136,7 +142,7 @@ class RepTempNormalRangeApiTests extends SettingIntegrationTestBase {
         // Over-64 text.
         String longText = "长".repeat(65);
         ResponseEntity<String> tooLong = createContent(token, "ut模板_v2长文_" + ts, folder,
-                "{\"version\":2,\"sections\":[{\"name\":\"心脏\",\"measures\":["
+                "{\"version\":3,\"sections\":[{\"name\":\"心脏\",\"measures\":["
                         + "{\"code\":\"AO\",\"label\":\"主动脉\",\"normal\":"
                         + "{\"kind\":\"text\",\"text\":\"" + longText + "\"}}]}]}");
         assertEquals("A0400", parse(tooLong).path("code").asText(),
@@ -146,7 +152,7 @@ class RepTempNormalRangeApiTests extends SettingIntegrationTestBase {
 
         // Unknown kind.
         ResponseEntity<String> badKind = createContent(token, "ut模板_v2错类_" + ts, folder,
-                "{\"version\":2,\"sections\":[{\"name\":\"心脏\",\"measures\":["
+                "{\"version\":3,\"sections\":[{\"name\":\"心脏\",\"measures\":["
                         + "{\"code\":\"AO\",\"label\":\"主动脉\",\"normal\":"
                         + "{\"kind\":\"interval\",\"min\":1,\"max\":2}}]}]}");
         assertEquals("A0400", parse(badKind).path("code").asText(),
@@ -177,21 +183,21 @@ class RepTempNormalRangeApiTests extends SettingIntegrationTestBase {
                 Integer.class);
         assertEquals(0, rows1.intValue(), "no row may land for a v1 version");
 
-        // version 3 - also outside the pinned version.
-        ResponseEntity<String> v3 = createContent(token, "ut模板_v2v3版_" + ts, folder,
-                "{\"version\":3,\"sections\":[{\"name\":\"心脏\",\"measures\":["
+        // version 2 - also outside the pinned version (the migrated-away v2 pin).
+        ResponseEntity<String> v2 = createContent(token, "ut模板_v2v2版_" + ts, folder,
+                "{\"version\":2,\"sections\":[{\"name\":\"心脏\",\"measures\":["
                         + "{\"code\":\"AO\",\"label\":\"主动脉\",\"normal\":"
                         + "{\"kind\":\"range\",\"min\":1,\"max\":2}}]}]}");
-        assertEquals("A0400", parse(v3).path("code").asText(),
-                "a version other than 2 must reject: " + v3);
-        assertTrue(parse(v3).path("msg").asText().contains("content.version"),
-                "the rejection must name the field: " + v3);
+        assertEquals("A0400", parse(v2).path("code").asText(),
+                "a version other than 3 must reject: " + v2);
+        assertTrue(parse(v2).path("msg").asText().contains("content.version"),
+                "the rejection must name the field: " + v2);
 
         // Plain-string normal (the v1 union shape) - Jackson binding refuses the
         // string into the union object BEFORE the service layer (A0427 request-parse
         // family); no row may land.
         ResponseEntity<String> stringNormal = createContent(token, "ut模板_v2串形_" + ts, folder,
-                "{\"version\":2,\"sections\":[{\"name\":\"心脏\",\"measures\":["
+                "{\"version\":3,\"sections\":[{\"name\":\"心脏\",\"measures\":["
                         + "{\"code\":\"AO\",\"label\":\"主动脉\",\"normal\":\"19-40\"}]}]}");
         assertTrue(!"200".equals(parse(stringNormal).path("code").asText()),
                 "a plain-string normal must be rejected at binding: " + stringNormal);

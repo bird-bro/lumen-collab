@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting;
+package org.birdbro.lumen.system.setting;
 
 import java.sql.Connection;
 import java.sql.DriverManager;

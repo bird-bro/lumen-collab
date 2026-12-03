@@ -2,10 +2,10 @@
 
 ## 1. Backend model + migration (lumen-system)
 
-- [ ] 1.1 红：`RepTempContentApiTests` 补 v3 用例——content version=3 通过、version=2 拒绝（含 `sections[].finding` 键 / 顶层 `impression` 键拒绝面 naming the field）、分节行写入后 finding/impression 两列保持请求文本（create/update 双路径不再 set-null）、content:null 全替换后两列存活且 sections 丢弃；绿：`RepTempContent` 删 `impression` 字段、`RepTempSection` 删 `finding` 字段、`guardContent` 换钉 version==3 + 新增两键拒绝、`RepTempServiceImpl.create/update` 撤 set-null 分支（update 路径两列改写请求文本）。验证：`./mvnw -pl lumen-system -am test -q` 全绿（重定向日志，报 exit code + 失败计数）。
-- [ ] 1.2 V63 迁移 `V63__rep_temp_content_v3.sql`：单条 UPDATE 只触 `content->>'version'='2'` 行——`impression` 列 ← `content->'impression'`、content 按 WITH ORDINALITY 重建（sections 保序、measures 原样、去节 finding 键与顶层 impression 键、version 置 3）。红：`RepTempContentV3MigrationTests`（V47 测试先例）——v2 行转换断言（impression 恢复、键剥离、保序、measures 逐字节）+ 重放幂等（二次执行零变化）。验证：迁移测试全绿 + 测试库 Flyway 重放零 diff。
-- [ ] 1.3 内部契约补两列：`RepTempInternalContent` 加 `finding`/`impression` 可选字段（add-only），`listInternalContent` 装配两列；红：`AuthRepTempInternalApiTests` 补断言——分节行响应携带两列文本、简单行仍答 `data=null`、目录/删除/私有仍 degrade。验证：测试全绿。
-- [ ] 1.4 Feign 镜像与消费侧同步：`lumen-feign` system 的 `RepTempInternalContent` 镜像加同名字段（add-only）；`lumen-us` 报告域套用响应透传两列（模板内容聚合响应补 finding/impression）。验证：`./mvnw test -q`（全 reactor）exit 0。
+- [x] 1.1 红：`RepTempContentApiTests` 补 v3 用例——content version=3 通过、version=2 拒绝（含 `sections[].finding` 键 / 顶层 `impression` 键拒绝面 naming the field）、分节行写入后 finding/impression 两列保持请求文本（create/update 双路径不再 set-null）、content:null 全替换后两列存活且 sections 丢弃；绿：`RepTempContent` 删 `impression` 字段、`RepTempSection` 删 `finding` 字段、`guardContent` 换钉 version==3 + 新增两键拒绝、`RepTempServiceImpl.create/update` 撤 set-null 分支（update 路径两列改写请求文本）。验证：`./mvnw -pl lumen-system -am test -q` 全绿（重定向日志，报 exit code + 失败计数）。
+- [x] 1.2 V63 迁移 `V63__rep_temp_content_v3.sql`：单条 UPDATE 只触 `content->>'version'='2'` 行——`impression` 列 ← `content->'impression'`、content 按 WITH ORDINALITY 重建（sections 保序、measures 原样、去节 finding 键与顶层 impression 键、version 置 3）。红：`RepTempContentV3MigrationTests`（V47 测试先例）——v2 行转换断言（impression 恢复、键剥离、保序、measures 逐字节）+ 重放幂等（二次执行零变化）。验证：迁移测试全绿 + 测试库 Flyway 重放零 diff。
+- [x] 1.3 内部契约补两列：`RepTempInternalContent` 加 `finding`/`impression` 可选字段（add-only），`listInternalContent` 装配两列；红：`AuthRepTempInternalApiTests` 补断言——分节行响应携带两列文本、简单行仍答 `data=null`、目录/删除/私有仍 degrade。验证：测试全绿。
+- [x] 1.4 Feign 镜像与消费侧同步：`lumen-feign` system 的 `RepTempInternalContent` 镜像加同名字段（add-only）；`lumen-us` 报告域套用响应透传两列（模板内容聚合响应补 finding/impression）。验证：`./mvnw test -q`（全 reactor）exit 0。
 
 ## 2. Web editor + preview (lumen-web)
 

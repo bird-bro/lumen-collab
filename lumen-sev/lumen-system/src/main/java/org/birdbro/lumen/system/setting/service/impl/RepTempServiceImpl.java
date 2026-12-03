@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting.service.impl;
+package org.birdbro.lumen.system.setting.service.impl;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -15,20 +15,20 @@ import org.birdbro.common.core.pojo.user.UserHeader;
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
 import org.birdbro.common.utils.SecurityUtils;
-import org.birdbro.lumen.setting.dto.RepTempInternalContent;
-import org.birdbro.lumen.setting.dto.RepTempInternalNode;
-import org.birdbro.lumen.setting.dto.TempCreateRequest;
-import org.birdbro.lumen.setting.dto.TempPageQuery;
-import org.birdbro.lumen.setting.dto.TempUpdateRequest;
-import org.birdbro.lumen.setting.entity.RepTemp;
-import org.birdbro.lumen.setting.entity.RepTempContent;
-import org.birdbro.lumen.setting.entity.RepTempMeasure;
-import org.birdbro.lumen.setting.entity.RepTempMeasureNormal;
-import org.birdbro.lumen.setting.entity.RepTempSection;
-import org.birdbro.lumen.setting.mapper.RepTempContentJsonbTypeHandler;
-import org.birdbro.lumen.setting.mapper.RepTempMapper;
-import org.birdbro.lumen.setting.service.ExamBodyGroupService;
-import org.birdbro.lumen.setting.service.RepTempService;
+import org.birdbro.lumen.system.setting.dto.RepTempInternalContent;
+import org.birdbro.lumen.system.setting.dto.RepTempInternalNode;
+import org.birdbro.lumen.system.setting.dto.TempCreateRequest;
+import org.birdbro.lumen.system.setting.dto.TempPageQuery;
+import org.birdbro.lumen.system.setting.dto.TempUpdateRequest;
+import org.birdbro.lumen.system.setting.entity.RepTemp;
+import org.birdbro.lumen.system.setting.entity.RepTempContent;
+import org.birdbro.lumen.system.setting.entity.RepTempMeasure;
+import org.birdbro.lumen.system.setting.entity.RepTempMeasureNormal;
+import org.birdbro.lumen.system.setting.entity.RepTempSection;
+import org.birdbro.lumen.system.setting.mapper.RepTempContentJsonbTypeHandler;
+import org.birdbro.lumen.system.setting.mapper.RepTempMapper;
+import org.birdbro.lumen.system.setting.service.ExamBodyGroupService;
+import org.birdbro.lumen.system.setting.service.RepTempService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -40,9 +40,11 @@ import org.springframework.stereotype.Service;
  * concrete class (2026-11-13 all-services interface+impl ruling; injection points keep
  * autowiring the interface FQN, so controllers and tests are untouched). The scope
  * constants resolve through the implemented interface. Structured-content writes ride
- * the D1/D3/D8 rules (rep-template-structured-content): a content-carrying request
- * must target a template node with version 1, and the prose pair is forced NULL
- * whenever content is present - the pair is exclusive, never co-stored.
+ * the D3/D8 rules (rep-template-structured-content) at the v3 pin (rep-temp-content-v3
+ * 2026-12-03): a content-carrying request must target a template node with version 3
+ * carrying NO retired prose keys, and the finding/impression pair rides the request
+ * columns on EVERY form (the D1 set-null exclusivity is retired - user ruling
+ * 2026-12-03: content 只存分节，所见/意见统一两列).
  *
  * <p>Scope-perm enforcement (rep-temp-scope-perms design D2): every surface asserts
  * the scope-keyed perm family via {@link #requireScopeFamily} - public (type=1)
@@ -143,11 +145,8 @@ public class RepTempServiceImpl implements RepTempService {
         } else {
             temp.setOwnerUid(null);
         }
-        if (request.getContent() != null) {
-            // D1: the prose pair is NOT read on a structured row - store it NULL.
-            temp.setFinding(null);
-            temp.setImpression(null);
-        }
+        // The pair rides the request columns on BOTH forms (D1 retired): copyProperties
+        // already carried finding/impression - a structured row KEEPS its prose pair.
         repTempMapper.insert(temp);
         return temp.getId();
     }
@@ -167,19 +166,20 @@ public class RepTempServiceImpl implements RepTempService {
                 .set(RepTemp::getModality, request.getModality())
                 .set(RepTemp::getFlag, request.getFlag())
                 .set(RepTemp::getUpId, request.getUpId())
-                .set(RepTemp::getName, request.getName());
+                .set(RepTemp::getName, request.getName())
+                // The pair rides the request columns on BOTH branches (D1 retired -
+                // full-replace semantics keep writing the request text verbatim).
+                .set(RepTemp::getFinding, request.getFinding())
+                .set(RepTemp::getImpression, request.getImpression());
         if (request.getContent() != null) {
-            // D1: structured row - the prose pair is stored NULL; the jsonb write
-            // rides the typeHandler through the wrapper placeholder mapping (D4).
-            wrapper.set(RepTemp::getContent, request.getContent(), CONTENT_HANDLER_MAPPING)
-                    .set(RepTemp::getFinding, null)
-                    .set(RepTemp::getImpression, null);
+            // Structured row: the jsonb write rides the typeHandler through the
+            // wrapper placeholder mapping (D4).
+            wrapper.set(RepTemp::getContent, request.getContent(), CONTENT_HANDLER_MAPPING);
         } else {
             // D9 full-replace prose path - content NULL converts a structured row to
-            // prose (sections dropped - destructive, spec-declared).
-            wrapper.set(RepTemp::getFinding, request.getFinding())
-                    .set(RepTemp::getImpression, request.getImpression())
-                    .set(RepTemp::getContent, null);
+            // simple (sections dropped - destructive, spec-declared; the pair above
+            // SURVIVES the conversion).
+            wrapper.set(RepTemp::getContent, null);
         }
         repTempMapper.update(null, wrapper);
         return Boolean.TRUE;
@@ -250,6 +250,10 @@ public class RepTempServiceImpl implements RepTempService {
                 .name(row.getName())
                 .version(row.getContent().getVersion())
                 .sections(row.getContent().getSections())
+                // rep-temp-content-v3: the prose pair rides the contract (additive) -
+                // the apply backfills the writing surface's textareas from it.
+                .finding(row.getFinding())
+                .impression(row.getImpression())
                 .build();
     }
 
@@ -280,14 +284,17 @@ public class RepTempServiceImpl implements RepTempService {
     }
 
     /**
-     * D3/D8 content write guard (rep-temp-normal-range v2): a content-carrying
-     * request must target a TEMPLATE node (flag=1) and pin {@code version=2} - the
-     * migrated-away v1 shape (version 1, or a plain-string normal refused at Jackson
-     * binding) is rejected. Sections' non-emptiness and the nested name/code/label
-     * blanks ride the Bean Validation cascade (@Valid on the DTOs); the service
-     * asserts what Bean Validation cannot place - the version pin, the directory
-     * refusal, and the per-measure normal union rules (D2: range bounds
-     * independently nullable with min ≤ max, text non-blank ≤64, kind grouping).
+     * D3/D8 content write guard (rep-temp-content-v3 2026-12-03): a content-carrying
+     * request must target a TEMPLATE node (flag=1) and pin {@code version=3} - the
+     * migrated-away shapes (a v1 plain-string normal refused at Jackson binding, or
+     * any other version) are rejected, and the v2 prose keys are rejected NAMING the
+     * field (never a silent strip - the section prose home died with the v2 shape and
+     * the global impression home moved to the impression COLUMN). Sections'
+     * non-emptiness and the nested name/code/label blanks ride the Bean Validation
+     * cascade (@Valid on the DTOs); the service asserts what Bean Validation cannot
+     * place - the version pin, the retired-key rejection, the directory refusal, and
+     * the per-measure normal union rules (D2: range bounds independently nullable
+     * with min ≤ max, text non-blank ≤64, kind grouping).
      */
     private void guardContent(Integer flag, RepTempContent content) {
         if (content == null) {
@@ -297,11 +304,38 @@ public class RepTempServiceImpl implements RepTempService {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "目录节点不允许携带 content");
         }
-        if (content.getVersion() == null || content.getVersion() != 2) {
+        if (content.getVersion() == null || content.getVersion() != 3) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "content.version 必须为 2");
+                    "content.version 必须为 3");
         }
+        guardRetiredKeys(content);
         guardNormalUnion(content);
+    }
+
+    /**
+     * The retired v2 prose keys (rep-temp-content-v3 design D3): a write carrying
+     * the v2 {@code sections[].finding} key or the v2 top-level {@code
+     * content.impression} key is refused A0400 naming the field - the any-setter
+     * capture on the entities keeps the wire keys the deleted fields used to hold,
+     * so the dirty write surfaces at the API instead of being silently stripped.
+     * Other unknown keys keep the ignore behavior (nothing else is declared).
+     */
+    private void guardRetiredKeys(RepTempContent content) {
+        if (content.getRetiredKeys() != null
+                && content.getRetiredKeys().containsKey("impression")) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "content.impression 为 v2 遗留键，意见统一走 impression 列（v3 已撤场）");
+        }
+        if (content.getSections() == null) {
+            return;
+        }
+        for (RepTempSection section : content.getSections()) {
+            if (section != null && section.getRetiredKeys() != null
+                    && section.getRetiredKeys().containsKey("finding")) {
+                throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                        "sections[].finding 为 v2 遗留键，所见统一走 finding 列（v3 已撤场）");
+            }
+        }
     }
 
     /**

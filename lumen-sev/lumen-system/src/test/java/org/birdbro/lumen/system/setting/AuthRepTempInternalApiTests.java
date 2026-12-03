@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting;
+package org.birdbro.lumen.system.setting;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -45,11 +45,11 @@ class AuthRepTempInternalApiTests extends SettingIntegrationTestBase {
     private static final String INTERNAL_KEY = "nr-tests-internal-key";
 
     /**
-     * The structured-content fixture body (the archived v2 model: two sections - a
-     * two-sided range measure, a text normal, a single-sided range).
+     * The structured-content fixture body (the v3 measurement skeleton: two sections
+     * - a two-sided range measure, a text normal, a single-sided range).
      */
     private static final String CONTENT_JSON = "{"
-            + "\"version\":2,"
+            + "\"version\":3,"
             + "\"sections\":["
             + "{\"name\":\"心脏\",\"measures\":["
             + "{\"code\":\"AO\",\"label\":\"主动脉根部内径\",\"unit\":\"mm\","
@@ -107,9 +107,10 @@ class AuthRepTempInternalApiTests extends SettingIntegrationTestBase {
     }
 
     @Test
-    void keyedInternalContentAnswersTheSkeletonSource() throws Exception {
+    void keyedInternalContentAnswersTheSkeletonSourceAndThePair() throws Exception {
         long ts = System.currentTimeMillis();
-        int leaf = createTemp(1, null, "ut模板_内容_" + ts, CONTENT_JSON, null);
+        int leaf = createTemp(1, null, "ut模板_内容_" + ts, CONTENT_JSON,
+                "固定节内所见文本", "固定全局意见文本");
         try {
             JsonNode data = parse(exchangeInternal(
                     INTERNAL_CONTENT_URL + "/" + leaf + "/content", INTERNAL_KEY));
@@ -119,10 +120,16 @@ class AuthRepTempInternalApiTests extends SettingIntegrationTestBase {
             assertEquals(leaf, content.path("id").asInt(-1), "the id round-trips");
             assertEquals("ut模板_内容_" + ts, content.path("name").asText(),
                     "the template name round-trips");
-            assertEquals(2, content.path("version").asInt(-1),
-                    "the TEMPLATE content version (v2) round-trips - the consumer maps "
+            assertEquals(3, content.path("version").asInt(-1),
+                    "the TEMPLATE content version (v3) round-trips - the consumer maps "
                             + "it into the REPORT v1 skeleton");
             assertEquals(2, content.path("sections").size(), "the sections round-trip");
+            // rep-temp-content-v3: the prose pair rides the contract (additive) - the
+            // apply backfills the writing surface's 影像学所见/影像学意见 from it.
+            assertEquals("固定节内所见文本", content.path("finding").asText(),
+                    "the template's finding column rides the internal content");
+            assertEquals("固定全局意见文本", content.path("impression").asText(),
+                    "the template's impression column rides the internal content");
             JsonNode ao = content.path("sections").get(0).path("measures").get(0);
             assertEquals("AO", ao.path("code").asText(), "the measure code round-trips");
             assertEquals("主动脉根部内径", ao.path("label").asText(),
@@ -187,11 +194,17 @@ class AuthRepTempInternalApiTests extends SettingIntegrationTestBase {
     /**
      * Creates one rep-temp node through the console (type 1 public / 2 private): a
      * content JSON body makes a structured TEMPLATE row (flag=1), a {@code finding}
-     * prose body makes a prose TEMPLATE row (flag=1, the exclusive pair), and neither
-     * makes a folder (flag=0).
+     * prose body makes a prose TEMPLATE row (flag=1), and neither makes a folder
+     * (flag=0). The structured overload carries the prose pair explicitly (v3: the
+     * columns ride EVERY template form).
      */
     private int createTemp(int type, Integer upId, String name, String contentJson,
             String finding) throws Exception {
+        return createTemp(type, upId, name, contentJson, finding, "散文意见");
+    }
+
+    private int createTemp(int type, Integer upId, String name, String contentJson,
+            String finding, String impression) throws Exception {
         boolean structured = contentJson != null;
         boolean prose = !structured && finding != null;
         String body = "{\"type\":" + type + ",\"modality\":\"US\",\"flag\":"
@@ -199,9 +212,15 @@ class AuthRepTempInternalApiTests extends SettingIntegrationTestBase {
                 + ",\"upId\":" + (upId == null ? "null" : upId)
                 + ",\"name\":\"" + name + "\"";
         if (structured) {
+            if (finding != null) {
+                body += ",\"finding\":\"" + finding + "\"";
+            }
+            if (impression != null) {
+                body += ",\"impression\":\"" + impression + "\"";
+            }
             body += ",\"content\":" + contentJson;
         } else if (prose) {
-            body += ",\"finding\":\"" + finding + "\",\"impression\":\"散文意见\"";
+            body += ",\"finding\":\"" + finding + "\",\"impression\":\"" + impression + "\"";
         }
         body += "}";
         ResponseEntity<String> created = exchangeWithToken(HttpMethod.POST, TEMP_URL, body,

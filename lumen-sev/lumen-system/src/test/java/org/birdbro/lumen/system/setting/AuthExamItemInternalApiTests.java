@@ -1,4 +1,4 @@
-package org.birdbro.lumen.setting;
+package org.birdbro.lumen.system.setting;
 
 import java.util.List;
 import java.util.Map;
@@ -18,8 +18,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import org.birdbro.lumen.setting.dto.ExamItemInternalSummary;
-import org.birdbro.lumen.setting.service.ExamItemService;
+import org.birdbro.lumen.system.setting.dto.ExamItemInternalSummary;
+import org.birdbro.lumen.system.setting.service.ExamItemService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

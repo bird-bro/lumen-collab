@@ -35,11 +35,12 @@ import org.birdbro.lumen.us.report.service.UsReportTemplateService;
  * task 4.1; design decision 4): a thin read-only composition over the lumen-system
  * 检查设置域 internal family - the tree rides the Feign answer verbatim (re-wrapped
  * into the US-owned {@link ReportTemplateNode} face), the apply read converts the
- * template's own v2 content into the REPORT content skeleton (version 1, empty values,
- * the prose homes left to the writing surface - ruling #9). LOCK-FREE: no code path
- * reads {@code us_report.lock_*} or touches any report row - the aggregation never
- * depends on a report instance existing (the enter skeleton is the batch-2 EMPTY
- * content document; the template panel is optional-for-correctness).
+ * template's own v3 content into the REPORT content skeleton (version 1, empty
+ * measure values, the template's fixed finding/impression pair backfilled into the
+ * skeleton's prose homes - ruling #9 + rep-temp-content-v3 2026-12-03). LOCK-FREE:
+ * no code path reads {@code us_report.lock_*} or touches any report row - the
+ * aggregation never depends on a report instance existing (the enter skeleton is the
+ * batch-2 EMPTY content document; the template panel is optional-for-correctness).
  *
  * <p>Degradation semantics (the interface javadoc carries the design): the TREE read
  * degrades to the honest EMPTY tree on ANY Feign failure - the fallback's empty answer,
@@ -134,10 +135,14 @@ public class UsReportTemplateServiceImpl implements UsReportTemplateService {
     }
 
     /**
-     * The template's own v2 content &rarr; the REPORT v1 skeleton: sections map
+     * The template's own v3 content &rarr; the REPORT v1 skeleton: sections map
      * name+measures (the per-section prose key has no report-model home since ruling
      * #9), measures carry the template-defined anchors verbatim with EMPTY values (the
-     * operator fills them), the prose homes stay unset (the writing surface owns them).
+     * operator fills them), and the template's fixed prose pair rides the skeleton's
+     * own prose homes (rep-temp-content-v3 2026-12-03 backfill - finding →
+     * findingsText, impression → impression; the client merges the skeleton and the
+     * textareas backfill after the confirm dialog). A NULL template column stays null
+     * (absent from the wire via NON_NULL - nothing fabricated).
      */
     private ReportContent toSkeleton(RepTempInternalContent content) {
         List<ReportSection> sections = new ArrayList<>();
@@ -155,6 +160,8 @@ public class UsReportTemplateServiceImpl implements UsReportTemplateService {
         return ReportContent.builder()
                 .version(1)
                 .sections(sections)
+                .findingsText(content.getFinding())
+                .impression(content.getImpression())
                 .build();
     }
 

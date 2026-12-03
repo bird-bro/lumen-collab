@@ -1,11 +1,11 @@
-package org.birdbro.lumen.setting;
+package org.birdbro.lumen.system.setting;
 
 import java.lang.reflect.Method;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
 
-import org.birdbro.lumen.setting.controller.ExamItemController;
+import org.birdbro.lumen.system.setting.controller.ExamItemController;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
