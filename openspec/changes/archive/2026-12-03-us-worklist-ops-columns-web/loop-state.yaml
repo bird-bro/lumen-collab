@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: archived
+change: us-worklist-ops-columns-web
+execution_mode: SDD
+tasks_total: 10
+tasks_done: 10
+workflow_mode: full
+artifacts_hash: 26a1e66f60d6eec8408cbfb953d5e8ad3986d90250da2afe9a390c7f68d57993

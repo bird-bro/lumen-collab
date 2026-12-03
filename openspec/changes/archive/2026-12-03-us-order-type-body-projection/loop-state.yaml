@@ -1,5 +1,5 @@
 # Per-change workflow state (parallel-safe: each change owns its own file).
-phase: verifying
+phase: archived
 change: us-order-type-body-projection
 execution_mode: SDD
 tasks_total: 14

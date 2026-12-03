@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-02
+goal: "us-worklist-ops-columns change 2 of 2 (web): worklist ops RCP grammar +
+  apply merge + type/body columns from the projected rows; see coordination
+  us-worklist-ops-columns.md"

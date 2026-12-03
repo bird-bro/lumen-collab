@@ -1440,7 +1440,7 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 ## Base: dev-US @ 4229508 (branch: dev-US)
 
 ### Batch 1: 报告域地基 (tasks 1.1-1.5)
-- Status: Implemented (commit fc5edeb) — review in flight
+- Status: Complete + Approved (commit fc5edeb；follow-ups: tasks 5.3 hand-sync 挂账、4.2 索引挂账)
 - Implementer: 2 RED rounds; new suites 23/23 green (Schema 7 / Perms 3 / RoundTrip 2 / Validator 11); full reactor 634 exit 0
 - Declared deviations: full audit block + deleted col (house iron rule); text-variant normal field `text` not `raw`; V58 no-F invariant superseded (UsWorklistMenuSeedTests amended); perms ids 900-907 band above shared-DB ceiling 118
 - Notes: parallel session landed 6c2bf0d mid-batch (excluded from fc5edeb); one shared-DB checksum repair after comment-only edit
@@ -1448,3 +1448,13 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 - RIDER commit 8fd7b9c: SystemUserApi latent prod-boot breaker CONFIRMED (only registration surface = the clients array; pre-C array lacked it; masked by @MockBean seams + stale running instance). Fix = one array element + reflection guard test (RED asserted absent → GREEN). lumen-us 151/0/0 fresh surefire.
 - Reviewer dispatched for 6c2bf0d + 8fd7b9c.
 - Batch C review: **Approved** — S1/S2/S3 all pinned (LinkedHashSet dedupe, invocation-count via ArgumentCaptor, never() empty-page), D5/D6 compliant, rider verified end-to-end (no scanning, no spring.factories — array is the only path), 4th-file deviation upheld (5th @MockBean mirrors the four base seams). 1 minor: guard test name overpromises discovery — accepted as-is.
+- Web Batch W1 (tasks 1.1–1.4): DONE → commit ec7f6d8 (two pages identical surgery, keys v1→v2/v2→v3, 5 files). TDD: 142 baseline → RED 6/16 → 22 → RED 14/107 → 121 → 143 green + tsc clean.
+- W1 reviewer dispatched (pinned range ec7f6d8^..ec7f6d8); W2 implementer dispatched in parallel (ops RCP grammar).
+- W1 review: **Approved** — projection/merged/mirror/key-bump all pinned (zero new imports = no catalog read; stale-key test proves old record inert). 2 minors: worklist suite lacks DOM-level applyDocDept assertions (registration-side only, preserves existing coverage shape); report wording. Not blockers.
+
+### Batch 2: 生命周期 HTTP (tasks 2.1-2.6)
+- Status: Complete + Approved (commit fe262e2)；1 Important（GET read 端点未排程→已补 batch3 简报 3.1b）+ 5 Minor（3 条小修已修 ce86af3 RED 先行：消息状态化/update_by 落章/enter 竞态收窄——竞态修复顺带钉死 COMPLETED 单 enter 可写实例的真 bug；残留观察：enter upsert DO-UPDATE 分支 update_by 未落——终审挂账；2 条挂 batch4 简报：stale 措辞改判 + flags 归源对齐）
+- Implementer: 1 RED round (12 fail + 1 err); module 164 green; reactor 648 exit 0
+- Declared coordination points: enter skeleton=空 content（套用客户端驱动，spec 措辞归档对齐→tasks 5.4）; 409→house envelope A0440; predicate split（submit 不可能完成 REGISTERED）; 检查开始→exam_execution.start_time 首次置位
+- Web Batch W2 (tasks 2.1–2.3): DONE → commit f31a709 (ops trio + 4 ACTION_ICONS keys + 申请单 modal + hints; 3 files). TDD: RED 5/21 → GREEN 26/26; console-shell suite 16/16; tsc clean. Reviewer dispatched.
+- W2 review: **Approved** — trio/hints/modal/D1-D3 all pinned, RCP hover deliberately not ported, overlay discipline correct. 3 minors (popover-open-behind-modal cosmetic; ConsoleAction onClick-required no-op; brief FOUR-vs-five wording). Full suite 656/656 + pnpm build clean → task 3.1 done (8/10).

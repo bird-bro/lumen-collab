@@ -283,7 +283,10 @@ columns (us-registration-wide-list amendment): the table scrolls HORIZONTALLY wh
 via `position: sticky; right: 0` + an opaque backdrop + a left shadow divider (the RCP
 `fixed: 'right'` pattern; the pinned column never joins the drag set); the 检查项目 column
 narrows; the column set gains 检查医生 (`registrarName` — the backend registrar join per
-us-order-registrar-column; an unresolvable registrar renders the em dash) and the
+us-order-registrar-column; an unresolvable registrar renders the em dash — SUPERSEDED
+2026-12-03: 检查医生 ≠ 登记操作人, the UI renders the cell BLANK, the wire field stays
+until the exam-performer domain lands its source
+<!-- synced from: us-worklist-ops-columns-web acceptance 2026-12-03 -->) and the
 报告医生 / 报告时间 placeholder columns (the EIS 诊断 pair's position — they render "—"
 until the report workflow proposal lands their data source; the 2026-11-27 "report pairs
 stay out" verdict is OVERRIDDEN by the user's visual review, recorded in the coordination
@@ -493,7 +496,10 @@ effects.
 - **WHEN** the wide table renders
 - **THEN** the 检查项目 column reads narrowed (max-width + ellipsis) and the column set
   gains 检查医生 (the row's `registrarName`; an unresolvable registrar renders the em
-  dash) plus 报告医生 / 报告时间 rendering "—" until the report workflow proposal lands
+  dash — SUPERSEDED 2026-12-03: 检查医生 ≠ 登记操作人, the cell renders BLANK, the
+  registrarName wire field stays but the display consumption is suspended until the
+  exam-performer domain lands its source
+  <!-- synced from: us-worklist-ops-columns-web acceptance 2026-12-03 -->) plus 报告医生 / 报告时间 rendering "—" until the report workflow proposal lands
   their data source, with the DEFAULT order following the EIS layout (患者/检查项目/
   检查室/状态/检查号/检查医生/检查时间/报告医生/报告时间/创建时间/临床诊断/操作)
 - **AND** all columns stay 列设置 manageable (the drag order + visibility include the new
@@ -972,3 +978,68 @@ page body scrolls inside its cards).
 - **THEN** the promoted station bar shows 诊断列表 under the US workstation chip and the
   click navigates to `us/worklist`; a role without the grant sees neither the menu item
   nor the route content
+
+### Requirement: Worklist Ops Column Actions
+
+The `/us/worklist` ops column SHALL render the RCP diagnose grammar (2026-12-02 user
+ruling; refines the Worklist Page requirement's ops paragraph — for the named verbs the
+render+hint ruling SUPERSEDES the dead-verb default): the visible pair 诊断 (the RCP
+report-document glyph mirror) + 影像, plus the 更多 trigger opening a click Popover
+hosting the collapsed 申请单 + 下载影像, each action icon-only (glyph + Tooltip) — the
+ops column widens 76 → 120 for the three glyphs.
+
+#### Scenario: The ops column renders the RCP trio
+
+- **WHEN** a row renders
+- **THEN** the ops cell carries 诊断 / 影像 / 更多 as icon-only tooltip'd glyphs, and
+  the 更多 popover lists 申请单 and 下载影像 (icon+tooltip rows, RCP order — 申请单
+  first)
+- **AND** the 诊断 glyph is the report-document mirror (the enter-arrow supersession,
+  user ruling 2026-12-02)
+
+#### Scenario: Unbuilt image-domain actions hint instead of dead-ending
+
+- **WHEN** the user clicks 影像 or 下载影像
+- **THEN** the page shows an informational message that the image domain opens with its
+  future proposal — no navigation, no list mutation, no fabricated success
+
+#### Scenario: 申请单 opens the read-only row-facts modal
+
+- **WHEN** the user clicks the popover's 申请单 action
+- **THEN** a read-only modal renders the row's facts: 申请科室/申请医生/申请时间 + the
+  patient identity + 检查项目 + 检查号 + 检查室/检查时间 + 临床诊断, absent values
+  rendering blank (no filler), and closing returns to the list untouched
+
+### Requirement: Wide Table Type and Body Columns
+
+Both station wide tables (`us/registration` wide state, `us/worklist`) SHALL render
+检查类型 (100, the centered family) → 检查部位 (120, left, secondary ink) after
+检查时间 and BEFORE 检查项目 (the RCP column order, user ask 2026-12-02), reading the
+backend-projected `examType`/`examBody` row fields verbatim — the frontend NEVER joins
+the item catalog (no catalog read, no dict read; the token renders as-is).
+
+#### Scenario: The columns ride the projection
+
+- **WHEN** a row carries non-null projected values
+- **THEN** 检查类型 renders the aggregate string centered and 检查部位 renders it
+  left-aligned in secondary ink, multi-item 「、」 aggregates shown verbatim
+- **AND** a null projection renders a blank cell (never a fabricated type or a dash
+  filler), and the column-settings popovers offer the two new keys with the pinned
+  order preserved
+
+### Requirement: Apply Doctor and Dept Merged Column
+
+Both station wide tables SHALL merge 申请医生 + 申请科室 into ONE column labeled
+申请医生/科室 (160) — the 就诊卡号/住院号 merged-column grammar: line 1 the doctor
+(default ink, ellipsis+title), line 2 the department (16px tertiary) — retiring the two
+single-value columns; the row tail reads 申请时间(200) → 申请医生/科室(160).
+
+#### Scenario: The merged column renders both facts on two lines
+
+- **WHEN** a row carries apply doctor and/or department values
+- **THEN** the cell renders the doctor on line 1 and the department on line 2 (each
+  line absent when its value is absent), and the column-settings model carries the
+  merged column under ONE key with the old pair's keys retired
+- **AND** the column-preference storage keys BUMP (`us-registration.columns.v2` → `v3`,
+  `us-worklist.columns.v1` → `v2`) — stored records degrade to the new defaults
+  without a manual reset
