@@ -879,11 +879,11 @@ export default function UsWorklistPage() {
       // token renders as-is
       case 'examType':
         // the RCP `.modality-tag` mirror (user ruling 2026-12-03: 检查类型参照rcp
-        // 带样式): the primary hue at 30% alpha + weight 600 — the SIZE stays the
-        // cell's own (the 宽表默认字体 ruling); the token renders as-is, blank when
+        // 带样式): the primary hue at 30% alpha + weight 500 at 16px (user ruling
+        // 2026-12-03: weight 改 500, size 16); the token renders as-is, blank when
         // null (the no-filler grammar)
         return row.examType ? (
-          <span data-modality-tag style={{ fontWeight: 600, color: token.colorPrimary, opacity: 0.3 }}>
+          <span data-modality-tag style={{ fontSize: 16, fontWeight: 500, color: token.colorPrimary, opacity: 0.3 }}>
             {row.examType}
           </span>
         ) : ''
