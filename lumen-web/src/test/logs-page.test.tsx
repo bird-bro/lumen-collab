@@ -75,7 +75,8 @@ const LOGS: LogItem[] = [
   log({ id: 1, actionTime: '2026-11-02 10:00:00', dateYm: 202610 }),
 ]
 
-/** A sign-family row: Sign-IN event, no method/url values (em-dash cells). */
+/** A sign-family row: Sign-IN event, no method/url values (BLANK cells — the
+ * no-data-no-display project rule 2026-12-03). */
 const SIGN_ROW: LogItem = log({
   id: 9,
   actionTime: '2026-11-05 10:00:00',
@@ -243,16 +244,18 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
     expect(screen.getByRole('table')).toBeInTheDocument()
   })
 
-  it('renders em-dash cells for sign rows in the operation-only 方法/URL columns', async () => {
+  it('renders BLANK cells for sign rows in the operation-only 方法/URL columns (没有数据不要显示)', async () => {
     vi.mocked(logsApi.listLogs).mockResolvedValue(pageFixture([SIGN_ROW], 1))
     renderPage()
     expect(await screen.findByText('Sign-IN')).toBeInTheDocument()
     const table = screen.getByRole('table')
     const row = screen.getByText('Sign-IN').closest('tr') as HTMLElement
     const cells = within(row).getAllByRole('cell').map((el) => el.textContent)
-    // 方法 (index after 时间/类别/标题/描述/操作人/IP/操作系统/浏览器) and URL show —
-    const dashCount = cells.filter((t) => t === '—').length
-    expect(dashCount).toBeGreaterThanOrEqual(2)
+    // 方法 (index after 日期/操作人/类别/标题/描述/IP/操作系统/浏览器) and URL render
+    // BLANK — the no-data rule (never an em-dash filler)
+    expect(cells[3]).toBe('')
+    expect(cells[9]).toBe('')
+    expect(cells.filter((t) => t === '—')).toHaveLength(0)
     expect(within(table).getByText('登录成功，用户operator')).toBeInTheDocument()
   })
 

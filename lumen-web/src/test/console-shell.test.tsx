@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import type { ReactNode } from 'react'
@@ -8,6 +8,8 @@ import {
   ConsolePage,
   ConsolePagination,
   ConsolePanel,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleTable,
   ConsoleToolRow,
 } from '@/pages/system/console-shell'
@@ -243,5 +245,116 @@ describe('console page chrome (web-foundation-auth-console 6.1-6.3 shared layer)
     )
     await userEvent.click(screen.getByText('2'))
     expect(onChange).toHaveBeenCalledWith(2, 10)
+  })
+})
+
+describe('ConsoleStationTable (console-station-table-web: the station grammar generalized)', () => {
+  interface ProbeRow { id: number; name: string; stamp: string | null }
+  const probeRows: ProbeRow[] = [
+    { id: 1, name: '张三', stamp: '2026-12-03 10:00' },
+    { id: 2, name: '李四', stamp: null },
+  ]
+  const probeCols: ConsoleStationColumn<ProbeRow>[] = [
+    { key: 'name', title: '名称', width: 220, render: (row) => row.name },
+    { key: 'stamp', title: '时间', width: 175, align: 'center', ink: 'secondary', render: (row) => row.stamp ?? '' },
+  ]
+
+  it('rides the station chrome: sticky head backdrop, the width+minWidth double pin, the hover/selected injection', () => {
+    renderWithTheme(
+      <ConsoleStationTable<ProbeRow>
+        rowKey={(row) => row.id}
+        columns={probeCols}
+        dataSource={probeRows}
+      />,
+    )
+    const head = document.querySelector('.station-otable thead th') as HTMLElement
+    expect(head.style.position).toBe('sticky')
+    expect(head.style.width).toBe('220px')
+    expect(head.style.minWidth).toBe('220px')
+    expect(head.style.textAlign).toBe('center')
+    // the hover fill + the selected-row rule inject over the table (selected
+    // LAST so a selected row keeps its chrome while hovered)
+    const styles = Array.from(document.querySelectorAll('style'))
+      .map((s) => s.textContent ?? '')
+      .join('\n')
+    expect(styles).toContain('.station-otable > tbody > tr:hover > td')
+    expect(styles).toContain('.station-otable > tbody > tr[data-selected="true"] > td')
+    expect(styles.indexOf('data-selected')).toBeGreaterThan(styles.indexOf('tr:hover > td {'))
+    // the first column pins LEFT (the station identity-column grammar)
+    const firstBody = document.querySelector('td[data-col="name"]') as HTMLElement
+    expect(firstBody.getAttribute('data-station-pin')).toBe('first')
+    expect(firstBody.style.position).toBe('sticky')
+  })
+
+  it('absent values render BLANK (没有数据不要显示) and the centered ink family applies', () => {
+    renderWithTheme(
+      <ConsoleStationTable<ProbeRow>
+        rowKey={(row) => row.id}
+        columns={probeCols}
+        dataSource={probeRows}
+      />,
+    )
+    const row2 = screen.getByText('李四').closest('tr') as HTMLElement
+    expect(row2.querySelector('td[data-col="stamp"]')!.textContent).toBe('')
+    const stampTd = row2.querySelector('td[data-col="stamp"]') as HTMLElement
+    expect(stampTd.style.textAlign).toBe('center')
+    expect(stampTd.style.whiteSpace).toBe('nowrap')
+  })
+
+  it('renders the ops column (refresh glyph verbatim) only when actions pass', async () => {
+    const user = userEvent.setup()
+    const onRefresh = vi.fn()
+    renderWithTheme(
+      <ConsoleStationTable<ProbeRow>
+        rowKey={(row) => row.id}
+        columns={probeCols}
+        dataSource={probeRows}
+        actions={{ render: () => <button type="button">动作</button> }}
+        onRefresh={onRefresh}
+      />,
+    )
+    const opsTh = document.querySelector('th[data-col="ops"]') as HTMLElement
+    expect(opsTh.style.width).toBe('120px')
+    expect(opsTh.style.position).toBe('sticky')
+    await user.click(screen.getByRole('button', { name: '刷新列表' }))
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+    // the read-only page (no actions) gets NO ops column (scoped to the second
+    // render's container — both renders coexist in the document)
+    const readOnly = renderWithTheme(
+      <ConsoleStationTable<ProbeRow>
+        rowKey={(row) => row.id}
+        columns={probeCols}
+        dataSource={probeRows}
+      />,
+    )
+    expect(readOnly.container.querySelector('th[data-col="ops"]')).toBeNull()
+  })
+
+  it('the selected-row rule and the onRow passthrough ride the same row', () => {
+    const onClick = vi.fn()
+    renderWithTheme(
+      <ConsoleStationTable<ProbeRow>
+        rowKey={(row) => row.id}
+        columns={probeCols}
+        dataSource={probeRows}
+        selectedRowKey={2}
+        onRow={(row) => ({ onClick: () => onClick(row.id) })}
+      />,
+    )
+    const row2 = screen.getByText('李四').closest('tr') as HTMLElement
+    expect(row2.getAttribute('data-selected')).toBe('true')
+    fireEvent.click(row2)
+    expect(onClick).toHaveBeenCalledWith(2)
+  })
+
+  it('the empty source renders the plain tertiary row (never the AntD empty)', () => {
+    renderWithTheme(
+      <ConsoleStationTable<ProbeRow>
+        rowKey={(row) => row.id}
+        columns={probeCols}
+        dataSource={[]}
+      />,
+    )
+    expect(screen.getByText('暂无数据')).toBeInTheDocument()
   })
 })

@@ -1,5 +1,4 @@
 import { Button, DatePicker, Input, Select, Typography, message } from 'antd'
-import type { TableColumnsType } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useState } from 'react'
 import { listLogs } from '@/api/logs'
@@ -11,7 +10,8 @@ import {
   ConsolePage,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
 } from '../console-shell'
 
@@ -135,25 +135,50 @@ export default function LogsPage() {
     { label: '本月', value: [dayjs().startOf('month'), dayjs()] },
   ]
 
-  const columns: TableColumnsType<LogItem> = [
-    { title: '日期', dataIndex: 'actionTime', width: 220, render: (v: string) => (
-      <Typography.Text style={{ fontVariantNumeric: 'tabular-nums' }}>{v}</Typography.Text>
-    ) },
-    { title: '操作人', dataIndex: 'account', width: 180 },
-    { title: '类别', dataIndex: 'type', width: 180, render: (v: number) => resolveDictLabel(auditTypeItems, v) },
-    { title: '方法', dataIndex: 'method', width: 120, ellipsis: true, onCell: () => ({ style: { textAlign: 'center' } }), render: (v: string) => (
-      v ? <Typography.Text code>{v}</Typography.Text> : '—'
-    ) },
-    { title: '标题', dataIndex: 'title', width: 200, ellipsis: true, render: (v: string) => v ?? '—' },
-    { title: '描述', dataIndex: 'descr', width: 240, ellipsis: true, render: (v: string) => v ?? '—' },
-    { title: 'IP', dataIndex: 'ip', width: 130, onCell: () => ({ style: { textAlign: 'center' } }), render: (v: string) => v || '—' },
-    { title: '操作系统', dataIndex: 'os', width: 110, ellipsis: true, render: (v: string) => v || '—' },
-    { title: '浏览器', dataIndex: 'browser', width: 180, ellipsis: true, render: (v: string) => v || '—' },
-    { title: 'URL', dataIndex: 'url', width: 260, ellipsis: true, render: (v: string) => (
-      v ? (
-        <Typography.Text type="secondary" style={{ wordBreak: 'break-all' }}>{v}</Typography.Text>
-      ) : '—'
-    ) },
+  // the station column defs (console-station-table-web batch 1): comfortable
+  // fixed widths (width+minWidth double-pinned, the h-scroll release valve), the
+  // centered stamp families at the DEFAULT font, 没有数据不要显示 — absent values
+  // render BLANK (the em-dash filler retires); the ellipsis'd long text keeps
+  // the span-cap + native title affordance (the worklist note-cell pattern).
+  const columns: ConsoleStationColumn<LogItem>[] = [
+    { key: 'actionTime', title: '日期', width: 200, align: 'center', ink: 'secondary',
+      render: (row) => <span style={{ fontVariantNumeric: 'tabular-nums' }}>{row.actionTime ?? ''}</span> },
+    { key: 'account', title: '操作人', width: 180, render: (row) => row.account ?? '' },
+    { key: 'type', title: '类别', width: 180, render: (row) => resolveDictLabel(auditTypeItems, row.type) },
+    { key: 'method', title: '方法', width: 120, align: 'center', ink: 'secondary',
+      render: (row) => (
+        row.method ? (
+          <span title={row.method}><Typography.Text code>{row.method}</Typography.Text></span>
+        ) : ''
+      ) },
+    { key: 'title', title: '标题', width: 200, ink: 'secondary',
+      render: (row) => (
+        <span style={{ display: 'inline-block', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.title ?? undefined}>
+          {row.title ?? ''}
+        </span>
+      ) },
+    { key: 'descr', title: '描述', width: 240, ink: 'secondary',
+      render: (row) => (
+        <span style={{ display: 'inline-block', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.descr ?? undefined}>
+          {row.descr ?? ''}
+        </span>
+      ) },
+    { key: 'ip', title: 'IP', width: 130, align: 'center', ink: 'secondary', render: (row) => row.ip ?? '' },
+    { key: 'os', title: '操作系统', width: 110, ink: 'secondary', render: (row) => row.os ?? '' },
+    { key: 'browser', title: '浏览器', width: 180, ink: 'secondary',
+      render: (row) => (
+        <span style={{ display: 'inline-block', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.browser ?? undefined}>
+          {row.browser ?? ''}
+        </span>
+      ) },
+    { key: 'url', title: 'URL', width: 260, ink: 'secondary',
+      render: (row) => (
+        row.url ? (
+          <span title={row.url} style={{ display: 'inline-block', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <Typography.Text type="secondary">{row.url}</Typography.Text>
+          </span>
+        ) : ''
+      ) },
   ]
 
   return (
@@ -197,16 +222,16 @@ export default function LogsPage() {
           <Button onClick={reset}>重置</Button>
         </ConsoleToolRow>
 
-        {/* scrollX = every column's width summed (1820): the card clips and the
-            table scrolls INSIDE it - columns hold their px on narrow viewports
-            (horizontal scrollbar) instead of compressing into wrapped tall rows
-            (user ruling 2026-12-02). */}
-        <ConsoleTable<LogItem>
+        {/* the station grammar (console-station-table-web batch 1): the card
+            clips and the table scrolls INSIDE it - the width+minWidth columns
+            hold their px on narrow viewports (the horizontal scrollbar is the
+            release valve), the date column pins left, headers center, and the
+            row-hover fill + sticky header ride the shared component. */}
+        <ConsoleStationTable<LogItem>
           rowKey={(row) => row.id}
           columns={columns}
           dataSource={logs}
           loading={loading}
-          scrollX={1820}
         />
 
         <ConsolePagination

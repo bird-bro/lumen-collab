@@ -17,10 +17,10 @@ import {
   SearchOutlined,
   StarOutlined,
 } from '@ant-design/icons'
-import { Button, Pagination, Space, Table, Tooltip, Typography, theme } from 'antd'
+import { Button, Pagination, Space, Spin, Table, Tooltip, Typography, theme } from 'antd'
 import type { TableColumnsType, TableProps } from 'antd'
 import type { FormInstance } from 'antd'
-import { Children, type ReactNode } from 'react'
+import { Children, type CSSProperties, type ReactNode } from 'react'
 
 /**
  * Shared console page chrome (batch 6a of web-foundation-auth-console, tasks
@@ -460,6 +460,211 @@ export function ConsoleTable<RowType extends object>({
             : (row) => (rowKey(row) === selectedRowKey ? 'lumen-console-row-current' : '')
         }
       />
+    </div>
+  )
+}
+
+/** The station-grammar column def (console-station-table-web, 2026-12-03): the
+ * fixed width+minWidth double-pin, the align family and the cell ink family ride
+ * the def — the render stays per-page. */
+export interface ConsoleStationColumn<RowType> {
+  key: string
+  title: string
+  /** The comfortable fixed width (width+minWidth together — the horizontal
+   * scrollbar is the release valve, the station ruling). */
+  width: number
+  /** The body-cell alignment; headers center ALWAYS (the 2026-11-30 station
+   * ruling). */
+  align?: 'left' | 'center'
+  /** The cell ink family: default (identity words) / secondary (stamps and
+   * audit text) / tertiary. */
+  ink?: 'default' | 'secondary' | 'tertiary'
+  /** nowrap defaults TRUE (the station cells clip inside their fixed width);
+   * false lets a wrapping render (URL) own the line. */
+  nowrap?: boolean
+  render?: (row: RowType) => ReactNode
+}
+
+/**
+ * The station table (console-station-table-web 2026-12-03): the /us/worklist
+ * `us-otable` grammar generalized over the console pages — the sticky
+ * opaque-composite header (centered, weight 500), the injected row-hover fill,
+ * `tableLayout fixed` + `width max-content` / `minWidth 100%` inside the
+ * clipping card, width+minWidth double-pinned columns, the first column pinned
+ * LEFT (the RCP double pin) and the ops column pinned RIGHT (the console
+ * idiom's refresh glyph verbatim), the selected-row rule (data-selected, after
+ * the hover rules so a selected row keeps its chrome while hovered), the plain
+ * tertiary empty row, and the 没有数据不要显示 blank-cell rule (absent values
+ * render NOTHING — the page renders decide; never an em-dash filler). NO row
+ * stripe anywhere (a stripe needs per-row hue data — the no-data rule). The
+ * console page chrome stays: ConsoleToolRow / ConsolePage / ConsolePagination.
+ */
+export function ConsoleStationTable<RowType extends object>({
+  rowKey,
+  columns,
+  dataSource,
+  loading,
+  actions,
+  onRefresh,
+  onRow,
+  selectedRowKey,
+  pinnedFirst = true,
+  emptyText = '暂无数据',
+}: {
+  rowKey: (row: RowType) => number | string
+  columns: ConsoleStationColumn<RowType>[]
+  dataSource: RowType[]
+  loading?: boolean
+  actions?: ConsoleActionColumn<RowType>
+  onRefresh?: () => void
+  onRow?: (row: RowType) => React.HTMLAttributes<HTMLTableRowElement>
+  selectedRowKey?: number | string | null
+  /** The first column pins LEFT (the station identity-column grammar); false
+   * releases it for pages whose lead column is not an identity anchor. */
+  pinnedFirst?: boolean
+  emptyText?: string
+}) {
+  const { token } = theme.useToken()
+  const line = token.colorBorderSecondary
+  const thStyle: CSSProperties = {
+    textAlign: 'center', fontWeight: 500, color: token.colorTextSecondary,
+    fontSize: token.fontSize, background: token.colorFillQuaternary,
+    borderBottom: `1px solid ${line}`, padding: '6px 8px', whiteSpace: 'nowrap',
+  }
+  const tdStyle: CSSProperties = {
+    borderBottom: `1px solid ${token.colorFillSecondary}`, padding: '9px 8px', verticalAlign: 'middle',
+  }
+  // the sticky head cells ride an OPAQUE composite backdrop — the bare
+  // colorFillQuaternary is translucent and scrolled rows bleed through a pinned
+  // cell (the registration fix round 1).
+  const stickyHeadStyle: CSSProperties = {
+    position: 'sticky', top: 0, zIndex: 2,
+    backgroundImage: `linear-gradient(${token.colorFillQuaternary}, ${token.colorFillQuaternary})`,
+    backgroundColor: token.colorBgContainer,
+  }
+  // the pinned BODY cells: the row's own solid background family + the divider
+  // shadow (the registration batch-7 D8 idiom).
+  const stickyBodyStyle: CSSProperties = {
+    position: 'sticky', right: 0,
+    backgroundImage: `linear-gradient(${token.colorBgContainer}, ${token.colorBgContainer})`,
+    backgroundColor: token.colorBgContainer,
+  }
+  const firstPinShadow = `1px 0 0 ${line}`
+  const opsPinShadow = `-1px 0 0 ${line}`
+  const firstHeadStyle: CSSProperties = { left: 0, zIndex: 3, boxShadow: firstPinShadow }
+  const firstBodyStyle: CSSProperties = {
+    position: 'sticky', left: 0,
+    backgroundImage: `linear-gradient(${token.colorBgContainer}, ${token.colorBgContainer})`,
+    backgroundColor: token.colorBgContainer,
+    boxShadow: firstPinShadow,
+  }
+  const inkMap: Record<string, string> = {
+    default: token.colorText,
+    secondary: token.colorTextSecondary,
+    tertiary: token.colorTextTertiary,
+  }
+  const cellStyleFor = (col: ConsoleStationColumn<RowType>): CSSProperties => ({
+    ...tdStyle,
+    textAlign: col.align === 'center' ? 'center' : 'left',
+    whiteSpace: col.nowrap === false ? undefined : 'nowrap',
+    color: inkMap[col.ink ?? 'default'],
+  })
+  const isSelected = (row: RowType) => selectedRowKey != null && rowKey(row) === selectedRowKey
+  const opsWidth = actions?.width ?? 120
+
+  return (
+    <div
+      data-station-card
+      style={{
+        ...cardSurface(token),
+        padding: 10,
+        flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden',
+        display: 'flex', flexDirection: 'column', position: 'relative',
+      }}
+    >
+      {/* the loading veil (the spinner over a translucent card wash — no flex
+          disruption, and the wash reads the token, never an ad-hoc hex) */}
+      {loading && (
+        <>
+          <div style={{ position: 'absolute', inset: 0, background: token.colorBgContainer, opacity: 0.65, zIndex: 5 }} />
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 6 }}>
+            <Spin />
+          </div>
+        </>
+      )}
+      <div style={{ flex: 1, minHeight: 0, overflowX: 'auto', overflowY: 'auto' }}>
+        <style>{`.station-otable > tbody > tr:hover > td { background: ${token.colorPrimaryBg}; }\n.station-otable > tbody > tr:hover > td[data-station-pin] { background: ${token.colorPrimaryBg} !important; }\n.station-otable > tbody > tr[data-selected="true"] > td { background: ${token.colorPrimaryBg} !important; }`}</style>
+        {/* the fixed-layout lock (the station grammar): fixed layout + max-content
+            makes every column EXACTLY its specified width — the wrapper scrolls,
+            and the min-width 100% keeps the short-table fill-stretch */}
+        <table className="station-otable" style={{ width: 'max-content', minWidth: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr>
+              {columns.map((col, idx) => (
+                <th
+                  key={col.key}
+                  data-col={col.key}
+                  style={{
+                    ...thStyle,
+                    ...stickyHeadStyle,
+                    ...(pinnedFirst && idx === 0 ? firstHeadStyle : {}),
+                    width: col.width, minWidth: col.width,
+                  }}
+                >
+                  {col.title}
+                </th>
+              ))}
+              {actions && (
+                <th data-col="ops" style={{ ...thStyle, ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, width: opsWidth, minWidth: opsWidth }}>
+                  {/* the refresh glyph rides the ops header's right edge (the
+                      console idiom preserved verbatim) */}
+                  <span style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    操作
+                    {onRefresh ? (
+                      <Tooltip title="刷新列表">
+                        <Button
+                          type="text"
+                          size="small"
+                          aria-label="刷新列表"
+                          style={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)' }}
+                          icon={<ReloadOutlined style={{ color: token.colorPrimary }} />}
+                          onClick={onRefresh}
+                        />
+                      </Tooltip>
+                    ) : null}
+                  </span>
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {dataSource.map((row) => (
+              <tr key={rowKey(row)} data-selected={isSelected(row) ? 'true' : undefined} {...(onRow ? onRow(row) : {})}>
+                {columns.map((col, idx) => (
+                  <td
+                    key={col.key}
+                    data-col={col.key}
+                    data-station-pin={pinnedFirst && idx === 0 ? 'first' : undefined}
+                    style={{ ...cellStyleFor(col), ...(pinnedFirst && idx === 0 ? firstBodyStyle : {}) }}
+                  >
+                    {col.render ? col.render(row) : ((row as Record<string, unknown>)[col.key] as ReactNode)}
+                  </td>
+                ))}
+                {actions && (
+                  <td data-col="ops" data-station-pin="ops" style={{ ...tdStyle, ...stickyBodyStyle, boxShadow: opsPinShadow }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                      {actions.render(row)}
+                    </div>
+                  </td>
+                )}
+              </tr>
+            ))}
+            {dataSource.length === 0 && !loading && (
+              <tr><td colSpan={columns.length + (actions ? 1 : 0)} style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>{emptyText}</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

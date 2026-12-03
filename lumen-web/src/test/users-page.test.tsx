@@ -112,7 +112,7 @@ async function expectDialogClosed() {
  * `getByText` ambiguous.
  */
 function rowOf(username: string): HTMLElement {
-  const table = document.querySelector('.ant-table') as HTMLElement
+  const table = document.querySelector('[data-station-card]') as HTMLElement
   const cell = within(table).getByText(username)
   const row = cell.closest('tr') as HTMLElement
   expect(row).toBeTruthy()
@@ -205,7 +205,7 @@ describe('users page - profile list (spec: Paged user list / List columns / Role
     renderPage()
     await screen.findByText('wangq')
 
-    const headers = Array.from(document.querySelectorAll('.ant-table-thead th'))
+    const headers = Array.from(document.querySelectorAll('.station-otable thead th'))
       .map((cell) => cell.textContent)
     expect(headers).toEqual([
       '用户', '启用', '角色', '科室', '职称', '手机号', '邮箱', '创建人 / 创建时间', '操作',
@@ -262,10 +262,10 @@ describe('users page - profile list (spec: Paged user list / List columns / Role
     renderPage()
     await screen.findByText('barec')
     const row = rowOf('barec')
-    // no roleNames -> no chip; the unbound cells render the dash
+    // no roleNames -> no chip; the unbound cells render BLANK (没有数据不要显示 —
+    // the no-data project rule 2026-12-03, never a dash filler)
     expect(within(row).queryByText('未提供')).not.toBeInTheDocument()
-    const dashes = within(row).getAllByText('—')
-    expect(dashes.length).toBeGreaterThanOrEqual(4)
+    expect(within(row).queryAllByText('—')).toHaveLength(0)
   })
 
   it('a failed dict fetch degrades with one message and never blocks the list', async () => {

@@ -1,5 +1,4 @@
 import { Button, Drawer, Form, Input, Popconfirm, Select, Space, Switch, Tag, Typography, message, theme } from 'antd'
-import type { TableColumnsType } from 'antd'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   createUser,
@@ -24,7 +23,8 @@ import {
   ConsolePage,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
   readForm,
 } from '../console-shell'
@@ -427,15 +427,20 @@ export default function UsersPage() {
     [messageApi, reload],
   )
 
-  const columns: TableColumnsType<UserItem> = [
+  // the station column defs (console-station-table-web batch 1): comfortable
+  // fixed widths (width+minWidth double-pinned, the h-scroll release valve), the
+  // centered families at the default font, 没有数据不要显示 — absent values render
+  // BLANK (the em-dash fillers retire); the 用户 cell stays the two-line identity
+  // grammar (name + the must-change tag / username secondary line).
+  const columns: ConsoleStationColumn<UserItem>[] = [
     {
+      key: 'name',
       title: '用户',
-      dataIndex: 'name',
       width: 200,
-      render: (name: string, row: UserItem) => (
+      render: (row) => (
         <div style={{ display: 'flex', flexDirection: 'column', lineHeight: '20px' }}>
           <span>
-            {name}
+            {row.name}
             {row.mustChangePassword === 1 ? (
               <Tag style={{ marginInlineStart: 6, marginInlineEnd: 0 }}>{MUST_CHANGE_HINT}</Tag>
             ) : null}
@@ -447,13 +452,13 @@ export default function UsersPage() {
       ),
     },
     {
+      key: 'enable',
       title: '启用',
-      dataIndex: 'enable',
       width: 120,
       align: 'center',
-      render: (enable: number, row: UserItem) => (
+      render: (row) => (
         <Switch
-          checked={enable === 1}
+          checked={row.enable === 1}
           disabled={!canEnable}
           aria-label={`启用 ${row.username}`}
           checkedChildren="✓"
@@ -466,9 +471,10 @@ export default function UsersPage() {
       key: 'roles',
       title: '角色',
       width: 220,
-      render: (_: unknown, row: UserItem) => {
+      render: (row) => {
         if (!row.roleNames || row.roleNames.length === 0) {
-          return <span style={{ color: token.colorTextTertiary }}>—</span>
+          // 没有数据不要显示 — the unbound cell renders BLANK
+          return ''
         }
         return (
           <Space size={4} wrap>
@@ -482,55 +488,54 @@ export default function UsersPage() {
       },
     },
     {
+      key: 'depName',
       title: '科室',
-      dataIndex: 'depName',
       width: 120,
-      render: (depName: string | null) =>
-        depName ? depName : <span style={{ color: token.colorTextTertiary }}>—</span>,
+      render: (row) => row.depName ?? '',
     },
     {
+      key: 'title',
       title: '职称',
-      dataIndex: 'title',
       width: 110,
-      render: (title: number | null) =>
-        title == null ? (
-          <span style={{ color: token.colorTextTertiary }}>—</span>
-        ) : (
-          resolveDictLabel(titleItems, title)
-        ),
+      render: (row) => (row.title == null ? '' : resolveDictLabel(titleItems, row.title)),
     },
     {
+      key: 'phone',
       title: '手机号',
-      dataIndex: 'phone',
       width: 160,
       align: 'center',
-      render: (phone: string | null) => (
-        <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-          {phone ? maskPhone(phone) : <span style={{ color: token.colorTextTertiary }}>—</span>}
-        </span>
+      render: (row) => (
+        row.phone ? (
+          <span style={{ fontVariantNumeric: 'tabular-nums' }}>{maskPhone(row.phone)}</span>
+        ) : ''
       ),
     },
     {
+      key: 'email',
       title: '邮箱',
-      dataIndex: 'email',
       width: 220,
-      ellipsis: true,
-      render: (email: string | null) =>
-        email ? (
-          maskEmail(email)
-        ) : (
-          <span style={{ color: token.colorTextTertiary }}>—</span>
-        ),
+      render: (row) => (
+        row.email ? (
+          <span
+            style={{ display: 'inline-block', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+            title={maskEmail(row.email)}
+          >
+            {maskEmail(row.email)}
+          </span>
+        ) : ''
+      ),
     },
     {
+      key: 'createTime',
       title: '创建人 / 创建时间',
-      dataIndex: 'createTime',
       width: 170,
-      render: (createTime: string, row: UserItem) => (
+      render: (row) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {row.createBy === null ? '—' : creatorNameByUid.get(row.createBy) ?? `UID ${row.createBy}`}
-          </span>
+          {row.createBy !== null && (
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {creatorNameByUid.get(row.createBy) ?? `UID ${row.createBy}`}
+            </span>
+          )}
           <span
             style={{
               fontSize: token.fontSizeSM,
@@ -539,7 +544,7 @@ export default function UsersPage() {
               fontVariantNumeric: 'tabular-nums',
             }}
           >
-            {createTime}
+            {row.createTime}
           </span>
         </div>
       ),
@@ -582,15 +587,17 @@ export default function UsersPage() {
           <ConsoleQueryButton onClick={runQuery} />
         </ConsoleToolRow>
 
-        {/* scrollX = the fixed column widths (200/120/220/120/110/160/220/170)
-            + the 130px action column: the card scrolls inside, columns never
-            compress on narrow viewports (user ruling 2026-12-02). */}
-        <ConsoleTable<UserItem>
+        {/* the station grammar (console-station-table-web batch 1): the card
+            clips and the table scrolls INSIDE it — the width+minWidth columns
+            hold their px on narrow viewports (the horizontal scrollbar is the
+            release valve), the 用户 column pins left, the ops column pins right
+            with the refresh glyph, and the row-hover fill + sticky header ride
+            the shared component. */}
+        <ConsoleStationTable<UserItem>
           rowKey={(row) => row.uid}
           columns={columns}
           dataSource={pageRows}
           loading={loading}
-          scrollX={1450}
           actions={
             canManage
               ? {

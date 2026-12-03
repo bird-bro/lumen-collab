@@ -199,13 +199,16 @@ describe('roles page - list columns (UI polish 2026-11-09)', () => {
     expect(screen.getByText('2026-11-04 09:00:00')).toBeInTheDocument()
   })
 
-  it('falls back to — when the audit creator is null', async () => {
+  it('renders NO creator line when the audit creator is null (没有数据不要显示)', async () => {
     vi.mocked(rolesApi.listRoles).mockResolvedValue(
       pageFixture([role({ id: 10, name: '远程组', createBy: null, remark: '外部协作', menuIds: [1] })]),
     )
     renderPage()
     await screen.findByText('远程组')
-    expect(screen.getByText('—')).toBeInTheDocument()
+    // the no-data project rule 2026-12-03: the creator line renders NOTHING
+    // (never the dash); the timestamp line keeps its slot
+    expect(screen.queryByText('—')).not.toBeInTheDocument()
+    expect(screen.getByText('2026-11-04 09:00:00')).toBeInTheDocument()
   })
 
   it('renders the name cell without the team icon (user ruling 2026-11-09)', async () => {
@@ -214,14 +217,17 @@ describe('roles page - list columns (UI polish 2026-11-09)', () => {
     expect(document.querySelector('.anticon-team')).toBeNull()
   })
 
-  it('bounds the remark column with ellipsis', async () => {
+  it('bounds the remark column with the span cap + title (the station grammar)', async () => {
     vi.mocked(rolesApi.listRoles).mockResolvedValue(
       pageFixture([role({ id: 11, name: '超长组', remark: 'x'.repeat(80) })]),
     )
     renderPage()
     await screen.findByText('超长组')
-    const cell = screen.getByText(/^x{80}$/).closest('td')
-    expect(cell).toHaveClass('ant-table-cell-ellipsis')
+    const remarkSpan = screen.getByText(/^x{80}$/).closest('span') as HTMLElement
+    expect(remarkSpan.style.overflow).toBe('hidden')
+    expect(remarkSpan.style.textOverflow).toBe('ellipsis')
+    expect(remarkSpan.style.maxWidth).toBe('180px')
+    expect(remarkSpan.getAttribute('title')).toBe('x'.repeat(80))
   })
 })
 
