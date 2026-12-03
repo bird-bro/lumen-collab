@@ -2,6 +2,7 @@ package org.birdbro.lumen.core.exam.service;
 
 import java.util.Arrays;
 import java.util.Map;
+import org.birdbro.lumen.core.KernelIntegrationTestBase;
 
 import org.birdbro.common.exception.BusinessException;
 import org.birdbro.lumen.core.exam.entity.ExamApplyCacheStatus;

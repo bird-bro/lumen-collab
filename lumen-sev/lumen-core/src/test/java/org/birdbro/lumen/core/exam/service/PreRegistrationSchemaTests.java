@@ -3,6 +3,8 @@ package org.birdbro.lumen.core.exam.service;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.birdbro.lumen.core.KernelIntegrationTestBase;
+import org.birdbro.lumen.core.KernelTestServerBootstrap;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

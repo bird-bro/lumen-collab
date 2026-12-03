@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import org.birdbro.lumen.core.KernelIntegrationTestBase;
 
 import org.birdbro.common.exception.BusinessException;
 import org.birdbro.lumen.core.exam.entity.ExamExecution;

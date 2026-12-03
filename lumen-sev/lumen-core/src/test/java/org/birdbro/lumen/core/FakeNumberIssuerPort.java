@@ -19,16 +19,18 @@ import org.springframework.stereotype.Service;
 public class FakeNumberIssuerPort implements NumberIssuerPort {
 
     /** Static fail-switch: tests flip it to simulate a platform-issuer outage. */
-    static boolean FAILING = false;
+    public static boolean FAILING = false;
 
     /** The most recently issued value (verbatim-consumption assertions read it). */
-    static volatile String LAST_ISSUED;
+    public static volatile String LAST_ISSUED;
 
     /**
      * The modality token of the most recent issue (the port-wire assertions of the
-     * modality-scope change read it - number-rule-modality-scope task 2.2).
+     * modality-scope change read it - number-rule-modality-scope task 2.2). Public
+     * since the 2026-12-03 test-tree mirror moved the exam suites into
+     * core.exam.** (a different package than this root-resident fake).
      */
-    static volatile String LAST_ISSUED_MODALITY;
+    public static volatile String LAST_ISSUED_MODALITY;
 
     /** Sequential accession source - the stored number must equal this output. */
     private final AtomicInteger sequence = new AtomicInteger(0);

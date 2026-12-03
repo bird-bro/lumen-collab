@@ -2,6 +2,7 @@ package org.birdbro.lumen.core.exam.service;
 
 import java.util.Arrays;
 import java.util.Collections;
+import org.birdbro.lumen.core.KernelIntegrationTestBase;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 

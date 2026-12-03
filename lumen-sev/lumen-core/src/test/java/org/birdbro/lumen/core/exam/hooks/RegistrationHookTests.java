@@ -2,6 +2,7 @@ package org.birdbro.lumen.core.exam.hooks;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.birdbro.lumen.core.KernelIntegrationTestBase;
 
 import org.birdbro.lumen.core.exam.entity.ExamExecution;
 import org.birdbro.lumen.core.exam.entity.ExamOrder;
