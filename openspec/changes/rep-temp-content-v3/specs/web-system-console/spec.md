@@ -46,8 +46,10 @@ impression pair UNTOUCHED (both modes share the columns — the former
 表现→首节所见 / 意见→content.impression mapping is retired) and starts an EMPTY
 sections skeleton; converting 分节 → 简单 is
 REFUSED with a warning (sections would be dropped). For structured rows the
-right table's 表现 cell renders the 「N 节 · M 项」 summary and the 意见 cell
-renders the row's impression column (uniform with simple rows). 添加模板 warns 请先选择目录 when no directory is
+right table's 表现 cell renders the row's finding column text UNIFORMLY with
+simple rows — the former 「N 节 · M 项」 summary RETIRES (表现列全文 ruling
+2026-12-03 — structured rows carry the pair too) — and the 意见 cell renders
+the row's impression column. 添加模板 warns 请先选择目录 when no directory is
 selected. Private-scope writes use the real owner binding; the page never offers
 another user's private rows. Scope-keyed perm families gate the page
 (2026-11-19 ruling): the Segmented 公共 option renders ONLY for users holding
@@ -68,7 +70,7 @@ defaulting to the 个人 scope; the default scope is 公共 only when
 <!-- synced from: rep-template-ux-polish-web 2026-11-20 (ux-polish batch: 预览→footer-button modal, card verbs icon-only, 节名 edits in place in the card head ex-title-echo, 项目 code input retired, 节所见→影像所见→所见, 影像学意见→影像意见; sev pair relaxes code to optional) -->
 <!-- synced from: rep-temp-section-label-web 2026-11-20 (the per-section findings label renames AGAIN: 影像所见→所见 — a section may itself be named 影像所见; the body label must not read as a second section name) -->
 <!-- synced from: rep-temp-preview-measure-table-web 2026-11-20 (the measure row editor field renames 名称→项目) -->
-<!-- synced from: rep-temp-content-v3 2026-12-03 (content v3: the pair inputs ride BOTH modes reading the columns — 分节模式 renders 节区 first with the pair BELOW it, the paper's three-block order; per-section 所见 textarea retired, bottom 影像意见 block retired ex-content.impression, conversion maps nothing, right-table 意见 cell reads the impression column, serialization pins version 3) -->
+<!-- synced from: rep-temp-content-v3 2026-12-03 (content v3: the pair inputs ride BOTH modes reading the columns — 分节模式 renders 节区 first with the pair BELOW it, the paper's three-block order; per-section 所见 textarea retired, bottom 影像意见 block retired ex-content.impression, conversion maps nothing, right-table 表现/意见 cells read the columns UNIFORMLY — the 「N 节 · M 项」 summary retires, serialization pins version 3) -->
 
 #### Scenario: Tab toggle switches scope without cross-leak
 
