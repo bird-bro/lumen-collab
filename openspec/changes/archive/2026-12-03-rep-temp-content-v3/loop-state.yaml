@@ -1,5 +1,5 @@
 # Per-change workflow state (parallel-safe: each change owns its own file).
-phase: applying
+phase: archived
 change: rep-temp-content-v3
 execution_mode: SDD
 tasks_total: 9

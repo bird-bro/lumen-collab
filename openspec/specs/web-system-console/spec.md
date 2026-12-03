@@ -45,6 +45,7 @@ spacer. The former AntD `ConsoleTable` chrome is RETIRED (zero consumers).
   leaking to a row click, and leaf rows align through an equal-width spacer
 
 <!-- synced from: dict-batch-map-web 2026-12-03 (MODIFIED) -->
+
 ### Requirement: User Management
 
 The console SHALL provide user management backed by paged list
@@ -177,6 +178,7 @@ backend's `msg`.
 <!-- synced from: user-edit-delete-profile-web 2026-11-11 -->
 
 <!-- synced from: dict-batch-map-web 2026-12-03 (MODIFIED) -->
+
 ### Requirement: Role Management and Menu Assignment
 
 The console SHALL provide role management backed by `GET /api/v1/system/roles/list`,
@@ -965,30 +967,41 @@ the shared console-table chrome: icon-only row verbs 编辑 / 删除 gated by th
 scope-keyed family (删除 carrying the delete glyph), with the refresh affordance
 pinned to the right edge of the 操作 header re-running the current page query.
 Template authoring is DUAL-FORM (2026-11-18 ruling): the 添加模板 / 编辑 surface
-carries a 简单模板/分节模板 mode — 简单模式 keeps the 影像学表现/影像意见
-textareas reading the prose columns; 分节模式 opens the WIDE drawer of section
-cards (each card: the 节名 edited IN PLACE inside the card head — a borderless
+carries a 简单模板/分节模板 mode — BOTH modes share the SAME 影像学表现/影像意见
+textareas reading/writing the prose columns (rep-temp-content-v3
+2026-12-03: every template has exactly one 所见 + one 意见 regardless of form — the
+pair is form-independent); 分节模式 opens the WIDE drawer rendering the
+section cards FIRST with the shared pair inputs BELOW them (节区 → 表现 → 意见 —
+the report paper's three-block order, order ruling 2026-12-03)
+(each card: the 节名 edited IN PLACE inside the card head — a borderless
 input carrying the example placeholder 节名（如：心腔、肝脏）with the gray
 positional 节 N tag beside it; 测量项 row editor 项目/单位/正常范围 with add/remove (user ruling 2026-11-20 follow-up: the row field reads 项目, ex-名称)
 — the 项目 code input is RETIRED, the code rides a nullable passthrough so legacy
-rows keep theirs across the full-replace PUT; 所见 textarea; the verbs 折叠/
-展开, 删除节, 删除测量项, 添加测量项 rendered ICON-ONLY with their aria-labels)
-with the global 影像意见 at the bottom writing `content.impression`. The template
+rows keep theirs across the full-replace PUT; the per-section 所见 textarea is
+RETIRED (v3 sections carry no prose); the verbs 折叠/
+展开, 删除节, 删除测量项, 添加测量项 rendered ICON-ONLY with their aria-labels).
+The former bottom 影像意见 block writing `content.impression` is RETIRED — the
+意见 rides the shared pair input. The template
 drawer width is FIXED at 960px (2026-11-19 ruling) — switching the mode never
 resizes it. The 测量项 正常范围 editor is the v2 UNION editor
 (rep-temp-normal-range): a per-row Select (区间/文本; user ruling 2026-11-20 —
 ex-Segmented) — 区间 renders min/max InputNumbers (decimals allowed; a blank end
 is a single-sided open interval) and 文本 renders a ≤64-char input; serialization
-ALWAYS writes content version 2 — 区间 with both ends empty serializes
+ALWAYS writes content version 3 (rep-temp-content-v3: sections carry name +
+measures only, no prose keys) — 区间 with both ends empty serializes
 `normal: null`, 区间 with at least one end serializes `{kind:'range',min,max}`,
 文本 non-empty serializes `{kind:'text',text}`; the editor backfills the select
-and inputs from the row's stored `kind` (no v1 branch exists after the server
-migration); submitting min > max is blocked client-side with a field-naming
-message and NO request is issued. Converting 简单 → 分节 maps 表现 → first
-section's 所见 and 意见 → `content.impression`; converting 分节 → 简单 is
+and inputs from the row's stored `kind` (no v1/v2 prose branch exists after the
+server migration); submitting min > max is blocked client-side with a field-naming
+message and NO request is issued. Converting 简单 → 分节 keeps the finding/
+impression pair UNTOUCHED (both modes share the columns — the former
+表现→首节所见 / 意见→content.impression mapping is retired) and starts an EMPTY
+sections skeleton; converting 分节 → 简单 is
 REFUSED with a warning (sections would be dropped). For structured rows the
-right table's 表现 cell renders the 「N 节 · M 项」 summary and the 意见 cell
-renders `content.impression`. 添加模板 warns 请先选择目录 when no directory is
+right table's 表现 cell renders the row's finding column text UNIFORMLY with
+simple rows — the former 「N 节 · M 项」 summary RETIRES (表现列全文 ruling
+2026-12-03 — structured rows carry the pair too) — and the 意见 cell renders
+the row's impression column. 添加模板 warns 请先选择目录 when no directory is
 selected. Private-scope writes use the real owner binding; the page never offers
 another user's private rows. Scope-keyed perm families gate the page
 (2026-11-19 ruling): the Segmented 公共 option renders ONLY for users holding
@@ -1009,6 +1022,7 @@ defaulting to the 个人 scope; the default scope is 公共 only when
 <!-- synced from: rep-template-ux-polish-web 2026-11-20 (ux-polish batch: 预览→footer-button modal, card verbs icon-only, 节名 edits in place in the card head ex-title-echo, 项目 code input retired, 节所见→影像所见→所见, 影像学意见→影像意见; sev pair relaxes code to optional) -->
 <!-- synced from: rep-temp-section-label-web 2026-11-20 (the per-section findings label renames AGAIN: 影像所见→所见 — a section may itself be named 影像所见; the body label must not read as a second section name) -->
 <!-- synced from: rep-temp-preview-measure-table-web 2026-11-20 (the measure row editor field renames 名称→项目) -->
+<!-- synced from: rep-temp-content-v3 2026-12-03 (content v3: the pair inputs ride BOTH modes reading the columns — 分节模式 renders 节区 first with the pair BELOW it, the paper's three-block order; per-section 所见 textarea retired, bottom 影像意见 block retired ex-content.impression, conversion maps nothing, right-table 表现/意见 cells read the columns UNIFORMLY — the 「N 节 · M 项」 summary retires, serialization pins version 3) -->
 
 #### Scenario: Tab toggle switches scope without cross-leak
 
@@ -1078,7 +1092,8 @@ Body preserved for history.*
 - **WHEN** the user switches a measure row to 区间, enters min 19 / max 40 (and in
   another row leaves max blank with min 3)
 - **THEN** the saved content carries `{kind:'range',min:19,max:40}` and
-  `{kind:'range',min:3,max:null}` at version 2
+  `{kind:'range',min:3,max:null}` at version 3 (the normal-range v2 UNION shape is
+  unchanged — the name rides the normal-range v2 ruling, the content version moves to 3)
 
 #### Scenario: 文本 normal serializes the v2 text variant
 
@@ -1109,6 +1124,27 @@ Body preserved for history.*
   carries the delete glyph (编辑 the edit glyph)
 - **AND** clicking the refresh re-runs the current page query (current scope,
   directory, name filter, page)
+
+#### Scenario: Sectioned drawer edits the shared pair
+
+- **WHEN** the user opens a structured template's 编辑 drawer
+- **THEN** the drawer shows the 影像学表现/影像意见 textareas (carrying the row's
+  pair texts) BELOW the section cards (节区 → 表现 → 意见), and the cards carry NO
+  per-section 所见 input and NO bottom 影像意见 block exists
+
+#### Scenario: Conversion keeps the pair and starts an empty skeleton
+
+- **WHEN** the user converts a simple template to 分节模板
+- **THEN** the finding/impression texts stay exactly as typed and the content
+  starts as an empty sections skeleton (no 表现→首节所见 mapping, no
+  content.impression write)
+
+#### Scenario: Structured row rejects v2-shaped content on save
+
+- **WHEN** a save serializes the sectioned draft
+- **THEN** the content body carries version 3 and sections of name + measures only,
+  and a hand-crafted v2-shaped body (a section finding key or a top-level
+  impression key) is rejected by the server naming the field
 
 ### Requirement: Number Rule Page Shell
 
@@ -1203,6 +1239,7 @@ Rule create/edit SHALL use a system-console drawer (`destroyOnHidden`, controls 
 <!-- synced from: number-rule-format-dict-web 2026-11-20 (dict-backed 格式 Select over the id-anchored 「编号格式」 catalog 1029; drawer chrome per the system-console conventions; 流水长度 renamed 编号长度) -->
 
 <!-- synced from: dict-batch-map-web 2026-12-03 (MODIFIED) -->
+
 ### Requirement: Modality Catalog Resolution by Id
 
 The setting pages (检查项目/检查部位/检查方法/报告模板) SHALL resolve the shared
@@ -1235,7 +1272,10 @@ cells. The 报告预览 SHALL be an ON-DEMAND modal — the template drawer's
 footer carries a 预览 button summoning it (the always-on bottom block is
 retired, ux-polish 2026-11-20); the modal renders the current draft — one
 paragraph per line with a 2em first-line indent (the print shape) and, in
-分节模式, the B-form mini measure table per section — the 检验报告 TWO-UP
+分节模式, the B-form mini measure table per section followed by the 影像学所见
+paragraphs and the 影像学意见 paragraph (the report paper's three-block order;
+the per-section 所见 paragraphs are retired — v3 sections carry no prose,
+rep-temp-content-v3 2026-12-03) — the 检验报告 TWO-UP
 layout: each table row carries TWO 项目 / 结果 / 参考范围 / 单位 groups
 (in that exact column order) separated by the ONE center vertical rule
 (rep-temp-preview-measure-table-web 2026-11-20: the table draws its outer
@@ -1248,9 +1288,10 @@ the template carries the reference, the report carries the actual; 单侧开区�
 `19 ~` / `~ 40`, both ends empty renders —). The 报告预览 modal body renders at a generous default
 height (70vh, internal scroll). The 插入占位 affordances SHALL be retired outright
 (rep-template-placeholder-insert-retire-web 2026-11-20: the card's and both
-prose fields' buttons are gone — the token types by hand). The 所见
-textarea renders FOURTEEN rows (user ruling 2026-11-20 follow-up, 3→6→10→14 across the day). Save SHALL normalize leading whitespace per
-line on 影像学表现/影像意见/所见 (and the 简单→分节 conversion) — the
+prose fields' buttons are gone — the token types by hand). The 影像学表现
+textarea renders FOURTEEN rows (user ruling 2026-11-20 follow-up, 3→6→10→14 across the day; the
+pair inputs are shared across both modes — the former per-section 所见 row count retires with it).
+Save SHALL normalize leading whitespace per line on 影像学表现/影像意见 — the
 indent belongs to the renderer, never the stored text.
 
 <!-- synced from: rep-temp-placeholder-preview-web 2026-11-20 (the 【左|右】 placeholder convention: amber .rep-ph highlight, render-layer paragraph/indent treatment, save-time leading-whitespace normalization) -->
@@ -1258,15 +1299,17 @@ indent belongs to the renderer, never the stored text.
 <!-- synced from: rep-template-placeholder-insert-retire-web 2026-11-20 (插入占位 affordances retired outright — the 【左|右】 token types by hand) -->
 <!-- synced from: rep-temp-section-label-web 2026-11-20 (影像所见 → 所见 across the per-section label/aria/placeholder and this requirement's wording) -->
 <!-- synced from: rep-temp-preview-measure-table-web 2026-11-20 (the preview measure table lands its final shape: 检验报告 two-up layout — 项目/结果/参考范围/单位 ×2 per row, outer frame + row lines + ONE center rule, other verticals suppressed, centered headers, unit a separate column; modal body 70vh; 所见 textarea FOURTEEN rows) -->
+<!-- synced from: rep-temp-content-v3 2026-12-03 (preview renders sections' tables then the shared pair paragraphs — per-section 所见 paragraphs retired; normalization covers the pair inputs only) -->
 
 #### Scenario: Live preview renders the print shape
 
-- **WHEN** the drawer's 表现 carries two lines including a 【左|右】 token and
+- **WHEN** the drawer's 影像学表现 carries two lines including a 【左|右】 token and
   the user clicks the footer 预览 button
 - **THEN** the 报告预览 modal opens showing the token highlighted amber and each
   line as a paragraph with a 2em first-line indent
-- **AND** in 分节模式 each section renders its 节名, the mini measure table and
-  its 所见 paragraphs (reference range `19 ~ 40` for a two-sided band)
+- **AND** in 分节模式 the modal renders each section's 节名 and mini measure table
+  (reference range `19 ~ 40` for a two-sided band), followed by the 影像学所见
+  paragraphs and the 影像学意见 paragraph
 
 #### Scenario: Placeholder tokens highlight in the right table
 
@@ -1288,8 +1331,6 @@ the 【左|右】 token types by hand). Body preserved for history.*
 
 - **WHEN** a save carries a line starting with full-width spaces
 - **THEN** the stored prose drops them (the 2em indent is render-layer CSS)
-
-<!-- synced from: web-us-station-redesign 2026-11-24 -->
 
 ### Requirement: 预约设置 Page
 
@@ -1379,6 +1420,7 @@ status endpoint. Dedicated table status switches SHALL remain unchanged.
 - **AND** changing room status persists through the room status endpoint
 
 <!-- synced from: exam-body-device-field-cleanup 2026-11-26 -->
+
 ### Requirement: Device-Facing Field Maintenance
 
 The three catalog pages — 检查项目, 检查部位, 检查方法 — SHALL additionally expose
