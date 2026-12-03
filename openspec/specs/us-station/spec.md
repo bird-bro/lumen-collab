@@ -264,7 +264,8 @@ workstation W node (component `us/registration/index`, perm `us:order:list`) wit
 新建/登记/取消 (`us:order:create/update/cancel`) in the CONTENT-guard discipline, with the admin
 role auto-granted. The ledger SHALL ALSO seed a 诊断列表 C page under the SAME US workstation W
 node (component `us/worklist/index`, path `worklist`, perm `us:order:list` — the shared list
-permission family, NO new F button nodes, sort 2) in the SAME CONTENT-guard discipline
+permission family, no `us:order` F button nodes (the V63 `us:report:*` family seeded by
+us-report-workflow-sev supersedes the blanket no-new-F statement), sort 2) in the SAME CONTENT-guard discipline
 (V3__us_menu_seed.sql statement shape: content-only anchors on the W node, idempotent
 NOT-EXISTS guards, explicit `system.` schema qualification, semicolon-free comments) with the
 admin role auto-granted and the W ancestor carry-over — and the migration version SHALL follow
@@ -283,10 +284,10 @@ order and Flyway rejects it.
 
 - **WHEN** the V58 menu seed migration completes (fresh database or the live tail)
 - **THEN** the US W node carries the 诊断列表 C page (component `us/worklist/index`, path
-  `worklist`, perms `us:order:list`, no F children), the admin role's menu set includes it
+  `worklist`, perms `us:order:list`, no `us:order` F children), the admin role's menu set includes it
   plus the W ancestor, and every statement re-runs as a row-count no-op
 
-<!-- synced from: us-order-query-extend-2 2026-12-01 -->
+<!-- synced from: us-order-query-extend-2 2026-12-01; no-us:order-F hand-sync us-report-workflow-sev 2026-12-03 -->
 
 ### Requirement: Workbench Query Surface
 

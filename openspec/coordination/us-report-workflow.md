@@ -37,7 +37,7 @@
 
 | 端点 | 形态 |
 |:--|:--|
-| `POST /api/v1/us/reports/{orderId}/enter` | 进页抢占锁，置 IN_DIAGNOSIS；返回报告实例（不存在则按模板骨架初始化） |
+| `POST /api/v1/us/reports/{orderId}/enter` | 进页抢占锁，置 IN_DIAGNOSIS；返回报告实例（不存在则以空 content `{version:1, sections:[]}` 初始化——节区仅经客户端套用重建） |
 | `GET /api/v1/us/reports/{orderId}` | 读实例（含贴图列表 numberNo 升序、临时池列表） |
 | `PUT /api/v1/us/reports/{orderId}/draft` | 5s 自动保存（content jsonb 全量提交，服务端 normal v2 校验回 over-range 标记） |
 | `POST /api/v1/us/reports/{orderId}/submit` | 提交即签：校验锁归属 → COMPLETED + 签发字段 |

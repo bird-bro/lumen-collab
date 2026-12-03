@@ -1458,3 +1458,19 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 - Declared coordination points: enter skeleton=空 content（套用客户端驱动，spec 措辞归档对齐→tasks 5.4）; 409→house envelope A0440; predicate split（submit 不可能完成 REGISTERED）; 检查开始→exam_execution.start_time 首次置位
 - Web Batch W2 (tasks 2.1–2.3): DONE → commit f31a709 (ops trio + 4 ACTION_ICONS keys + 申请单 modal + hints; 3 files). TDD: RED 5/21 → GREEN 26/26; console-shell suite 16/16; tsc clean. Reviewer dispatched.
 - W2 review: **Approved** — trio/hints/modal/D1-D3 all pinned, RCP hover deliberately not ported, overlay discipline correct. 3 minors (popover-open-behind-modal cosmetic; ConsoleAction onClick-required no-op; brief FOUR-vs-five wording). Full suite 656/656 + pnpm build clean → task 3.1 done (8/10).
+
+### Batch 3: 临时池与贴图 (tasks 3.1-3.4 incl. 3.1b)
+- Status: Complete + Approved（6679a9a + 跟修 118c84e 复核 APPROVED：锁序三方法全修 RED 复现、死代码兜底删除、A0440/readOnly 生效；并发 pin 实跑绿；一条非门观察已记录——interleave 就绪探针在并行会话下可能弱化 RED 复现但不假失败）
+- Implementer: 1 RED round (25 fail + 1 err); 26 new green (Capture 10 / Image 16); lifecycle re-run 17/17 byte-identical; module 194; reactor 678 exit 0
+- Declared deviations: image writes carry owner+IN_DIAGNOSIS guard（签发后不可改贴图集）; reorder requires exact live set; upload validates order existence; void-delete 204; per-JVM temp upload.home; numbering serializes via kernel FOR UPDATE row lock
+- Storage: org-logo-upload 惯例 1:1（upload.capture /profile/captures，匿名 /profile/** 服务）
+
+### Batch 4: 模板汇聚与跨单历史 (tasks 4.1-4.4)
+- Status: Complete + APPROVED（7e1840b → 24f8bea → 13cc11d 终核全过：守卫位置/pin 双面真实性/全量 null 审计干净/独立复证；finding 台账全部关闭；flags anchor 归宿定型=内核 overload 已提交有 pin）
+- 事件：API 重置误判旧代理死亡→重派新代理→旧代理迟到完成（7e1840b 落地）→新代理即刻 TaskStop（零写入，停在最终反应堆验证阶段）
+- Implementer: 1 RED round (22 fail); 23 new green (Template 8 / History 9 / Provider 4 / flags pins 2); lifecycle 19/19; reactor 714 exit 0
+- 关键交付：lumen-system provider internal family（X-Internal-Key、PUBLIC rows only、omission IS degrade）+ Feign SettingRepTempApi + US 聚合面 + flags 归源（server-held anchorNormals，tampered-echo pin RED 先行）+ 历史（身份出自 order aggregate 无冗余拷贝、医生名批量 join）+ V64 同名 jsonb 表达式索引
+- 挂账：并行会话的 kernel computeOverRangeFlags 双参 overload（未提交在途）与本提交 anchorNormals 方案**双实现并存**——终审合并（原代理报告 reconcile-time flag）
+
+### Batch 5: 收口 (tasks 5.1-5.4)
+- Status: in flight — reactor full run (5.1) + final review (cross-batch coherence + 挂账) 并行

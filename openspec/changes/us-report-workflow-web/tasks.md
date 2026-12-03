@@ -1,0 +1,41 @@
+# Tasks: us-report-workflow-web
+
+> TDD 红先；真后端（sev verify PASS 后启动）；`pnpm test` / `pnpm build`；jsdom 六坑规避；改版后立即渲染校验（本轮教训）。
+
+## 1. 共享 rail 提取（字节保真先行）
+
+- [ ] 1.1 红：登记页现状 DOM 快照基线（窄栏卡片流 anatomy 断言）→ 提取 `src/pages/us/shared/QueueRail.tsx` + `QueueOrderCard.tsx`
+- [ ] 1.2 登记页改共享消费——改造前后快照字节相等（DOM/视觉零变化）+ 登记页既有测试全绿
+- [ ] 1.3 红：诊断队列槽位测试（1032 chips/呼叫 icon/进入·诊断时刻/我·锁定徽章/检查室下拉）→ 绿：报告队列宿主接共享组件
+
+## 2. 页面壳与锁冲突
+
+- [ ] 2.1 红：路由 `/us/report/:orderId` + 三栏壳 + 右缘图标列渲染 + 锁视口断言（无页面级滚动）→ 绿：页面骨架
+- [ ] 2.2 红：enter 失败毛玻璃遮罩（owner 身份 + 时刻 + 仅退出）→ 绿：冲突路径
+- [ ] 2.3 `src/api/us-report.ts` / `us-capture.ts` / `us-report-template.ts` 客户端（类型自 api spec）
+
+## 3. 报告纸面三大段
+
+- [ ] 3.1 红：三大段渲染（测量段=节名裸显+测值栅格；所见 260/意见 160 大输入区；无增删节控件）→ 绿：content 驱动渲染
+- [ ] 3.2 红：测值控件（InputNumber 单位后缀只读、hover 步进、auto-fill 两列、超差红框红字可编辑）→ 绿
+- [ ] 3.3 红：患者条四行序 + 状态 chip 右上 + US 水印条内右下 + 标题行不存在断言 → 绿
+- [ ] 3.4 红：5s 自动保存（dirty→draft PUT、指示器时间戳、仅诊断中、提交前 flush）→ 绿（fake timers）
+
+## 4. 采集与图文两段式
+
+- [ ] 4.1 红：采集浮窗（拖拽/最大化/localStorage 窗口设置/最小化悬挂）→ 绿
+- [ ] 4.2 红：F7 快捷键 debounce 抓帧入池（可配置键；免锁旁路——队列态可采）→ 绿（keydown 派发）
+- [ ] 4.3 红：两段式面板（双击转贴图/取消贴图回池/拖拽重排编号即时重算且纸面条同源）→ 绿（dnd 模拟）
+- [ ] 4.4 红：模板树 + 套用 confirm 重建节区（值清空、下次自动保存持久化）→ 绿
+
+## 5. 历史对比与动作条
+
+- [ ] 5.1 红：图标列弹层（历史/同名列表 + 红点角标 + 整行勾选 + 对比（n）联动）→ 绿
+- [ ] 5.2 红：对比抽屉（勾选报告并排只读渲染）→ 绿
+- [ ] 5.3 红：动作条矩阵（退出最左独立组/危急值 tile 亮红切换/打印 COMPLETED 门控/完成报告提交即签回队列）→ 绿
+- [ ] 5.4 操作记录弹层（时间线，内容可插回为后续 polish——占位渲染）
+
+## 6. 收口
+
+- [ ] 6.1 `pnpm test` 全绿 + `pnpm build` 过；与 registration/worklist 镜像 diff（rides the LIVE idiom）
+- [ ] 6.2 `openspec validate us-report-workflow-web` PASS；verify.md（L1 构建 / L2 spec 对齐 / L3 测试）
