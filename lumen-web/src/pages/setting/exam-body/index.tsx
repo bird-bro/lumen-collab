@@ -1,5 +1,5 @@
 import { Button, Drawer, Form, Input, InputNumber, Popconfirm, Select, Tag, message, theme } from 'antd'
-import type { TableColumnsType } from 'antd'
+import { CaretRightOutlined } from '@ant-design/icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Key } from 'react'
 import {
@@ -30,7 +30,8 @@ import {
   ConsolePanel,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
   ConsoleWorkArea,
 } from '@/pages/system/console-shell'
@@ -222,6 +223,7 @@ export default function ExamBodyPage() {
     setExpandedKeys(keys)
   }, [bodies])
 
+
   // The forest flattened ONCE for the drawer's 上级 options - the select is
   // flat; only the table renders the tree.
   const flatBodies = useMemo(() => {
@@ -254,6 +256,32 @@ export default function ExamBodyPage() {
   }, [bodies, nameFilter])
 
   const bodyTreeRows = useMemo(() => toTreeRows(filteredBodies), [filteredBodies])
+
+  // the hand-rolled tree (console-station-table-web batch 3b — the station
+  // grammar replaces AntD's expandable): the forest flattens to the VISIBLE row
+  // sequence (depth-first, only expanded branches recurse); each visible row
+  // carries its depth for the first cell's indent.
+  const toggleExpanded = useCallback((id: number) => {
+    setExpandedKeys((prev) =>
+      prev.includes(id) ? prev.filter((key) => key !== id) : [...prev, id],
+    )
+  }, [])
+  interface BodyVisibleRow extends BodyTreeRow {
+    depth: number
+  }
+  const visibleBodyRows = useMemo(() => {
+    const rows: BodyVisibleRow[] = []
+    const walk = (nodes: BodyTreeRow[], depth: number) => {
+      for (const node of nodes) {
+        rows.push({ ...node, depth })
+        if (node.children && node.children.length > 0 && expandedKeys.includes(node.id)) {
+          walk(node.children, depth + 1)
+        }
+      }
+    }
+    walk(bodyTreeRows, 0)
+    return rows
+  }, [bodyTreeRows, expandedKeys])
 
   // ===================== group CRUD =====================
 
@@ -403,44 +431,86 @@ export default function ExamBodyPage() {
   // sorted array; the pager hides itself when the modality has no groups.
   const pagedGroups = groups.slice((groupPage - 1) * groupPageSize, groupPage * groupPageSize)
 
-  const groupColumns: TableColumnsType<ExamBodyGroup> = [
-    { title: '分组', key: 'name', render: (_, row) => row.name },
+  // the station column defs (console-station-table-web batch 3b): the group
+  // master rides pinnedFirst={false} (the row SELECTION is the anchor here).
+  const groupColumns: ConsoleStationColumn<ExamBodyGroup>[] = [
+    { key: 'name', title: '分组', render: (row) => row.name },
   ]
 
-  const bodyColumns: TableColumnsType<BodyTreeRow> = [
-    { title: '部位', key: 'name', ellipsis: true, render: (_, node) => node.name },
+  // the station tree columns (console-station-table-web batch 3b — the
+  // hand-rolled expand/indent replaces AntD's expandable): the caret rides the
+  // pinned first cell (rotates open, stopPropagation — the toggle never leaks
+  // to a row click); leaves keep an equal-width spacer. The DICOM token keeps
+  // the mono ids-row exception; 没有数据不要显示 — the em-dashes retire.
+  const bodyColumns: ConsoleStationColumn<BodyVisibleRow>[] = [
     {
-      // 编码 header (user request 2026-11-16; the drawer label stays 部位编码),
-      // centered; 创建时间 left the list (2026-11-17 - the catalogs are
+      key: 'name',
+      title: '部位',
+      width: 260,
+      render: (node) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, paddingLeft: node.depth * 16 }}>
+          {node.children && node.children.length > 0 ? (
+            <button
+              type="button"
+              data-tree-toggle
+              aria-label={expandedKeys.includes(node.id) ? `收起 ${node.name}` : `展开 ${node.name}`}
+              aria-expanded={expandedKeys.includes(node.id)}
+              onClick={(event) => {
+                event.stopPropagation()
+                toggleExpanded(node.id)
+              }}
+              style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', display: 'inline-flex', flex: 'none', color: token.colorTextTertiary }}
+            >
+              <CaretRightOutlined
+                style={{ fontSize: 12, transform: expandedKeys.includes(node.id) ? 'rotate(90deg)' : undefined, transition: 'transform 0.15s' }}
+              />
+            </button>
+          ) : (
+            <span style={{ width: 12, flex: 'none' }} />
+          )}
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{node.name}</span>
+        </div>
+      ),
+    },
+    {
+      // 编码 header (user request 2026-11-16; the drawer label stays 部位编码);
+      // 创建时间 left the list (2026-11-17 - the catalogs are
       // initialization-imported data).
-      title: '编码',
       key: 'code',
+      title: '编码',
+      width: 160,
       align: 'center',
-      ellipsis: true,
-      render: (_, node) =>
-        node.code ? (
-          <span style={{ color: token.colorTextTertiary }}>{node.code}</span>
-        ) : (
-          '—'
-        ),
+      ink: 'secondary',
+      render: (node) => node.code ?? '',
     },
     {
       // 设备 (exam-body-device-field-cleanup): the single MWL device-facing field,
-      // the DICOM Body Part term in monospace; blank rows show the em-dash.
-      title: '设备',
+      // the DICOM Body Part term in monospace (the ids-row exception).
       key: 'device',
-      ellipsis: true,
-      render: (_, node) =>
+      title: '设备',
+      width: 200,
+      align: 'center',
+      ink: 'secondary',
+      render: (node) =>
         node.deviceBodyPart ? (
           <span style={{ fontFamily: 'monospace' }}>{node.deviceBodyPart}</span>
         ) : (
-          '—'
+          ''
         ),
     },
     // 排序 left the table (user ruling 2026-11-16 - the drawer field stays);
-    // the 备注 column (user request 2026-11-16) takes its slot, prose-aligned
-    // and ellipsis-truncated per the roles-page idiom.
-    { title: '备注', key: 'remark', ellipsis: true, render: (_, node) => node.remark ?? '—' },
+    // the 备注 column (user request 2026-11-16) takes its slot — the span cap +
+    // native title keeps long prose reachable, absent renders BLANK.
+    {
+      key: 'remark',
+      title: '备注',
+      width: 220,
+      render: (node) => (
+        <span style={{ display: 'inline-block', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={node.remark ?? undefined}>
+          {node.remark ?? ''}
+        </span>
+      ),
+    },
   ]
 
   return (
@@ -472,12 +542,12 @@ export default function ExamBodyPage() {
                 options={modalityOpts.map((item) => ({ value: item.value, label: item.value }))}
               />
             </ConsoleToolRow>
-            <ConsoleTable<ExamBodyGroup>
+            <ConsoleStationTable<ExamBodyGroup>
               rowKey={(row) => row.id}
               columns={groupColumns}
               dataSource={pagedGroups}
               loading={groupsLoading}
-              scrollX={300}
+              pinnedFirst={false}
               // OPS dict-page highlight-current-row: selection = the master-side
               // chrome (hairline + left bar), same as the dicts catalog list.
               selectedRowKey={selectedGroupId}
@@ -537,16 +607,11 @@ export default function ExamBodyPage() {
             />
             <ConsoleQueryButton onClick={runQuery} />
           </ConsoleToolRow>
-          <ConsoleTable<BodyTreeRow>
+          <ConsoleStationTable<BodyVisibleRow>
             rowKey={(node) => node.id}
             loading={loading}
             columns={bodyColumns}
-            dataSource={bodyTreeRows}
-            scrollX={750}
-            expandable={{
-              expandedRowKeys: expandedKeys,
-              onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),
-            }}
+            dataSource={visibleBodyRows}
             // Shared console-table chrome (2026-11-16): the 操作 verbs move off
             // the hand-rolled column onto the shell's action column - the
             // header then carries the refresh glyph and 删除 gains the delete

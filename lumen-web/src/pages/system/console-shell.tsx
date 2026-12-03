@@ -17,8 +17,7 @@ import {
   SearchOutlined,
   StarOutlined,
 } from '@ant-design/icons'
-import { Button, Pagination, Space, Spin, Table, Tooltip, Typography, theme } from 'antd'
-import type { TableColumnsType, TableProps } from 'antd'
+import { Button, Pagination, Space, Spin, Tooltip, Typography, theme } from 'antd'
 import type { FormInstance } from 'antd'
 import { Children, type CSSProperties, type ReactNode } from 'react'
 
@@ -337,133 +336,6 @@ export interface ConsoleActionColumn<RowType> {
   render: (row: RowType) => ReactNode
 }
 
-/**
- * Console table (prototype `.tbl`): the 操作 header carries the small refresh
- * glyph pinned to the cell's right edge - the label itself stays centered with
- * the other headers (user request 2026-11-05: refresh sits right of the 操作
- * header). Its cells hold icon-only actions, and omitting `actions` renders a
- * purely read-only table - no 操作 header at all. Pagination is NOT owned
- * here: pages render `ConsolePagination` beneath. Zebra/header colors come
- * from the existing Table component tokens.
- */
-export function ConsoleTable<RowType extends object>({
-  rowKey,
-  columns,
-  dataSource,
-  loading,
-  actions,
-  onRefresh,
-  onRow,
-  selectedRowKey,
-  expandable,
-  scrollX,
-}: {
-  rowKey: (row: RowType) => number | string
-  columns: TableColumnsType<RowType>
-  dataSource: RowType[]
-  loading?: boolean
-  actions?: ConsoleActionColumn<RowType>
-  onRefresh?: () => void
-  onRow?: (row: RowType) => React.HTMLAttributes<HTMLTableRowElement>
-  /** OPS dict-page `highlight-current-row` (2026-11-05): the row matching this
-   * key gets the `lumen-console-row-current` chrome (basic-layout.css) - the
-   * master-side selection marker on master-detail pages. */
-  selectedRowKey?: number | string | null
-  /** AntD tree-table passthrough (exam-body tree ruling 2026-11-16): rows with
-   * a `children` field render as tree rows; the page owns the expansion state.
-   * Undefined keeps the flat behavior - every existing page is unaffected. */
-  expandable?: TableProps<RowType>['expandable']
-  /** Fill-mode total width (px, the sum of EVERY column's width incl. the
-   * action column). The card clips its height and the table scrolls INSIDE it -
-   * the pager below keeps its 48px, and narrow viewports get a horizontal
-   * scrollbar instead of compressed wrapping columns (user ruling 2026-12-02,
-   * the logs/users audit). Undefined keeps the grow-with-content card. */
-  scrollX?: number
-}) {
-  const { token } = theme.useToken()
-  const actionColumns: TableColumnsType<RowType> = actions
-    ? [
-        {
-          key: 'actions',
-          width: actions.width ?? 130,
-          align: 'center',
-          title: (
-            <span
-              style={{
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              操作
-              {onRefresh ? (
-                <Tooltip title="刷新列表">
-                  <Button
-                    type="text"
-                    size="small"
-                    aria-label="刷新列表"
-                    style={{
-                      position: 'absolute',
-                      right: 0,
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                    }}
-                    icon={<ReloadOutlined style={{ color: token.colorPrimary }} />}
-                    onClick={onRefresh}
-                  />
-                </Tooltip>
-              ) : null}
-            </span>
-          ),
-          render: (_, row) => (
-            <Space size={6} key={`actions-${String(rowKey(row))}`}>
-              {actions.render(row)}
-            </Space>
-          ),
-        },
-      ]
-    : []
-
-  return (
-    // The OPS `.hpage-table` card on the shared surface chrome, 10px padding;
-    // `flex: 1` stretches it to the panel bottom so short lists stay white
-    // instead of exposing the gray page tint below the last row (user ruling
-    // 2026-11-09).
-    <div
-      className={scrollX != null ? 'lumen-console-table-fill' : undefined}
-      style={{
-        ...cardSurface(token),
-        padding: 10,
-        minWidth: 0,
-        flex: 1,
-        ...(scrollX != null
-          ? { minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }
-          : {}),
-      }}
-    >
-      <Table<RowType>
-        rowKey={rowKey}
-        className="lumen-console-table"
-        tableLayout="fixed"
-        columns={[...columns, ...actionColumns]}
-        dataSource={dataSource}
-        loading={loading}
-        pagination={false}
-        size="middle"
-        onRow={onRow}
-        expandable={expandable}
-        scroll={scrollX != null ? { x: scrollX } : undefined}
-        rowClassName={
-          selectedRowKey == null
-            ? undefined
-            : (row) => (rowKey(row) === selectedRowKey ? 'lumen-console-row-current' : '')
-        }
-      />
-    </div>
-  )
-}
-
 /** The station-grammar column def (console-station-table-web, 2026-12-03): the
  * fixed width+minWidth double-pin, the align family and the cell ink family ride
  * the def — the render stays per-page. */
@@ -652,7 +524,7 @@ export function ConsoleStationTable<RowType extends object>({
                   </td>
                 ))}
                 {actions && (
-                  <td data-col="ops" data-station-pin="ops" style={{ ...tdStyle, ...stickyBodyStyle, boxShadow: opsPinShadow }}>
+                  <td data-col="ops" data-station-pin="ops" style={{ ...tdStyle, textAlign: 'center', ...stickyBodyStyle, boxShadow: opsPinShadow }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
                       {actions.render(row)}
                     </div>

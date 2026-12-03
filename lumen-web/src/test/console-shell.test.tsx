@@ -10,7 +10,6 @@ import {
   ConsolePanel,
   ConsoleStationColumn,
   ConsoleStationTable,
-  ConsoleTable,
   ConsoleToolRow,
 } from '@/pages/system/console-shell'
 import { themeConfig } from '@/theme'
@@ -34,16 +33,6 @@ import { themeConfig } from '@/theme'
  * Colors are never asserted here (hex discipline): the components read the
  * AntD token pipeline.
  */
-
-interface Row {
-  id: number
-  name: string
-}
-
-const ROWS: Row[] = [
-  { id: 1, name: '放射科' },
-  { id: 2, name: '超声科' },
-]
 
 function renderWithTheme(ui: ReactNode) {
   return render(<ConfigProvider theme={themeConfig}>{ui}</ConfigProvider>)
@@ -104,84 +93,6 @@ describe('console page chrome (web-foundation-auth-console 6.1-6.3 shared layer)
     expect(page.style.gap).toBe('6px')
   })
 
-  it('floats the table on a padded white card - OPS .hpage-table padding 10px, radius, shadow (user ruling 2026-11-09)', () => {
-    const { container } = renderWithTheme(
-      <ConsolePage>
-        <ConsoleTable<Row>
-          rowKey={(row) => row.id}
-          dataSource={ROWS}
-          columns={[{ title: '科室名称', dataIndex: 'name' }]}
-        />
-      </ConsolePage>,
-    )
-    const table = container.querySelector<HTMLElement>('.lumen-console-table')
-    const card = table?.parentElement
-    expect(card?.style.padding).toBe('10px')
-    expect(card?.style.borderRadius).toBe('6px')
-    expect(card?.style.background).toBe('rgb(255, 255, 255)')
-    // flex: 1 stretches the card to the panel bottom - short lists stay white
-    // instead of exposing the gray tint below the last row (2026-11-09).
-    expect(card?.style.flex).toBe('1 1 0%')
-    expect(table?.style.margin).toBe('')
-  })
-
-  it('ConsoleTable scrollX fill mode clips the card and passes the horizontal scroll; plain mode stays grow-with-content (user ruling 2026-12-02)', () => {
-    const wide = [
-      { title: 'A', dataIndex: 'name', width: 400 },
-      { title: 'B', dataIndex: 'id', width: 600 },
-    ]
-    const { container, rerender } = renderWithTheme(
-      <ConsoleTable<Row> rowKey={(row) => row.id} dataSource={ROWS} columns={wide} scrollX={1000} />,
-    )
-    const card = container.querySelector<HTMLElement>('.lumen-console-table')?.parentElement
-    expect(card).toHaveClass('lumen-console-table-fill')
-    expect(card?.style.overflow).toBe('hidden')
-    // plain mode keeps the grow-with-content card - unmigrated pages unaffected
-    rerender(
-      <ConfigProvider theme={themeConfig}>
-        <ConsoleTable<Row> rowKey={(row) => row.id} dataSource={ROWS} columns={wide} />
-      </ConfigProvider>,
-    )
-    expect(
-      container.querySelector<HTMLElement>('.lumen-console-table')?.parentElement,
-    ).not.toHaveClass('lumen-console-table-fill')
-  })
-
-  it('ConsoleTable renders the 操作 header with a refresh icon button that fires onRefresh', async () => {
-    const onRefresh = vi.fn()
-    renderWithTheme(
-      <ConsoleTable<Row>
-        rowKey={(row) => row.id}
-        dataSource={ROWS}
-        columns={[{ title: '科室名称', dataIndex: 'name' }]}
-        actions={{
-          render: (row) => [
-            <ConsoleAction key="e" label="编辑" onClick={() => undefined} />,
-            // proves `render` receives the row (row-scoped dialogs depend on it)
-            <span key="n" aria-label={`ROW-${row.name}`} />,
-          ],
-        }}
-        onRefresh={onRefresh}
-      />,
-    )
-    expect(screen.getByText('放射科')).toBeInTheDocument()
-    expect(screen.getByText('超声科')).toBeInTheDocument()
-    expect(screen.getByLabelText('ROW-放射科')).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: /操作/ })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '刷新列表' }))
-    expect(onRefresh).toHaveBeenCalledTimes(1)
-  })
-
-  it('ConsoleTable hides the 操作 column when the page passes no actions (read-only surface)', () => {
-    renderWithTheme(
-      <ConsoleTable<Row>
-        rowKey={(row) => row.id}
-        dataSource={ROWS}
-        columns={[{ title: '科室名称', dataIndex: 'name' }]}
-      />,
-    )
-    expect(screen.queryByText(/操作/)).not.toBeInTheDocument()
-  })
 
   it('ConsoleAction renders icon-only: its label is the accessible name, never visible text', () => {
     const { container } = renderWithTheme(

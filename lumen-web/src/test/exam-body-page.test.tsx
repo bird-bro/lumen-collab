@@ -195,9 +195,10 @@ describe('exam body page - name query row', () => {
     expect(within(thyroidRow).getByText('THYROID')).toBeInTheDocument()
     // the Latin name is gone from the wire and the page
     expect(thyroidRow.textContent).not.toContain('Thyroid')
-    // a blank row shows the em-dash in the 设备 column
+    // a blank row renders the 设备 cell BLANK (没有数据不要显示 — the no-data
+    // project rule 2026-12-03)
     const plainRow = screen.getByText('腹').closest('tr') as HTMLElement
-    expect(within(plainRow).getByText('—')).toBeInTheDocument()
+    expect(within(plainRow).queryByText('—')).not.toBeInTheDocument()
 
     // the drawer echoes the field and the PUT carries the edit
     await user.click(within(thyroidRow).getByRole('button', { name: '编辑' }))
@@ -254,19 +255,15 @@ describe('exam body page - tree table (2026-11-16 ruling)', () => {
     await screen.findByText('肺')
     const table = bodiesTable()
 
-    // the parent row carries an expand control, opened (controlled expand-all)
+    // the parent row carries the hand-rolled caret, opened (controlled
+    // expand-all — the station tree idiom replaces AntD's expandable)
     const chestRow = within(table).getByText('XB').closest('tr') as HTMLElement
-    const expand = chestRow.querySelector('.ant-table-row-expand-icon') as HTMLElement
+    const expand = chestRow.querySelector('button[data-tree-toggle]') as HTMLElement
     expect(expand).not.toBeNull()
-    expect(expand.className).toContain('expanded')
+    expect(expand.getAttribute('aria-expanded')).toBe('true')
 
-    // leaf rows carry only antd's invisible `-spaced` alignment placeholder -
-    // a toggleable control would be `-collapsed`/`-expanded`
-    const lungRow = screen.getByText('肺').closest('tr') as HTMLElement
-    const lungExpand = lungRow.querySelector('.ant-table-row-expand-icon') as HTMLElement
-    expect(lungExpand.className).toContain('-spaced')
-    expect(lungExpand.className).not.toContain('-collapsed')
-    expect(lungExpand.className).not.toContain('-expanded')
+    // leaf rows carry NO toggle — the equal-width spacer keeps the indent
+    expect(screen.getByText('肺').closest('tr')!.querySelector('button[data-tree-toggle]')).toBeNull()
 
     // the hierarchy IS the parent read - the 上级部位 column is gone
     expect(within(table).queryByRole('columnheader', { name: '上级部位' })).toBeNull()
@@ -334,11 +331,12 @@ describe('exam body page - right table polish (2026-11-16)', () => {
     // 创建时间 left the list (2026-11-17 - initialization-imported catalog data
     // reads no create time); the payload keeps the audit field.
     expect(within(table).queryByRole('columnheader', { name: '创建时间' })).toBeNull()
-    // unspecified columns keep AntD's default (no inline center)
-    expect(within(table).getByRole('columnheader', { name: '部位' })).not.toHaveStyle({
+    // the station grammar centers ALL headers (2026-11-30, console-station-table-web
+    // batch 3b — superseding the unspecified-default assumption)
+    expect(within(table).getByRole('columnheader', { name: '部位' })).toHaveStyle({
       textAlign: 'center',
     })
-    expect(within(table).getByRole('columnheader', { name: '备注' })).not.toHaveStyle({
+    expect(within(table).getByRole('columnheader', { name: '备注' })).toHaveStyle({
       textAlign: 'center',
     })
     // 排序 left the table (user ruling 2026-11-16); the drawer field stays.

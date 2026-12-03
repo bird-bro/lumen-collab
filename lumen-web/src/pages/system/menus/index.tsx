@@ -14,23 +14,22 @@ import {
   message,
   theme,
 } from 'antd'
-import type { TableColumnsType } from 'antd'
 import {
   CheckCircleFilled,
+  CaretRightOutlined,
   DeleteOutlined,
   EditOutlined,
   MinusCircleFilled,
   PlusCircleOutlined,
-  ReloadOutlined,
   SearchOutlined,
 } from '@ant-design/icons'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Key, ReactNode } from 'react'
 import { createMenu, menuTree, removeMenu, updateMenu } from '@/api/menus'
 import { ApiError } from '@/api/client'
 import type { MenuNode } from '@/api/types'
 import { usePerm } from '@/utils/perm'
-import { ConsoleAddButton, ConsolePage, ConsoleTable, ConsoleToolRow, readForm } from '../console-shell'
+import { ConsoleAddButton, ConsolePage, ConsoleStationColumn, ConsoleStationTable, ConsoleToolRow, readForm } from '../console-shell'
 
 /**
  * 菜单管理 (button-perm-enforcement-web tasks 2.2 + 3.1/3.2; spec
@@ -171,6 +170,31 @@ export default function MenusPage() {
   const [titleDraft, setTitleDraft] = useState('')
   const [appliedTitle, setAppliedTitle] = useState('')
 
+  // the hand-rolled tree (console-station-table-web batch 3b): the tree
+  // flattens to the VISIBLE row sequence (depth-first, expanded branches only);
+  // each visible row carries its depth for the first cell's indent.
+  const toggleExpanded = useCallback((mid: number) => {
+    setExpandedKeys((prev) =>
+      prev.includes(mid) ? prev.filter((key) => key !== mid) : [...prev, mid],
+    )
+  }, [])
+  interface MenuVisibleRow extends MenuNode {
+    depth: number
+  }
+  const visibleMenuRows = useMemo(() => {
+    const rows: MenuVisibleRow[] = []
+    const walk = (nodes: MenuNode[], depth: number) => {
+      for (const node of nodes) {
+        rows.push({ ...node, depth })
+        if (node.children && node.children.length > 0 && expandedKeys.includes(node.mid)) {
+          walk(node.children, depth + 1)
+        }
+      }
+    }
+    if (tree !== null) walk(filterTree(tree, appliedTitle), 0)
+    return rows
+  }, [tree, appliedTitle, expandedKeys])
+
   const reloadTree = useCallback(async () => {
     try {
       setTree(await menuTree())
@@ -278,67 +302,83 @@ export default function MenusPage() {
   const canUpdate = hasPerm('system:menu:update')
   const canDelete = hasPerm('system:menu:delete')
 
-  const columns: TableColumnsType<MenuNode> = [
+  // the station tree columns (console-station-table-web batch 3b — the
+  // hand-rolled expand/indent replaces AntD's expandable): the caret rides the
+  // pinned first cell (rotates open, stopPropagation); leaves keep an
+  // equal-width spacer. The machine tokens keep their mono (perms); 没有数据
+  // 不要显示 — the F-type 显示 placeholder retires (the type Tag already says
+  // 按钮).
+  const columns: ConsoleStationColumn<MenuVisibleRow>[] = [
     {
+      key: 'title',
       title: '菜单',
-      dataIndex: 'title',
-      ellipsis: true,
-      render: (title: string) => <span>{title}</span>,
+      width: 280,
+      render: (node) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0, paddingLeft: node.depth * 16 }}>
+          {node.children && node.children.length > 0 ? (
+            <button
+              type="button"
+              data-tree-toggle
+              aria-label={expandedKeys.includes(node.mid) ? `收起 ${node.title}` : `展开 ${node.title}`}
+              aria-expanded={expandedKeys.includes(node.mid)}
+              onClick={(event) => {
+                event.stopPropagation()
+                toggleExpanded(node.mid)
+              }}
+              style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', display: 'inline-flex', flex: 'none', color: token.colorTextTertiary }}
+            >
+              <CaretRightOutlined
+                style={{ fontSize: 12, transform: expandedKeys.includes(node.mid) ? 'rotate(90deg)' : undefined, transition: 'transform 0.15s' }}
+              />
+            </button>
+          ) : (
+            <span style={{ width: 12, flex: 'none' }} />
+          )}
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{node.title}</span>
+        </div>
+      ),
     },
     {
+      key: 'type',
       title: '类型',
-      dataIndex: 'type',
       width: 140,
-      onCell: () => ({ style: { textAlign: 'left' } }),
-      render: (type: string) => (
+      render: (node) => (
         <Tag
           color={
-            type === 'M'
+            node.type === 'M'
               ? 'gold'
-              : type === 'C'
+              : node.type === 'C'
                 ? 'blue'
-                : type === 'W'
+                : node.type === 'W'
                   ? 'purple'
                   : 'default'
           }
           style={{ marginInlineEnd: 0, fontSize: token.fontSize }}
         >
-          {TYPE_LABELS[type] ?? type}
+          {TYPE_LABELS[node.type] ?? node.type}
         </Tag>
       ),
     },
+    { key: 'path', title: '路径', width: 160, render: (node) => node.path ?? '' },
+    { key: 'component', title: '组件', width: 220, render: (node) => node.component ?? '' },
     {
-      title: '路径',
-      dataIndex: 'path',
-      ellipsis: true,
-      render: (path: string | null) => path ?? '',
-    },
-    {
-      title: '组件',
-      dataIndex: 'component',
-      ellipsis: true,
-      render: (component: string | null) => component ?? '',
-    },
-    {
+      key: 'perms',
       title: '权限标识',
-      dataIndex: 'perms',
-      ellipsis: true,
-      render: (perms: string | null) =>
-        perms ? (
-          <span style={{ fontFamily: 'monospace' }}>{perms}</span>
-        ) : null,
+      width: 220,
+      render: (node) =>
+        node.perms ? <span style={{ fontFamily: 'monospace' }}>{node.perms}</span> : null,
     },
     {
+      key: 'visible',
       title: '显示',
-      dataIndex: 'visible',
       width: 100,
       align: 'center',
-      render: (visible: boolean, node: MenuNode) =>
+      render: (node) =>
         node.type === 'F' ? (
-          <span>-</span>
+          ''
         ) : (
-          <Tooltip title={visible ? '显示' : '隐藏'}>
-            {visible ? (
+          <Tooltip title={node.visible ? '显示' : '隐藏'}>
+            {node.visible ? (
               <CheckCircleFilled aria-label="显示" style={{ color: token.colorSuccess }} />
             ) : (
               <MinusCircleFilled aria-label="隐藏" style={{ color: token.colorTextQuaternary }} />
@@ -346,49 +386,16 @@ export default function MenusPage() {
           </Tooltip>
         ),
     },
-    {
-      title: '排序',
-      dataIndex: 'sort',
-      width: 70,
-      align: 'center',
-    },
+    { key: 'sort', title: '排序', width: 70, align: 'center', render: (node) => node.sort },
   ]
 
-  const actionColumn: TableColumnsType<MenuNode>[number] = {
-    title: (
-      <span
-        style={{
-          position: 'relative',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        操作
-        <Tooltip title="刷新列表">
-          <Button
-            type="text"
-            size="small"
-            aria-label="刷新列表"
-            icon={<ReloadOutlined style={{ color: token.colorPrimary }} />}
-            style={{
-              position: 'absolute',
-              right: 0,
-              top: '50%',
-              transform: 'translateY(-50%)',
-            }}
-            onClick={() => {
-              void reloadTree()
-            }}
-          />
-        </Tooltip>
-      </span>
-    ),
-    key: 'actions',
-    // 130px console-wide action-column baseline (dicts keep their own 120px).
+  // the station ops column (console-station-table-web batch 3b): the verbs ride
+  // the component's actions prop (pinned right, the refresh glyph in the header
+  // verbatim); the Space gap 12 stays INSIDE the render — the mis-click ruling
+  // (link targets sit close at the default adjacent margin) is this page's own.
+  const menuActions = {
     width: 130,
-    align: 'center',
-    render: (_: unknown, node: MenuNode) => (
+    render: (node: MenuNode) => (
       // Space gap > the console-shell size-6: icon-only targets sit close enough
       // to mis-click at the default adjacent-button margin (user feedback).
       <Space size={12}>
@@ -441,13 +448,6 @@ export default function MenusPage() {
     ),
   }
 
-  // Keep body content of text columns left-aligned while centering every header.
-  const withCenteredHeaders = (cols: TableColumnsType<MenuNode>): TableColumnsType<MenuNode> =>
-    cols.map((column) => ({
-      ...column,
-      onHeaderCell: () => ({ style: { textAlign: 'center' } }),
-    }))
-
   const editing = drawer?.mode === 'edit' ? drawer.node : null
   const parentOptions = buildParentOptions(tree ?? [], editing ? editing.mid : null)
 
@@ -456,7 +456,7 @@ export default function MenusPage() {
       {messageHolder}
       {/* The dicts card rhythm (user ruling 2026-12-02: 查询行↔列表 unified on
           EVERY console page) - the query row is its own 48px tool-row card, the
-          tree table floats on the shared ConsoleTable card, gray gaps between. */}
+          tree table rides the shared ConsoleStationTable card, gray gaps between. */}
       <ConsolePage>
         <ConsoleToolRow
           trailing={
@@ -478,16 +478,13 @@ export default function MenusPage() {
             查询
           </Button>
         </ConsoleToolRow>
-        <ConsoleTable<MenuNode>
+        <ConsoleStationTable<MenuVisibleRow>
           rowKey={(node) => node.mid}
           loading={tree === null}
-          columns={withCenteredHeaders([...columns, actionColumn])}
-          dataSource={tree === null ? [] : filterTree(tree, appliedTitle)}
-          scrollX={1280}
-          expandable={{
-            expandedRowKeys: expandedKeys,
-            onExpandedRowsChange: (keys) => setExpandedKeys([...keys]),
-          }}
+          columns={columns}
+          dataSource={visibleMenuRows}
+          actions={menuActions}
+          onRefresh={() => void reloadTree()}
         />
       </ConsolePage>
 
