@@ -19,4 +19,4 @@
 
 ## 4. Verify
 
-- [ ] 4.1 全量验证：`./mvnw test -q`（全 reactor）+ `cd lumen-web && pnpm build` 均 exit 0；`openspec validate rep-temp-content-v3` 通过；共享测试库手工校验——迁移重放后 `SELECT id, finding IS NOT NULL, impression IS NOT NULL, content->>'version' FROM system.rep_temp WHERE content IS NOT NULL` 全行 v3 且两列齐全。
+- [x] 4.1 全量验证：`./mvnw test -q`（全 reactor）+ `cd lumen-web && pnpm build` 均 exit 0；`openspec validate rep-temp-content-v3` 通过；共享测试库手工校验——迁移重放后 `SELECT id, finding IS NOT NULL, impression IS NOT NULL, content->>'version' FROM system.rep_temp WHERE content IS NOT NULL` 全行 v3 且两列齐全。（reactor 727/0 @ be98123；pnpm build 修复 TS6133 后 exit 0；validate PASS；库内 4 行 v3 两列齐全；真后端 API 用户实测正常）

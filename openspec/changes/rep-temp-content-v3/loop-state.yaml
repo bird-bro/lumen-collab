@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: applying
+change: rep-temp-content-v3
+execution_mode: SDD
+tasks_total: 9
+tasks_done: 0
+workflow_mode: full
+artifacts_hash: 08a8746deb75e3b51d8f9db84ff9f7b395d00db28863fe2f54c75281caa075a0
