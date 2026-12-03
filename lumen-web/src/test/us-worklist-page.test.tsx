@@ -270,13 +270,12 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     // the wrapped Tooltip carries the full value for the hover reveal
     expect(bodyCell.querySelector('.ant-tooltip') === null).toBe(true) // closed by default
     expect(screen.getAllByText('肝胆').length).toBeGreaterThan(0)
-    // the second row renders (its null room/doctor slots render BLANK — the
-    // no-em-dash-filler grammar; 临床诊断 keeps its em dash — the full 18-column
-    // set renders like the registration wide list, the 2026-12-02 final ruling)
+    // the second row renders (its null room/doctor/note slots render BLANK — the
+    // no-data-no-display project rule 2026-12-03: no em-dash filler anywhere)
     expect(screen.getByText('李四')).toBeInTheDocument()
     const row2 = screen.getByText('李四').closest('tr') as HTMLElement
     expect(row2.querySelector('td[data-col="createTime"]')!.textContent).toBe('2026-11-20 16:30')
-    expect(within(row2).getAllByText('—').length).toBeGreaterThanOrEqual(1)
+    expect(within(row2).queryAllByText('—')).toHaveLength(0)
     // the null-projection row renders BLANK type/body cells (AD-4: zero
     // resolvable items → null → blank, no filler)
     expect(row2.querySelector('td[data-col="examType"]')!.textContent).toBe('')

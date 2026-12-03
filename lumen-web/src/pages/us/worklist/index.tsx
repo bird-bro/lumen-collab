@@ -234,11 +234,12 @@ function applySavedQuery(target: WorklistFilters, query: Record<string, unknown>
 
 /** The row timestamps format defensively through dayjs (the registration's
  * module-scope bridge — the VO mixes @JsonFormat strings with epoch numbers;
- * null/absent renders the em dash). */
+ * null/absent renders BLANK — the no-data-no-display project rule 2026-12-03,
+ * never an em-dash filler). */
 const formatStamp = (value?: string | number | null, fmt = 'HH:mm') => {
-  if (value == null || value === '') return '—'
+  if (value == null || value === '') return ''
   const d = dayjs(value)
-  return d.isValid() ? d.format(fmt) : '—'
+  return d.isValid() ? d.format(fmt) : ''
 }
 
 /** The dict tag hue surface through the design-token map — never ad-hoc hex; an
@@ -929,8 +930,9 @@ export default function UsWorklistPage() {
         // 登记时间 = the audit create_time stamp
         return formatStamp(row.createTime, 'YYYY-MM-DD HH:mm')
       case 'note':
-        // the title affordance: the ellipsized diagnosis stays reachable
-        return <span title={row.note ?? undefined}>{row.note ?? '—'}</span>
+        // the title affordance: the ellipsized diagnosis stays reachable; absent
+        // renders BLANK — the no-data-no-display project rule 2026-12-03
+        return <span title={row.note ?? undefined}>{row.note ?? ''}</span>
       default:
         return null
     }

@@ -250,11 +250,12 @@ const roValueStyle = (token: ReturnType<typeof theme.useToken>['token']): React.
  *  HH:mm:ss") where annotated, epoch millis numbers where not — so a stray
  *  number must never crash the page again (the createTime .slice crash,
  *  2026-11-26; the backend annotation now pins the string form, this bridges
- *  any older deployment). Null/absent renders the em dash. */
+ *  any older deployment). Null/absent renders BLANK — the no-data-no-display
+ *  project rule 2026-12-03 (never an em-dash filler). */
 const formatStamp = (value?: string | number | null, fmt = 'HH:mm') => {
-  if (value == null || value === '') return '—'
+  if (value == null || value === '') return ''
   const d = dayjs(value)
-  return d.isValid() ? d.format(fmt) : '—'
+  return d.isValid() ? d.format(fmt) : ''
 }
 
 /** Birth date -> the age form fields; zero-leading 岁/月 parts render empty.
@@ -1975,7 +1976,7 @@ export default function UsRegistrationPage() {
       case 'note':
         // the title affordance (us-wide-table-fixed-widths-web): the ellipsized
         // diagnosis stays reachable — the items/examRoom cells' grammar
-        return <span title={row.note ?? undefined}>{row.note ?? '—'}</span>
+        return <span title={row.note ?? undefined}>{row.note ?? ''}</span>
       default:
         return null
     }
@@ -2570,7 +2571,7 @@ export default function UsRegistrationPage() {
                         }),
                       }}
                     >
-                      {rowItemsText(row) || '—'}
+                      {rowItemsText(row) || ''}
                     </div>
                     {row.examItems.length > 1 && (
                       <Tooltip title={expandedItems[row.orderId] ? '收起项目' : '展开项目'}>
