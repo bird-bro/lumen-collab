@@ -21,10 +21,10 @@ import org.birdbro.lumen.system.setting.mapper.RepTempContentJsonbTypeHandler;
  * {@code owner_uid = NULL} and are perms-gated; private rows bind {@code owner_uid}
  * (server-side, ignoring the request body) and only the owner may update/delete them.
  * Templates (flag=1) carry the 影像学表现/影像学意见 phrase pair the report writer
- * consumes; directories (flag=0) stay content-free. A template row is EITHER prose
- * ({@code content} NULL - the phrase pair) OR structured ({@code content} non-null -
- * the D2 section model; the two prose columns are stored NULL and not read, D1
- * exclusivity enforced service-side). Scope 字段留位: a future 科室
+ * consumes; directories (flag=0) stay content-free. A template row is EITHER simple
+ * ({@code content} NULL) OR structured ({@code content} non-null - the v3 section
+ * measurement skeleton; rep-temp-content-v3 2026-12-03: the pair columns carry the
+ * 所见/意见 for BOTH forms - the former D1 exclusivity is retired). Scope 字段留位: a future 科室
  * scope adds a type value without a migration (coordination ruling 5).
  *
  * @author birdbro
@@ -65,7 +65,7 @@ public class RepTemp extends EntityBase {
     /** 影像学意见（模板内容，目录行保持空）. */
     private String impression;
 
-    /** 结构化分节内容（jsonb；D1 互斥——content 非空 = 分节模板，finding/impression 存 NULL 不读；目录行保持空）. */
+    /** 结构化分节内容（jsonb；v3 = 纯测量骨架 {version, sections:[{name, measures}]}——分节行也正常存 finding/impression 两列，D1 互斥已废；目录行保持空）. */
     @TableField(typeHandler = RepTempContentJsonbTypeHandler.class)
     private RepTempContent content;
 }

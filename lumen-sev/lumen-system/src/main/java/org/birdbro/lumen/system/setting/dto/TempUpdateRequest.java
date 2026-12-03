@@ -15,9 +15,10 @@ import org.birdbro.lumen.system.setting.entity.RepTempContent;
  * through this surface - the update keeps the stored type/ownerUid (moving a private
  * row between users would defeat the enforcement; re-parenting via upId is allowed).
  * D9 null-aware on the content fields. Carrying {@code content} turns the row
- * structured (prose pair forced NULL, D1); {@code content: null} over a structured
- * row converts it BACK to prose - sections are dropped, a destructive full-replace
- * the spec declares explicitly.
+ * structured (the prose pair rides the columns for BOTH forms - rep-temp-content-v3
+ * retired the D1 forced-NULL); {@code content: null} over a structured
+ * row converts it BACK to simple - the pair SURVIVES while sections are dropped, a
+ * destructive full-replace the spec declares explicitly.
  *
  * @author birdbro
  */

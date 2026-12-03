@@ -14,9 +14,9 @@ import org.birdbro.lumen.system.setting.entity.RepTempContent;
  * exam-setting-api): one tree node - directory (flag=0, content-free) or template
  * (flag=1, finding/impression). The scope rides {@code type}; for type=2 the OWNER
  * BINDING comes from the session, NEVER the request body (the
- * server-side-binding ruling). Carrying {@code content} (rep-template-structured-
- * content) turns the row structured - the service forces the prose pair NULL (D1)
- * and refuses content on directories (D8).
+ * server-side-binding ruling). Carrying {@code content} (rep-temp-content-v3) turns
+ * the row structured - the prose pair rides the columns for BOTH forms (the former
+ * D1 forced-NULL is retired) and content on directories is refused (D8).
  *
  * @author birdbro
  */
@@ -48,7 +48,7 @@ public class TempCreateRequest {
     @ApiModelProperty("影像学意见 (templates only)")
     private String impression;
 
-    @ApiModelProperty("结构化分节内容 (templates only; D1 互斥——携带时 finding/impression 存 NULL)")
+    @ApiModelProperty("结构化分节内容 (templates only; v3 测量骨架——分节行 finding/impression 两列照常存)")
     @Valid
     private RepTempContent content;
 }
