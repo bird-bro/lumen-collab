@@ -1,6 +1,5 @@
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
 import { Button, ColorPicker, Drawer, Form, Input, InputNumber, Popconfirm, Space, Tooltip, Typography, message, theme } from 'antd'
-import type { TableColumnsType } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   createCatal,
@@ -21,7 +20,8 @@ import {
   ConsolePage,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
   readForm,
 } from '../console-shell'
@@ -218,61 +218,66 @@ export default function DictsPage() {
   }, [closeDetail, detailEditTarget, detailForm, messageApi, reloadDetails, selected])
 
   // 目录 + ID as two columns, ID first and CENTERED (user request 2026-11-05).
-  const catalColumns: TableColumnsType<DictCatal> = [
+  // the station column defs (console-station-table-web batch 3): the master
+  // catalog is a two-column selection surface — headers center ALWAYS (the
+  // 2026-11-30 ruling supersedes the 2026-11-05 header-center split), and the
+  // table rides pinnedFirst={false} (the 420px surface never h-scrolls; the
+  // row SELECTION is the anchor here, the station selected rule replaces the
+  // OPS hairline chrome).
+  const catalColumns: ConsoleStationColumn<DictCatal>[] = [
     {
+      key: 'id',
       title: 'ID',
-      dataIndex: 'id',
       width: 140,
       align: 'center',
+      ink: 'secondary',
       // Same type treatment as the 目录 column (user request 2026-11-05).
-      render: (id: number) => <span style={{ fontVariantNumeric: 'tabular-nums' }}>{id}</span>,
+      render: (row) => <span style={{ fontVariantNumeric: 'tabular-nums' }}>{row.id}</span>,
     },
     {
-      // 表头居中、内容居左 (user request 2026-11-05) - AntD column `align`
-      // applies to both th and td, so the split uses per-cell overrides.
+      key: 'name',
       title: '目录',
-      dataIndex: 'name',
-      ellipsis: true,
-      onHeaderCell: () => ({ style: { textAlign: 'center' } }),
-      render: (name: string) => <span style={{ fontWeight: 500 }}>{name}</span>,
+      render: (row) => <span style={{ fontWeight: 500 }}>{row.name}</span>,
     },
   ]
 
   // OPS dict detail columns, slimmed to the V9 model (value 是唯一文本字段，标签列
   // 随 label 列删除；备用值对改名 标签值/标记值): 编码/数据值/标签值/标记值/
   // 颜色/样式/备注 (排序列不显示). 颜色 renders a chip when set.
-  const detailColumns: TableColumnsType<DictDetail> = [
-    { title: '编码', dataIndex: 'code', width: 100, onCell: () => ({ style: { textAlign: 'center' } }) },
-    { title: '数据值', dataIndex: 'value', width: 260, render: (v: string | null) => (v ? <span style={{ fontWeight: 500 }}>{v}</span> : '') },
-    { title: '标签', dataIndex: 'tag', width: 110, onCell: () => ({ style: { textAlign: 'center' } }) },
-    { title: '标记', dataIndex: 'flag', width: 110, onCell: () => ({ style: { textAlign: 'center' } }) },
+  // the station column defs (console-station-table-web batch 3): the detail
+  // table rides pinnedFirst={false} too (the selection anchor is the master row;
+  // the station families apply to the centered slim columns).
+  const detailColumns: ConsoleStationColumn<DictDetail>[] = [
+    { key: 'code', title: '编码', width: 100, align: 'center' },
+    { key: 'value', title: '数据值', width: 260, render: (row) => (row.value ? <span style={{ fontWeight: 500 }}>{row.value}</span> : '') },
+    { key: 'tag', title: '标签', width: 110, align: 'center' },
+    { key: 'flag', title: '标记', width: 110, align: 'center' },
     {
+      key: 'color',
       title: '颜色',
-      dataIndex: 'color',
       width: 150,
-      onCell: () => ({ style: { textAlign: 'center' } }),
-      render: (v: string | null) =>
-        v ? (
+      align: 'center',
+      render: (row) =>
+        row.color ? (
           <Space size={6}>
             <span
-              style={{ width: 26, height: 26, borderRadius: 4, display: 'inline-block', border: `1px solid ${token.colorBorder}`, background: v }}
-              title={v}
+              style={{ width: 26, height: 26, borderRadius: 4, display: 'inline-block', border: `1px solid ${token.colorBorder}`, background: row.color }}
+              title={row.color}
             />
-            <Typography.Text>{v}</Typography.Text>
+            <Typography.Text>{row.color}</Typography.Text>
           </Space>
         ) : (
           ''
         ),
     },
     {
+      key: 'css',
       title: '样式',
-      dataIndex: 'css',
       width: 200,
-      onCell: () => ({ style: { textAlign: 'center' } }),
-      render: (v: string | null) =>
-        v ? <Typography.Text code>{v}</Typography.Text> : '',
+      align: 'center',
+      render: (row) => (row.css ? <Typography.Text code>{row.css}</Typography.Text> : ''),
     },
-    { title: '备注', dataIndex: 'remark', ellipsis: true },
+    { key: 'remark', title: '备注', width: 200 },
   ]
 
   return (
@@ -318,12 +323,12 @@ export default function DictsPage() {
           </Tooltip>
         </ConsoleToolRow>
 
-        <ConsoleTable<DictCatal>
+        <ConsoleStationTable<DictCatal>
           rowKey={(row) => row.id}
           columns={catalColumns}
           dataSource={catals}
           loading={catalLoading}
-          scrollX={420}
+          pinnedFirst={false}
           // OPS dict-page highlight-current-row: the selection state above now
           // also renders as the primary hairline + left-bar chrome.
           selectedRowKey={selected?.id ?? null}
@@ -440,12 +445,12 @@ export default function DictsPage() {
           />
         </ConsoleToolRow>
 
-        <ConsoleTable<DictDetail>
+        <ConsoleStationTable<DictDetail>
           rowKey={(row) => row.id}
           columns={detailColumns}
           dataSource={detailRows}
           loading={detailLoading}
-          scrollX={1210}
+          pinnedFirst={false}
           onRefresh={selected ? () => void reloadDetails(selected.id) : undefined}
           actions={
             canManage

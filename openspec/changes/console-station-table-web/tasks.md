@@ -14,7 +14,8 @@
 - [x] 3.1 deps / device / room / number-rule / exam-method / exam-slot / exam-item / rep-template (the mechanical swap) + their tests; the component's align grows 'right' for the money columns (headers still center ALWAYS — the 2026-11-30 ruling supersedes the money-header right); the slot/number-rule mono cells keep the ids-row exception; the 未绑定/全局/不带 notes STAY (semantic states, not fillers).
 
 ## 4. Batch 3 — master-detail / tree
-- [ ] 4.1 Design the hand-rolled tree idiom (expand/indent) for exam-body + menus; dicts' selected+onRow rides ConsoleStationTable's selectedRowKey/onRow.
+- [x] 4.1a dicts + orgs migrate (the station selected rule replaces the OPS hairline chrome on dicts; the component's `width` grows optional for fill columns — dicts' 目录 rides the fixed-layout distribution); the tree idiom DESIGN for exam-body + menus goes to the user before 4.2.
+- [ ] 4.1b Tree design approval → implement the hand-rolled expand/indent idiom (exam-body + menus).
 - [ ] 4.2 Migrate dicts / orgs / exam-body / menus after the tree design; retire ConsoleTable when every consumer is off it (a separate cleanup pass).
 
 ## 5. Verify

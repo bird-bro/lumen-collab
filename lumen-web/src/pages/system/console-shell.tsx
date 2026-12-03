@@ -471,8 +471,9 @@ export interface ConsoleStationColumn<RowType> {
   key: string
   title: string
   /** The comfortable fixed width (width+minWidth together — the horizontal
-   * scrollbar is the release valve, the station ruling). */
-  width: number
+   * scrollbar is the release valve, the station ruling). Omit it on a fill
+   * column: the fixed layout distributes the leftover space. */
+  width?: number
   /** The body-cell alignment (right joins for the money columns); headers
    * center ALWAYS (the 2026-11-30 station ruling). */
   align?: 'left' | 'center' | 'right'
@@ -608,7 +609,7 @@ export function ConsoleStationTable<RowType extends object>({
                     ...thStyle,
                     ...stickyHeadStyle,
                     ...(pinnedFirst && idx === 0 ? firstHeadStyle : {}),
-                    width: col.width, minWidth: col.width,
+                    ...(col.width ? { width: col.width, minWidth: col.width } : {}),
                   }}
                 >
                   {col.title}

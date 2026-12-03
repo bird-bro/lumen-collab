@@ -22,7 +22,6 @@ import {
   TagOutlined,
   UserOutlined,
 } from '@ant-design/icons'
-import type { TableColumnsType } from 'antd'
 import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createOrg, deleteOrg, orgTree, setOrgStatus, updateOrg } from '@/api/orgs'
 import { listCityDicts } from '@/api/dicts'
@@ -37,7 +36,8 @@ import {
   ConsolePage,
   ConsolePanel,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
   ConsoleWorkArea,
   readForm,
@@ -596,12 +596,15 @@ export default function OrgsPage() {
     [messageApi, reload],
   )
 
-  const columns: TableColumnsType<OrgNode> = [
+  // the station column defs (console-station-table-web batch 3): the fixed
+  // width+minWidth double pins, 没有数据不要显示 — the null creator line renders
+  // NOTHING; the 院区/代码 stacked identity cell pins first.
+  const columns: ConsoleStationColumn<OrgNode>[] = [
     {
+      key: 'name',
       title: '院区 / 代码',
-      dataIndex: 'name',
       width: 400,
-      render: (_: unknown, row: OrgNode) => (
+      render: (row) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
             <span
@@ -633,13 +636,13 @@ export default function OrgsPage() {
       ),
     },
     {
+      key: 'status',
       title: '状态',
-      dataIndex: 'status',
       width: 120,
       align: 'center',
-      render: (status: number, row: OrgNode) => (
+      render: (row) => (
         <Switch
-          checked={status === 1}
+          checked={row.status === 1}
           disabled={!canUpdateOrg}
           aria-label={`启用 ${row.name}`}
           checkedChildren="✓"
@@ -651,22 +654,24 @@ export default function OrgsPage() {
     {
       // Merged cell (user direction 2026-11-06): line 1 the resolved 地区
       // label, line 2 the detailed address - the pairing the hospital card shows.
+      key: 'address',
       title: '地址',
-      dataIndex: 'address',
-      ellipsis: true,
-      render: (_: unknown, row: OrgNode) => <RegionAddressCell org={row} />,
+      width: 280,
+      render: (row) => <RegionAddressCell org={row} />,
     },
     {
       // The org API currently exposes the audit creator as a numeric UID; the
       // stacked cell keeps that provenance visible without inventing a join.
+      key: 'createTime',
       title: '创建人 / 创建时间',
-      dataIndex: 'createTime',
       width: 170,
-      render: (_: unknown, row: OrgNode) => (
+      render: (row) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {row.createBy === null ? '—' : `UID ${row.createBy}`}
-          </span>
+          {row.createBy !== null && (
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {`UID ${row.createBy}`}
+            </span>
+          )}
           <span
             style={{
               fontSize: token.fontSizeSM,
@@ -741,12 +746,11 @@ export default function OrgsPage() {
             <ConsoleQueryButton onClick={runQuery} />
           </ConsoleToolRow>
 
-          <ConsoleTable<OrgNode>
+          <ConsoleStationTable<OrgNode>
             rowKey={(campus) => campus.id}
             columns={columns}
             dataSource={visibleCampuses}
             loading={loading}
-            scrollX={1040}
             actions={
               canManage
                 ? {

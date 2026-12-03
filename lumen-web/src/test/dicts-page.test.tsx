@@ -115,14 +115,17 @@ describe('dicts page - catalog (spec: Catalog list and duplicate feedback)', () 
     } as Page<DictCatal>)
     renderPage()
     const rowOf = (name: string) => screen.getByText(name).closest('tr') as HTMLTableRowElement
-    await waitFor(() => expect(rowOf('通用状态')).toHaveClass('lumen-console-row-current'))
+    // the station selected rule (console-station-table-web batch 3): the
+    // master-detail selection rides data-selected + the fill chrome — the OPS
+    // hairline class retires with the ConsoleTable surface
+    await waitFor(() => expect(rowOf('通用状态')).toHaveAttribute('data-selected', 'true'))
     await user.click(screen.getByText('检查类型'))
     await waitFor(() => {
-      expect(rowOf('检查类型')).toHaveClass('lumen-console-row-current')
-      expect(rowOf('通用状态')).not.toHaveClass('lumen-console-row-current')
+      expect(rowOf('检查类型')).toHaveAttribute('data-selected', 'true')
+      expect(rowOf('通用状态')).not.toHaveAttribute('data-selected')
     })
-    // The detail table stays chrome-free - selection is master-only (OPS).
-    expect(rowOf('启用')).not.toHaveClass('lumen-console-row-current')
+    // The detail table stays chrome-free - selection is master-only.
+    expect(rowOf('启用')).not.toHaveAttribute('data-selected')
   })
 
   it('creates a catalog and re-lists', async () => {
