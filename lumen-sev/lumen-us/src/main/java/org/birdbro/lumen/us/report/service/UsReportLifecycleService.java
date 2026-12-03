@@ -1,0 +1,101 @@
+package org.birdbro.lumen.us.report.service;
+
+import org.birdbro.lumen.core.report.entity.ReportContent;
+
+import org.birdbro.lumen.us.report.dto.ReportDraftResult;
+import org.birdbro.lumen.us.report.dto.ReportInstanceView;
+
+/**
+ * The US report lifecycle service (us-report-workflow-sev batch 2, tasks 2.1-2.5;
+ * specs/exam-report "Report Instance Lifecycle" - the five scenarios ARE the contract):
+ * the per-order report instance lifecycle owned by the KERNEL report domain and served
+ * by this thin US glue - enter acquires the single-owner lock and moves the order
+ * REGISTERED/IN_EXAM &rarr; IN_DIAGNOSIS (recording the exam-start moment, EIS 首次进
+ * 报告页置位 同构), draft autosaves the full content document with the per-measure
+ * over-range verdicts riding the response (rule #10: flags only), submit signs 提交即签
+ * (报告医师 = the submitting operator, 诊断时间 = the submit moment) with the COMPLETED
+ * token in one transaction, abandon releases the lock back to REGISTERED while the
+ * report instance, the staging pool and the pasted images SURVIVE for the next enter.
+ *
+ * <p>Recorded decisions (design.md 1/2/3):</p>
+ *
+ * <ol>
+ *   <li>The lock is {@code us_report.lock_owner_uid} + the ONE conditional SQL (the
+ *       kernel {@code ReportInstanceMapper}'s lifecycle methods): enter's
+ *       insert-or-grab upsert merges row creation and lock acquisition (guard =
+ *       {@code lock_owner_uid IS NULL OR = :me}); draft/submit/abandon validate through
+ *       the OWNER-ONLY arm ({@code = :me}, stage-pinned to IN_DIAGNOSIS) - the free-lock
+ *       arm is acquisition-only, so a stale-free submit can never complete an unsaved
+ *       report. A 0-row result is the caller's lock-conflict signal, surfacing as the
+ *       A0440 conflict shape carrying the owner identity and the acquisition moment
+ *       (the errors-spec A-class family, no invented code; the house envelope stays
+ *       HTTP 200 - GlobalExceptionHandler is the copied transport).</li>
+ *   <li>The status transitions ride the kernel state machine (enter: the forward edge;
+ *       submit: IN_DIAGNOSIS &rarr; COMPLETED); abandon's IN_DIAGNOSIS &rarr; REGISTERED
+ *       is the ONE sanctioned backward edge (design decision 2: 放弃回 REGISTERED) -
+ *       the machine's forward-only table cannot express it, so the lifecycle writes the
+ *       token directly with the machine's own read-guard-updateById mechanics, inside
+ *       the same transaction as the lock release.</li>
+ *   <li>Content validation = the version pin + the normal-v2 over-range computation
+ *       ONLY (the kernel {@link ReportContentValidator}); sections ride as submitted -
+ *       structure is template-owned (ruling #9), the writing surface merges the applied
+ *       template client-side, so the enter skeleton is the EMPTY document (content
+ *       sections 空值) and never depends on the template Feign read (decision 4's
+ *       degrade: the instance is usable without the template tree).</li>
+ * </ol>
+ *
+ * @author birdbro
+ */
+public interface UsReportLifecycleService {
+
+    /**
+     * ENTER: acquires the single-owner report lock (creating the skeleton instance
+     * inside the same statement when absent) and moves the order REGISTERED/IN_EXAM
+     * &rarr; IN_DIAGNOSIS with the exam-start moment stamped in the same transaction
+     * (first entry only - a pre-existing moment stays, 首次置位). The owner's re-enter
+     * is idempotent (the same instance, the lock refreshed); a second operator's enter
+     * refuses with the lock-conflict shape (owner identity + acquisition moment) and
+     * leaves the order token unchanged; a terminal-state order refuses through the
+     * kernel machine verbatim (rolling the whole transaction back, lock included).
+     *
+     * @param orderId the order id to enter the report surface for
+     * @return the instance view (skeleton or surviving content, paste list numberNo
+     *         ascending, staging pool)
+     */
+    ReportInstanceView enter(Integer orderId);
+
+    /**
+     * DRAFT: the full-content autosave. Version-pinned first (an unknown version
+     * refuses and persists NOTHING), then the owner+stage-pinned write; the response
+     * carries the refreshed instance and the positional per-measure over-range verdicts
+     * (never persisted, never a blocker).
+     *
+     * @param orderId the order id whose report is being drafted
+     * @param content the full content document (sections as submitted - no server-side
+     *                structure mutations)
+     * @return the draft result: the refreshed view + the positional flag list
+     */
+    ReportDraftResult saveDraft(Integer orderId, ReportContent content);
+
+    /**
+     * SUBMIT: 提交即签 - validates the lock ownership (a non-owner refuses with the
+     * lock-conflict shape), signs the report (报告医师 = the submitting operator, 诊断
+     * 时间 = the submit moment) and moves the order IN_DIAGNOSIS &rarr; COMPLETED in one
+     * transaction.
+     *
+     * @param orderId the order id whose report is being submitted
+     * @return the signed instance view (COMPLETED)
+     */
+    ReportInstanceView submit(Integer orderId);
+
+    /**
+     * ABANDON: releases the lock (owner+stage-pinned - a non-owner refuses with the
+     * lock-conflict shape) and returns the order to its 待诊断 token REGISTERED in the
+     * same transaction; the report instance (content included), the staging pool and
+     * the pasted images all survive for the next enter.
+     *
+     * @param orderId the order id whose report is being abandoned
+     * @return the released instance view (REGISTERED, lock pair cleared)
+     */
+    ReportInstanceView abandon(Integer orderId);
+}
