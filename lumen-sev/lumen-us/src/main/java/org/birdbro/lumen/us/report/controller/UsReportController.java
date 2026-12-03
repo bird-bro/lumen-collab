@@ -8,8 +8,11 @@ import io.swagger.annotations.ApiOperation;
 import org.birdbro.lumen.core.report.entity.ReportContent;
 
 import org.birdbro.lumen.us.report.dto.ReportDraftResult;
+import org.birdbro.lumen.us.report.dto.ReportHistoryDetail;
+import org.birdbro.lumen.us.report.dto.ReportHistoryItem;
 import org.birdbro.lumen.us.report.dto.ReportImagePasteRequest;
 import org.birdbro.lumen.us.report.dto.ReportInstanceView;
+import org.birdbro.lumen.us.report.service.UsReportHistoryService;
 import org.birdbro.lumen.us.report.service.UsReportImageService;
 import org.birdbro.lumen.us.report.service.UsReportLifecycleService;
 
@@ -22,6 +25,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -55,6 +59,14 @@ public class UsReportController {
      */
     @Autowired
     private UsReportImageService usReportImageService;
+
+    /**
+     * The cross-order history-compare read service (us-report-workflow-sev batch 4,
+     * tasks 4.2-4.4) - the ADDITIVE-DI field form (the LogController precedent): the
+     * batch-2 constructor stays byte-identical.
+     */
+    @Autowired
+    private UsReportHistoryService usReportHistoryService;
 
     public UsReportController(UsReportLifecycleService usReportLifecycleService) {
         this.usReportLifecycleService = usReportLifecycleService;
@@ -166,5 +178,37 @@ public class UsReportController {
     public ReportInstanceView reorder(@PathVariable Integer orderId,
             @RequestBody List<Integer> imageIds) {
         return usReportImageService.reorder(orderId, imageIds);
+    }
+
+    /**
+     * The cross-order history-compare read (us-report-workflow-sev batch 4, tasks
+     * 4.2/4.3; specs/exam-report "Cross-Order History Read"): {@code name} present →
+     * the SAME-NAME OTHER patients' COMPLETED reports (the current patient's own
+     * excluded via {@code patUid}); otherwise {@code patUid} → that patient's ALL
+     * COMPLETED reports (any modality order the patient owns). Newest diagnosed
+     * first; every row carries the compare-drawer list fields (patient identity, exam
+     * item, 报告医生, 诊断时刻, 检查号). LOCK-FREE (a pure read - no lock check, no
+     * state side effects).
+     */
+    @ApiOperation("历史对比读取（patUid=本人已诊断报告 / name=同名他人已诊断报告，最新在前）")
+    @PreAuthorize("hasAuthority('us:report:history')")
+    @GetMapping("/history")
+    public List<ReportHistoryItem> history(
+            @RequestParam(required = false) Integer patUid,
+            @RequestParam(required = false) String name) {
+        return usReportHistoryService.listHistory(patUid, name);
+    }
+
+    /**
+     * The picked history report's detail (us-report-workflow-sev batch 4, task 4.4):
+     * the COMPLETED report's content document + paste list (numberNo ascending) with
+     * NO lock surface and NO state side effects; a missing or non-COMPLETED report
+     * refuses the not-found shape.
+     */
+    @ApiOperation("历史报告详情（content + 贴图列表 numberNo 升序；无锁无状态副作用）")
+    @PreAuthorize("hasAuthority('us:report:history')")
+    @GetMapping("/history/{reportId}")
+    public ReportHistoryDetail historyDetail(@PathVariable Integer reportId) {
+        return usReportHistoryService.readDetail(reportId);
     }
 }

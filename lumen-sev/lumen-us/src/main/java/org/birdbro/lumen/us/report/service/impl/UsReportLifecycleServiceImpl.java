@@ -1,6 +1,7 @@
 package org.birdbro.lumen.us.report.service.impl;
 
 import java.util.Date;
+import java.util.List;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -20,6 +21,8 @@ import org.birdbro.lumen.core.mapper.ExamExecutionMapper;
 import org.birdbro.lumen.core.mapper.ExamOrderMapper;
 import org.birdbro.lumen.core.report.entity.ReportContent;
 import org.birdbro.lumen.core.report.entity.ReportInstance;
+import org.birdbro.lumen.core.report.entity.ReportMeasure;
+import org.birdbro.lumen.core.report.entity.ReportSection;
 import org.birdbro.lumen.core.report.mapper.CaptureFileMapper;
 import org.birdbro.lumen.core.report.mapper.ReportImageMapper;
 import org.birdbro.lumen.core.report.mapper.ReportInstanceMapper;
@@ -115,6 +118,19 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
         // the version pin FIRST - an unknown version refuses and persists nothing
         // (specs/exam-report "Unknown content version is rejected")
         reportContentValidator.assertContentVersion(content);
+        // the flags anchor read BEFORE the write (batch 4 task 4.1 - the flags 归源
+        // alignment, batch2-review Minor#3): the verdicts source the SERVER-HELD copy
+        // of the template normals - the stored document's normals (established from
+        // the server-served skeleton at the first post-apply save), never the
+        // freshly-submitted ones, so a tampered echo cannot manufacture its own
+        // verdicts. The anchor rides the validator's ANCHOR overload - the submitted
+        // document is never mutated, so the verbatim-persistence contract is
+        // independent of the call order below.
+        ReportContent stored = null;
+        ReportInstance prior = readInstanceOrNull(orderId);
+        if (prior != null) {
+            stored = prior.getContent();
+        }
         int saved = reportInstanceMapper.saveDraftLocked(orderId, operatorUid,
                 serialize(content));
         if (saved == 0) {
@@ -123,7 +139,8 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
         ReportInstanceView view = buildView(orderId);
         return ReportDraftResult.builder()
                 .report(view)
-                .overRangeFlags(reportContentValidator.computeOverRangeFlags(content))
+                .overRangeFlags(reportContentValidator.computeOverRangeFlags(content,
+                        flagAnchor(stored, content)))
                 .build();
     }
 
@@ -166,6 +183,69 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
     }
 
     // ------------------------------------------------------------------ internals
+
+    /**
+     * The flag-source anchor (us-report-workflow-sev batch 4, task 4.1 - the batch-2
+     * transitional implementation's 归源对齐, design decision 3's 读模板 normals):
+     * the over-range verdicts ride the TEMPLATE normals - the SERVER-HELD copy (the
+     * stored document's normals, established from the server-served template skeleton
+     * at the first post-apply save) whenever the stored structure still matches the
+     * submission positionally (section count + section names + per-section measure
+     * counts + measure labels - the template-owned structure riding verbatim), so a
+     * client echoing tampered normals cannot manufacture its own verdicts. On any
+     * structure drift (the first save after the empty enter skeleton, a re-applied
+     * template - ruling #9's client-driven rebuild, including a same-shape template
+     * swap) the submitted normals ARE the new anchor - the newly merged skeleton's
+     * normals came from the server's own apply read.
+     *
+     * <p>The honest client echoes the skeleton verbatim on every save, so the verdicts
+     * are byte-identical to the pre-alignment behavior on every honest path - only
+     * drift overrides. The anchor rides the kernel validator's ANCHOR overload
+     * (positions beyond the anchor's shape fall back to the document's own normals);
+     * the submitted document is never mutated here, so the verbatim-persistence
+     * contract is independent of the save's call order.</p>
+     */
+    private ReportContent flagAnchor(ReportContent stored, ReportContent submitted) {
+        if (!sameStructure(stored, submitted)) {
+            return submitted;
+        }
+        return stored;
+    }
+
+    /** Positional structure equality: section count + names + measure counts + labels. */
+    private boolean sameStructure(ReportContent stored, ReportContent submitted) {
+        if (stored == null || stored.getSections() == null
+                || submitted == null || submitted.getSections() == null
+                || stored.getSections().size() != submitted.getSections().size()) {
+            return false;
+        }
+        for (int s = 0; s < stored.getSections().size(); s++) {
+            ReportSection storedSection = stored.getSections().get(s);
+            ReportSection submittedSection = submitted.getSections().get(s);
+            if (storedSection == null || submittedSection == null
+                    || !java.util.Objects.equals(storedSection.getName(),
+                            submittedSection.getName())) {
+                return false;
+            }
+            List<ReportMeasure> storedMeasures = storedSection.getMeasures();
+            List<ReportMeasure> submittedMeasures = submittedSection.getMeasures();
+            int storedSize = storedMeasures == null ? 0 : storedMeasures.size();
+            int submittedSize = submittedMeasures == null ? 0 : submittedMeasures.size();
+            if (storedSize != submittedSize) {
+                return false;
+            }
+            for (int m = 0; m < storedSize; m++) {
+                ReportMeasure storedMeasure = storedMeasures.get(m);
+                ReportMeasure submittedMeasure = submittedMeasures.get(m);
+                if (storedMeasure == null || submittedMeasure == null
+                        || !java.util.Objects.equals(storedMeasure.getLabel(),
+                                submittedMeasure.getLabel())) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
 
     /**
      * The acting operator uid - the JWT principal (the same identity the audit fill

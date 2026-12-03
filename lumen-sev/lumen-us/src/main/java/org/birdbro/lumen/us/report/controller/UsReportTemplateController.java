@@ -1,0 +1,76 @@
+package org.birdbro.lumen.us.report.controller;
+
+import java.util.List;
+
+import io.swagger.annotations.Api;
+import io.swagger.annotations.ApiOperation;
+
+import org.birdbro.lumen.core.report.entity.ReportContent;
+
+import org.birdbro.lumen.us.report.dto.ReportTemplateNode;
+import org.birdbro.lumen.us.report.service.UsReportTemplateService;
+
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * The US report surface's template aggregation HTTP face (us-report-workflow-sev batch
+ * 4, task 4.1; specs/exam-report "Template Aggregation for the Writing Surface",
+ * coordination contract {@code /api/v1/us/report-templates}) - a THIN read-only face
+ * over the aggregation service: the writing workbench's template tree (the lumen-system
+ * 检查设置域 aggregated over Feign - folders + leaves + the content summary 节计数)
+ * and the apply action's content skeleton (the REPORT v1 document the client merges
+ * into its content after the confirm-before-overwrite dialog, ruling #9 - the server
+ * exposes template content, the writing surface owns the confirmation). Both reads are
+ * LOCK-FREE (never a lifecycle write, never a token change) and never touch the report
+ * instance; the tree degrades to the honest EMPTY tree on a setting-domain failure, the
+ * apply fail-closes on an unavailable template.
+ *
+ * <p>Perms: both reads sit behind {@code us:report:enter} - the report page's own data
+ * fetch (the batch-3 instance-read precedent; the V63 family carries no dedicated
+ * template node), via the framework security chain's method pins.</p>
+ *
+ * @author birdbro
+ */
+@Api(tags = "US 报告模板")
+@RestController
+@RequestMapping("/api/v1/us/report-templates")
+public class UsReportTemplateController {
+
+    private final UsReportTemplateService usReportTemplateService;
+
+    public UsReportTemplateController(UsReportTemplateService usReportTemplateService) {
+        this.usReportTemplateService = usReportTemplateService;
+    }
+
+    /**
+     * Aggregates the modality-scoped template tree (folders + leaves + the content
+     * summary 节计数) from the lumen-system 检查设置域. A setting-domain failure
+     * degrades to the honest EMPTY tree (the panel is optional-for-correctness); a
+     * blank modality refuses A0400.
+     */
+    @ApiOperation("模板树（Feign 汇聚 lumen-system 检查设置域；叶子携节计数；失败降级空树）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping
+    public List<ReportTemplateNode> tree(@RequestParam("modality") String modality) {
+        return usReportTemplateService.listTemplates(modality);
+    }
+
+    /**
+     * Serves the applied template's content skeleton: the REPORT v1 document rebuilt
+     * from the template's sections (measures carry code/label/unit/normal verbatim,
+     * values EMPTY, the prose homes unset) which the client merges into its content
+     * after user confirmation. An unavailable template refuses A0400 (fail closed -
+     * a fabricated empty skeleton would destroy the operator's sections on confirm).
+     */
+    @ApiOperation("套用模板（出报告 v1 骨架：节+测值锚 verbatim、值空值；客户端确认后合并）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping("/{id}/content")
+    public ReportContent content(@PathVariable("id") Integer id) {
+        return usReportTemplateService.applyTemplate(id);
+    }
+}

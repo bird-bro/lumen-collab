@@ -58,7 +58,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         org.birdbro.lumen.feign.number.NumberApi.class,
         org.birdbro.lumen.feign.system.SystemRoomApi.class,
         org.birdbro.lumen.feign.system.SystemUserApi.class,
-        org.birdbro.lumen.feign.system.SettingExamItemApi.class})
+        org.birdbro.lumen.feign.system.SettingExamItemApi.class,
+        org.birdbro.lumen.feign.system.SettingRepTempApi.class})
 public class UsApplication {
 
     public static void main(String[] args) {

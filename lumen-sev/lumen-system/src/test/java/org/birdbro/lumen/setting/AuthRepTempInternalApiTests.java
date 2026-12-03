@@ -1,0 +1,263 @@
+package org.birdbro.lumen.setting;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * The INTERNAL report-template reads proof (us-report-workflow-sev batch 4, task 4.1;
+ * design decision 4): the machine-facing setting family under
+ * {@code /api/v1/setting/internal/rep-temps/**} is X-Internal-Key guarded (the
+ * {@code AuthExamItemInternalApiTests} idiom - NO JWT; the machine read carries no
+ * session identity, so the PRIVATE owner-bound scope is structurally unreachable and
+ * the tree answers the PUBLIC rows only), the tree answers the nested public nodes
+ * with the content summary (节计数 on the leaves, null on folders/prose rows), and the
+ * content read answers the skeleton source for TEMPLATE rows only - missing /
+ * deleted / private / folder / prose rows answer {@code data = null}, the omission IS
+ * the degrade (the consumer fail-closes on it). Console fixtures ride the
+ * {@code ut模板目录_}/{@code ut模板_} sweep prefixes; timestamped, hard-deleted by the
+ * base's residue sweep (user ruling 2026-11-07).
+ *
+ * @author birdbro
+ */
+class AuthRepTempInternalApiTests extends SettingIntegrationTestBase {
+
+    private static final String INTERNAL_TREE_URL =
+            "/api/v1/setting/internal/rep-temps/tree";
+    private static final String INTERNAL_CONTENT_URL =
+            "/api/v1/setting/internal/rep-temps";
+    private static final String TEMP_URL = "/api/v1/setting/rep-temps";
+
+    /** The test key both sides agree on (application-test.yml, the /issue family). */
+    private static final String INTERNAL_KEY = "nr-tests-internal-key";
+
+    /**
+     * The structured-content fixture body (the archived v2 model: two sections - a
+     * two-sided range measure, a text normal, a single-sided range).
+     */
+    private static final String CONTENT_JSON = "{"
+            + "\"version\":2,"
+            + "\"sections\":["
+            + "{\"name\":\"心脏\",\"measures\":["
+            + "{\"code\":\"AO\",\"label\":\"主动脉根部内径\",\"unit\":\"mm\","
+            + "\"normal\":{\"kind\":\"range\",\"min\":19,\"max\":40}},"
+            + "{\"label\":\"左房内径\",\"unit\":\"mm\","
+            + "\"normal\":{\"kind\":\"text\",\"text\":\"阴性\"}}"
+            + "]},"
+            + "{\"name\":\"肝脏\",\"measures\":["
+            + "{\"label\":\"肝脏大小\",\"normal\":{\"kind\":\"range\",\"min\":null,\"max\":5}}"
+            + "]}"
+            + "]}";
+
+    @Autowired
+    private TestRestTemplate restTemplate;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Test
+    void keyedInternalTreeAnswersThePublicTreeWithSectionCounts() throws Exception {
+        long ts = System.currentTimeMillis();
+        int folder = createTemp(1, null, "ut模板目录_内读_" + ts, null, null);
+        int leaf = createTemp(1, folder, "ut模板_内读_" + ts, CONTENT_JSON, null);
+        int privateLeaf = createTemp(2, null, "ut模板_内读私_" + ts, CONTENT_JSON, null);
+        try {
+            JsonNode data = parse(exchangeInternal(
+                    INTERNAL_TREE_URL + "?modality=US", INTERNAL_KEY));
+            assertEquals("200", data.path("code").asText(),
+                    "the internal tree read must answer 200: " + data);
+            JsonNode roots = data.path("data");
+            assertTrue(roots.size() >= 1, "the public folder rides the roots");
+            JsonNode folderNode = findNode(roots, folder);
+            assertTrue(folderNode.isObject(),
+                    "the created public folder answers on the internal tree: " + roots);
+            assertEquals(0, folderNode.path("flag").asInt(-1), "the folder flag round-trips");
+            assertTrue(folderNode.path("sectionCount").isNull()
+                            || folderNode.path("sectionCount").isMissingNode(),
+                    "a folder carries no section count");
+            assertEquals(1, folderNode.path("children").size(),
+                    "the folder nests its public leaf");
+            JsonNode leafNode = folderNode.path("children").get(0);
+            assertEquals(leaf, leafNode.path("id").asInt(-1), "the leaf id round-trips");
+            assertEquals(1, leafNode.path("flag").asInt(-1), "the leaf flag round-trips");
+            assertEquals(2, leafNode.path("sectionCount").asInt(-1),
+                    "the leaf carries the content summary 节计数 (2 sections)");
+            assertTrue(findNode(roots, privateLeaf).isMissingNode(),
+                    "the PRIVATE owner-bound leaf never rides the machine tree (no "
+                            + "session identity exists on the internal call)");
+        } finally {
+            hardDeleteTemp(folder, leaf, privateLeaf);
+        }
+    }
+
+    @Test
+    void keyedInternalContentAnswersTheSkeletonSource() throws Exception {
+        long ts = System.currentTimeMillis();
+        int leaf = createTemp(1, null, "ut模板_内容_" + ts, CONTENT_JSON, null);
+        try {
+            JsonNode data = parse(exchangeInternal(
+                    INTERNAL_CONTENT_URL + "/" + leaf + "/content", INTERNAL_KEY));
+            assertEquals("200", data.path("code").asText(),
+                    "the internal content read must answer 200: " + data);
+            JsonNode content = data.path("data");
+            assertEquals(leaf, content.path("id").asInt(-1), "the id round-trips");
+            assertEquals("ut模板_内容_" + ts, content.path("name").asText(),
+                    "the template name round-trips");
+            assertEquals(2, content.path("version").asInt(-1),
+                    "the TEMPLATE content version (v2) round-trips - the consumer maps "
+                            + "it into the REPORT v1 skeleton");
+            assertEquals(2, content.path("sections").size(), "the sections round-trip");
+            JsonNode ao = content.path("sections").get(0).path("measures").get(0);
+            assertEquals("AO", ao.path("code").asText(), "the measure code round-trips");
+            assertEquals("主动脉根部内径", ao.path("label").asText(),
+                    "the measure label round-trips");
+            assertEquals("mm", ao.path("unit").asText(), "the measure unit round-trips");
+            assertEquals("range", ao.path("normal").path("kind").asText(),
+                    "the normal kind round-trips");
+            assertEquals("19", ao.path("normal").path("min").asText(),
+                    "the normal min round-trips");
+            assertEquals("40", ao.path("normal").path("max").asText(),
+                    "the normal max round-trips");
+        } finally {
+            hardDeleteTemp(null, leaf, null);
+        }
+    }
+
+    @Test
+    void internalContentOmitsDeadPrivateFolderAndProseRows() throws Exception {
+        // the omission IS the degrade: only TEMPLATE rows with structured content
+        // answer - everything else answers data = null and the consumer fail-closes
+        long ts = System.currentTimeMillis();
+        int folder = createTemp(1, null, "ut模板目录_省略_" + ts, null, null);
+        int prose = createTemp(1, null, "ut模板_散文省略_" + ts, null, "散文所见");
+        int privateLeaf = createTemp(2, null, "ut模板_省略私_" + ts, CONTENT_JSON, null);
+        int dead = createTemp(1, null, "ut模板_省略死_" + ts, CONTENT_JSON, null);
+        exchangeWithToken(HttpMethod.DELETE, TEMP_URL + "/" + dead, null, fullPermToken());
+        try {
+            int[] omitted = {folder, prose, privateLeaf, dead, 999999999};
+            for (int id : omitted) {
+                JsonNode data = parse(exchangeInternal(
+                        INTERNAL_CONTENT_URL + "/" + id + "/content", INTERNAL_KEY));
+                // a NULL controller return rides the house void envelope (code 204,
+                // data null - the GlobalResponseAdvice void shape, the batch-3 pool
+                // delete's precedent); the consumer fail-closes on the null data
+                assertEquals("204", data.path("code").asText(),
+                        "the omission answers the house void envelope: " + data);
+                assertTrue(data.path("data").isNull() || data.path("data").isMissingNode(),
+                        "id " + id + " answers NO content (the omission IS the degrade)");
+            }
+        } finally {
+            hardDeleteTemp(folder, prose, privateLeaf);
+            hardDeleteTemp(null, dead, null);
+        }
+    }
+
+    @Test
+    void keylessInternalRepTempsCallIsRefused401() throws Exception {
+        // NO X-Internal-Key header - the guard refuses before the controller body runs
+        ResponseEntity<String> response = exchangeInternal(
+                INTERNAL_TREE_URL + "?modality=US", null);
+        assertEquals(401, response.getStatusCodeValue(),
+                "a keyless internal call must be refused 401: " + response);
+        assertTrue(parse(response).path("code").asText("").startsWith("401"),
+                "the refusal rides the unified 401 envelope");
+        assertFalse(parse(response).path("data").isArray()
+                        && parse(response).path("data").size() > 0,
+                "no rows may ride a refused call");
+    }
+
+    // ===================== fixture + call helpers =====================
+
+    /**
+     * Creates one rep-temp node through the console (type 1 public / 2 private): a
+     * content JSON body makes a structured TEMPLATE row (flag=1), a {@code finding}
+     * prose body makes a prose TEMPLATE row (flag=1, the exclusive pair), and neither
+     * makes a folder (flag=0).
+     */
+    private int createTemp(int type, Integer upId, String name, String contentJson,
+            String finding) throws Exception {
+        boolean structured = contentJson != null;
+        boolean prose = !structured && finding != null;
+        String body = "{\"type\":" + type + ",\"modality\":\"US\",\"flag\":"
+                + (structured || prose ? 1 : 0)
+                + ",\"upId\":" + (upId == null ? "null" : upId)
+                + ",\"name\":\"" + name + "\"";
+        if (structured) {
+            body += ",\"content\":" + contentJson;
+        } else if (prose) {
+            body += ",\"finding\":\"" + finding + "\",\"impression\":\"散文意见\"";
+        }
+        body += "}";
+        ResponseEntity<String> created = exchangeWithToken(HttpMethod.POST, TEMP_URL, body,
+                fullPermToken());
+        JsonNode createdBody = parse(created);
+        assertEquals("200", createdBody.path("code").asText(),
+                "the fixture node must create cleanly: " + created);
+        return createdBody.path("data").asInt(-1);
+    }
+
+    /** Hard-DELETEs the fixture nodes (null arguments skip - no-op-safe). */
+    private void hardDeleteTemp(Integer... ids) {
+        for (Integer id : ids) {
+            if (id != null) {
+                jdbcTemplate.update("DELETE FROM system.rep_temp WHERE id = ?", id);
+            }
+        }
+    }
+
+    /** Finds one node by id across the roots (and their children). */
+    private JsonNode findNode(JsonNode roots, int id) {
+        for (JsonNode root : roots) {
+            if (root.path("id").asInt(-1) == id) {
+                return root;
+            }
+            JsonNode child = findNode(root.path("children"), id);
+            if (child.isObject()) {
+                return child;
+            }
+        }
+        return objectMapper.missingNode();
+    }
+
+    /** A console call behind the minted JWT (fixture seeding / logical delete). */
+    private ResponseEntity<String> exchangeWithToken(HttpMethod method, String url,
+            String json, String token) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        headers.set(AUTH_HEADER, "Bearer " + token);
+        return restTemplate.exchange(url, method, new HttpEntity<>(json, headers),
+                String.class);
+    }
+
+    /** The internal-machine GET: optionally keyed, NEVER JWT'd. */
+    private ResponseEntity<String> exchangeInternal(String url, String internalKey) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (internalKey != null) {
+            headers.set("X-Internal-Key", internalKey);
+        }
+        return restTemplate.exchange(url, HttpMethod.GET, new HttpEntity<>(null, headers),
+                String.class);
+    }
+
+    private JsonNode parse(ResponseEntity<String> response) throws Exception {
+        assertTrue(response.getBody() != null, "every call must carry an envelope body");
+        return objectMapper.readTree(response.getBody());
+    }
+}

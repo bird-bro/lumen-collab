@@ -116,6 +116,18 @@ public abstract class UsIntegrationTestBase {
     @org.springframework.boot.test.mock.mockito.MockBean
     protected org.birdbro.lumen.feign.system.SettingExamItemApi settingExamItemApi;
 
+    /**
+     * The report-template internal seam (us-report-workflow-sev batch 4, task 4.1):
+     * the writing workbench's template tree + apply content read joins the ONE-context
+     * seam family - every suite shares the mock (the same FeignAutoConfiguration
+     * classpath trap as the exam-item seam above). The default stub answers the
+     * HONEST EMPTY tree (the fallback shape - the panel degrades to an empty tree) and
+     * a null content; template tests override per-case in their own
+     * {@code @BeforeEach}.
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SettingRepTempApi settingRepTempApi;
+
     @org.junit.jupiter.api.BeforeEach
     void stubFeignCounterparties() {
         java.util.concurrent.atomic.AtomicInteger seq = STUB_SEQ;
@@ -168,6 +180,16 @@ public abstract class UsIntegrationTestBase {
                         org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
                         java.util.Collections.emptyList()));
+        // the report-template seam defaults (us-report-workflow-sev batch 4): the
+        // HONEST EMPTY tree (the fallback shape) + a null content (the apply read
+        // fail-closes downstream on the omission - never a fabricated skeleton)
+        org.mockito.Mockito.when(settingRepTempApi.listInternalTree(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        java.util.Collections.emptyList()));
+        org.mockito.Mockito.when(settingRepTempApi.getInternalContent(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(null));
     }
 
     /**

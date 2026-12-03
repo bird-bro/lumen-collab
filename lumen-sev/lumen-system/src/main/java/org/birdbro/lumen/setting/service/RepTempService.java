@@ -5,6 +5,8 @@ import java.util.Map;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 
+import org.birdbro.lumen.setting.dto.RepTempInternalContent;
+import org.birdbro.lumen.setting.dto.RepTempInternalNode;
 import org.birdbro.lumen.setting.dto.TempCreateRequest;
 import org.birdbro.lumen.setting.dto.TempPageQuery;
 import org.birdbro.lumen.setting.dto.TempUpdateRequest;
@@ -72,4 +74,33 @@ public interface RepTempService {
 
     /** Logical delete; a private row refuses a non-owner. */
     Boolean delete(Integer id);
+
+    /**
+     * The machine-facing PUBLIC tree for one modality (us-report-workflow-sev batch 4,
+     * task 4.1 - the internal {@code /api/v1/setting/internal/rep-temps/tree} family,
+     * X-Internal-Key guarded): the nested typed nodes the US report surface aggregates
+     * over Feign. The machine read carries NO session identity, so the PRIVATE
+     * owner-bound scope is structurally unreachable - the tree answers the PUBLIC rows
+     * only; a leaf carries the content summary (the section count 节计数), folders and
+     * prose rows answer {@code sectionCount = null}. Unknown modalities answer the
+     * honest EMPTY tree (a display-optional read degrades, never refuses).
+     *
+     * @param modality the dict-1024 modality token (e.g. US - the US station's scope)
+     * @return the nested tree roots (never null)
+     */
+    List<RepTempInternalNode> listInternalTree(String modality);
+
+    /**
+     * The machine-facing content read (us-report-workflow-sev batch 4, task 4.1 - the
+     * internal {@code /api/v1/setting/internal/rep-temps/{id}/content} family): the
+     * skeleton source for one PUBLIC TEMPLATE row (the archived content model verbatim,
+     * the template's own v2 version pin). Missing / deleted / private / folder / prose
+     * rows answer NULL - the omission IS the degrade; the consumer fail-closes on it
+     * (a fabricated empty skeleton merged after user confirmation would destroy the
+     * operator's sections).
+     *
+     * @param id the template node id
+     * @return the content, or null when the row is not a live public structured template
+     */
+    RepTempInternalContent getInternalContent(Integer id);
 }

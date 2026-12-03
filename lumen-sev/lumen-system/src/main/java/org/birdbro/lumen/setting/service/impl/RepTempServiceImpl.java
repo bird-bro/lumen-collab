@@ -15,6 +15,8 @@ import org.birdbro.common.core.pojo.user.UserHeader;
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
 import org.birdbro.common.utils.SecurityUtils;
+import org.birdbro.lumen.setting.dto.RepTempInternalContent;
+import org.birdbro.lumen.setting.dto.RepTempInternalNode;
 import org.birdbro.lumen.setting.dto.TempCreateRequest;
 import org.birdbro.lumen.setting.dto.TempPageQuery;
 import org.birdbro.lumen.setting.dto.TempUpdateRequest;
@@ -190,6 +192,65 @@ public class RepTempServiceImpl implements RepTempService {
         requireScopeFamily(current.getType(), "delete");
         repTempMapper.deleteById(id);
         return Boolean.TRUE;
+    }
+
+    // ===================== machine-facing internal reads (us-report-workflow-sev b4) ====
+
+    @Override
+    public List<RepTempInternalNode> listInternalTree(String modality) {
+        // the machine read carries NO session identity, so the PRIVATE owner-bound
+        // scope is structurally unreachable - the internal tree answers the PUBLIC
+        // rows only (the scopeWrapper's private arm would need a UserHeader). Unknown
+        // modalities answer the honest EMPTY tree (no rows match; a display-optional
+        // read degrades, never refuses).
+        List<RepTemp> rows = repTempMapper.selectList(new LambdaQueryWrapper<RepTemp>()
+                .eq(RepTemp::getModality, modality)
+                .eq(RepTemp::getType, TYPE_PUBLIC)
+                .orderByAsc(RepTemp::getId));
+        Map<Integer, RepTempInternalNode> nodesById = new LinkedHashMap<>();
+        List<RepTempInternalNode> roots = new ArrayList<>();
+        for (RepTemp row : rows) {
+            nodesById.put(row.getId(), RepTempInternalNode.builder()
+                    .id(row.getId())
+                    .name(row.getName())
+                    .flag(row.getFlag())
+                    .upId(row.getUpId())
+                    .sectionCount(row.getContent() == null
+                            || row.getContent().getSections() == null
+                            ? null : row.getContent().getSections().size())
+                    .children(new ArrayList<>())
+                    .build());
+        }
+        for (RepTemp row : rows) {
+            RepTempInternalNode parent = row.getUpId() != null
+                    ? nodesById.get(row.getUpId()) : null;
+            if (parent != null) {
+                parent.getChildren().add(nodesById.get(row.getId()));
+            } else {
+                roots.add(nodesById.get(row.getId()));
+            }
+        }
+        return roots;
+    }
+
+    @Override
+    public RepTempInternalContent getInternalContent(Integer id) {
+        // TEMPLATE-scoped rows only: a missing / deleted (@TableLogic) / private /
+        // folder / prose row answers NULL - the omission IS the degrade (the
+        // exam-item internal list's dead-id semantics; the consumer fail-closes on
+        // it, never fabricating an empty skeleton)
+        RepTemp row = repTempMapper.selectById(id);
+        if (row == null || row.getType() == null || row.getType() != TYPE_PUBLIC
+                || row.getFlag() == null || row.getFlag() != 1
+                || row.getContent() == null) {
+            return null;
+        }
+        return RepTempInternalContent.builder()
+                .id(row.getId())
+                .name(row.getName())
+                .version(row.getContent().getVersion())
+                .sections(row.getContent().getSections())
+                .build();
     }
 
     // ===================== enforcement =====================

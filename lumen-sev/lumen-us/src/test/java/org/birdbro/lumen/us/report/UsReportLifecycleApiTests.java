@@ -537,6 +537,87 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
                 "the refused draft persisted NOTHING (the skeleton has no prose yet)");
     }
 
+    // ------------------- task 4.1 flags 归源 (the template-normal anchor, design D3)
+
+    @Test
+    void draftFlagsComputeFromTheStoredTemplateNormalsNotTheSubmission() throws Exception {
+        // batch-4 task 4.1 (batch2-review Minor#3): the over-range verdicts source the
+        // TEMPLATE normals - the server-held copy (the stored document's normals,
+        // established from the server-served template skeleton at the first post-apply
+        // save) - never the freshly-submitted normals, so a tampered echo cannot
+        // manufacture its own verdicts. The honest flow is byte-identical (the client
+        // echoes the skeleton verbatim), the anchor overrides only on drift.
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter", null,
+                operatorAToken()));
+
+        // first save: the anchor pins (the submitted normals ARE the skeleton's - the
+        // empty enter skeleton carries no sections, so this save re-anchors from the
+        // submitted document). DRAFT_JSON verdicts: AO 34.5 in 19-40 (false), LAD text
+        // normal (false), 肝脏 6 > 5 (true).
+        JsonNode first = parse(exchangeJson(HttpMethod.PUT,
+                REPORTS_URL + "/" + orderId + "/draft", DRAFT_JSON, operatorAToken()));
+        assertEquals("200", first.path("code").asText(), "the anchor draft saves: " + first);
+        JsonNode firstFlags = first.path("data").path("overRangeFlags");
+        assertEquals(3, firstFlags.size(), "one positional verdict per measure");
+        assertFalse(firstFlags.path(0).path("overRange").asBoolean(false),
+                "the in-range measure does not flag");
+        assertTrue(firstFlags.path(2).path("overRange").asBoolean(false),
+                "the exceeded single-sided measure flags");
+
+        // second save: the SAME values, but the FIRST measure's normal tampered tighter
+        // (min raised to 35 - 34.5 falls BELOW it, so the tampered submission would
+        // flag) - the verdict must STILL ride the stored anchor (34.5 in 19-40 = false),
+        // never the tampered submission
+        String tamperedJson = DRAFT_JSON.replace(
+                "\"normal\":{\"kind\":\"range\",\"min\":19,\"max\":40}",
+                "\"normal\":{\"kind\":\"range\",\"min\":35,\"max\":40}");
+        JsonNode second = parse(exchangeJson(HttpMethod.PUT,
+                REPORTS_URL + "/" + orderId + "/draft", tamperedJson, operatorAToken()));
+        assertEquals("200", second.path("code").asText(),
+                "the tampered draft still saves (flags never block): " + second);
+        JsonNode secondFlags = second.path("data").path("overRangeFlags");
+        assertFalse(secondFlags.path(0).path("overRange").asBoolean(false),
+                "the verdict rides the STORED template normal (19-40 keeps 34.5 in "
+                        + "range), not the tampered submission's");
+        assertTrue(secondFlags.path(2).path("overRange").asBoolean(false),
+                "the untouched third measure's verdict is unchanged");
+    }
+
+    @Test
+    void draftReanchorsWhenTheStructureChanges() throws Exception {
+        // a re-applied template rebuilds the section area (ruling #9) - the structure
+        // drift means the stored anchor no longer matches, so the verdicts re-anchor
+        // from the newly-merged skeleton's normals (the client-driven apply's own face)
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter", null,
+                operatorAToken()));
+        parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
+                DRAFT_JSON, operatorAToken()));
+
+        String reappliedJson = "{"
+                + "\"version\":1,"
+                + "\"sections\":[{\"name\":\"新节\",\"measures\":["
+                + "{\"code\":\"X\",\"label\":\"新测值\",\"unit\":\"mm\","
+                + "\"normal\":{\"kind\":\"range\",\"min\":35,\"max\":40},\"value\":\"34.5\"}"
+                + "]}],"
+                + "\"findingsText\":\"USRPT 重套模板所见\"}";
+        JsonNode response = parse(exchangeJson(HttpMethod.PUT,
+                REPORTS_URL + "/" + orderId + "/draft", reappliedJson, operatorAToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the re-applied draft saves: " + response);
+        JsonNode flags = response.path("data").path("overRangeFlags");
+        assertEquals(1, flags.size(), "one verdict per measure of the NEW structure");
+        assertTrue(flags.path(0).path("overRange").asBoolean(false),
+                "the re-anchored verdict rides the NEW skeleton's normal (min 35 puts "
+                        + "34.5 below it - flagged)");
+        String stored = jdbcTemplate.queryForObject(
+                "SELECT content->'sections'->0->>'name' FROM us_report WHERE order_id = ?",
+                String.class, orderId);
+        assertEquals("新节", stored, "the re-applied structure persists verbatim "
+                + "(no server-side section mutation, ruling #9)");
+    }
+
     // ------------------------------------------- 2.4 submit (提交即签, one transaction)
 
     @Test

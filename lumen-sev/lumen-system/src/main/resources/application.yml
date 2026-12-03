@@ -88,6 +88,13 @@ security:
     # interceptor (the internal-users family precedent; the console exam-item
     # endpoints stay JWT + setting:* gated).
     - /api/v1/setting/internal/exam-items/list
+    # The INTERNAL report-template reads (us-report-workflow-sev batch 4): the US
+    # report surface's template tree + apply content aggregation - exempt from
+    # user-token auth, guarded by the X-Internal-Key interceptor (the exam-item
+    # family precedent; the console rep-temp endpoints stay JWT + setting:temp:*
+    # gated).
+    - /api/v1/setting/internal/rep-temps/tree
+    - /api/v1/setting/internal/rep-temps/*/content
     # The SM2 public-key distribution for password transport encryption (coordinate D3):
     # the login page must fetch the key BEFORE it can produce a login body, so the key
     # endpoint is anonymous like /login itself.
