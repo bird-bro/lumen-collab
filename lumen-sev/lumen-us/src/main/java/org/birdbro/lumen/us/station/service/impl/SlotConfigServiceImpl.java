@@ -9,8 +9,8 @@ import cn.hutool.core.util.StrUtil;
 
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
-import org.birdbro.lumen.core.entity.ExamSlotConfig;
-import org.birdbro.lumen.core.mapper.ExamSlotConfigMapper;
+import org.birdbro.lumen.core.exam.entity.ExamSlotConfig;
+import org.birdbro.lumen.core.exam.mapper.ExamSlotConfigMapper;
 import org.birdbro.lumen.us.station.dto.SlotConfigRequest;
 import org.birdbro.lumen.us.station.dto.SlotConfigView;
 import org.birdbro.lumen.us.station.service.SlotConfigService;

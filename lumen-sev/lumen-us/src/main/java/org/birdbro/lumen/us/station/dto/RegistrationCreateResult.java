@@ -10,8 +10,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import org.birdbro.lumen.core.entity.ExamOrderStatus;
-import org.birdbro.lumen.core.entity.ExamRegistrationType;
+import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
+import org.birdbro.lumen.core.exam.entity.ExamRegistrationType;
 
 /**
  * The create-order result (us-station-registration-sev task 3.2, design D6): the

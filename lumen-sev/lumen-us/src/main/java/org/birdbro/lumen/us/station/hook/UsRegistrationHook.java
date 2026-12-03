@@ -1,7 +1,7 @@
 package org.birdbro.lumen.us.station.hook;
 
-import org.birdbro.lumen.core.hooks.RegistrationContext;
-import org.birdbro.lumen.core.hooks.RegistrationHook;
+import org.birdbro.lumen.core.exam.hooks.RegistrationContext;
+import org.birdbro.lumen.core.exam.hooks.RegistrationHook;
 import org.birdbro.lumen.us.station.entity.UsRegistrationExt;
 import org.birdbro.lumen.us.station.mapper.UsRegistrationExtMapper;
 import org.springframework.stereotype.Component;

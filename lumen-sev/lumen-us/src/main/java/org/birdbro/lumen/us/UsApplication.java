@@ -17,7 +17,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * {@code @MapperScan(basePackages = "org.birdbro.**.mapper")}): the copied framework
  * log services ({@code LogInfoServiceImpl} etc.) autowire their MyBatis-Plus mappers,
  * which no component scan can satisfy. The wildcard ALSO covers the kernel mappers
- * ({@code org.birdbro.lumen.core.mapper}) for the day lumen-core lands on this
+ * ({@code org.birdbro.lumen.core.exam.mapper}) for the day lumen-core lands on this
  * classpath (task 3.x) - they resolve against the {@code us} schema then.</p>
  *
  * <p>Single-domain service (naming.md): the app class lives at the SERVICE root package

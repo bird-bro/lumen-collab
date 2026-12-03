@@ -22,8 +22,8 @@ import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
 import org.birdbro.common.utils.FileUtils;
 
-import org.birdbro.lumen.core.entity.ExamOrder;
-import org.birdbro.lumen.core.mapper.ExamOrderMapper;
+import org.birdbro.lumen.core.exam.entity.ExamOrder;
+import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
 import org.birdbro.lumen.core.report.entity.CaptureFile;
 import org.birdbro.lumen.core.report.entity.ReportImage;
 import org.birdbro.lumen.core.report.mapper.CaptureFileMapper;

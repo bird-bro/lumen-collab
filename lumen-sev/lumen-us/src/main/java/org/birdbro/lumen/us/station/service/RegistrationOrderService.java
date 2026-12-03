@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 
 import org.birdbro.lumen.feign.patient.PatientLookupResult;
 import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterRequest;
-import org.birdbro.lumen.core.entity.ExamOrderStatus;
+import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
 import org.birdbro.lumen.us.station.dto.RegistrationAmendRequest;
 import org.birdbro.lumen.us.station.dto.RegistrationCreateRequest;
 import org.birdbro.lumen.us.station.dto.RegistrationCreateResult;

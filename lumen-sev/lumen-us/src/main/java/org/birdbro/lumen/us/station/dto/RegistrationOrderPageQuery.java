@@ -39,7 +39,7 @@ import org.birdbro.framework.config.PageSizeConfig;
 public class RegistrationOrderPageQuery extends PageSizeConfig {
 
     @ApiModelProperty("状态多选（逗号分隔，IN 语义；空=全部。BOOKED/REGISTERED/IN_PROGRESS/COMPLETED/BOOKING_CANCELLED/CANCELLED）")
-    private List<org.birdbro.lumen.core.entity.ExamOrderStatus> status;
+    private List<org.birdbro.lumen.core.exam.entity.ExamOrderStatus> status;
 
     @ApiModelProperty("检查号包含过滤（LIKE contains）")
     private String accessionNo;

@@ -33,24 +33,24 @@ import org.birdbro.lumen.feign.system.RoomDetailDto;
 import org.birdbro.lumen.feign.system.RoomSummaryDto;
 import org.birdbro.lumen.feign.system.SystemRoomApi;
 import org.birdbro.lumen.us.station.config.UsStationProperties;
-import org.birdbro.lumen.core.entity.ExamExecution;
-import org.birdbro.lumen.core.entity.ExamOrder;
-import org.birdbro.lumen.core.entity.ExamOrderStatus;
-import org.birdbro.lumen.core.entity.ExamRegistrationType;
-import org.birdbro.lumen.core.entity.ExamReport;
-import org.birdbro.lumen.core.entity.ExamSlotConfig;
-import org.birdbro.lumen.core.entity.PatientSnapshot;
-import org.birdbro.lumen.core.entity.SlotWindow;
-import org.birdbro.lumen.core.entity.SlotWindowBounds;
-import org.birdbro.lumen.core.mapper.ExamOrderMapper;
-import org.birdbro.lumen.core.mapper.ExamSlotConfigMapper;
+import org.birdbro.lumen.core.exam.entity.ExamExecution;
+import org.birdbro.lumen.core.exam.entity.ExamOrder;
+import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
+import org.birdbro.lumen.core.exam.entity.ExamRegistrationType;
+import org.birdbro.lumen.core.exam.entity.ExamReport;
+import org.birdbro.lumen.core.exam.entity.ExamSlotConfig;
+import org.birdbro.lumen.core.exam.entity.PatientSnapshot;
+import org.birdbro.lumen.core.exam.entity.SlotWindow;
+import org.birdbro.lumen.core.exam.entity.SlotWindowBounds;
+import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
+import org.birdbro.lumen.core.exam.mapper.ExamSlotConfigMapper;
 import org.birdbro.lumen.core.patient.PatientIdentity;
 import org.birdbro.lumen.core.patient.PatientRegistrationRequest;
-import org.birdbro.lumen.core.service.ExamOrderAmendmentService;
-import org.birdbro.lumen.core.service.ExamOrderRegistrationService;
-import org.birdbro.lumen.core.service.ExamOrderStateMachineService;
-import org.birdbro.lumen.core.service.ExamSlotCapacityService;
-import org.birdbro.lumen.core.service.support.PreRegistrationPolicy;
+import org.birdbro.lumen.core.exam.service.ExamOrderAmendmentService;
+import org.birdbro.lumen.core.exam.service.ExamOrderRegistrationService;
+import org.birdbro.lumen.core.exam.service.ExamOrderStateMachineService;
+import org.birdbro.lumen.core.exam.service.ExamSlotCapacityService;
+import org.birdbro.lumen.core.exam.service.support.PreRegistrationPolicy;
 import org.birdbro.lumen.us.station.adapter.PatientRegistryPortAdapter;
 import org.birdbro.lumen.us.station.dto.RegistrationAmendRequest;
 import org.birdbro.lumen.us.station.dto.RegistrationCreateRequest;
@@ -546,7 +546,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 .filter(java.util.Objects::nonNull)
                 .flatMap(java.util.List::stream)
                 .filter(java.util.Objects::nonNull)
-                .map(org.birdbro.lumen.core.entity.ExamItemRef::getItemId)
+                .map(org.birdbro.lumen.core.exam.entity.ExamItemRef::getItemId)
                 .filter(java.util.Objects::nonNull)
                 .distinct()
                 .collect(Collectors.toList());
@@ -570,7 +570,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
             java.util.LinkedHashSet<String> modalities = new java.util.LinkedHashSet<>();
             java.util.LinkedHashSet<String> bodies = new java.util.LinkedHashSet<>();
             if (CollUtil.isNotEmpty(view.getExamItems())) {
-                for (org.birdbro.lumen.core.entity.ExamItemRef ref : view.getExamItems()) {
+                for (org.birdbro.lumen.core.exam.entity.ExamItemRef ref : view.getExamItems()) {
                     if (ref == null || ref.getItemId() == null) {
                         continue;
                     }
@@ -1063,8 +1063,8 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
      * blank/absent yields {@code null} and the kernel config lookup refuses
      * fail-closed (该检查类型未开通预登记).
      */
-    private String firstExamItemModality(List<org.birdbro.lumen.core.entity.ExamItemRef> examItems) {
-        org.birdbro.lumen.core.entity.ExamItemRef first = CollUtil.getFirst(examItems);
+    private String firstExamItemModality(List<org.birdbro.lumen.core.exam.entity.ExamItemRef> examItems) {
+        org.birdbro.lumen.core.exam.entity.ExamItemRef first = CollUtil.getFirst(examItems);
         return first == null ? null : StrUtil.trimToNull(first.getModality());
     }
 }

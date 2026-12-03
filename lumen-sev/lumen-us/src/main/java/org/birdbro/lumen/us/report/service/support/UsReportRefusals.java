@@ -5,7 +5,7 @@ import cn.hutool.core.date.DateUtil;
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
 
-import org.birdbro.lumen.core.entity.ExamOrderStatus;
+import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
 import org.birdbro.lumen.core.report.entity.ReportInstance;
 
 /**

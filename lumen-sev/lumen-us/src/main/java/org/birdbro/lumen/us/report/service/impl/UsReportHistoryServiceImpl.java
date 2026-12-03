@@ -19,15 +19,15 @@ import org.birdbro.common.core.R;
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
 
-import org.birdbro.lumen.core.entity.ExamOrder;
-import org.birdbro.lumen.core.entity.ExamOrderStatus;
-import org.birdbro.lumen.core.entity.ExamItemRef;
-import org.birdbro.lumen.core.entity.PatientSnapshot;
+import org.birdbro.lumen.core.exam.entity.ExamOrder;
+import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
+import org.birdbro.lumen.core.exam.entity.ExamItemRef;
+import org.birdbro.lumen.core.exam.entity.PatientSnapshot;
 import org.birdbro.lumen.core.report.entity.ReportImage;
 import org.birdbro.lumen.core.report.entity.ReportInstance;
 import org.birdbro.lumen.core.report.mapper.ReportImageMapper;
 import org.birdbro.lumen.core.report.mapper.ReportInstanceMapper;
-import org.birdbro.lumen.core.mapper.ExamOrderMapper;
+import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
 
 import org.birdbro.lumen.feign.system.SystemUserApi;
 import org.birdbro.lumen.feign.system.UserInternalSummary;

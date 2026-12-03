@@ -18,7 +18,7 @@ import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
 import org.birdbro.common.utils.SecurityUtils;
 
-import org.birdbro.lumen.core.entity.ExamOrderStatus;
+import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
 import org.birdbro.lumen.core.report.entity.CaptureFile;
 import org.birdbro.lumen.core.report.entity.ReportImage;
 import org.birdbro.lumen.core.report.entity.ReportInstance;

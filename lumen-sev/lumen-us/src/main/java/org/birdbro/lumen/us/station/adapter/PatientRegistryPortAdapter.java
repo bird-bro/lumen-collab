@@ -10,7 +10,7 @@ import org.birdbro.lumen.feign.patient.PatientIdentityResponse;
 import org.birdbro.lumen.feign.patient.PatientLookupResult;
 import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterRequest;
 import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterResult;
-import org.birdbro.lumen.core.entity.PatientSnapshot;
+import org.birdbro.lumen.core.exam.entity.PatientSnapshot;
 import org.birdbro.lumen.core.patient.PatientIdentity;
 import org.birdbro.lumen.core.patient.PatientRegistrationRequest;
 import org.birdbro.lumen.core.patient.PatientRegistryPort;

@@ -26,8 +26,8 @@ import org.birdbro.lumen.feign.patient.PatientApi;
 import org.birdbro.lumen.feign.patient.PatientIdentityResponse;
 import org.birdbro.lumen.feign.patient.PatientOutboxEntry;
 import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterResult;
-import org.birdbro.lumen.core.service.ExamOrderAggregateService;
-import org.birdbro.lumen.core.mapper.ExamOrderMapper;
+import org.birdbro.lumen.core.exam.service.ExamOrderAggregateService;
+import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
 import org.birdbro.lumen.us.station.poller.PatientSnapshotPoller;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;

@@ -14,11 +14,11 @@ import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
 import org.birdbro.common.utils.SecurityUtils;
 
-import org.birdbro.lumen.core.entity.ExamOrder;
-import org.birdbro.lumen.core.entity.ExamOrderStatus;
-import org.birdbro.lumen.core.entity.ExamExecution;
-import org.birdbro.lumen.core.mapper.ExamExecutionMapper;
-import org.birdbro.lumen.core.mapper.ExamOrderMapper;
+import org.birdbro.lumen.core.exam.entity.ExamOrder;
+import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
+import org.birdbro.lumen.core.exam.entity.ExamExecution;
+import org.birdbro.lumen.core.exam.mapper.ExamExecutionMapper;
+import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
 import org.birdbro.lumen.core.report.entity.ReportContent;
 import org.birdbro.lumen.core.report.entity.ReportInstance;
 import org.birdbro.lumen.core.report.entity.ReportMeasure;
@@ -27,7 +27,7 @@ import org.birdbro.lumen.core.report.mapper.CaptureFileMapper;
 import org.birdbro.lumen.core.report.mapper.ReportImageMapper;
 import org.birdbro.lumen.core.report.mapper.ReportInstanceMapper;
 import org.birdbro.lumen.core.report.service.ReportContentValidator;
-import org.birdbro.lumen.core.service.ExamOrderStateMachineService;
+import org.birdbro.lumen.core.exam.service.ExamOrderStateMachineService;
 
 import org.birdbro.lumen.us.report.dto.ReportDraftResult;
 import org.birdbro.lumen.us.report.dto.ReportInstanceView;

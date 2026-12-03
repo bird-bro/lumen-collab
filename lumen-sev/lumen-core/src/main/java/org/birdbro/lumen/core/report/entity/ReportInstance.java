@@ -15,7 +15,7 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 
 import org.birdbro.common.core.base.EntityBase;
-import org.birdbro.lumen.core.mapper.KernelJsonbTypeHandler;
+import org.birdbro.lumen.core.exam.mapper.KernelJsonbTypeHandler;
 
 /**
  * The per-order report instance (specs/exam-report "Report Instance Lifecycle";

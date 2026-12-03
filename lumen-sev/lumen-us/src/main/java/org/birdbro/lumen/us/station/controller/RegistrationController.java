@@ -7,7 +7,7 @@ import io.swagger.annotations.ApiOperation;
 
 import org.birdbro.lumen.feign.patient.PatientLookupResult;
 import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterRequest;
-import org.birdbro.lumen.core.entity.ExamOrderStatus;
+import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
 import org.birdbro.lumen.us.station.dto.RegistrationAmendRequest;
 import org.birdbro.lumen.us.station.dto.RegistrationCancelRequest;
 import org.birdbro.lumen.us.station.dto.RegistrationCreateRequest;

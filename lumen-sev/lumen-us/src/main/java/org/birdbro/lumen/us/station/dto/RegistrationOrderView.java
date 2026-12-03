@@ -9,10 +9,10 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import org.birdbro.lumen.core.entity.ExamItemRef;
-import org.birdbro.lumen.core.entity.ExamOrderStatus;
-import org.birdbro.lumen.core.entity.ExamRegistrationType;
-import org.birdbro.lumen.core.entity.PatientSnapshot;
+import org.birdbro.lumen.core.exam.entity.ExamItemRef;
+import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
+import org.birdbro.lumen.core.exam.entity.ExamRegistrationType;
+import org.birdbro.lumen.core.exam.entity.PatientSnapshot;
 
 /**
  * The order-list view row (us-station-registration-sev task 3.2, design D6/D7; specs/us-station

@@ -8,7 +8,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.annotations.ApiModelProperty;
 import lombok.Data;
 
-import org.birdbro.lumen.core.entity.ExamItemRef;
+import org.birdbro.lumen.core.exam.entity.ExamItemRef;
 import org.birdbro.lumen.us.station.entity.UsRegistrationExt;
 
 /**

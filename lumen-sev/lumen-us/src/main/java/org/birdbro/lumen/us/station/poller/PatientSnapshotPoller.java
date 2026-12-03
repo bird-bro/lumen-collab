@@ -19,11 +19,11 @@ import org.birdbro.common.core.R;
 import org.birdbro.common.exception.BusinessException;
 import org.birdbro.lumen.feign.patient.PatientApi;
 import org.birdbro.lumen.feign.patient.PatientOutboxEntry;
-import org.birdbro.lumen.core.entity.ExamOrder;
-import org.birdbro.lumen.core.entity.ExamOrderStatus;
-import org.birdbro.lumen.core.entity.PatientSnapshot;
-import org.birdbro.lumen.core.mapper.ExamOrderMapper;
-import org.birdbro.lumen.core.service.ExamOrderAggregateService;
+import org.birdbro.lumen.core.exam.entity.ExamOrder;
+import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
+import org.birdbro.lumen.core.exam.entity.PatientSnapshot;
+import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
+import org.birdbro.lumen.core.exam.service.ExamOrderAggregateService;
 
 /**
  * The patient-snapshot poller (us-station-registration-sev task 4.1, design D5; specs/

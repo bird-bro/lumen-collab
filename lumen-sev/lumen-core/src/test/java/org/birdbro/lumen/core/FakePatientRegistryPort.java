@@ -2,7 +2,7 @@ package org.birdbro.lumen.core;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.birdbro.lumen.core.entity.PatientSnapshot;
+import org.birdbro.lumen.core.exam.entity.PatientSnapshot;
 import org.birdbro.lumen.core.patient.PatientIdentity;
 import org.birdbro.lumen.core.patient.PatientRegistrationRequest;
 import org.birdbro.lumen.core.patient.PatientRegistryPort;

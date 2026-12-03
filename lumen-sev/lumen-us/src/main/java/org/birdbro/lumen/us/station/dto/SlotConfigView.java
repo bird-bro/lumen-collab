@@ -8,7 +8,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import org.birdbro.lumen.core.entity.SlotWindow;
+import org.birdbro.lumen.core.exam.entity.SlotWindow;
 
 /**
  * The slot-config list/create/update row (us-registration-redesign-api tasks 4.1-4.3):
