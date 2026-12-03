@@ -252,8 +252,8 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     // cell's own
     const modalityTag = row.querySelector('td[data-col="examType"] [data-modality-tag]') as HTMLElement | null
     expect(modalityTag).not.toBeNull()
-    expect(modalityTag!.style.fontWeight).toBe('500')
-    expect(modalityTag!.style.fontSize).toBe('16px')
+    expect(modalityTag!.style.fontWeight).toBe('600')
+    expect(modalityTag!.style.fontSize).toBe('20px')
     // the app theme's primary (the suite renders the ConfigProvider themeConfig —
     // themeTokens IS the page's token source); the inline style serializes hex to
     // the browser's rgb() form, so the expectation converts
