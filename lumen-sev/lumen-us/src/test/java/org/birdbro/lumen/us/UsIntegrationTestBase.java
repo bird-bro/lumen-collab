@@ -94,6 +94,19 @@ public abstract class UsIntegrationTestBase {
     @org.springframework.boot.test.mock.mockito.MockBean
     protected org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
 
+    /**
+     * The setting exam-item catalog seam (us-order-type-body-projection): the order
+     * page's 检查类型/检查部位 read joins the ONE-context seam family - every suite
+     * shares the mock. WITHOUT it the real Feign factory bean (an explicit
+     * {@code @EnableFeignClients} client, empty direct-URL default in tests) would
+     * route load-balanced at bean creation and fail EVERY suite's context (no
+     * loadbalancer on the classpath). The default stub answers the HONEST EMPTY
+     * catalog (the fallback shape - the page read degrades to null projections);
+     * catalog-join tests override per-case in their own {@code @BeforeEach}.
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SettingExamItemApi settingExamItemApi;
+
     @org.junit.jupiter.api.BeforeEach
     void stubFeignCounterparties() {
         java.util.concurrent.atomic.AtomicInteger seq = STUB_SEQ;
@@ -135,6 +148,14 @@ public abstract class UsIntegrationTestBase {
                                 .oid(885000).did(307).name("307 诊室").enable(1)
                                 .build()));
         org.mockito.Mockito.when(systemRoomApi.listInternal(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        java.util.Collections.emptyList()));
+        // the setting exam-item catalog defaults (us-order-type-body-projection): an
+        // HONEST EMPTY answer (the fallback shape) - the page's read-time 检查类型/
+        // 检查部位 join degrades to null projections (the UI renders '—'), never a
+        // fabricated column
+        org.mockito.Mockito.when(settingExamItemApi.listInternalByIds(
                         org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
                         java.util.Collections.emptyList()));

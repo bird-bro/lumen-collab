@@ -83,6 +83,16 @@ public class RegistrationOrderView {
     @ApiModelProperty("检查医生（登记人姓名，create_by 经系统内部用户目录批量解析；不可解析为 null，前端渲染 —）")
     private String registrarName;
 
+    // ---- the exam-catalog pair (us-order-type-body-projection: the item ids are the
+    // truth stored on the order, the 检查类型/检查部位 display projections join the
+    // setting catalog at read time; unresolvable ids yield null) ----
+
+    @ApiModelProperty("检查类型（exam_items 项目 id 经设置内部检查项目目录批量解析；不可解析为 null，前端渲染 —）")
+    private String examType;
+
+    @ApiModelProperty("检查部位（exam_items 项目 id 经设置内部检查项目目录批量解析；不可解析为 null，前端渲染 —）")
+    private String examBody;
+
     // ---- the 1:1 US extension ----
 
     @ApiModelProperty("妊娠状态（US 扩展，无行时为 null）")

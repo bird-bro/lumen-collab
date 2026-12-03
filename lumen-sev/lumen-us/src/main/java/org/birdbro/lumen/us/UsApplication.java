@@ -56,7 +56,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableFeignClients(clients = {
         org.birdbro.lumen.feign.patient.PatientApi.class,
         org.birdbro.lumen.feign.number.NumberApi.class,
-        org.birdbro.lumen.feign.system.SystemRoomApi.class})
+        org.birdbro.lumen.feign.system.SystemRoomApi.class,
+        org.birdbro.lumen.feign.system.SettingExamItemApi.class})
 public class UsApplication {
 
     public static void main(String[] args) {

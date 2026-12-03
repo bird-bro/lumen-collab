@@ -163,6 +163,15 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     @Autowired
     private org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
 
+    /**
+     * The setting exam-item catalog internal client (us-order-type-body-projection): the
+     * 检查类型/检查部位 columns' data source. Additive DI (the house never-modify rule): the
+     * create-path constructor stays byte-identical, so this dependency rides an
+     * {@code @Autowired} field (the documented {@code LogController} precedent).
+     */
+    @Autowired
+    private org.birdbro.lumen.feign.system.SettingExamItemApi settingExamItemApi;
+
     @Override
     public PatientLookupResult resolveLookup(PatientResolveOrRegisterRequest query) {
         return patientRegistryPortAdapter.lookup(query);
@@ -445,8 +454,8 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                         .stream()
                         .collect(Collectors.toMap(UsRegistrationExt::getOrderId,
                                 Function.identity()));
-        return applyRegistrarNames(applyRoomNames(
-                orders.convert(order -> toView(order, extByOrderId.get(order.getId())))));
+        return applyExamCatalogJoin(applyRegistrarNames(applyRoomNames(
+                orders.convert(order -> toView(order, extByOrderId.get(order.getId()))))));
     }
 
     /**
@@ -513,6 +522,76 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         views.getRecords().forEach((view) -> {
             if (view.getCreateBy() != null) {
                 view.setRegistrarName(nameByUid.get(view.getCreateBy()));
+            }
+        });
+        return views;
+    }
+
+    /**
+     * The read-time exam-catalog join (us-order-type-body-projection tasks 3.1-3.3,
+     * design D5): the 检查类型/检查部位 display projections resolve the order rows'
+     * {@code examItems} item ids through the setting exam-item catalog — ONE batched
+     * call resolves the whole page's DISTINCT itemId set (the registrar-name join
+     * precedent; never one call per row). Per row the resolved modality tokens and the
+     * non-null body names aggregate DISTINCT in the row's input order joined 「、」
+     * (LinkedHashSet); a page with no item refs returns untouched (no call), and every
+     * degraded band (a dangling/deleted itemId, the fallback's honest empty list, a
+     * null envelope) leaves both fields null — the UI renders '—' and never guesses;
+     * the page NEVER fails on an unresolvable item id. A null/blank token or body name
+     * never joins (a null inside the join would render the literal 'null').
+     */
+    private IPage<RegistrationOrderView> applyExamCatalogJoin(IPage<RegistrationOrderView> views) {
+        List<Integer> itemIds = views.getRecords().stream()
+                .map(RegistrationOrderView::getExamItems)
+                .filter(java.util.Objects::nonNull)
+                .flatMap(java.util.List::stream)
+                .filter(java.util.Objects::nonNull)
+                .map(org.birdbro.lumen.core.entity.ExamItemRef::getItemId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (CollUtil.isEmpty(itemIds)) {
+            return views;
+        }
+        org.birdbro.common.core.R<List<org.birdbro.lumen.feign.system.ExamItemInternalSummary>>
+                answer = settingExamItemApi.listInternalByIds(itemIds);
+        if (answer == null || CollUtil.isEmpty(answer.getData())) {
+            return views;
+        }
+        Map<Integer, org.birdbro.lumen.feign.system.ExamItemInternalSummary> summaryByItemId =
+                answer.getData().stream()
+                        .filter(java.util.Objects::nonNull)
+                        .filter(summary -> summary.getId() != null)
+                        .collect(Collectors.toMap(
+                                org.birdbro.lumen.feign.system.ExamItemInternalSummary::getId,
+                                Function.identity(),
+                                (first, second) -> first));
+        views.getRecords().forEach((view) -> {
+            java.util.LinkedHashSet<String> modalities = new java.util.LinkedHashSet<>();
+            java.util.LinkedHashSet<String> bodies = new java.util.LinkedHashSet<>();
+            if (CollUtil.isNotEmpty(view.getExamItems())) {
+                for (org.birdbro.lumen.core.entity.ExamItemRef ref : view.getExamItems()) {
+                    if (ref == null || ref.getItemId() == null) {
+                        continue;
+                    }
+                    org.birdbro.lumen.feign.system.ExamItemInternalSummary summary =
+                            summaryByItemId.get(ref.getItemId());
+                    if (summary == null) {
+                        continue;
+                    }
+                    if (StrUtil.isNotBlank(summary.getModality())) {
+                        modalities.add(summary.getModality());
+                    }
+                    if (StrUtil.isNotBlank(summary.getBodyName())) {
+                        bodies.add(summary.getBodyName());
+                    }
+                }
+            }
+            if (CollUtil.isNotEmpty(modalities)) {
+                view.setExamType(String.join("、", modalities));
+            }
+            if (CollUtil.isNotEmpty(bodies)) {
+                view.setExamBody(String.join("、", bodies));
             }
         });
         return views;
