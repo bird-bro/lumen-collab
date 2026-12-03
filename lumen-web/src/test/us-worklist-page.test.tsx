@@ -9,7 +9,13 @@ import * as searchFiltersApi from '@/api/search-filters'
 import * as dictsApi from '@/api/dicts'
 import { useNavigate } from 'react-router-dom'
 import { invalidateDictItemsCache } from '@/utils/dict-items'
-import { themeConfig } from '@/theme'
+import { themeConfig, themeTokens } from '@/theme'
+
+/** hex token → the browser's rgb() serialization (inline-style comparisons). */
+const rgbOf = (hex: string): string => {
+  const n = parseInt(hex.slice(1), 16)
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`
+}
 
 /**
  * US 诊断页 (us-worklist-web tasks 3.1-3.2; spec delta `web-us-station` §
@@ -241,8 +247,28 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     // the tokens)
     expect(row.querySelector('td[data-col="examType"]')!.textContent).toBe('US')
     expect((row.querySelector('td[data-col="examType"]') as HTMLElement).style.textAlign).toBe('center')
-    expect(row.querySelector('td[data-col="examBody"]')!.textContent).toBe('肝胆')
-    expect((row.querySelector('td[data-col="examBody"]') as HTMLElement).style.textAlign).not.toBe('center')
+    // the RCP .modality-tag mirror (user ruling 2026-12-03): the token renders as
+    // the tagged span — primary hue at 30% alpha + weight 600, the size stays the
+    // cell's own
+    const modalityTag = row.querySelector('td[data-col="examType"] [data-modality-tag]') as HTMLElement | null
+    expect(modalityTag).not.toBeNull()
+    expect(modalityTag!.style.fontWeight).toBe('600')
+    // the app theme's primary (the suite renders the ConfigProvider themeConfig —
+    // themeTokens IS the page's token source); the inline style serializes hex to
+    // the browser's rgb() form, so the expectation converts
+    expect(modalityTag!.style.color).toBe(rgbOf(themeTokens.colorPrimary as string))
+    expect(modalityTag!.style.opacity).toBe('0.3')
+    // 检查部位 rides the items grammar (user ruling 2026-12-03: 和检查项目一样) —
+    // the column-width cap + the AntD hover Tooltip carrying the full text
+    const bodyCell = row.querySelector('td[data-col="examBody"]')!
+    expect(bodyCell.textContent).toBe('肝胆')
+    expect((bodyCell as HTMLElement).style.textAlign).not.toBe('center')
+    const bodySpan = bodyCell.querySelector('span[style]') as HTMLElement | null
+    expect(bodySpan!.style.maxWidth).toBe('142px')
+    expect(bodySpan!.style.textOverflow).toBe('ellipsis')
+    // the wrapped Tooltip carries the full value for the hover reveal
+    expect(bodyCell.querySelector('.ant-tooltip') === null).toBe(true) // closed by default
+    expect(screen.getAllByText('肝胆').length).toBeGreaterThan(0)
     // the second row renders (its null room/doctor slots render BLANK — the
     // no-em-dash-filler grammar; 临床诊断 keeps its em dash — the full 18-column
     // set renders like the registration wide list, the 2026-12-02 final ruling)

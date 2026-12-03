@@ -3680,7 +3680,7 @@ describe('wide horizontal scroll + pinned ops + EIS columns (us-registration-wid
     patient: 220,
     // the 2026-12-02 user ask (检查项目列宽要大一点): 220 → 280 — the item lists
     // read wider; the hover tooltip carries the pathological overflow
-    items: 280,
+    items: 200,
     examRoom: 130,
     status: 110,
     accessionNo: 160,
@@ -3692,7 +3692,7 @@ describe('wide horizontal scroll + pinned ops + EIS columns (us-registration-wid
     // us-worklist-ops-columns (AD-7/AD-8): the type/body pair + the merged
     // apply column (the doctor+dept pair folds into ONE 160)
     examType: 100,
-    examBody: 120,
+    examBody: 160,
     applyDocDept: 160,
     applyTime: 200,
     examTime: 175,
@@ -3866,13 +3866,13 @@ describe('wide horizontal scroll + pinned ops + EIS columns (us-registration-wid
     ).toBe(true)
   })
 
-  it('the 检查医生 join reads the row name and the report pair rides blank placeholders', async () => {
+  it('the 检查医生 column rides BLANK (user ruling 2026-12-03: 检查医生 ≠ 登记操作人) and the report pair rides blank placeholders', async () => {
     await openWide()
     const cellOf = (tr: HTMLElement, key: string) => tr.querySelector(`td[data-col="${key}"]`) as HTMLElement
-    // the LIVE wire field (us-order-registrar-column): the joined display name
+    // the registrarName wire field stays on the wire but the UI stops consuming
+    // it — the exam-performer domain lands the real source; BLANK until then
     const named = screen.getByText('张三').closest('tr') as HTMLElement
-    expect(cellOf(named, 'registrar').textContent).toBe('陈医生')
-    // an unresolvable registrar renders blank (2026-12-02 user ask: no dash filler)
+    expect(cellOf(named, 'registrar').textContent).toBe('')
     const unnamed = screen.getByText('李四').closest('tr') as HTMLElement
     expect(cellOf(unnamed, 'registrar').textContent).toBe('')
     // the report pair: CONSTANT placeholders — no wire field until the report
@@ -3883,7 +3883,7 @@ describe('wide horizontal scroll + pinned ops + EIS columns (us-registration-wid
     }
   })
 
-  it('the 检查项目 value narrows: the cell caps at 262 with the ellipsis + the all-items hover tooltip', async () => {
+  it('the 检查项目 value narrows: the cell caps at 182 with the ellipsis + the all-items hover tooltip', async () => {
     await openWide()
     // 李四 carries three distinct items — the joined cell clips, the hover
     // tooltip (2026-12-02 user ask: 悬停显示提示全部项目) lists EVERY item
@@ -3892,8 +3892,8 @@ describe('wide horizontal scroll + pinned ops + EIS columns (us-registration-wid
     expect(span.textContent).toBe('泌尿系彩超、门静脉彩超、甲状腺彩超')
     expect(span.style.display).toBe('inline-block')
     // the cap rides the column width up (2026-12-02 user ask: 检查项目列宽要大
-    // 一点 — 262 in the 280 column; the ellipsis clips only pathological content)
-    expect(span.style.maxWidth).toBe('262px')
+    // 一点 — 182 in the 200 column; the ellipsis clips only pathological content)
+    expect(span.style.maxWidth).toBe('182px')
     expect(span.style.overflow).toBe('hidden')
     expect(span.style.textOverflow).toBe('ellipsis')
     expect(span.style.whiteSpace).toBe('nowrap')

@@ -159,10 +159,10 @@ const WIDE_COLUMNS: { key: string; label: string; head?: React.CSSProperties }[]
   // examType joins the centered family, examBody the left secondary-ink
   // family; the null projection renders blank (the no-filler rule).
   { key: 'examType', label: '检查类型', head: { width: 100, minWidth: 100 } },
-  { key: 'examBody', label: '检查部位', head: { width: 120, minWidth: 120 } },
+  { key: 'examBody', label: '检查部位', head: { width: 160, minWidth: 160 } },
   // 检查项目 (2026-12-02 user ask: 列宽要大一点 — 220 → 280): the item lists
   // read wider and the hover tooltip carries the pathological overflow.
-  { key: 'items', label: '检查项目', head: { width: 280, minWidth: 280 } },
+  { key: 'items', label: '检查项目', head: { width: 200, minWidth: 200 } },
   // the merged number column (2026-12-02 third pass: right after 检查项目): the
   // snapshot's 就诊卡号/住院号/床位号 fold into ONE two-line column (header
   // 就诊卡号/住院号; cell line 1 = cardNo mono, line 2 = admissionNumber/bed
@@ -1870,7 +1870,7 @@ export default function UsRegistrationPage() {
               <div>{itemNames.map((name, i) => <div key={i}>{name}</div>)}</div>
             ) : undefined}
           >
-            <span style={{ display: 'inline-block', maxWidth: 262, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <span style={{ display: 'inline-block', maxWidth: 182, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {itemNames.join('、')}
             </span>
           </Tooltip>
@@ -1921,13 +1921,32 @@ export default function UsRegistrationPage() {
       // catalog; a null projection renders BLANK (no em-dash filler), the raw
       // token renders as-is
       case 'examType':
-        return row.examType ?? ''
+        // the RCP `.modality-tag` mirror (user ruling 2026-12-03: 检查类型参照rcp
+        // 带样式): the primary hue at 30% alpha + weight 600 — the SIZE stays the
+        // cell's own (the 宽表默认字体 ruling); the token renders as-is, blank when
+        // null (the no-filler grammar)
+        return row.examType ? (
+          <span data-modality-tag style={{ fontWeight: 600, color: token.colorPrimary, opacity: 0.3 }}>
+            {row.examType}
+          </span>
+        ) : ''
       case 'examBody':
-        return row.examBody ?? ''
+        // the items grammar mirrored (user ruling 2026-12-03: 和检查项目一样——过长
+        // 省略 + 悬停提示全文): the column-width cap + the AntD Tooltip; blank when
+        // null (the no-filler grammar)
+        return (
+          <Tooltip title={row.examBody ?? undefined}>
+            <span style={{ display: 'inline-block', maxWidth: 142, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {row.examBody ?? ''}
+            </span>
+          </Tooltip>
+        )
       case 'registrar':
-        // batch 7 (D8): the LIVE wire field (us-order-registrar-column) — the
-        // joined display name; an unresolvable registrar renders blank
-        return row.registrarName ?? ''
+        // user ruling 2026-12-03: 检查医生 ≠ 登记操作人 — the registrarName wire
+        // field (us-order-registrar-column) stays but the UI STOPS consuming it:
+        // the exam-performer domain lands the real source, the cell renders BLANK
+        // until then (the column keeps its slot in the mirror)
+        return ''
       // the merged apply column (AD-7 — the cardNo cell's two-line grammar):
       // L1 = the doctor (default ink, ellipsis + title), L2 = the department
       // (16px tertiary); either line renders NOTHING when its value is absent
