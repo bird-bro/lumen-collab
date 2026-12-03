@@ -17,7 +17,9 @@ export interface PatientArchive {
   idNo?: string | null;
   name: string;
   pinyin?: string | null;
-  /** 性别 0 未知 / 1 男 / 2 女 (the dict wire ints). */
+  /** 性别 = the dict-1004 item CODE (100401 男 / 100402 女 / 100403 未知 — the
+   * data spec's wire token, the worklist snapshot's convention; null/0 rides the
+   * 未知 fallback — the placeholder archive's shape). */
   gender?: number | null;
   birthDate?: string | null;
   phone?: string | null;

@@ -15,13 +15,18 @@ and a type-C page 患者档案（path `patients`，component `system/patients/in
 perms `patient:archive:list`，sort within the group）under the group. Every seeded
 statement SHALL be content-anchored and re-runnable as a row-count no-op（the V22/V58
 纪律），and the seeded rows SHALL be granted to the admin role automatically（the V28
-惯例）—— NO F button nodes（the V58 no-F rule；修正 rides the page-level update perm）.
+惯例）—— ONE F button node 修正档案（perms `patient:archive:update`）rides under the
+page, seeded by V61 in the V15 F-node idiom with the role-1 auto-grant（the
+correction-sev no-F non-goal left the update perm UNGRANTABLE — no menu row carried
+it and lumen keeps the explicit role_menu model with no wildcard admin — so the PUT
+answered A0301; superseded by patient-archive-page-sync, user review 2026-12-03）.
 
 #### Scenario: A fresh install converges to the three-level tree
 
 - **WHEN** the ledger applies the seed migration on a fresh schema
 - **THEN** the tree reads 数据 → 档案 → 患者档案 with the page anchored by component
-  `system/patients/index` and perms `patient:archive:list`, and the admin role holds
+  `system/patients/index` and perms `patient:archive:list` with the 修正档案 F
+  node (`patient:archive:update`) under it, and the admin role holds
   every seeded row
 
 #### Scenario: Re-execution is a row-count no-op

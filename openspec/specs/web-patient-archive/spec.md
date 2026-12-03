@@ -9,21 +9,34 @@
 
 ### Requirement: Patient Archive Page
 
-The page SHALL render a query band (证件号 / 就诊卡号 mono inputs + 姓名) driving the
-paged archive list (姓名/性别/年龄/证件号/联系电话/档案状态/更新时间/操作 —
-the WIRE-truth columns: 渠道/在途单据/卡号 live in other domains and stay off the
-list, 2026-12-02),
-with 查询/重置. Number columns SHALL read in the mono audit family at the 16px scale; the
-建档渠道 SHALL ride the settled source-tag palette; the list SHALL ride the console page chrome
-(ConsolePage). Rows SHALL gate behind `patient:archive:list` — a perm-less session renders
-the perm-less degrade, never a fabricated empty result.
+The page SHALL render a query band (证件号 / 就诊卡号 mono inputs + 姓名 — the
+inputs' allowClear covers clearing, NO 重置 button, the 2026-12-02 users-page
+parity ruling) driving the paged archive list (患者/性别/出生日期/档案状态/更新时间/
+操作 — the WIRE-truth columns: 证件号/联系电话/渠道/在途单据/卡号 stay OFF the
+list, user ruling 2026-12-03 不要显示). patient-archive-page-sync (user rulings
+2026-12-03, 项目级统一): the list SHALL ride the station table grammar (the
+/us/worklist `us-otable` mirror) — the two-line pinned patient cell (L1 name
+20px/500 ellipsis, L2 the computed age alone), 性别 in its own narrow centered
+column reading the dict-1004 word (the stored gender IS the dict CODE — 100401 男 /
+100402 女 / 100403 未知), 出生日期 in its own centered stamp column (the stored
+YYYY-MM-DD), the RCP status pill (PROVISIONAL → amber 预建档, RESOLVED → blue
+已建档; merged rows never render — the query returns live-unmerged rows only), the
+sticky header + the injected row-hover fill + fixed width+minWidth columns with the
+horizontal scrollbar as the release valve; NO row stripe (one hue on every row
+carries no data — user ruling 2026-12-03). 没有数据不要显示 (project rule
+2026-12-03): absent values render BLANK — never an em-dash filler, never a
+placeholder word (the stale mono audit family and the flat 0/1/2 gender ints are
+superseded). The list SHALL ride the console page chrome (ConsolePage — the query
+band and the pager keep the console chrome). Rows SHALL gate behind
+`patient:archive:list` — a perm-less session renders the perm-less degrade, never
+a fabricated empty result; the 修正档案 affordance SHALL gate behind
+`patient:archive:update` (the V61-seeded F button node).
 
 #### Scenario: The query band drives the paged list
 
 - **WHEN** the operator fills 证件号 or 就诊卡号 or 姓名 and runs 查询
 - **THEN** the page calls the patient archive page endpoint with the typed filters
-  (mono values verbatim) and renders the returned rows with the reset affordance
-  clearing the band
+  (mono values verbatim) and renders the returned rows
 
 #### Scenario: A perm-less session degrades honestly
 
@@ -33,20 +46,25 @@ the perm-less degrade, never a fabricated empty result.
 
 ### Requirement: Archive Correction Drawer
 
-点"修正档案" SHALL open the correction drawer (house drawer rulings: closable end /
-平铺单列 / 控件同高 / 16px 回显): the LOCKED strip SHALL read 档案号 / 建档 / 最近修正 /
-就诊卡号 (read-only — the card lives in the IDENTIFIER rows, a separate write surface
-the correction page does not own), and the editable fields SHALL be exactly
-姓名(required)/性别/出生日期/证件号/联系电话. Saving SHALL ride `patient:archive:update` through the archive
-update endpoint; the drawer SHALL pin the hint stating the outbox auto-refresh (保存后
-PATIENT_CHANGED 自动刷新该患者在途单据快照).
+点"修正档案" SHALL open the correction drawer in the house drawer rulings (closable
+end / the vertical `Form` fields / the footer save button — the 2026-12-03 与其他
+抽屉页统一 ruling; the hand-rolled left-label grid retired): the drawer TITLE SHALL
+carry the 档案号 (the patId mono echo) and the BOTTOM pinned strip SHALL read 建档 /
+最近修正 (the 2026-11-24 sticky slot above the footer, user ruling 2026-12-03;
+the cardNo lives in the IDENTIFIER rows, a separate write surface the correction
+page does not own). The editable fields SHALL be exactly
+姓名(required)/性别/出生日期/证件号/联系电话 — the 性别 radio rides the dict-1004
+codes verbatim (value = the stored code; the stale 0/1/2 ints superseded); 证件类型
+never edits and posts back verbatim. Saving SHALL ride `patient:archive:update`
+through the archive update endpoint (the outbox hint DELETED — user ruling
+2026-12-03 删除不需要).
 
-#### Scenario: A correction saves the six editable fields
+#### Scenario: A correction saves the five editable fields
 
-- **WHEN** the operator edits any of the six fields and saves with
+- **WHEN** the operator edits any of the five fields and saves with
   `patient:archive:update`
-- **THEN** the update posts the demographic block to the archive update endpoint and
-  the list row re-reads reflecting the saved archive
+- **THEN** the update posts the demographic block (证件类型 echoed verbatim) to the
+  archive update endpoint and the list row re-reads reflecting the saved archive
 
 #### Scenario: A merged archive surfaces the refusal verbatim
 
