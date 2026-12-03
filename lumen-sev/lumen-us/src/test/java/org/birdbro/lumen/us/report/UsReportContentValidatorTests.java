@@ -238,6 +238,34 @@ class UsReportContentValidatorTests {
         }
     }
 
+    @Test
+    void nullDocumentMeasuresNeverFlagOnEitherFace() {
+        // the batch-1 null-measure guard (restored by the review follow-up): a NULL
+        // element in the document's measures array (a hand-crafted draft body like
+        // {"measures":[null,...]} - Jackson deserializes null list elements - or a
+        // frontend bug serializing undefined into the array) has NO testable value and
+        // NEVER flags, regardless of the anchor - the batch-1 shape gracefully did not
+        // flag, the 24f8bea anchor path answered NPE (an autosave 500) instead
+        ReportContent doc = ReportContent.builder().version(1)
+                .sections(Collections.singletonList(ReportSection.builder()
+                        .name("心脏")
+                        .measures(Collections.singletonList(null))
+                        .build()))
+                .build();
+        // face (a): no anchor measure at the position - the document's own normal read
+        List<ReportOverRangeFlag> oneArg = validator.computeOverRangeFlags(doc);
+        assertEquals(1, oneArg.size(),
+                "the null measure still answers one positional entry");
+        assertEquals(Boolean.FALSE, oneArg.get(0).isOverRange(),
+                "a null document measure has no testable value - never flags");
+        // face (b): the anchor carries a range normal at the position - the anchor
+        // normal read, then the document's value
+        List<ReportOverRangeFlag> anchored = validator.computeOverRangeFlags(doc, content(1));
+        assertEquals(1, anchored.size(), "the anchor face answers the same one entry");
+        assertEquals(Boolean.FALSE, anchored.get(0).isOverRange(),
+                "the anchor's range normal against a NULL document value never flags");
+    }
+
     // ===================== helpers =====================
 
     private ReportContent content(Integer version) {

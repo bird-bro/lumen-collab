@@ -89,6 +89,14 @@ public class ReportContentValidatorImpl implements ReportContentValidator {
      * normal only beyond the anchor's shape; the VALUE always comes from the document.
      */
     private boolean isOverRange(ReportMeasure measure, ReportMeasure anchorMeasure) {
+        // the batch-1 null-measure guard: a null element in the document's measures
+        // array (a hand-crafted body or a frontend serializing undefined) has NO
+        // testable value and NEVER flags, regardless of the anchor - without this the
+        // anchor-sourced path NPEs (an autosave 500) where the batch-1 shape
+        // gracefully did not flag
+        if (measure == null) {
+            return false;
+        }
         ReportMeasureNormal normal = anchorMeasure != null
                 ? anchorMeasure.getNormal() : measure.getNormal();
         if (normal == null || !ReportMeasureNormal.KIND_RANGE.equals(normal.getKind())) {

@@ -312,3 +312,33 @@ Commit: `fix(sev): the template aggregation review follow-ups (us-report-workflo
   (+1 registration pin)
 - `openspec/coordination/us-report-workflow.md` (Minor#4 Decisions Log line)
 - `openspec/changes/us-report-workflow-sev/reports/batch4-report.md` (this section)
+
+---
+
+## Re-verification follow-up (2026-12-03, coordinator: 1 Important regression)
+
+Commit: `fix(sev): the null-measure guard restoration (us-report-workflow-sev batch 4)`.
+
+- **Important — `isOverRange` lost the batch-1 null-measure guard** (introduced by
+  the 24f8bea anchor-sourced rework): the anchor path read
+  `anchorMeasure != null ? anchorMeasure.getNormal() : measure.getNormal()` with NO
+  null-measure check — a NULL element in the document's measures array (a
+  hand-crafted draft body like `{"measures":[null,...]}` — Jackson deserializes null
+  list elements — or a frontend bug serializing undefined) answered NPE (an autosave
+  500) where the batch-1 shape gracefully did not flag. Two NPE faces: (a) no anchor
+  measure at the position → the document's own `getNormal()` NPE; (b) an anchor
+  range normal at the position → the `measure.getValue()` NPE right after. The
+  15-case validator suite used only well-formed documents, so it slipped through
+  green.
+- **Fix (one guard line)**: `if (measure == null) return false;` restored at the
+  start of `isOverRange` — a null document measure has no testable value and never
+  flags regardless of anchor (the batch-1 original semantics). Pinned RED-first by
+  `nullDocumentMeasuresNeverFlagOnEitherFace`, driving a `{"measures":[null]}`
+  document through BOTH faces (the one-arg/no-anchor face and the anchor-with-range
+  face): RED = the reproduced NPE; GREEN = one positional entry each, `overRange
+  false` on both.
+- Suites re-run: validator 16 green (15 + the new pin) / fallback contract 3 /
+  Feign registration 1 / the four batch-4 suites 36 — all green. Standalone
+  compilability re-proven on a detached worktree checkout of the commit HEAD
+  (`-pl lumen-us -am compile` exit 0 + the validator suite green there), since the
+  Critical class was exactly a committed-tree break.
