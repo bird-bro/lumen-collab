@@ -276,6 +276,124 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
                 "the lock stays with the owner");
     }
 
+    // -------------------------------- 2.1b the post-grab order re-check (review Minor-3)
+
+    @Test
+    void enterRefusesACompletedOrderAndPersistsNothing() throws Exception {
+        // the order fact reads AFTER the lock grab hardens: a moved-past order refuses
+        // through the machine VERBATIM and the grab rolls back - no instance row for a
+        // terminal order
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "COMPLETED", null, stamp());
+
+        JsonNode response = parse(exchangeJson(HttpMethod.POST,
+                REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
+        assertEquals("A0400", response.path("code").asText(),
+                "the enter on a COMPLETED order refuses through the machine: " + response);
+        assertTrue(response.path("msg").asText()
+                        .contains("非法状态迁移: COMPLETED → IN_DIAGNOSIS"),
+                "the refusal is the machine's own verbatim message: " + response);
+        Integer rows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_report WHERE order_id = ?", Integer.class, orderId);
+        assertEquals(Integer.valueOf(0), rows,
+                "the grab rolled back - no instance row for a terminal order");
+    }
+
+    @Test
+    void enterRefusesAMissingOrderAndPersistsNothing() throws Exception {
+        // the existence check rides the post-grab read too - the phantom instance insert
+        // (the upsert precedes the read) must roll back with the refusal
+        int missingOrderId = 2100000000; // far beyond any sequence value
+        JsonNode response = parse(exchangeJson(HttpMethod.POST,
+                REPORTS_URL + "/" + missingOrderId + "/enter", null, operatorAToken()));
+        assertEquals("A0400", response.path("code").asText(),
+                "a missing order refuses: " + response);
+        assertTrue(response.path("msg").asText().contains("检查单不存在"),
+                "the refusal names the missing order: " + response);
+        Integer rows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_report WHERE order_id = ?", Integer.class,
+                missingOrderId);
+        assertEquals(Integer.valueOf(0), rows,
+                "the phantom instance insert rolled back with the refusal");
+    }
+
+    @Test
+    void enterRechecksTheOrderAfterTheLockGrabHardens() throws Exception {
+        // review Minor-3's precise hole: a SAME-OWNER concurrent submit completes the
+        // order WHILE a re-enter waits on the lock row - the pre-grab state (stale
+        // IN_DIAGNOSIS) would skip the transition and leave the instance pinned
+        // IN_DIAGNOSIS on a COMPLETED order; the post-grab re-read refuses instead
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        JsonNode first = parse(exchangeJson(HttpMethod.POST,
+                REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
+        assertEquals("200", first.path("code").asText(), "the first enter holds the lock");
+
+        // hold the us_report row lock UNCOMMITTED on a private connection, so the
+        // re-enter blocks inside the upsert (the grab) until the flip commits
+        java.sql.Connection holder = openTestServerConnection();
+        java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            holder.setAutoCommit(false);
+            holder.createStatement().executeUpdate(
+                    "UPDATE us_report SET lock_owner_uid = lock_owner_uid WHERE order_id = "
+                            + orderId);
+            java.util.concurrent.Future<ResponseEntity<String>> pending = pool.submit(
+                    () -> exchangeJson(HttpMethod.POST,
+                            REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
+            awaitBlockedEnter();
+
+            // the concurrent submit's order-token write commits while the re-enter waits
+            holder.createStatement().executeUpdate(
+                    "UPDATE exam_order SET status = 'COMPLETED' WHERE id = " + orderId);
+            holder.commit();
+
+            // the grab proceeds (the =me arm holds), then the post-grab re-read sees
+            // COMPLETED and refuses through the machine verbatim - the whole enter
+            // (grab included) rolls back
+            ResponseEntity<String> entity = pending.get(30, java.util.concurrent.TimeUnit.SECONDS);
+            JsonNode refused = parse(entity);
+            assertEquals("A0400", refused.path("code").asText(),
+                    "the re-enter after a concurrent completion refuses (never a 200 "
+                            + "re-enter on the stale pre-grab state): " + refused);
+            assertTrue(refused.path("msg").asText()
+                            .contains("非法状态迁移: COMPLETED → IN_DIAGNOSIS"),
+                    "the refusal is the machine's own verbatim message: " + refused);
+            String orderStatus = jdbcTemplate.queryForObject(
+                    "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
+            assertEquals("COMPLETED", orderStatus, "the order token stays COMPLETED");
+            Integer lockOwner = jdbcTemplate.queryForObject(
+                    "SELECT lock_owner_uid FROM us_report WHERE order_id = ?",
+                    Integer.class, orderId);
+            assertEquals(runUserIdA().intValue(), lockOwner.intValue(),
+                    "the grab rolled back - the committed lock pair is untouched");
+        } finally {
+            pool.shutdownNow();
+            holder.close();
+        }
+    }
+
+    /** Polls pg_stat_activity until the async re-enter's upsert sits WAITING on the
+     *  holder's row lock (deterministic readiness - no sleep guessing). */
+    private void awaitBlockedEnter() {
+        long deadline = System.currentTimeMillis() + 15000;
+        while (System.currentTimeMillis() < deadline) {
+            Integer waiting = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                            + " AND query LIKE '%ON CONFLICT%'", Integer.class);
+            if (waiting != null && waiting >= 1) {
+                return;
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("interrupted while awaiting the blocked"
+                        + " enter", e);
+            }
+        }
+        throw new IllegalStateException("the re-enter never blocked on the lock grab");
+    }
+
     // ------------------------- 2.2 the second enter (double-operator lock conflict)
 
     @Test
@@ -363,15 +481,18 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertEquals(0, flags.path(2).path("measureIndex").asInt(-1),
                 "the flagged entry addresses its measure positionally");
 
-        // the persisted document is the FULL submitted content
+        // the persisted document is the FULL submitted content; the raw-SQL autosave
+        // stamps the audit editor (review Minor-2)
         Map<String, Object> row = jdbcTemplate.queryForMap(
                 "SELECT content->>'version' AS v, content->>'findingsText' AS ft,"
-                        + " jsonb_array_length(content->'sections') AS sections"
+                        + " jsonb_array_length(content->'sections') AS sections, update_by"
                         + " FROM us_report WHERE order_id = ?", orderId);
         assertEquals("1", row.get("v"), "the stored document keeps the v1 pin");
         assertEquals("USRPT 第一次所见文本", row.get("ft"), "the prose home persists");
         assertEquals(2, ((Number) row.get("sections")).intValue(),
                 "both sections persist as submitted");
+        assertEquals(runUserIdA().intValue(), ((Number) row.get("update_by")).intValue(),
+                "the draft's conditional write stamps update_by with the operator uid");
     }
 
     @Test
@@ -441,12 +562,14 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertEquals("COMPLETED", order.get("status"),
                 "the order token becomes COMPLETED in the same transaction");
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT status, signed_by, signed_at FROM us_report WHERE order_id = ?",
-                orderId);
+                "SELECT status, signed_by, signed_at, update_by FROM us_report"
+                        + " WHERE order_id = ?", orderId);
         assertEquals("COMPLETED", row.get("status"), "the instance mirrors COMPLETED");
         assertEquals(runUserIdA().intValue(), ((Number) row.get("signed_by")).intValue(),
                 "signed_by carries the operator uid");
         assertNotNull(row.get("signed_at"), "signed_at carries the submit moment");
+        assertEquals(runUserIdA().intValue(), ((Number) row.get("update_by")).intValue(),
+                "the sign's conditional write stamps update_by with the operator uid");
     }
 
     @Test
@@ -470,6 +593,33 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
                 "SELECT status, signed_by FROM us_report WHERE order_id = ?", orderId);
         assertEquals("IN_DIAGNOSIS", row.get("status"), "the instance stays IN_DIAGNOSIS");
         assertTrue(row.get("signed_by") == null, "no sign stamp lands on the refusal");
+    }
+
+    @Test
+    void nonOwnerRefusalOnACompletedReportNamesTheSignature() throws Exception {
+        // review Minor-1: the foreign-owner branch is STATUS-AWARE - a refusal on a
+        // signed report says 已签发不可重复操作 (the report is done, nobody is writing),
+        // never the in-progress 编写 shape
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter", null,
+                operatorAToken()));
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/submit", null,
+                operatorAToken()));
+
+        JsonNode refused = parse(exchangeJson(HttpMethod.POST,
+                REPORTS_URL + "/" + orderId + "/submit", null, operatorBToken()));
+        assertEquals("A0440", refused.path("code").asText(),
+                "the non-owner submit on a COMPLETED report refuses: " + refused);
+        assertTrue(refused.path("msg").asText().contains("签发"),
+                "the refusal says the report is already SIGNED: " + refused);
+        assertTrue(refused.path("msg").asText()
+                        .contains(String.valueOf(runUserIdA().intValue())),
+                "the refusal names the signing operator: " + refused);
+        assertFalse(refused.path("msg").asText().contains("编写"),
+                "the in-progress 编写 shape is wrong for a completed report: " + refused);
+        String status = jdbcTemplate.queryForObject(
+                "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
+        assertEquals("COMPLETED", status, "the refused repeat-submit wrote nothing");
     }
 
     // ------------------------- 2.5 abandon (release lock; instance/pool/images survive)
@@ -502,13 +652,16 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertEquals("REGISTERED", order.get("status"),
                 "abandon returns the order to REGISTERED (放弃回待诊断)");
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT status, lock_owner_uid, lock_at, content->>'findingsText' AS ft"
+                "SELECT status, lock_owner_uid, lock_at, update_by,"
+                        + " content->>'findingsText' AS ft"
                         + " FROM us_report WHERE order_id = ?", orderId);
         assertEquals("REGISTERED", row.get("status"), "the instance mirrors REGISTERED");
         assertTrue(row.get("lock_owner_uid") == null, "the lock owner is cleared");
         assertTrue(row.get("lock_at") == null, "the lock moment is cleared");
         assertEquals("USRPT 第一次所见文本", row.get("ft"),
                 "the REPORT INSTANCE SURVIVES abandon with its drafted content");
+        assertEquals(runUserIdA().intValue(), ((Number) row.get("update_by")).intValue(),
+                "the release's conditional write stamps update_by with the operator uid");
 
         // the staging pool and the pasted images survive untouched
         Integer captureRows = jdbcTemplate.queryForObject(

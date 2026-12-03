@@ -69,7 +69,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @return 1 saved, 0 refused (lock conflict or the report not in IN_DIAGNOSIS)
      */
     @Update("UPDATE us_report SET content = #{contentJson}::jsonb, lock_at = NOW(),"
-            + " update_time = NOW()"
+            + " update_by = #{operatorUid}, update_time = NOW()"
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
             + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
     int saveDraftLocked(@Param("orderId") Integer orderId,
@@ -89,7 +89,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @return 1 signed, 0 refused
      */
     @Update("UPDATE us_report SET status = 'COMPLETED', signed_by = #{operatorUid},"
-            + " signed_at = NOW(), update_time = NOW()"
+            + " signed_at = NOW(), update_by = #{operatorUid}, update_time = NOW()"
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
             + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
     int signOnSubmit(@Param("orderId") Integer orderId,
@@ -107,7 +107,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @return 1 released, 0 refused
      */
     @Update("UPDATE us_report SET lock_owner_uid = NULL, lock_at = NULL,"
-            + " status = 'REGISTERED', update_time = NOW()"
+            + " status = 'REGISTERED', update_by = #{operatorUid}, update_time = NOW()"
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
             + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
     int releaseOnAbandon(@Param("orderId") Integer orderId,

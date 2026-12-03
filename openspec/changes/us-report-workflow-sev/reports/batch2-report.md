@@ -119,3 +119,34 @@ Status: DONE. All deliverables in place, all tests green.
 - `lumen-sev/lumen-us/src/main/java/org/birdbro/lumen/us/report/dto/` (4 DTOs)
 - `lumen-sev/lumen-us/src/test/java/org/birdbro/lumen/us/report/UsReportFixtures.java`
 - `lumen-sev/lumen-us/src/test/java/org/birdbro/lumen/us/report/UsReportLifecycleApiTests.java`
+
+---
+
+## Review follow-ups (2026-12-03, coordinator APPROVED with three Minors)
+
+Commit: `fix(sev): the lifecycle review follow-ups (us-report-workflow-sev batch 2)`.
+
+- **Minor-1 — status-aware foreign-owner refusal**: the foreign-owner branch of the
+  lock-conflict shape now checks the instance status — a signed report (COMPLETED/
+  PRINTED, the 提交即签 chain) refuses with 「报告已由操作员 {owner} 签发，不可重复操
+  作」 instead of the in-progress 编写 shape. Pinned by
+  `nonOwnerRefusalOnACompletedReportNamesTheSignature` (RED first: the old message
+  said 编写 on a COMPLETED report).
+- **Minor-2 — `update_by` on the conditional writes**: `saveDraftLocked` /
+  `signOnSubmit` / `releaseOnAbandon` now stamp `update_by = #{operatorUid}`. Pinned
+  by update_by assertions folded into the draft/submit/abandon tests (RED first: NULL
+  stamps). Observation (NOT changed, scoped to the review's three): the enter upsert's
+  DO-UPDATE branch (owner re-enter) still writes without `update_by` — flag for a
+  future pass if the audit column matters there.
+- **Minor-3 — post-grab order re-check**: enter's order read MOVED AFTER the lock grab
+  (the grab is the enter serialization point). Pinned by an interleave test that
+  holds the us_report row lock uncommitted, flips the order to COMPLETED while the
+  re-enter blocks inside the upsert, then commits — the old code returned 200 with
+  the instance pinned IN_DIAGNOSIS on a COMPLETED order (reproduced RED); the fixed
+  code refuses through the machine verbatim (A0400 非法状态迁移: COMPLETED →
+  IN_DIAGNOSIS) and rolls the grab back. Two deterministic contract guards join it:
+  a COMPLETED-order enter refuses with nothing persisted, and a missing-order enter
+  rolls the phantom instance insert back (the upsert now precedes the existence read).
+
+TDD: 4 new/extended pins RED first (2 failures + 3 errors incl. the reproduced race)
+→ GREEN 17/17. Full lumen-us module 168 green; full reactor **652 green, exit 0**.

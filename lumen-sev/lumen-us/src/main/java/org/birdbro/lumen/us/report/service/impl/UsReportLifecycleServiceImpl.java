@@ -90,21 +90,24 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
     @Override
     @Transactional
     public ReportInstanceView enter(Integer orderId) {
-        ExamOrder order = examOrderMapper.selectById(orderId);
-        if (order == null || Integer.valueOf(1).equals(order.getDeleted())) {
-            throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "检查单不存在: " + orderId);
-        }
         Integer operatorUid = currentUid();
         int acquired = reportInstanceMapper.acquireEnterLock(orderId, operatorUid,
                 serialize(emptySkeleton()));
         if (acquired == 0) {
             throw lockConflict(orderId, operatorUid, "进入报告");
         }
+        // the order fact reads AFTER the grab hardens (the grab is the enter
+        // serialization point): the pre-grab state can be stale - a same-owner
+        // concurrent submit can complete the order while this enter waits on the lock
+        // row. The moved-past states refuse through the machine VERBATIM (A0400, its
+        // own re-read is authoritative) and the throw rolls the whole transaction
+        // back, the grabbed lock included.
+        ExamOrder order = examOrderMapper.selectById(orderId);
+        if (order == null || Integer.valueOf(1).equals(order.getDeleted())) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "检查单不存在: " + orderId);
+        }
         if (order.getStatus() != ExamOrderStatus.IN_DIAGNOSIS) {
-            // the forward edge fires from REGISTERED/IN_EXAM; a terminal/cancelled
-            // order is refused through the machine VERBATIM (A0400) - the throw rolls
-            // the whole transaction back, the grabbed lock included
             examOrderStateMachineService.transition(orderId, ExamOrderStatus.IN_DIAGNOSIS,
                     null);
             stampExamStartIfAbsent(orderId);
@@ -212,6 +215,13 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
                             + instance.getStatus() + "）");
         }
         if (!owner.equals(callerUid)) {
+            // STATUS-AWARE: a signed report is DONE - the refusal says 已签发不可重复
+            // 操作 (nobody is writing it); the in-progress 编写 shape fits only the
+            // live IN_DIAGNOSIS hold (review Minor-1)
+            if (isSigned(instance.getStatus())) {
+                return new BusinessException(ExceptionEnum.ERROR_A0440,
+                        "报告已由操作员 " + owner + " 签发，不可重复操作");
+            }
             return new BusinessException(ExceptionEnum.ERROR_A0440,
                     action + "失败：报告正被操作员 " + owner + " 编写（自 "
                             + DateUtil.formatDateTime(instance.getLockAt()) + "）");
@@ -238,6 +248,16 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
         patch.setStartTime(new Date());
         // null-ignoring update touches ONLY the start moment (+ the audit fills)
         examExecutionMapper.updateById(patch);
+    }
+
+    /**
+     * The signed terminal states (提交即签 chain): COMPLETED is the signed landing,
+     * PRINTED its print advance - a foreign-owner refusal on either says the report is
+     * already SIGNED, never that someone is writing it.
+     */
+    private static boolean isSigned(String status) {
+        return ExamOrderStatus.COMPLETED.name().equals(status)
+                || ExamOrderStatus.PRINTED.name().equals(status);
     }
 
     private ReportInstance readInstanceOrNull(Integer orderId) {
