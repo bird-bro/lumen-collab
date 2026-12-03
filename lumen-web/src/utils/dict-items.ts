@@ -1,4 +1,4 @@
-import { fetchDictItemsByName, fetchDictItemsById } from '@/api/dicts';
+import { fetchDictItemsMap } from '@/api/dicts';
 import type { DictItem } from '@/api/types';
 import type { UsOrderStatus } from '@/api/us-orders';
 
@@ -10,18 +10,11 @@ import type { UsOrderStatus } from '@/api/us-orders';
  * wire (a transient backend error must not poison the session); successes
  * cache the promise so concurrent callers dedupe.
  *
- * ANCHOR DISCIPLINE (dict-lookup-by-id ruling 2026-11-19): NEW consumers look
+ * ANCHOR DISCIPLINE (dict-lookup-by-id ruling 2026-11-19): every consumer looks
  * up by the catalog ID (`dictItemsById` - the id never moves; the operator may
- * rename a catalog freely). `dictItemsByName` stays for the legacy role/audit
- * consumers until they migrate.
+ * rename a catalog freely). The by-name helpers are retired (dict-batch-map-web).
  */
 const ITEMS_CACHE = new Map<string, Promise<DictItem[]>>();
-
-/** The 「角色类型」 catalog name - the recorded cross-stack contract (V23 seed). */
-export const ROLE_TYPE_DICT_NAME = '角色类型';
-
-/** The 「审计日志类型」 catalog name - audit-log-unify D7 (V25 seed, codes 1-5 + 10/11/12). */
-export const AUDIT_LOG_TYPE_DICT_NAME = '审计日志类型';
 
 /** The 「编号类型」 catalog id - number-rule-type-dict seed V44 (id-anchored). */
 export const NUMBER_TYPE_DICT_ID = 1028;
@@ -75,38 +68,55 @@ export const PATIENT_SOURCE_DICT_ID = 1023;
  */
 export const PREGNANCY_STATUS_DICT_ID = 1002;
 
-/**
- * The catalog's enabled items by NAME, session-cached (dedupes concurrent
- * calls, survives route remounts within the session).
- */
-export function dictItemsByName(catalogName: string): Promise<DictItem[]> {
-  const cached = ITEMS_CACHE.get(catalogName);
-  if (cached) return cached;
+/** The 「职称」 catalog id - the V6 seed (users profile 职称 select). */
+export const USER_TITLE_DICT_ID = 1005;
 
-  const request = fetchDictItemsByName(catalogName).catch((error: unknown) => {
-    ITEMS_CACHE.delete(catalogName);
-    throw error;
-  });
-  ITEMS_CACHE.set(catalogName, request);
-  return request;
+/** The 「角色类型」 catalog id - the V23 seed (roles console 类型 vocabulary). */
+export const ROLE_TYPE_DICT_ID = 1020;
+
+/** The 「审核权限」 catalog id - the V26 seed (users profile 审核权限 select). */
+export const REP_AUDIT_DICT_ID = 1022;
+
+/** The 「设备状态」 catalog id - the V27 seed (device archive status vocabulary). */
+export const DEVICE_STATUS_DICT_ID = 1025;
+
+/** The 「归属类型」 catalog id - the V27 seed (device archive ownership vocabulary). */
+export const DEVICE_OWNER_DICT_ID = 1026;
+
+/** The 「审计日志类型」 catalog id - the V25 seed (audit-log 类别 filter/column). */
+export const AUDIT_LOG_TYPE_DICT_ID = 1030;
+
+let BATCH_CACHE: Promise<Map<number, DictItem[]>> | null = null;
+
+function batchMapPromise(): Promise<Map<number, DictItem[]>> {
+  if (BATCH_CACHE) return BATCH_CACHE;
+  BATCH_CACHE = fetchDictItemsMap()
+    .then((raw) => {
+      const map = new Map<number, DictItem[]>();
+      for (const [id, items] of Object.entries(raw)) {
+        map.set(Number(id), items ?? []);
+      }
+      return map;
+    })
+    .catch((error: unknown) => {
+      BATCH_CACHE = null;
+      throw error;
+    });
+  return BATCH_CACHE;
+}
+
+/** The numeric-keyed map for the session batch (the hook's direct handle). */
+export function dictItemsAll(): Promise<Map<number, DictItem[]>> {
+  return batchMapPromise();
 }
 
 /**
- * The catalog's enabled items by ID, session-cached (the id-anchored resolver -
- * the ruling shape, one wire call per catalog per session; dedupes concurrent
- * calls, survives route remounts).
+ * The catalog's enabled items by ID - the id-anchored resolver, re-routed onto
+ * the session batch (one wire call per session total; signature + semantics
+ * unchanged: dedupes concurrent calls, survives route remounts).
  */
 export function dictItemsById(catalogId: number): Promise<DictItem[]> {
-  const key = `id:${catalogId}`;
-  const cached = ITEMS_CACHE.get(key);
-  if (cached) return cached;
-
-  const request = fetchDictItemsById(catalogId).catch((error: unknown) => {
-    ITEMS_CACHE.delete(key);
-    throw error;
-  });
-  ITEMS_CACHE.set(key, request);
-  return request;
+  return batchMapPromise().then((map) => map.get(catalogId) ?? []);
 }
 
 /**
@@ -116,6 +126,7 @@ export function dictItemsById(catalogId: number): Promise<DictItem[]> {
  */
 export function invalidateDictItemsCache(): void {
   ITEMS_CACHE.clear();
+  BATCH_CACHE = null;
 }
 
 /**

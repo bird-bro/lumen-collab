@@ -134,49 +134,36 @@ describe('US workstation two-state workbench (spec: web-us-station)', () => {
         { start: '10:00', end: '10:30', booked: 4, capacity: 4 },
       ],
     })
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [
           { code: 100401, value: '男' },
           { code: 100402, value: '女' },
           { code: 100403, value: '未知' },
-        ]
-      }
-      if (catalId === 1006) {
-        return [
+        ],
+      1006: [
           { code: 100601, value: '居民身份证' },
           { code: 100602, value: '护照' },
-        ]
-      }
-      if (catalId === 1023) {
-        return [
+        ],
+      1023: [
           { code: 1, value: '门诊' },
           { code: 2, value: '住院' },
           { code: 3, value: '急诊' },
           { code: 4, value: '体检' },
-        ]
-      }
-      if (catalId === 1002) {
-        return [
+        ],
+      1002: [
           { code: 1, value: '未孕' },
           { code: 2, value: '早孕' },
           { code: 3, value: '中晚孕' },
           { code: 4, value: '未知' },
-        ]
-      }
-      // the 1031 登记单状态 catalog (registration-order-status-dict-sev V55): the
-      // six machine statuses as code 103101-103106 with the DB-configured colors
-      if (catalId === 1031) {
-        return [
+        ],
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
     vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
       records: US_ITEMS,
@@ -330,49 +317,36 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
         { start: '10:00', end: '10:30', booked: 4, capacity: 4 },
       ],
     })
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [
           { code: 100401, value: '男' },
           { code: 100402, value: '女' },
           { code: 100403, value: '未知' },
-        ]
-      }
-      if (catalId === 1006) {
-        return [
+        ],
+      1006: [
           { code: 100601, value: '居民身份证' },
           { code: 100602, value: '护照' },
-        ]
-      }
-      if (catalId === 1023) {
-        return [
+        ],
+      1023: [
           { code: 1, value: '门诊' },
           { code: 2, value: '住院' },
           { code: 3, value: '急诊' },
           { code: 4, value: '体检' },
-        ]
-      }
-      if (catalId === 1002) {
-        return [
+        ],
+      1002: [
           { code: 1, value: '未孕' },
           { code: 2, value: '早孕' },
           { code: 3, value: '中晚孕' },
           { code: 4, value: '未知' },
-        ]
-      }
-      // the 1031 登记单状态 catalog (registration-order-status-dict-sev V55): the
-      // six machine statuses as code 103101-103106 with the DB-configured colors
-      if (catalId === 1031) {
-        return [
+        ],
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
     vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
       records: US_ITEMS,
@@ -494,23 +468,11 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     expect(cancelable.length).toBe(3)
   })
 
-  it('a dict-1031 failure degrades to the bridge labels + one error message (meter survives)', async () => {
-    // the coordination doc's display-vocabulary deviation: unlike the form
-    // vocabularies (empty options), the chips fall back to the bridge's 中文
+  it('a dict batch failure degrades to the bridge labels + one error message (meter survives)', async () => {
+    // the coordination doc's display-vocabulary deviation: the batch failure
+    // empties the form vocabularies AND the chips fall back to the bridge's 中文
     // labels with no hue so the desk meter never blanks
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1031) {
-        throw new Error('dict wire down')
-      }
-      if (catalId === 1004) {
-        return [
-          { code: 100401, value: '男' },
-          { code: 100402, value: '女' },
-          { code: 100403, value: '未知' },
-        ]
-      }
-      return []
-    })
+    vi.mocked(dictsApi.fetchDictItemsMap).mockRejectedValue(new Error('dict wire down'))
     renderPage()
     await screen.findByLabelText('日期导航')
     // the bridge fallback labels render in code order, hue-less
@@ -518,8 +480,8 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
     expect(registered.getAttribute('data-status-hue')).toBeNull()
     expect(screen.getByRole('button', { name: '检查中 0' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '已打印 0' }).getAttribute('data-status-hue')).toBeNull()
-    // one error message surfaces
-    expect(await screen.findByText('状态字典加载失败')).toBeInTheDocument()
+    // one error message surfaces (the hook owns it; the status meter degrades silently)
+    expect(await screen.findByText('数据字典加载失败')).toBeInTheDocument()
   })
 
   it('the compact card shows gender and age beside the name (wide-table parity)', async () => {
@@ -1205,49 +1167,36 @@ describe('wide state + saved searches (us-registration-redesign batches 3-4)', (
         { start: '10:00', end: '10:30', booked: 4, capacity: 4 },
       ],
     })
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [
           { code: 100401, value: '男' },
           { code: 100402, value: '女' },
           { code: 100403, value: '未知' },
-        ]
-      }
-      if (catalId === 1006) {
-        return [
+        ],
+      1006: [
           { code: 100601, value: '居民身份证' },
           { code: 100602, value: '护照' },
-        ]
-      }
-      if (catalId === 1023) {
-        return [
+        ],
+      1023: [
           { code: 1, value: '门诊' },
           { code: 2, value: '住院' },
           { code: 3, value: '急诊' },
           { code: 4, value: '体检' },
-        ]
-      }
-      if (catalId === 1002) {
-        return [
+        ],
+      1002: [
           { code: 1, value: '未孕' },
           { code: 2, value: '早孕' },
           { code: 3, value: '中晚孕' },
           { code: 4, value: '未知' },
-        ]
-      }
-      // the 1031 登记单状态 catalog (registration-order-status-dict-sev V55): the
-      // six machine statuses as code 103101-103106 with the DB-configured colors
-      if (catalId === 1031) {
-        return [
+        ],
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
     vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
       records: US_ITEMS,
@@ -1459,26 +1408,21 @@ describe('wide query zone two-layer rework (us-registration-wide-web batch 1)', 
       { id: 2, name: '2 号诊室' },
     ])
     localStorage.setItem('us-last-room', '2')
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1023) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1023: [
           { code: 1, value: '门诊' },
           { code: 2, value: '住院' },
           { code: 3, value: '急诊' },
           { code: 4, value: '体检' },
-        ]
-      }
-      if (catalId === 1031) {
-        return [
+        ],
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
     vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
       records: US_ITEMS,
@@ -1795,14 +1739,13 @@ describe('检查室 selection (us-order-exam-room-web task 2.1)', () => {
       configured: true,
       slots: [{ start: '09:00', end: '09:30', booked: 0, capacity: 4 }],
     })
-    vi.mocked(dictsApi.fetchDictItemsById).mockResolvedValue([])
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({})
     vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue(ROOMS)
     // the suite-proven antd form stubs: the dict-resolved vocabularies answer
     // minimal sets (性别/患者来源 needed by fillRequiredDemo)
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) return [{ code: 100401, value: '男' }, { code: 100402, value: '女' }]
-      if (catalId === 1023) return [{ code: 1, value: '门诊' }]
-      return []
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [{ code: 100401, value: '男' }, { code: 100402, value: '女' }],
+      1023: [{ code: 1, value: '门诊' }],
     })
     vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
       records: US_ITEMS,
@@ -1910,10 +1853,9 @@ describe('预约弹窗检查室 (us-order-exam-room-web task 3.1)', () => {
     } as never)
     vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([]) as never)
     vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS } as never)
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) return [{ code: 100401, value: '男' }, { code: 100402, value: '女' }]
-      if (catalId === 1023) return [{ code: 1, value: '门诊' }]
-      return []
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [{ code: 100401, value: '男' }, { code: 100402, value: '女' }],
+      1023: [{ code: 1, value: '门诊' }],
     })
     localStorage.setItem('us-last-room', '2')
   })
@@ -2025,7 +1967,7 @@ describe('登记单检查室展示 (us-order-exam-room-web task 4.1)', () => {
       ]) as never,
     )
     vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS } as never)
-    vi.mocked(dictsApi.fetchDictItemsById).mockResolvedValue([])
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({})
     localStorage.setItem('us-last-room', '2')
   })
 
@@ -2159,34 +2101,26 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     ])
     localStorage.setItem('us-last-room', '2')
     localStorage.removeItem('us-registration.columns.v3')
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [
           { code: 100401, value: '男' },
           { code: 100402, value: '女' },
           { code: 100403, value: '未知' },
-        ]
-      }
-      if (catalId === 1023) {
-        return [
+        ],
+      1023: [
           { code: 1, value: '门诊' },
           { code: 2, value: '住院' },
           { code: 3, value: '急诊' },
           { code: 4, value: '体检' },
-        ]
-      }
-      // the 1031 登记单状态 catalog: 已登记 rides the blue hue (the stripe assertion)
-      if (catalId === 1031) {
-        return [
+        ],
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
     vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
       records: US_ITEMS,
@@ -2703,47 +2637,36 @@ describe('护士改单 · edit state entry (us-order-edit-web task 1.3)', () => 
     vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([editRow, examRow]))
     vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS, REGISTERED: 1, IN_EXAM: 1 })
     vi.mocked(usOrdersApi.resolvePatients).mockResolvedValue({ result: 'NONE', identity: null, candidates: null })
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [
           { code: 100401, value: '男' },
           { code: 100402, value: '女' },
           { code: 100403, value: '未知' },
-        ]
-      }
-      if (catalId === 1006) {
-        return [
+        ],
+      1006: [
           { code: 100601, value: '居民身份证' },
           { code: 100602, value: '护照' },
-        ]
-      }
-      if (catalId === 1023) {
-        return [
+        ],
+      1023: [
           { code: 1, value: '门诊' },
           { code: 2, value: '住院' },
           { code: 3, value: '急诊' },
           { code: 4, value: '体检' },
-        ]
-      }
-      if (catalId === 1002) {
-        return [
+        ],
+      1002: [
           { code: 1, value: '未孕' },
           { code: 2, value: '早孕' },
           { code: 3, value: '中晚孕' },
           { code: 4, value: '未知' },
-        ]
-      }
-      if (catalId === 1031) {
-        return [
+        ],
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
   })
 
@@ -2856,41 +2779,32 @@ describe('护士改单 · edit banner chrome (us-order-edit-web task 2.1)', () =
     vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([editRow]))
     vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS, REGISTERED: 1 })
     vi.mocked(usOrdersApi.resolvePatients).mockResolvedValue({ result: 'NONE', identity: null, candidates: null })
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [
           { code: 100401, value: '男' },
           { code: 100402, value: '女' },
           { code: 100403, value: '未知' },
-        ]
-      }
-      if (catalId === 1023) {
-        return [
+        ],
+      1023: [
           { code: 1, value: '门诊' },
           { code: 2, value: '住院' },
           { code: 3, value: '急诊' },
           { code: 4, value: '体检' },
-        ]
-      }
-      if (catalId === 1002) {
-        return [
+        ],
+      1002: [
           { code: 1, value: '未孕' },
           { code: 2, value: '早孕' },
           { code: 3, value: '中晚孕' },
           { code: 4, value: '未知' },
-        ]
-      }
-      if (catalId === 1031) {
-        return [
+        ],
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
   })
 
@@ -2958,33 +2872,26 @@ describe('护士改单 · locked patient section (us-order-edit-web task 2.3)', 
     vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([editRow]))
     vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS, REGISTERED: 1 })
     vi.mocked(usOrdersApi.resolvePatients).mockResolvedValue({ result: 'NONE', identity: null, candidates: null })
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [
           { code: 100401, value: '男' },
           { code: 100402, value: '女' },
           { code: 100403, value: '未知' },
-        ]
-      }
-      if (catalId === 1023) {
-        return [
+        ],
+      1023: [
           { code: 1, value: '门诊' },
           { code: 2, value: '住院' },
           { code: 3, value: '急诊' },
           { code: 4, value: '体检' },
-        ]
-      }
-      if (catalId === 1031) {
-        return [
+        ],
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
   })
 
@@ -3056,33 +2963,26 @@ describe('护士改单 · edit foot + submit path (us-order-edit-web tasks 2.4/3
     vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([editRow]))
     vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS, REGISTERED: 1 })
     vi.mocked(usOrdersApi.resolvePatients).mockResolvedValue({ result: 'NONE', identity: null, candidates: null })
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [
           { code: 100401, value: '男' },
           { code: 100402, value: '女' },
           { code: 100403, value: '未知' },
-        ]
-      }
-      if (catalId === 1023) {
-        return [
+        ],
+      1023: [
           { code: 1, value: '门诊' },
           { code: 2, value: '住院' },
           { code: 3, value: '急诊' },
           { code: 4, value: '体检' },
-        ]
-      }
-      if (catalId === 1031) {
-        return [
+        ],
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
   })
 
@@ -3172,18 +3072,15 @@ describe('列设置 drag popover (us-registration-wide-web batch 3)', () => {
     localStorage.removeItem('us-registration.columns.v3')
     // the 1031 catalog drives the chips row + the status cells (1031 only — the
     // drag/toggle flows read the keyed columns, not the dict-heavy cells)
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1031) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
     vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
       records: US_ITEMS,
@@ -3453,18 +3350,15 @@ describe('我的查询 popover (us-registration-wide-web batch 4)', () => {
     localStorage.setItem('us-last-room', '2')
     // the 1031 catalog drives the status cells (the flows here read the my-queries
     // surfaces, not the dict-heavy cells — the stub keeps the wide render honest)
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1031) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
     vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
       records: US_ITEMS,
@@ -3585,18 +3479,15 @@ describe('wide-state icon discipline + preset labels (us-registration-wide-web b
     localStorage.setItem('us-last-room', '2')
     // the 1031 catalog drives the status cells (the flows here read the query-zone
     // chrome, not the dict-heavy cells — the stub keeps the wide render honest)
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1031) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
     vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
       records: US_ITEMS,
@@ -3717,18 +3608,15 @@ describe('wide horizontal scroll + pinned ops + EIS columns (us-registration-wid
     vi.mocked(usOrdersApi.listSlotOptions).mockResolvedValue({ configured: false, slots: [] })
     localStorage.setItem('us-last-room', '2')
     localStorage.removeItem('us-registration.columns.v3')
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1031) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
     vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
       records: US_ITEMS,
@@ -4010,7 +3898,7 @@ describe('compact rail width bounds (us-rail-chip-bounded-width)', () => {
     vi.mocked(usOrdersApi.listSlotOptions).mockResolvedValue({ configured: false, slots: [] })
     vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([])
     vi.mocked(examItemApi.pageExamItems).mockResolvedValue({ records: [], total: 0, size: 20, current: 1, pages: 1 } as never)
-    vi.mocked(dictsApi.fetchDictItemsById).mockResolvedValue([])
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({})
   })
 
   it('the compact floor is 400 and the default cap stays 480 (narrow viewport)', async () => {
@@ -4093,33 +3981,26 @@ describe('宽表内编辑抽屉 (us-registration-wide-web batch 8, 拍板 2026-1
     vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([editRow]))
     vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({ ...ZERO_COUNTS, REGISTERED: 1 })
     vi.mocked(usOrdersApi.resolvePatients).mockResolvedValue({ result: 'NONE', identity: null, candidates: null })
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [
           { code: 100401, value: '男' },
           { code: 100402, value: '女' },
           { code: 100403, value: '未知' },
-        ]
-      }
-      if (catalId === 1023) {
-        return [
+        ],
+      1023: [
           { code: 1, value: '门诊' },
           { code: 2, value: '住院' },
           { code: 3, value: '急诊' },
           { code: 4, value: '体检' },
-        ]
-      }
-      if (catalId === 1031) {
-        return [
+        ],
+      1031: [
           { code: 103101, value: '已登记', tag: 'blue' },
           { code: 103102, value: '检查中', tag: 'amber' },
           { code: 103103, value: '诊断中', tag: 'amber' },
           { code: 103104, value: '已完成', tag: 'green' },
           { code: 103105, value: '已打印', tag: 'green' },
           { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
   })
 

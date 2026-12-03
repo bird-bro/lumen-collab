@@ -27,7 +27,8 @@ import { listDeps } from '@/api/org-deps'
 import { orgTree } from '@/api/orgs'
 import { ApiError } from '@/api/client'
 import type { OrgDep, OrgDevice, OrgNode, OrgRoom, Page, RoomRow } from '@/api/types'
-import { dictItemsByName, resolveDictLabelByValue } from '@/utils/dict-items'
+import { MODALITY_DICT_ID, resolveDictLabelByValue } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 import type { DictItem } from '@/api/types'
 import { usePerm } from '@/utils/perm'
 import {
@@ -58,7 +59,6 @@ import { OrgTree } from '../org-tree'
 
 const PAGE_SIZE = 20
 
-const DICT_DEVICE_TYPE = '设备类型'
 
 interface RoomFormValues {
   did: number
@@ -104,7 +104,6 @@ export default function RoomPage() {
   const [orgTreeLoading, setOrgTreeLoading] = useState(true)
   const [selectedOrgId, setSelectedOrgId] = useState<number | null>(null)
   const [deps, setDeps] = useState<OrgDep[]>([])
-  const [deviceTypes, setDeviceTypes] = useState<DictItem[]>([])
   const [depFilter, setDepFilter] = useState<number | null>(null)
   const [nameDraft, setNameDraft] = useState('')
   const [nameFilter, setNameFilter] = useState('')
@@ -121,6 +120,8 @@ export default function RoomPage() {
   /** Reactive did (Form.useWatch) - the picker button/scope depend on it live. */
   const watchedDid = Form.useWatch('did', form)
 
+  const deviceTypes = useDictItems([MODALITY_DICT_ID], messageApi)[MODALITY_DICT_ID]
+
   const selectedOrg = selectedOrgId === null ? null : findNode(orgs, selectedOrgId)
   const isCampusSelected = selectedOrg !== null && selectedOrg.upId !== 0
 
@@ -134,15 +135,10 @@ export default function RoomPage() {
     let alive = true
     void (async () => {
       try {
-        const [tree, depRows, devTypes] = await Promise.all([
-          orgTree(),
-          listDeps(),
-          dictItemsByName(DICT_DEVICE_TYPE),
-        ])
+        const [tree, depRows] = await Promise.all([orgTree(), listDeps()])
         if (!alive) return
         setOrgs(tree)
         setDeps(depRows)
-        setDeviceTypes(devTypes)
       } catch (error) {
         if (alive) messageApi.error(error instanceof ApiError ? error.msg : '页面数据加载失败')
       } finally {

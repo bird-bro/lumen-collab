@@ -177,13 +177,13 @@ describe('/system/** console routes (batch 6 replaces the 5.3 placeholders)', ()
     expect(urls.some((url) => url.startsWith('/api/v1/system/dicts/catal/list'))).toBe(true)
   })
 
-  it('serves the real 预约设置 page and issues its documented list request (us-registration-redesign 拍板 06-A)', async () => {
+  it('serves the real 放号设置 page and issues its documented list request (us-registration-redesign 拍板 06-A)', async () => {
     useAuthStore.getState().setSession({ token: 't-login', profile: null, menus: ADMIN_MENUS, perms: [] })
     const fetchMock = stubFetch(async (input) => {
       const url = String(input)
       if (url.includes('/us/slot-configs')) return okEnvelope([])
-      if (url.includes('/dicts/detail/items-by-id')) {
-        return okEnvelope([{ id: 1101, code: 1, value: 'US', label: 'US' }])
+      if (url.includes('/dicts/detail/map')) {
+        return okEnvelope({ 1024: [{ code: 1, value: 'US' }] })
       }
       return okEnvelope({ profile: null, menus: ADMIN_MENUS, perms: [] })
     })

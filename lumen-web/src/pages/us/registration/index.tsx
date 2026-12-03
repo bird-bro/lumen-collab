@@ -64,7 +64,6 @@ import {
 import type { SearchFilterView } from '@/api/search-filters'
 import { ConsoleAction, ConsolePage, ConsolePagination } from '@/pages/system/console-shell'
 import {
-  dictItemsById,
   GENDER_DICT_ID,
   GENDER_FEMALE_CODE,
   ID_TYPE_DICT_ID,
@@ -75,6 +74,7 @@ import {
   PREGNANCY_STATUS_DICT_ID,
   resolveDictLabel,
 } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 
 /**
  * US 工作站两态工作台 (us-registration-redesign; 拍板 01-B/02-B; the UI AUTHORITY is
@@ -516,10 +516,16 @@ export default function UsRegistrationPage() {
   const [candidateChecked, setCandidateChecked] = useState<number | null>(null)
   const [saving, setSaving] = useState(false)
   const [items, setItems] = useState<ExamItem[]>([])
-  const [genderItems, setGenderItems] = useState<DictItem[]>([])
-  const [idTypeItems, setIdTypeItems] = useState<DictItem[]>([])
-  const [patientSourceItems, setPatientSourceItems] = useState<DictItem[]>([])
-  const [pregnancyItems, setPregnancyItems] = useState<DictItem[]>([])
+  const dicts = useDictItems([
+    GENDER_DICT_ID,
+    ID_TYPE_DICT_ID,
+    PATIENT_SOURCE_DICT_ID,
+    PREGNANCY_STATUS_DICT_ID,
+  ], messageApi)
+  const genderItems = dicts[GENDER_DICT_ID]
+  const idTypeItems = dicts[ID_TYPE_DICT_ID]
+  const patientSourceItems = dicts[PATIENT_SOURCE_DICT_ID]
+  const pregnancyItems = dicts[PREGNANCY_STATUS_DICT_ID]
   // The status labels + colors (dict-1031 through the session resolver): the state
   // SEEDS with the bridge fallback so the meter renders before the wire lands and
   // survives a dict failure (the coordination doc's display-vocabulary deviation).
@@ -1038,57 +1044,17 @@ export default function UsRegistrationPage() {
     void refreshItems()
   }, [refreshItems])
 
-  // The dict-driven vocabularies (性别 1004 / 证件类型 1006, ID-ANCHORED per the
-  // dict-lookup-by-id ruling 2026-11-19; session-cached via dictItemsById). A
-  // failed fetch degrades to an empty option set + one error message, never
-  // blocking the workbench (the users-console precedent).
-  // The status vocabulary (dict 1031, id-anchored): labels + DB-configured colors
-  // through the session resolver; a failed fetch keeps the bridge fallback meter +
-  // one error message (never blocks the desk).
+  // The status vocabulary (dict 1031): labels + colors through the session
+  // resolver; a failed batch keeps the bridge fallback meter - the page's one
+  // error toast already fired from the hook.
   useEffect(() => {
     let alive = true
-    void usOrderStatusLabels()
+    usOrderStatusLabels()
       .then((labels) => {
         if (alive) setStatusLabels(labels)
       })
-      .catch((error: unknown) => {
-        if (!alive) return
-        messageApi.error(error instanceof ApiError ? error.msg : '状态字典加载失败')
-      })
-    return () => {
-      alive = false
-    }
-  }, [messageApi])
-
-  useEffect(() => {
-    let alive = true
-    void dictItemsById(GENDER_DICT_ID)
-      .then((dictItems) => {
-        if (alive) setGenderItems(dictItems)
-      })
-      .catch((error: unknown) => {
-        if (alive) messageApi.error(error instanceof ApiError ? error.msg : '性别字典加载失败')
-      })
-    void dictItemsById(ID_TYPE_DICT_ID)
-      .then((dictItems) => {
-        if (alive) setIdTypeItems(dictItems)
-      })
-      .catch((error: unknown) => {
-        if (alive) messageApi.error(error instanceof ApiError ? error.msg : '证件类型字典加载失败')
-      })
-    void dictItemsById(PATIENT_SOURCE_DICT_ID)
-      .then((dictItems) => {
-        if (alive) setPatientSourceItems(dictItems)
-      })
-      .catch((error: unknown) => {
-        if (alive) messageApi.error(error instanceof ApiError ? error.msg : '患者来源字典加载失败')
-      })
-    void dictItemsById(PREGNANCY_STATUS_DICT_ID)
-      .then((dictItems) => {
-        if (alive) setPregnancyItems(dictItems)
-      })
-      .catch((error: unknown) => {
-        if (alive) messageApi.error(error instanceof ApiError ? error.msg : '妊娠状态字典加载失败')
+      .catch(() => {
+        if (alive) setStatusLabels(usOrderStatusFallbackLabels())
       })
     return () => {
       alive = false

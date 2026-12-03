@@ -1,6 +1,7 @@
 package org.birdbro.lumen.system.manage.controller;
 
 import java.util.List;
+import java.util.Map;
 
 import javax.validation.Valid;
 
@@ -115,5 +116,18 @@ public class DictDetailController {
     @PreAuthorize("isAuthenticated()")
     public List<DictItemDto> itemsById(@PathVariable("catalId") Integer catalId) {
         return dictDetailManageService.listEnabledItemsByCaId(catalId);
+    }
+
+    /**
+     * BATCH label lookup (dict-batch-map-api): EVERY live+enabled catalog in ONE
+     * call, the response map keyed by catalog id (integer keys serialize as decimal
+     * strings). {@code isAuthenticated()} overrides the class page gate - same
+     * read-only class as the two twins above.
+     */
+    @ApiOperation("批量取启用明细 map（瘦投影 code+value，仅认证；无启用明细的目录缺席）")
+    @GetMapping("/map")
+    @PreAuthorize("isAuthenticated()")
+    public Map<Integer, List<DictItemDto>> itemsMap() {
+        return dictDetailManageService.listEnabledItemsByCaIds();
     }
 }

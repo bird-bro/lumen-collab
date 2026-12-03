@@ -24,8 +24,9 @@ import {
 } from '@/api/roles'
 import { menuTree } from '@/api/menus'
 import { ApiError } from '@/api/client'
-import type { DictItem, MenuNode, Page, RoleItem } from '@/api/types'
-import { dictItemsByName, resolveDictLabel, ROLE_TYPE_DICT_NAME } from '@/utils/dict-items'
+import type { MenuNode, Page, RoleItem } from '@/api/types'
+import { resolveDictLabel, ROLE_TYPE_DICT_ID } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 import { usePerm } from '@/utils/perm'
 import {
   ConsoleAction,
@@ -131,7 +132,7 @@ export default function RolesPage() {
   // The 「角色类型」 dict items (role-type-dict-web D4): loaded ONCE on mount -
   // the resolver's session cache dedupes, and a failed fetch degrades to raw
   // codes with one message (the page never blocks).
-  const [roleTypeItems, setRoleTypeItems] = useState<DictItem[]>([])
+  const roleTypeItems = useDictItems([ROLE_TYPE_DICT_ID], messageApi)[ROLE_TYPE_DICT_ID]
 
   const [createOpen, setCreateOpen] = useState(false)
   // The drawer 类型 Select options come straight from the 「角色类型」 dict
@@ -173,15 +174,6 @@ export default function RolesPage() {
     void reload(page, pageSize)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, pageSize])
-
-  useEffect(() => {
-    dictItemsByName(ROLE_TYPE_DICT_NAME)
-      .then(setRoleTypeItems)
-      .catch((error: unknown) => {
-        messageApi.error(error instanceof ApiError ? error.msg : '角色类型字典加载失败')
-      })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   const queryMounted = useRef(false)
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { Button, Drawer, Form, Input, Popconfirm, Select, Space, Switch, Tag, Typography, message, theme } from 'antd'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   createUser,
   deleteUser,
@@ -14,7 +14,8 @@ import { listDeps } from '@/api/org-deps'
 import { ApiError } from '@/api/client'
 import type { DictItem, OrgDep, RoleItem, UserItem } from '@/api/types'
 import { usePerm } from '@/utils/perm'
-import { dictItemsByName, resolveDictLabel } from '@/utils/dict-items'
+import { GENDER_DICT_ID, MODALITY_DICT_ID, REP_AUDIT_DICT_ID, USER_TITLE_DICT_ID, dictItemsById, resolveDictLabel } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 import { SignatureUploadField } from './signature-upload'
 import {
   ConsoleAction,
@@ -78,15 +79,6 @@ const maskEmail = (email: string): string => {
   return `${email.slice(0, 1)}***${email.slice(at)}`
 }
 
-/** The dict catalogs the four selects consume (the V26 seeds anchor by NAME). */
-const DICT_GENDER = '性别'
-const DICT_TITLE = '职称'
-// The dict SOURCE is the unified 设备类型 catalog (1024) since the 2026-11-12
-// unification ruling - one modality vocabulary serves device and exam refs;
-// the form LABEL stays 检查类型 (the field scopes exam-type data visibility).
-const DICT_EXAM_TYPE = '设备类型'
-const DICT_REP_AUDIT = '审核权限'
-
 /** The 检查类型 CSV's separator - the RCP lineage's storage shape. */
 const CSV_SEPARATOR = ','
 
@@ -124,12 +116,6 @@ export default function UsersPage() {
   const [users, setUsers] = useState<UserItem[]>([])
   const [roles, setRoles] = useState<RoleItem[]>([])
   const [deps, setDeps] = useState<OrgDep[]>([])
-  const [genderItems, setGenderItems] = useState<DictItem[]>([])
-  // The ref mirror the prefill mapping reads (state may lag the click's closure).
-  const examTypeItemsRef = useRef<DictItem[]>([])
-  const [titleItems, setTitleItems] = useState<DictItem[]>([])
-  const [examTypeItems, setExamTypeItems] = useState<DictItem[]>([])
-  const [repAuditItems, setRepAuditItems] = useState<DictItem[]>([])
   const [loading, setLoading] = useState(true)
   const [queryDraft, setQueryDraft] = useState('')
   const [query, setQuery] = useState('')
@@ -142,6 +128,13 @@ export default function UsersPage() {
   const [form] = Form.useForm<UserFormValues>()
   const [resetForm] = Form.useForm<ResetValues>()
   const [messageApi, messageHolder] = message.useMessage()
+  // 检查类型 field = the unified 设备类型 catalog 1024 (2026-11-12 unification ruling -
+  // one modality vocabulary serves device and exam refs; the form LABEL stays 检查类型).
+  const dicts = useDictItems([GENDER_DICT_ID, USER_TITLE_DICT_ID, MODALITY_DICT_ID, REP_AUDIT_DICT_ID], messageApi)
+  const genderItems = dicts[GENDER_DICT_ID]
+  const titleItems = dicts[USER_TITLE_DICT_ID]
+  const examTypeItems = dicts[MODALITY_DICT_ID]
+  const repAuditItems = dicts[REP_AUDIT_DICT_ID]
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -189,31 +182,6 @@ export default function UsersPage() {
       alive = false
     }
   }, [])
-
-  // The four dict catalogs, one wire call per name per session (the
-  // dict-items util's cache); a failure degrades to raw codes, never blocking.
-  useEffect(() => {
-    let alive = true
-    const load = (name: string, set: (items: DictItem[]) => void) => {
-      void dictItemsByName(name)
-        .then((items) => {
-          if (alive) set(items)
-        })
-        .catch((error: unknown) => {
-          if (alive) messageApi.error(error instanceof ApiError ? error.msg : `${name}字典加载失败`)
-        })
-    }
-    load(DICT_GENDER, setGenderItems)
-    load(DICT_TITLE, setTitleItems)
-    load(DICT_EXAM_TYPE, (items) => {
-      examTypeItemsRef.current = items
-      setExamTypeItems(items)
-    })
-    load(DICT_REP_AUDIT, setRepAuditItems)
-    return () => {
-      alive = false
-    }
-  }, [messageApi])
 
   // Client-side view state over the one plain array (the view paginates).
   const filtered = useMemo(() => {
@@ -267,17 +235,11 @@ export default function UsersPage() {
     async (row: UserItem) => {
       setEditingId(row.uid)
       try {
-        // The four catalogs settle BEFORE the mapping: the prefill maps the CSV's
-        // dict values to codes through examTypeItems, and racing the mount effects
-        // would map against an empty catalog (NaN-filtered to a blank select).
-        // dictItemsByName is session-cached - an already-loaded catalog resolves
-        // instantly here.
-        await Promise.allSettled([
-          dictItemsByName(DICT_GENDER),
-          dictItemsByName(DICT_TITLE),
-          dictItemsByName(DICT_EXAM_TYPE),
-          dictItemsByName(DICT_REP_AUDIT),
-        ])
+        // The catalogs settle BEFORE the mapping: the prefill maps the CSV's dict
+        // values to codes, and racing the mount load would map against an empty
+        // catalog (NaN-filtered to a blank select). Session-cached - instant once
+        // the batch has loaded.
+        const examTypeCatalog = await dictItemsById(MODALITY_DICT_ID).catch(() => [] as DictItem[])
         const detail = await getUserDetail(row.uid)
         form.setFieldsValue({
           username: detail.username,
@@ -297,7 +259,7 @@ export default function UsersPage() {
                 .split(CSV_SEPARATOR)
                 .map((entry) => {
                   const trimmed = entry.trim()
-                  const match = examTypeItemsRef.current.find((item) => item.value === trimmed)
+                  const match = examTypeCatalog.find((item) => item.value === trimmed)
                   return match?.code ?? Number(trimmed)
                 })
                 .filter((code): code is number => Number.isFinite(code))

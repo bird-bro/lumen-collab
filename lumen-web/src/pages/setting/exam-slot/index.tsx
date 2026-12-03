@@ -22,8 +22,9 @@ import {
 import type { SlotConfigView, SlotWindow } from '@/api/us-slot-configs'
 import { ApiError } from '@/api/client'
 import { usePerm } from '@/utils/perm'
-import { dictItemsById, MODALITY_DICT_ID } from '@/utils/dict-items'
-import type { DictItem } from '@/api/types'
+import { MODALITY_DICT_ID } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
+import type {  } from '@/api/types'
 import {
   ConsoleAction,
   ConsoleAddButton,
@@ -59,7 +60,7 @@ export default function SlotConfigPage() {
 
   const [rows, setRows] = useState<SlotConfigView[]>([])
   const [loading, setLoading] = useState(false)
-  const [dictItems, setDictItems] = useState<DictItem[]>([])
+  const dictItems = useDictItems([MODALITY_DICT_ID], messageApi)[MODALITY_DICT_ID]
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editing, setEditing] = useState<SlotConfigView | null>(null)
   const [saving, setSaving] = useState(false)
@@ -80,7 +81,7 @@ export default function SlotConfigPage() {
     try {
       setRows(await listSlotConfigs())
     } catch (error) {
-      messageApi.error(error instanceof ApiError ? error.msg : '预约设置加载失败')
+      messageApi.error(error instanceof ApiError ? error.msg : '放号设置加载失败')
     } finally {
       setLoading(false)
     }
@@ -88,18 +89,6 @@ export default function SlotConfigPage() {
 
   useEffect(() => {
     void load()
-    let alive = true
-    void (async () => {
-      try {
-        const items = await dictItemsById(MODALITY_DICT_ID)
-        if (alive) setDictItems(items)
-      } catch {
-        if (alive) setDictItems([]) // dict failure degrades to an empty select (the dict-degrade precedent)
-      }
-    })()
-    return () => {
-      alive = false
-    }
   }, [load])
 
   const openCreate = () => {
@@ -139,10 +128,10 @@ export default function SlotConfigPage() {
       }
       if (editing) {
         await updateSlotConfig(editing.id, body)
-        messageApi.success('预约设置已更新')
+        messageApi.success('放号设置已更新')
       } else {
         await createSlotConfig(body)
-        messageApi.success('预约设置已创建')
+        messageApi.success('放号设置已创建')
       }
       setDrawerOpen(false)
       await load()
@@ -254,7 +243,7 @@ export default function SlotConfigPage() {
                 )}
                 {hasPerm('setting:slot:delete') && (
                   <Popconfirm
-                    title={`删除 ${row.modality} 的预约设置？`}
+                    title={`删除 ${row.modality} 的放号设置？`}
                     description="删除后该检查类型即刻不开放预约，患者将无法预约该检查"
                     onConfirm={() => void remove(row)}
                   >
@@ -268,7 +257,7 @@ export default function SlotConfigPage() {
       </ConsolePanel>
 
       <Drawer
-        title={editing ? `编辑预约设置 ${editing.modality}` : '新建预约设置'}
+        title={editing ? `编辑放号设置 ${editing.modality}` : '新建放号设置'}
         width={480}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}

@@ -63,7 +63,7 @@ public class SlotConfigServiceImpl implements SlotConfigService {
                         .eq(ExamSlotConfig::getModality, modality));
         if (duplicates != null && duplicates > 0) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "该模态已存在预约设置: " + modality);
+                    "该模态已存在放号设置: " + modality);
         }
         ExamSlotConfig config = ExamSlotConfig.builder()
                 .modality(modality)
@@ -82,7 +82,7 @@ public class SlotConfigServiceImpl implements SlotConfigService {
         String modality = trimToken(request.getModality());
         if (!modality.equals(config.getModality())) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "预约设置的模态范围创建后不可变更: " + config.getModality());
+                    "放号设置的模态范围创建后不可变更: " + config.getModality());
         }
         config.setGranularityMinutes(request.getGranularityMinutes());
         config.setSlotCapacity(request.getSlotCapacity());
@@ -102,7 +102,7 @@ public class SlotConfigServiceImpl implements SlotConfigService {
     private ExamSlotConfig liveById(Integer id) {
         ExamSlotConfig config = id == null ? null : examSlotConfigMapper.selectById(id);
         if (config == null) {
-            throw new BusinessException(ExceptionEnum.ERROR_A0400, "预约设置不存在: " + id);
+            throw new BusinessException(ExceptionEnum.ERROR_A0400, "放号设置不存在: " + id);
         }
         return config;
     }
@@ -111,7 +111,7 @@ public class SlotConfigServiceImpl implements SlotConfigService {
     private String trimToken(String raw) {
         String token = StrUtil.trimToEmpty(raw);
         if (token.isEmpty()) {
-            throw new BusinessException(ExceptionEnum.ERROR_A0400, "预约设置必须携带模态 token");
+            throw new BusinessException(ExceptionEnum.ERROR_A0400, "放号设置必须携带模态 token");
         }
         return token;
     }

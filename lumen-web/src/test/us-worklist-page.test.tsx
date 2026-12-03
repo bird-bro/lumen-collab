@@ -151,32 +151,25 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     // the dict transport stub: 1004 性别 / 1023 患者来源 / 1032 超声报告状态 (the
     // dict-1032 id-anchored lookup rides the real dict-items resolver — the V59
     // seed rows with their tags; the page consumes the REPORT vocabulary now)
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [
           { code: 100401, value: '男' },
           { code: 100402, value: '女' },
           { code: 100403, value: '未知' },
-        ]
-      }
-      if (catalId === 1023) {
-        return [
+        ],
+      1023: [
           { code: 1, value: '门诊' },
           { code: 2, value: '住院' },
           { code: 3, value: '急诊' },
           { code: 4, value: '体检' },
-        ]
-      }
-      if (catalId === 1032) {
-        return [
+        ],
+      1032: [
           { code: 103201, value: '待诊断', tag: 'blue' },
           { code: 103202, value: '诊断中', tag: 'amber' },
           { code: 103203, value: '已诊断', tag: 'green' },
           { code: 103204, value: '已打印', tag: 'green' },
           { code: 103205, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
   })
 
@@ -759,17 +752,14 @@ describe('列设置 drag popover (the registration model mirror)', () => {
     )
     vi.mocked(usOrdersApi.statusCounts).mockResolvedValue(ZERO_COUNTS)
     vi.mocked(searchFiltersApi.listFilters).mockResolvedValue([])
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1032) {
-        return [
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1032: [
           { code: 103201, value: '待诊断', tag: 'blue' },
           { code: 103202, value: '诊断中', tag: 'amber' },
           { code: 103203, value: '已诊断', tag: 'green' },
           { code: 103204, value: '已打印', tag: 'green' },
           { code: 103205, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+        ],
     })
     localStorage.removeItem('us-worklist.columns.v2')
   })

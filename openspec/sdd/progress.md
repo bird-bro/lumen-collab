@@ -1474,3 +1474,13 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 
 ### Batch 5: 收口 (tasks 5.1-5.4)
 - Status: in flight — reactor full run (5.1) + final review (cross-batch coherence + 挂账) 并行
+
+### Post-archive: us.station 域包对齐 (2026-12-03)
+- Status: Complete — commit 4f9bcb5 (refactor(us): the station domain package alignment)；反应堆 715 绿
+- us 平铺登记侧收进 us.station.{controller,dto,entity,mapper,service,hook,poller,adapter,config}（27 main + 14 test）；根留 UsApplication + security（域中立 auth 壳）；us.report 不动；UsStationProperties 的 us.station.* 前缀与包名天然一致
+- ⚠️ 混合归属：4f9bcb5 同时卷入并行会话暂存区的 system 包对称化（250 lumen-system 文件：SystemApplication → system 根、manage/** → system.manage/**）——其新提交（275d984/70302c2 web）已叠于其上，且其仍在继续编辑 search 域（在途 M 文件）；树绿、未推送；**不重写历史**，归属以本账为准
+
+### Post-archive: 全模块包层级统一 (2026-12-03)
+- Status: Complete — commits 4f9bcb5 (us.station 对齐, 含并行会话 system 对称化混合归属) + 170d0b3 (core.exam 折叠) + 31ab913 (naming.md 同步)
+- 终态：system = system.{manage,search,setting}；us = us.{station,report}（根 = app + security 壳）；core = core.{exam,number,patient,report} 四域（内核 ExamOrder 聚合/状态机/容量/HIS/钩子/快照折叠入 exam，测试树镜像：基座/shell 留测试根）；patient = 单域平铺（合规）；feign = feign.{number,patient,system}（合规）；bom 纯 pom
+- 反应堆 715 绿 × 2 轮（us 对齐后 / core 对齐后）

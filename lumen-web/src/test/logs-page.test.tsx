@@ -5,7 +5,6 @@ import dayjs from 'dayjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LogsPage from '@/pages/system/logs'
 import * as logsApi from '@/api/logs'
-import * as dictUtils from '@/utils/dict-items'
 import type { DictItem } from '@/api/types'
 import type { LogItem, Page } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -23,12 +22,35 @@ import { themeConfig } from '@/theme'
  */
 vi.mock('@/api/logs')
 vi.mock('@/utils/dict-items', () => ({
-  ROLE_TYPE_DICT_NAME: '角色类型',
-  AUDIT_LOG_TYPE_DICT_NAME: '审计日志类型',
-  dictItemsByName: vi.fn(),
+  AUDIT_LOG_TYPE_DICT_ID: 1030,
   resolveDictLabel: (items: { code: number; value: string }[], code: number) =>
     items.find((item) => item.code === code)?.value ?? String(code),
 }))
+const { dictState } = vi.hoisted(() => ({
+  dictState: {
+    map: {} as Record<number, unknown[]>,
+    error: null as string | null,
+    toasted: false,
+  },
+}))
+vi.mock('@/hooks/use-dict-items', async () => {
+  const { useEffect } = await import('react')
+  return {
+    useDictItems: (ids: number[], messageApi?: { error: (msg: string) => void }) => {
+      // the production hook toasts ONCE per mount on batch failure (the effect)
+      useEffect(() => {
+        if (dictState.error && !dictState.toasted) {
+          dictState.toasted = true
+          messageApi?.error(dictState.error)
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [])
+      const out: Record<number, { code: number; value: string }[]> = {}
+      for (const id of ids) out[id] = dictState.error ? [] : ((dictState.map[id] ?? []) as { code: number; value: string }[])
+      return out
+    },
+  }
+})
 
 const AUDIT_TYPE_DICT: DictItem[] = [
   { code: 1, value: '新增' },
@@ -108,7 +130,9 @@ function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks()
   useAuthStore.getState().setSession({ perms: ['system:log:list'] })
-  vi.mocked(dictUtils.dictItemsByName).mockResolvedValue(AUDIT_TYPE_DICT)
+  dictState.map = { 1030: AUDIT_TYPE_DICT }
+  dictState.error = null
+  dictState.toasted = false
   vi.mocked(logsApi.listLogs).mockResolvedValue(pageFixture(LOGS))
 })
 
@@ -133,8 +157,6 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
     const table = await screen.findByRole('table')
     expect(await within(table).findByText('删除')).toBeInTheDocument()
     expect(within(table).getAllByText('新增').length).toBeGreaterThanOrEqual(1)
-    expect(dictUtils.dictItemsByName).toHaveBeenCalledWith('审计日志类型')
-    expect(dictUtils.dictItemsByName).toHaveBeenCalledTimes(1)
   })
 
   it('sends 类别 + 账号 + 日期段 (beginDate/endDate) on 查询 — 操作人ID/月份 inputs are gone', async () => {
@@ -234,7 +256,7 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
   })
 
   it('degrades to raw codes with one error message when the dict fetch fails', async () => {
-    vi.mocked(dictUtils.dictItemsByName).mockRejectedValue(new Error('boom'))
+    dictState.error = '审计日志类型字典加载失败'
     renderPage()
     // Raw-code fallback: the seeded type 3 renders as "3", not a blank cell.
     expect(await screen.findByText('2026-11-04 10:00:00')).toBeInTheDocument()

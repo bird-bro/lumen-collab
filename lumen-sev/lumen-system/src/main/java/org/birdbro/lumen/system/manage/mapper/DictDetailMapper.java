@@ -1,8 +1,8 @@
 package org.birdbro.lumen.system.manage.mapper;
 
-import org.birdbro.lumen.system.manage.entity.DictDetailEntity;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
+import org.birdbro.lumen.system.manage.entity.DictDetailEntity;
 
 /**
  * <p>

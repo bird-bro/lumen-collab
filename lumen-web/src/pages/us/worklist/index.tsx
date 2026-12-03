@@ -41,7 +41,6 @@ import {
 import type { SearchFilterView } from '@/api/search-filters'
 import { ConsoleAction, ConsolePage, ConsolePagination } from '@/pages/system/console-shell'
 import {
-  dictItemsById,
   GENDER_DICT_ID,
   PATIENT_SOURCE_DICT_ID,
   REPORT_STATUS_BRIDGES,
@@ -52,6 +51,7 @@ import {
   US_REPORT_STATUS_DICT_ID,
   type ReportStatusLabel,
 } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 
 /**
  * US 工作站诊断页 (us-worklist-web tasks 3.1-3.3; spec delta `web-us-station`
@@ -407,11 +407,11 @@ export default function UsWorklistPage() {
     reportStatusFallbackLabels(US_REPORT_STATUS_DICT_ID),
   )
   // the dict-driven vocabularies: 性别 1004 (the patient cell's 性别 label) and
-  // 患者来源 1023 (the 患者来源 multi-select) — ID-ANCHORED per the
-  // dict-lookup-by-id ruling 2026-11-19; a failed fetch degrades to an empty set
-  // + one error message, never blocking the page.
-  const [genderItems, setGenderItems] = useState<DictItem[]>([])
-  const [patientSourceItems, setPatientSourceItems] = useState<DictItem[]>([])
+  // 患者来源 1023 (the 患者来源 multi-select) — ID-ANCHORED (dict-lookup-by-id
+  // ruling); a failed batch degrades to an empty set, never blocking the page.
+  const dicts = useDictItems([GENDER_DICT_ID, PATIENT_SOURCE_DICT_ID], messageApi)
+  const genderItems = dicts[GENDER_DICT_ID]
+  const patientSourceItems = dicts[PATIENT_SOURCE_DICT_ID]
   // the exam-room directory (the 检查室 multi-select's data source; the load
   // runs ONCE on mount, a 403 degrades to the honest empty options + the
   // notFoundContent flip — the field itself stays live, never a dead input)
@@ -1099,44 +1099,21 @@ export default function UsWorklistPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // the status vocabulary (dict 1032 报告状态, id-anchored): a failed fetch keeps
-  // the bridge fallback meter + one error message (never blocks the page).
+  // the status vocabulary (dict 1032 报告状态): a failed batch keeps the bridge
+  // fallback meter - the page's one error toast already fired from the hook.
   useEffect(() => {
     let alive = true
-    void reportStatusLabels(US_REPORT_STATUS_DICT_ID)
+    reportStatusLabels(US_REPORT_STATUS_DICT_ID)
       .then((labels) => {
         if (alive) setStatusLabels(labels)
       })
-      .catch((error: unknown) => {
-        if (!alive) return
-        messageApi.error(error instanceof ApiError ? error.msg : '状态字典加载失败')
+      .catch(() => {
+        if (alive) setStatusLabels(reportStatusFallbackLabels(US_REPORT_STATUS_DICT_ID))
       })
     return () => {
       alive = false
     }
-  }, [messageApi])
-
-  // the gender + patient-source vocabularies (1004 / 1023, id-anchored)
-  useEffect(() => {
-    let alive = true
-    void dictItemsById(GENDER_DICT_ID)
-      .then((items) => {
-        if (alive) setGenderItems(items)
-      })
-      .catch((error: unknown) => {
-        if (alive) messageApi.error(error instanceof ApiError ? error.msg : '性别字典加载失败')
-      })
-    void dictItemsById(PATIENT_SOURCE_DICT_ID)
-      .then((items) => {
-        if (alive) setPatientSourceItems(items)
-      })
-      .catch((error: unknown) => {
-        if (alive) messageApi.error(error instanceof ApiError ? error.msg : '患者来源字典加载失败')
-      })
-    return () => {
-      alive = false
-    }
-  }, [messageApi])
+  }, [])
 
   // the saved searches (拍板 07-A): the mount prefetch applies the default filter
   // (present keys only — the today defaults survive an absent key)

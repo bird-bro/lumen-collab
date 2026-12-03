@@ -140,15 +140,20 @@ class NumberRuleSeedTests extends AuthIntegrationTestBase {
     }
 
     @Test
-    void consoleEntryMovedToSystemGroup() {
+    void consoleEntryMovedToBookingRulesGroup() {
         // CONTENT-anchored (the V40 philosophy - ids are data, perms are the contract):
         // a ledger repair may re-seed the rows under fresh ids, the perms string is
-        // the stable key
+        // the stable key; the parent group resolves by its title under the L1 设置
         Map<String, Object> page = jdbcTemplate.queryForMap(
                 "SELECT up_id, path, perms, component, deleted FROM system.menu_info"
                 + " WHERE type = 'C' AND perms = 'system:number:list' AND deleted = 0");
-        assertEquals(15, ((Number) page.get("up_id")).intValue(),
-                "号码规则 joins the 系统 (15) group: " + page);
+        Integer bookingRulesGroup = jdbcTemplate.queryForObject(
+                "SELECT id FROM system.menu_info WHERE type = 'M' AND title = '预约规则'"
+                + " AND deleted = 0 AND up_id = (SELECT id FROM system.menu_info"
+                + " WHERE up_id = 0 AND type = 'M' AND title = '设置' AND deleted = 0)",
+                Integer.class);
+        assertEquals(bookingRulesGroup, ((Number) page.get("up_id")).intValue(),
+                "号码规则 joins the 预约规则 group under 设置 (the V62 move out of 系统→配置): " + page);
         assertEquals("number-rules", page.get("path"), "the route segment follows the system surface");
         assertEquals("system:number:list", page.get("perms"), "the page perm migrates");
         assertEquals("system/number-rule/index", page.get("component"),

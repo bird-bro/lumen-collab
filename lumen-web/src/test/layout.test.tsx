@@ -141,10 +141,11 @@ function usStationMenus(): MenuNode[] {
 }
 
 /**
- * The 设置 console tree (the V30 menu-settings-root L1 + the V51 预约设置 leaf,
- * shape verbatim from the seeds): the L1 设置 (M, /setting) → the L2 检查配置
- * group → the C leaves. Two leaves so the sider-leaf CLICK is exercised from a
- * sibling page (the user-reported flow), not from the destination itself.
+ * The 设置 console tree (the V30 menu-settings-root L1 + the V62 booking-rules
+ * regroup, shape verbatim from the seeds): the L1 设置 (M, /setting) → the L2
+ * 检查配置 group (pure catalog after the V62 move) + the L2 预约规则 group → the C
+ * leaves. Two leaves so the sider-leaf CLICK is exercised from a sibling page
+ * (the user-reported flow), not from the destination itself.
  */
 function settingMenus(): MenuNode[] {
   return [
@@ -155,7 +156,13 @@ function settingMenus(): MenuNode[] {
           mid: 51, title: '检查配置', upId: 50, type: 'M', icon: 'sliders',
           children: [
             menuNode({ mid: 52, title: '检查项目', upId: 51, type: 'C', path: 'exam-item', component: 'setting/exam-item/index' }),
-            menuNode({ mid: 53, title: '预约设置', upId: 51, type: 'C', path: 'exam-slot', component: 'setting/exam-slot/index' }),
+          ],
+        }),
+        menuNode({
+          mid: 54, title: '预约规则', upId: 50, type: 'M', icon: 'schedule',
+          children: [
+            menuNode({ mid: 53, title: '放号设置', upId: 54, type: 'C', path: 'exam-slot', component: 'setting/exam-slot/index' }),
+            menuNode({ mid: 55, title: '号码规则', upId: 54, type: 'C', path: 'number-rules', component: 'system/number-rule/index' }),
           ],
         }),
       ],
@@ -184,7 +191,7 @@ function renderShell(initialPath: string) {
             <Route path="/radiology/register" element={<div>REGISTER_MARKER</div>} />
             <Route path="/radiology/register" element={<div>REGISTER_MARKER</div>} />
             <Route path="/us/registration" element={<div>US_REG_MARKER</div>} />
-            {/* setting console pages (检查配置 family; the V51 预约设置 leaf) */}
+            {/* setting console pages (检查配置 + the V62 预约规则 group) */}
             <Route path="/setting/exam-items" element={<div>EXAM_ITEM_MARKER</div>} />
             <Route path="/setting/exam-slots" element={<div>EXAM_SLOT_MARKER</div>} />
             {/* station HOME placeholders (design D8, mirrored from the real router) */}
@@ -311,15 +318,15 @@ describe('three-zone shell metrics (web-foundation-auth-console 5.4)', () => {
   })
 })
 
-describe('设置 sider leaf navigation (V51 预约设置, us-registration-redesign 拍板 06-A)', () => {
-  it('clicking the 预约设置 sider row navigates to its registered route (user report 2026-11-24: the click was a silent no-op)', async () => {
+describe('设置 sider leaf navigation (the V62 放号设置 leaf, ex V51 预约设置 拍板 06-A)', () => {
+  it('clicking the 放号设置 sider row navigates to its registered route (user report 2026-11-24: the click was a silent no-op)', async () => {
     seedSettingSession()
     renderShell('/setting/exam-items')
 
     expect(screen.getByText('EXAM_ITEM_MARKER')).toBeInTheDocument()
     // the sider leaf row (plain text label - the .ant-layout-sider query would
     // hit the dark RAIL first, which carries no leaf rows)
-    await userEvent.click(screen.getByText('预约设置'))
+    await userEvent.click(screen.getByText('放号设置'))
 
     expect(await screen.findByText('EXAM_SLOT_MARKER')).toBeInTheDocument()
     expect(screen.queryByText('EXAM_ITEM_MARKER')).not.toBeInTheDocument()
@@ -594,17 +601,31 @@ describe('menu icon mapping (MENU_ICON_BY_NAME)', () => {
 
   it('the 数据 rail slot maps database -> the AntD DatabaseOutlined, not the radar fallback', () => {
     // V60 patient-archive seed: the 数据 root (icon='database') rides the stock
-    // AntD glyph per the antd-icons-first ruling (no ported glyph needed)
+    // AntD glyph per the antd-icons-first ruling (no ported glyph needed).
+    // Its ink spans the FULL viewBox height, so MenuIcon applies the 0.8
+    // optical scale (user feedback 2026-12-03: it read taller than the rail
+    // family) - 26 * 0.8 rounds to a 21px icon.
     const { container } = render(<MenuIcon name="database" size={26} />)
     expect(container.querySelector('.anticon-database')).not.toBeNull()
     expect(container.querySelector('.anticon-radar-chart')).toBeNull()
+    expect(container.querySelector('.anticon-database')!.getAttribute('style')).toContain('font-size: 21px')
+    // the optical scale must NOT shrink the layout box (26px wrapper keeps
+    // centered contexts unchanged and left-aligned rows on their column)
+    expect(container.querySelector('.anticon-database')!.parentElement!.getAttribute('style')).toContain('width: 26px')
   })
 
   it('the 档案 section maps folder -> the AntD FolderOutlined, not the radar fallback', () => {
     // V60 patient-archive seed: the 档案 group (icon='folder') rides the stock
-    // AntD glyph - the icon renders in the secondary-sidebar section title
+    // AntD glyph - the icon renders in the secondary-sidebar section title.
+    // Its 89.3%-wide boxy frame is the widest of the group-icon family, so
+    // MenuIcon applies the 0.85 optical scale (user feedback 2026-12-03: it
+    // read bigger than the OPS siblings) - 24 * 0.85 rounds to a 20px icon.
     const { container } = render(<MenuIcon name="folder" size={24} />)
     expect(container.querySelector('.anticon-folder')).not.toBeNull()
     expect(container.querySelector('.anticon-radar-chart')).toBeNull()
+    expect(container.querySelector('.anticon-folder')!.getAttribute('style')).toContain('font-size: 20px')
+    // the optical scale must NOT shrink the layout box: the group label's
+    // text column rides a 24px icon slot (15 padding + 24 box + 6 gap = 45px)
+    expect(container.querySelector('.anticon-folder')!.parentElement!.getAttribute('style')).toContain('width: 24px')
   })
 })

@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: applying
+change: dict-batch-map-web
+execution_mode: Batch Inline
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: 0ce8c09af041c19dbf1fb0465207048f7afb71bd6f799b085a0d4c722a0a88f5

@@ -15,11 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The 预约设置 menu-seed proof (us-registration-redesign-api task 5.3; specs/system-data
+ * The 放号设置 menu-seed proof (us-registration-redesign-api task 5.3; specs/system-data
  * "Exam Setting Menu Pages" / "Exam Setting Button Perms" - the additive-leaf scenario):
- * the C leaf 预约设置 hangs under the EXISTING L2 「检查配置」 group (NO rename - the
- * menu-settings-root migration already shipped it, design D6), the three F buttons
- * carry the {@code setting:slot:*} family, the admin role is auto-granted, and the V51
+ * the C leaf (seeded as 预约设置 by V51 under the then-检查配置 group, user ruling 拍板
+ * 06-A) now hangs under the L2 「预约规则」 group renamed 放号设置 - the V62 move rides
+ * the SAME {@code setting:slot:*} perms anchor (ids are data, perms are the contract),
+ * the three F buttons carry the family, the admin role is auto-granted, and the V51
  * statements re-execute as a row-count no-op (the V15/V28 CONTENT-guard discipline).
  *
  * @author birdbro
@@ -34,25 +35,29 @@ class AuthSlotConfigMenuSeedTests extends AuthIntegrationTestBase {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void slotConfigLeafSeededUnderTheExamConfigGroup() {
+    void slotConfigLeafSeededUnderTheBookingRulesGroup() {
         // the C leaf, addressed by perms among live rows (ids are data)
         Map<String, Object> leaf = jdbcTemplate.queryForMap(
-                "SELECT path, component, up_id FROM system.menu_info "
+                "SELECT path, component, up_id, title, sort FROM system.menu_info "
                         + "WHERE type = 'C' AND perms = 'setting:slot:list' AND deleted = 0");
         assertEquals("exam-slot", leaf.get("path"), "the leaf carries the ruled path");
         assertEquals("setting/exam-slot/index", leaf.get("component"),
                 "the leaf carries the ruled component key");
+        assertEquals("放号设置", leaf.get("title"),
+                "the V62 rename rides the same perms anchor (the menu name user ruling)");
+        assertEquals(1, ((Number) leaf.get("sort")).intValue(),
+                "the leaf sorts first inside the 预约规则 group");
 
-        // the full ancestor chain: leaf -> 检查配置 -> 设置 (up_id = 0)
+        // the full ancestor chain: leaf -> 预约规则 -> 设置 (up_id = 0)
         Map<String, Object> group = jdbcTemplate.queryForMap(
                 "SELECT up_id FROM system.menu_info WHERE id = ? AND type = 'M' "
-                        + "AND title = '检查配置' AND deleted = 0", leaf.get("up_id"));
+                        + "AND title = '预约规则' AND deleted = 0", leaf.get("up_id"));
         Integer underDirectory = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM system.menu_info WHERE id = ? AND up_id = 0 "
                         + "AND type = 'M' AND title = '设置' AND deleted = 0",
                 Integer.class, group.get("up_id"));
         assertEquals(1, underDirectory.intValue(),
-                "the 预约设置 leaf must live under 检查配置 inside the 设置 directory");
+                "the 放号设置 leaf must live under 预约规则 inside the 设置 directory");
     }
 
     @Test

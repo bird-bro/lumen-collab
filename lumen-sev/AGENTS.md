@@ -36,6 +36,8 @@ You are a **Backend Agent**. Your scope: server-side logic, APIs, data access, b
 - Sensitive config (DB passwords) via env vars / Nacos - never committed
 
 ## Coding Standards
+- Prefer existing utilities and shared helpers before adding new code; keep implementations small and direct
+- Comments: only non-obvious facts (invariants, constraints, external rules, why); no narration, spec/history recaps, or restatement of obvious conditions
 - Layering: controller → service → mapper; DTOs never leak into domain entities
 - Unified response + global exception handler from the copied `framework` (`GlobalResponseAdvice` / `GlobalExceptionHandler`); error codes per `../openspec/specs/errors/spec.md`
 - Every table: `id` + the OPS `EntityBase` audit fields (`deleted`, `create_by`, `create_time`, `update_by`, `update_time`) via the copied `framework`'s `MetaObjectConfig`

@@ -23,14 +23,38 @@ vi.mock('@/api/orgDevice')
 vi.mock('@/api/org-deps')
 vi.mock('@/api/orgs')
 vi.mock('@/utils/dict-items', () => ({
-  dictItemsByName: vi.fn(),
+  MODALITY_DICT_ID: 1024,
   resolveDictLabel: (items: { code: number; value: string }[], code: number) =>
     items.find((item) => item.code === code)?.value ?? String(code),
   resolveDictLabelByValue: (items: { value: string }[], value: string) =>
     items.find((item) => item.value === value)?.value ?? value,
 }))
 
-import * as dictUtils from '@/utils/dict-items'
+const { dictState } = vi.hoisted(() => ({
+  dictState: {
+    map: {} as Record<number, unknown[]>,
+    error: null as string | null,
+    toasted: false,
+  },
+}))
+vi.mock('@/hooks/use-dict-items', async () => {
+  const { useEffect } = await import('react')
+  return {
+    useDictItems: (ids: number[], messageApi?: { error: (msg: string) => void }) => {
+      // the production hook toasts ONCE per mount on batch failure (the effect)
+      useEffect(() => {
+        if (dictState.error && !dictState.toasted) {
+          dictState.toasted = true
+          messageApi?.error(dictState.error)
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [])
+      const out: Record<number, { code: number; value: string }[]> = {}
+      for (const id of ids) out[id] = dictState.error ? [] : ((dictState.map[id] ?? []) as { code: number; value: string }[])
+      return out
+    },
+  }
+})
 
 const DEVICE_TYPE_DICT = [
   { code: 2, value: 'CT' },
@@ -254,10 +278,9 @@ async function waitForTableSettled() {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(dictUtils.dictItemsByName).mockImplementation(async (name: string) => {
-    if (name === '设备类型') return DEVICE_TYPE_DICT
-    return []
-  })
+  dictState.map = { 1024: DEVICE_TYPE_DICT }
+  dictState.error = null
+  dictState.toasted = false
   useAuthStore.getState().setSession({
     perms: [
       'system:room:list',

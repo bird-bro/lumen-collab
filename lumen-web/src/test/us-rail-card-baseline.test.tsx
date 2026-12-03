@@ -146,35 +146,28 @@ describe('us rail card byte baseline (task 1.1 — the extraction gate)', () => 
       COMPLETED: 1,
       CANCELLED: 1,
     })
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1004) {
-        // the codes MATCH the fixture gender values (1/2) — resolveDictLabel's
-        // raw-code fallback would otherwise render the numeric code on the cards
-        return [
-          { code: 1, value: '男' },
-          { code: 2, value: '女' },
-          { code: 3, value: '未知' },
-        ]
-      }
-      if (catalId === 1023) {
-        return [
-          { code: 1, value: '门诊' },
-          { code: 2, value: '住院' },
-          { code: 3, value: '急诊' },
-          { code: 4, value: '体检' },
-        ]
-      }
-      if (catalId === 1031) {
-        return [
-          { code: 103101, value: '已登记', tag: 'blue' },
-          { code: 103102, value: '检查中', tag: 'amber' },
-          { code: 103103, value: '诊断中', tag: 'amber' },
-          { code: 103104, value: '已完成', tag: 'green' },
-          { code: 103105, value: '已打印', tag: 'green' },
-          { code: 103106, value: '已取消', tag: 'gray' },
-        ]
-      }
-      return []
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      // the 1004 codes MATCH the fixture gender values (1/2) — resolveDictLabel's
+      // raw-code fallback would otherwise render the numeric code on the cards
+      1004: [
+        { code: 1, value: '男' },
+        { code: 2, value: '女' },
+        { code: 3, value: '未知' },
+      ],
+      1023: [
+        { code: 1, value: '门诊' },
+        { code: 2, value: '住院' },
+        { code: 3, value: '急诊' },
+        { code: 4, value: '体检' },
+      ],
+      1031: [
+        { code: 103101, value: '已登记', tag: 'blue' },
+        { code: 103102, value: '检查中', tag: 'amber' },
+        { code: 103103, value: '诊断中', tag: 'amber' },
+        { code: 103104, value: '已完成', tag: 'green' },
+        { code: 103105, value: '已打印', tag: 'green' },
+        { code: 103106, value: '已取消', tag: 'gray' },
+      ],
     })
     vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture(BASE_ROWS) as never)
   })

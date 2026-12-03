@@ -271,7 +271,7 @@ public abstract class AuthIntegrationTestBase {
      * ca_id, swept with it).
      */
     static final String[] CATAL_NAME_PREFIXES = { "数据层往返目录_", "明细目录_", "复用目录_",
-            "批量二目录_", "按钮矩阵目录" };
+            "批量二目录_", "批量映射目录_", "按钮矩阵目录" };
 
     /**
      * Fixture-menu namespace (titles and perms strings; button perms carry the

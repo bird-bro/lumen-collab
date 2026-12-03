@@ -101,10 +101,10 @@ describe('resolveMenuRoute (web-foundation-auth-console 5.3)', () => {
     expect(resolveMenuRoute(node({ mid: 12, title: '日志查询', upId: 15, type: 'C', path: 'log', component: 'system/log/index' }))).toBe('/system/logs')
   })
 
-  it('maps the V51 预约设置 leaf to its registered route (us-registration-redesign 拍板 06-A)', () => {
+  it('maps the V62 放号设置 leaf to its registered route (ex V51 预约设置, us-registration-redesign 拍板 06-A)', () => {
     expect(
       resolveMenuRoute(
-        node({ mid: 20, title: '预约设置', upId: 21, type: 'C', path: 'exam-slot', component: 'setting/exam-slot/index' }),
+        node({ mid: 20, title: '放号设置', upId: 21, type: 'C', path: 'exam-slot', component: 'setting/exam-slot/index' }),
       ),
     ).toBe('/setting/exam-slots')
   })

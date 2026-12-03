@@ -12,8 +12,9 @@ import {
   ConsoleToolRow,
   readForm,
 } from '@/pages/system/console-shell'
-import { dictItemsById, GENDER_DICT_ID } from '@/utils/dict-items'
-import type { DictItem } from '@/api/types'
+import { GENDER_DICT_ID } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
+import type {  } from '@/api/types'
 import {
   getPatientArchive,
   pagePatientArchives,
@@ -100,6 +101,7 @@ export default function PatientArchivePage() {
   const { token } = theme.useToken()
   const hasPerm = usePerm()
   const [messageApi, contextHolder] = message.useMessage()
+  const genderItems = useDictItems([GENDER_DICT_ID], messageApi)[GENDER_DICT_ID]
   const canUpdate = hasPerm('patient:archive:update')
 
   // the gender vocabulary (dict 1004 性别, id-anchored — the worklist's mirror):
@@ -107,7 +109,6 @@ export default function PatientArchivePage() {
   // 100403 未知 — the data spec's wire token; the worklist snapshots ride the
   // same codes). A failed fetch degrades to the 未知 fallback + one error
   // message, never blocking the page.
-  const [genderItems, setGenderItems] = useState<DictItem[]>([])
 
   const [filters, setFilters] = useState({ idNo: '', cardNo: '', name: '' })
   const [rows, setRows] = useState<PatientArchive[]>([])
@@ -156,23 +157,6 @@ export default function PatientArchivePage() {
     void load(1, pageSize, filters)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  // the gender vocabulary load (dict 1004, id-anchored): a failed fetch keeps
-  // the 未知 fallback + one error message (never blocks the page — the
-  // worklist's dict-effect mirror).
-  useEffect(() => {
-    let alive = true
-    void dictItemsById(GENDER_DICT_ID)
-      .then((items) => {
-        if (alive) setGenderItems(items)
-      })
-      .catch((error: unknown) => {
-        if (alive) messageApi.error(error instanceof ApiError ? error.msg : '性别字典加载失败')
-      })
-    return () => {
-      alive = false
-    }
-  }, [messageApi])
 
   // the deep link (?patUid= — the amendment drawer's 档案纠错 landing): the
   // by-id read opens that patient's drawer pre-selected, past the list

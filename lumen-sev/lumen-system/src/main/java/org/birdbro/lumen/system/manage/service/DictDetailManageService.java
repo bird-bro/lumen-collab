@@ -1,6 +1,7 @@
 package org.birdbro.lumen.system.manage.service;
 
 import java.util.List;
+import java.util.Map;
 
 import org.birdbro.lumen.system.manage.entity.DictDetailEntity;
 import org.birdbro.lumen.system.manage.dto.DetailCreate;
@@ -55,4 +56,12 @@ public interface DictDetailManageService {
      * unknown, deleted or disabled catalog resolves to an EMPTY list - never an error.
      */
     List<DictItemDto> listEnabledItemsByCaId(Integer caId);
+
+    /**
+     * BATCH label lookup (dict-batch-map-api): EVERY live+enabled catalog in ONE
+     * call, the same slim {@code {code, value, tag?}[]} projection as
+     * {@link #listEnabledItemsByCaId(Integer)}, {@code sort} ascending per catalog,
+     * keyed by catalog id. A catalog with no enabled details is ABSENT.
+     */
+    Map<Integer, List<DictItemDto>> listEnabledItemsByCaIds();
 }

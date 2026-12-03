@@ -17,8 +17,8 @@ import {
   MODALITY_DICT_ID,
   NUMBER_STAMP_FORMAT_DICT_ID,
   NUMBER_TYPE_DICT_ID,
-  dictItemsById,
 } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 import { usePerm } from '@/utils/perm'
 import {
   ConsoleAction,
@@ -102,6 +102,13 @@ export default function NumberRulePage() {
   const { token } = theme.useToken()
   const [messageApi, contextHolder] = message.useMessage()
 
+  // the three dict catalogs ride the session batch; a failed batch degrades all
+  // three to empty Selects with the page's one toast (never blocks the table).
+  const dicts = useDictItems([NUMBER_TYPE_DICT_ID, NUMBER_STAMP_FORMAT_DICT_ID, MODALITY_DICT_ID], messageApi)
+  const typeItems = dicts[NUMBER_TYPE_DICT_ID]
+  const stampItems = dicts[NUMBER_STAMP_FORMAT_DICT_ID]
+  const modalityItems = dicts[MODALITY_DICT_ID]
+
   const [rows, setRows] = useState<NumberRule[]>([])
   const [total, setTotal] = useState(0)
   const [pageNum, setPageNum] = useState(1)
@@ -111,9 +118,6 @@ export default function NumberRulePage() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editing, setEditing] = useState<NumberRule | null>(null)
   const [saving, setSaving] = useState(false)
-  const [typeItems, setTypeItems] = useState<DictItem[]>([])
-  const [stampItems, setStampItems] = useState<DictItem[]>([])
-  const [modalityItems, setModalityItems] = useState<DictItem[]>([])
   const [form] = Form.useForm<NumberRuleFormValues>()
   const isStamp = Form.useWatch('isStamp', form)
   const stamp = Form.useWatch('stamp', form)
@@ -186,26 +190,6 @@ export default function NumberRulePage() {
     void load({ pageNum, pageSize })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageNum, pageSize])
-
-  useEffect(() => {
-    let alive = true
-    void (async () => {
-      // the three catalogs degrade independently - a missing/failing one yields
-      // an empty Select without blocking the others or the rule table
-      const [types, stamps, modalities] = await Promise.allSettled([
-        dictItemsById(NUMBER_TYPE_DICT_ID),
-        dictItemsById(NUMBER_STAMP_FORMAT_DICT_ID),
-        dictItemsById(MODALITY_DICT_ID),
-      ])
-      if (!alive) return
-      setTypeItems(types.status === 'fulfilled' ? types.value : [])
-      setStampItems(stamps.status === 'fulfilled' ? stamps.value : [])
-      setModalityItems(modalities.status === 'fulfilled' ? modalities.value : [])
-    })()
-    return () => {
-      alive = false
-    }
-  }, [])
 
   const openAdd = () => {
     setEditing(null)

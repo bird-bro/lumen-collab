@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: archived
+change: dict-batch-map-sev
+execution_mode: Batch Inline
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: fd798d99602ae98b6f3dad7765c0aeda1bb7cfbece3d71da0b2ee34a2fae968f

@@ -65,15 +65,13 @@ describe('患者档案修正页 (web-patient-archive)', () => {
     })
     // the gender vocabulary (dict 1004): the page resolves the stored dict CODE
     // through it (100401 男 / 100402 女 / 100403 未知)
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) =>
-      catalId === 1004
-        ? [
-            { code: 100401, value: '男' },
-            { code: 100402, value: '女' },
-            { code: 100403, value: '未知' },
-          ] as never
-        : [] as never,
-    )
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1004: [
+        { code: 100401, value: '男' },
+        { code: 100402, value: '女' },
+        { code: 100403, value: '未知' },
+      ],
+    })
     vi.mocked(patientsApi.pagePatientArchives).mockResolvedValue(
       pageFixture([
         archive({ id: 103 }),

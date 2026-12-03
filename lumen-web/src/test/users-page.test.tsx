@@ -149,12 +149,11 @@ beforeEach(() => {
     current: 1,
     pages: 1,
   })
-  vi.mocked(dictsApi.fetchDictItemsByName).mockImplementation(async (name: string) => {
-    if (name === '性别') return dictItems([[100401, '男'], [100402, '女']])
-    if (name === '职称') return dictItems([[100501, '主任医师'], [100503, '主治医师']])
-    if (name === '设备类型') return dictItems([[1, 'DR'], [2, 'CT'], [3, 'MR'], [5, 'US']])
-    if (name === '审核权限') return dictItems([[0, '不参与'], [1, '报告医生'], [2, '初审医生'], [3, '终审医生']])
-    return []
+  vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+    1004: dictItems([[100401, '男'], [100402, '女']]),
+    1005: dictItems([[100501, '主任医师'], [100503, '主治医师']]),
+    1024: dictItems([[1, 'DR'], [2, 'CT'], [3, 'MR'], [5, 'US']]),
+    1022: dictItems([[0, '不参与'], [1, '报告医生'], [2, '初审医生'], [3, '终审医生']]),
   })
   vi.mocked(depsApi.listDeps).mockResolvedValue([dep({ id: 5, name: '放射科' }), dep({ id: 6, name: '超声科' })])
   vi.mocked(usersApi.createUser).mockResolvedValue(4)
@@ -269,7 +268,7 @@ describe('users page - profile list (spec: Paged user list / List columns / Role
   })
 
   it('a failed dict fetch degrades with one message and never blocks the list', async () => {
-    vi.mocked(dictsApi.fetchDictItemsByName).mockRejectedValue(new ApiError('B0005', '查询失败'))
+    vi.mocked(dictsApi.fetchDictItemsMap).mockRejectedValue(new ApiError('B0005', '查询失败'))
     renderPage()
     await screen.findByText('wangq')
     // the list still renders; title codes fall back to raw

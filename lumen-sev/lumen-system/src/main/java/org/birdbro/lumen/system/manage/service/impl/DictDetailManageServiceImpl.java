@@ -1,9 +1,15 @@
 package org.birdbro.lumen.system.manage.service.impl;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
+import cn.hutool.Hutool;
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
@@ -142,6 +148,34 @@ public class DictDetailManageServiceImpl implements DictDetailManageService {
             }
         }
         return items;
+    }
+
+    @Override
+    public Map<Integer, List<DictItemDto>> listEnabledItemsByCaIds() {
+        // LIVE+ENABLED catalogs gate the map (wrapper CRUD carries @TableLogic);
+        // their enabled details ride back ca_id+sort ordered, grouped per catalog.
+        Map<Integer, List<DictItemDto>> result = new LinkedHashMap<>();
+        Set<Integer> liveIds = dictCatalService.list(new LambdaQueryWrapper<DictCatalEntity>()
+                .eq(DictCatalEntity::getEnable, 1))
+                .stream().map(DictCatalEntity::getId).collect(Collectors.toSet());
+        if (CollUtil.isEmpty(liveIds)) {
+            return result;
+        }
+        for (DictDetailEntity detail : dictDetailService.list(new LambdaQueryWrapper<DictDetailEntity>()
+                .in(DictDetailEntity::getCaId, liveIds)
+                .eq(DictDetailEntity::getEnable, 1)
+                .orderByAsc(DictDetailEntity::getCaId)
+                .orderByAsc(DictDetailEntity::getSort)
+                .orderByAsc(DictDetailEntity::getId))) {
+            DictItemDto item = new DictItemDto();
+            item.setCode(detail.getCode());
+            item.setValue(detail.getValue());
+            if (StrUtil.isNotBlank(detail.getTag())) {
+                item.setTag(detail.getTag());
+            }
+            result.computeIfAbsent(detail.getCaId(), key -> new ArrayList<>()).add(item);
+        }
+        return result;
     }
 
     /** Resolves the LIVE catalog behind a caId ({@code @TableLogic} hides deleted ones). */

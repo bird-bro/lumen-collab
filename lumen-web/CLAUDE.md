@@ -37,6 +37,8 @@ You are a **Frontend Web Agent**. Your scope: UI, components, state, API integra
 - `src/components/` - shared components; `src/stores/` - state; `src/layouts/` - shell & navigation
 
 ## Coding Standards
+- Prefer existing utilities and shared helpers before adding new code; keep implementations small and direct
+- Comments: only non-obvious facts (invariants, constraints, external rules, why); no narration, spec/history recaps, or restatement of obvious conditions
 - TypeScript strict; function components + hooks only
 - Ant Design 5 components first; custom styling via design tokens, not ad-hoc hex
 - Never modify existing components - compose or extend

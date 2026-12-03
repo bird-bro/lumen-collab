@@ -18,8 +18,9 @@ import type {
   ExamItem,
   ExamMethod,
 } from '@/api/types'
-import { dictItemsById, MODALITY_DICT_ID } from '@/utils/dict-items'
-import type { DictItem } from '@/api/types'
+import { MODALITY_DICT_ID } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
+import type {  } from '@/api/types'
 import { usePerm } from '@/utils/perm'
 import {
   ConsoleAction,
@@ -82,7 +83,7 @@ export default function ExamItemPage() {
   const { token } = theme.useToken()
   const [messageApi, contextHolder] = message.useMessage()
 
-  const [modalityOpts, setModalityOpts] = useState<DictItem[]>([])
+  const modalityOpts = useDictItems([MODALITY_DICT_ID], messageApi)[MODALITY_DICT_ID]
   const [modality, setModality] = useState<string>('')
   const [groupId, setGroupId] = useState<number | undefined>(undefined)
   const [keyword, setKeyword] = useState('')
@@ -125,21 +126,11 @@ export default function ExamItemPage() {
     [messageApi],
   )
 
+  // the 检查类型 vocabulary rides the session batch; the default filter selects
+  // the first modality once the map lands (a failed batch leaves the empty set).
   useEffect(() => {
-    let alive = true
-    dictItemsById(MODALITY_DICT_ID)
-      .then((items) => {
-        if (!alive) return
-        setModalityOpts(items)
-        if (items.length > 0) setModality(items[0].value ?? '')
-      })
-      .catch(() => {
-        if (alive) messageApi.error('检查类型字典加载失败')
-      })
-    return () => {
-      alive = false
-    }
-  }, [messageApi])
+    if (modalityOpts.length > 0) setModality(modalityOpts[0].value ?? '')
+  }, [modalityOpts])
 
   // Group options follow the page's modality (the cascade filter source).
   useEffect(() => {

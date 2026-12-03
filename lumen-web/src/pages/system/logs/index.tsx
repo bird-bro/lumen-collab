@@ -3,9 +3,10 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useState } from 'react'
 import { listLogs } from '@/api/logs'
 import { ApiError } from '@/api/client'
-import type { DictItem, LogItem, Page } from '@/api/types'
+import type { LogItem, Page } from '@/api/types'
 import { usePerm } from '@/utils/perm'
-import { AUDIT_LOG_TYPE_DICT_NAME, dictItemsByName, resolveDictLabel } from '@/utils/dict-items'
+import { AUDIT_LOG_TYPE_DICT_ID, resolveDictLabel } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 import {
   ConsolePage,
   ConsolePagination,
@@ -55,20 +56,8 @@ export default function LogsPage() {
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS)
   const [applied, setApplied] = useState<Filters>(EMPTY_FILTERS)
-  const [auditTypeItems, setAuditTypeItems] = useState<DictItem[]>([])
   const [messageApi, messageHolder] = message.useMessage()
-
-  // One wire call per catalog per session (session-cached resolver); a failed
-  // fetch surfaces one message and degrades the labels to raw codes — never
-  // blocks the page (role-type-dict D4 pattern).
-  useEffect(() => {
-    dictItemsByName(AUDIT_LOG_TYPE_DICT_NAME)
-      .then(setAuditTypeItems)
-      .catch((error: unknown) => {
-        messageApi.error(error instanceof ApiError ? error.msg : '审计日志类型字典加载失败')
-      })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  const auditTypeItems = useDictItems([AUDIT_LOG_TYPE_DICT_ID], messageApi)[AUDIT_LOG_TYPE_DICT_ID]
 
   const reload = useCallback(
     async (nextPage = page, nextSize = pageSize, filters = applied) => {

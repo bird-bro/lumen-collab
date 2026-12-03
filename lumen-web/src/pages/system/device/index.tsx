@@ -25,8 +25,8 @@ import { listDeps } from '@/api/org-deps'
 import { orgTree } from '@/api/orgs'
 import { ApiError } from '@/api/client'
 import type { CreateDeviceBody, DevicePageQuery, OrgDep, OrgDevice, OrgNode, Page } from '@/api/types'
-import { dictItemsByName, resolveDictLabel, resolveDictLabelByValue } from '@/utils/dict-items'
-import type { DictItem } from '@/api/types'
+import { DEVICE_OWNER_DICT_ID, DEVICE_STATUS_DICT_ID, MODALITY_DICT_ID, resolveDictLabel, resolveDictLabelByValue } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 import { usePerm } from '@/utils/perm'
 import {
   ConsoleAction,
@@ -70,9 +70,6 @@ import { OrgTree } from '../org-tree'
 const PAGE_SIZE = 20
 
 /** The dict catalog NAMES (the by-name lookup contract, design D5). */
-const DICT_DEVICE_TYPE = '设备类型'
-const DICT_DEVICE_STATUS = '设备状态'
-const DICT_TAG = '归属类型'
 
 interface DeviceFormValues {
   code: string
@@ -131,9 +128,6 @@ export default function DevicePage() {
   const [orgTreeLoading, setOrgTreeLoading] = useState(true)
   const [selectedOrgId, setSelectedOrgId] = useState<number | null>(null)
   const [deps, setDeps] = useState<OrgDep[]>([])
-  const [deviceTypes, setDeviceTypes] = useState<DictItem[]>([])
-  const [deviceStatuses, setDeviceStatuses] = useState<DictItem[]>([])
-  const [tags, setTags] = useState<DictItem[]>([])
   const [keywordDraft, setKeywordDraft] = useState('')
   const [keyword, setKeyword] = useState('')
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
@@ -149,6 +143,11 @@ export default function DevicePage() {
   /** 是否剪裁 drives the 剪裁 offset rows' conditional render (ruling 2026-11-19). */
   const pruneOn = Form.useWatch('prune', form)
 
+  const dicts = useDictItems([MODALITY_DICT_ID, DEVICE_STATUS_DICT_ID, DEVICE_OWNER_DICT_ID], messageApi)
+  const deviceTypes = dicts[MODALITY_DICT_ID]
+  const deviceStatuses = dicts[DEVICE_STATUS_DICT_ID]
+  const tags = dicts[DEVICE_OWNER_DICT_ID]
+
   const selectedOrg = selectedOrgId === null ? null : findNode(orgs, selectedOrgId)
   /** Root (upId 0) = all campuses: the query omits orgId entirely (design D10). */
   const isCampusSelected = selectedOrg !== null && selectedOrg.upId !== 0
@@ -159,25 +158,17 @@ export default function DevicePage() {
     return map
   }, [deps])
 
-  // Tree + deps + dicts: one fetch each on mount (deps span every campus so the
-  // 负责科室 column resolves under the root-means-all view too).
+  // Tree + deps: one fetch each on mount (deps span every campus so the
+  // 负责科室 column resolves under the root-means-all view too; dicts ride the
+  // session batch through useDictItems).
   useEffect(() => {
     let alive = true
     void (async () => {
       try {
-        const [tree, depRows, typeItems, statusItems, tagItems] = await Promise.all([
-          orgTree(),
-          listDeps(),
-          dictItemsByName(DICT_DEVICE_TYPE),
-          dictItemsByName(DICT_DEVICE_STATUS),
-          dictItemsByName(DICT_TAG),
-        ])
+        const [tree, depRows] = await Promise.all([orgTree(), listDeps()])
         if (!alive) return
         setOrgs(tree)
         setDeps(depRows)
-        setDeviceTypes(typeItems)
-        setDeviceStatuses(statusItems)
-        setTags(tagItems)
       } catch (error) {
         if (alive) messageApi.error(error instanceof ApiError ? error.msg : '页面数据加载失败')
       } finally {

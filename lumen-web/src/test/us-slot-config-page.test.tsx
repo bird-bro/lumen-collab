@@ -133,7 +133,7 @@ describe('预约设置 page (spec: web-system-console)', () => {
 
   it('the duplicate-token A0400 surfaces verbatim keeping the drawer', async () => {
     vi.mocked(slotConfigApi.createSlotConfig).mockRejectedValueOnce(
-      new ApiError('A0400', '该模态已存在预约设置: US'),
+      new ApiError('A0400', '该模态已存在放号设置: US'),
     )
     const user = userEvent.setup()
     renderPage()
@@ -141,7 +141,7 @@ describe('预约设置 page (spec: web-system-console)', () => {
     await user.click(await screen.findByRole('combobox', { name: '检查类型' }))
     await user.click((await screen.findAllByText('CT')).at(-1) as HTMLElement)
     fireEvent.click(screen.getByRole('button', { name: /^保\s*存$/ }))
-    expect(await screen.findByText('该模态已存在预约设置: US')).toBeInTheDocument()
+    expect(await screen.findByText('该模态已存在放号设置: US')).toBeInTheDocument()
     // the drawer stays open (the form fields survive)
     expect(screen.getByLabelText('号源数量')).toBeInTheDocument()
   })

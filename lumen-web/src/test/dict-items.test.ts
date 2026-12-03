@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 /**
+ * Batch map resolution (dict-batch-map-web tasks 1.1/1.2): the app fetches its
+ * WHOLE catalog registry in ONE POST /system/dicts/detail/map wire call per
+ * session; dictItemsById resolves from the cached map (absent key → []), a failed
+ * batch is evicted and retried, and concurrent/repeated consumers dedupe onto the
+ * one wire call.
+ */
+
+/**
  * Dict items lookup (role-type-dict-web tasks 1.1/1.2): the raw client hits
  * `GET /api/v1/system/dicts/detail/items/{catalogName}` with the catalog name
  * RAW in the path (the recorded contract: pre-encoded %XX segments land on the
@@ -36,47 +44,70 @@ async function freshResolver() {
   return import('@/utils/dict-items')
 }
 
-describe('dict items client + session resolver (role-type-dict-web)', () => {
+describe('batch map resolution (dict-batch-map-web)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.resetModules()
   })
 
-  it('fetchDictItemsByName GETs the raw-name items path and unwraps {code,value}[]', async () => {
-    const { fetchDictItemsByName } = await import('@/api/dicts')
-    const fetchMock = stubOk(ITEMS)
-    const items = await fetchDictItemsByName('角色类型')
+  const MAP_DATA = {
+    '1004': [{ code: 100401, value: '男' }, { code: 100402, value: '女' }],
+    '1031': [{ code: 103101, value: '已登记', tag: 'blue' }],
+  }
+
+  it('fetchDictItemsMap GETs the map path and unwraps the keyed record', async () => {
+    const { fetchDictItemsMap } = await import('@/api/dicts')
+    const fetchMock = stubOk(MAP_DATA)
+    const raw = await fetchDictItemsMap()
     const call = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
-    // RAW name in the path - the recorded cross-stack contract (api verify notes).
-    expect(call[0]).toBe('/api/v1/system/dicts/detail/items/角色类型')
+    expect(call[0]).toBe('/api/v1/system/dicts/detail/map')
     expect(call[1]?.method).toBe('GET')
-    expect(items).toEqual(ITEMS)
+    expect(raw).toEqual(MAP_DATA)
   })
 
-  it('dictItemsByName caches per catalog name: two calls, one wire request', async () => {
-    const fetchMock = stubOk(ITEMS)
-    const { dictItemsByName } = await freshResolver()
-    const first = await dictItemsByName('角色类型')
-    const second = await dictItemsByName('角色类型')
+  it('dictItemsById re-routes to the batch: concurrent + repeated consumers, ONE wire call', async () => {
+    const fetchMock = stubOk(MAP_DATA)
+    const { dictItemsById } = await import('@/utils/dict-items')
+    const [gender, status, genderAgain] = await Promise.all([
+      dictItemsById(1004),
+      dictItemsById(1031),
+      dictItemsById(1004),
+    ])
     expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect(second).toBe(first) // the cached promise - same array identity
+    expect(gender).toEqual(MAP_DATA['1004'])
+    expect(status).toEqual(MAP_DATA['1031'])
+    expect(genderAgain).toBe(gender)
   })
 
-  it('caches per distinct name: different names fetch separately', async () => {
-    const fetchMock = stubOk(ITEMS)
-    const { dictItemsByName } = await freshResolver()
-    await dictItemsByName('角色类型')
-    await dictItemsByName('性别')
-    expect(fetchMock).toHaveBeenCalledTimes(2)
+  it('an absent catalog id resolves to an empty vocabulary, never an error', async () => {
+    stubOk(MAP_DATA)
+    const { dictItemsById } = await import('@/utils/dict-items')
+    const items = await dictItemsById(999999)
+    expect(items).toEqual([])
   })
 
-  it('a failed lookup is NOT cached - the next call retries the wire', async () => {
-    const fetchMock = stubOk(ITEMS, true)
-    const { dictItemsByName } = await freshResolver()
-    await expect(dictItemsByName('角色类型')).rejects.toMatchObject({ code: 'A0301' })
-    const retry = await dictItemsByName('角色类型')
+  it('a failed batch is NOT cached - the next call retries the wire', async () => {
+    const fetchMock = stubOk(MAP_DATA, true)
+    const { dictItemsById } = await import('@/utils/dict-items')
+    await expect(dictItemsById(1004)).rejects.toMatchObject({ code: 'A0301' })
+    const retry = await dictItemsById(1004)
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(retry).toEqual(ITEMS)
+    expect(retry).toEqual(MAP_DATA['1004'])
+  })
+
+  it('dictItemsAll returns the numeric-keyed map for the session batch', async () => {
+    stubOk(MAP_DATA)
+    const { dictItemsAll } = await import('@/utils/dict-items')
+    const map = await dictItemsAll()
+    expect(map.get(1004)).toEqual(MAP_DATA['1004'])
+    expect(map.get(1031)).toEqual(MAP_DATA['1031'])
+  })
+})
+
+describe('label resolution helpers (role-type-dict-web)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
   })
 
   it('resolveDictLabel matches by code and falls back to the raw number', async () => {
@@ -96,18 +127,18 @@ describe('us order status labels (registration-order-status-dict-web task 1.2)',
   })
 
   it('usOrderStatusLabels resolves the six labels+hues in dict (sort) order', async () => {
-    // the V55-seeded catalog 1031: code = the catalog-id-prefixed family
-    // (103101-103106, the user's correction), value = the 中文 label, tag = the
-    // DB-configured color - the array order the by-id endpoint returns IS the
-    // dict sort order (the chip order)
-    stubOk([
-      { code: 103101, value: '已登记', tag: 'blue' },
-      { code: 103102, value: '检查中', tag: 'amber' },
-      { code: 103103, value: '诊断中', tag: 'amber' },
-      { code: 103104, value: '已完成', tag: 'green' },
-      { code: 103105, value: '已打印', tag: 'green' },
-      { code: 103106, value: '已取消', tag: 'gray' },
-    ])
+    // the V55-seeded catalog 1031 under the batch map: the array order the map
+    // carries IS the dict sort order (the chip order)
+    stubOk({
+      '1031': [
+        { code: 103101, value: '已登记', tag: 'blue' },
+        { code: 103102, value: '检查中', tag: 'amber' },
+        { code: 103103, value: '诊断中', tag: 'amber' },
+        { code: 103104, value: '已完成', tag: 'green' },
+        { code: 103105, value: '已打印', tag: 'green' },
+        { code: 103106, value: '已取消', tag: 'gray' },
+      ],
+    })
     const { usOrderStatusLabels } = await freshResolver()
     const labels = await usOrderStatusLabels()
     expect(labels.map((l) => l.status)).toEqual([
@@ -122,12 +153,14 @@ describe('us order status labels (registration-order-status-dict-web task 1.2)',
     // the operator disabled 已打印 (5) + 已取消 (6): the backend returns only the
     // enabled four - the disabled statuses fall back to the bridge labels appended
     // in code order (the meter always renders the six statuses)
-    stubOk([
-      { code: 103101, value: '已登记', tag: 'blue' },
-      { code: 103102, value: '检查中', tag: 'amber' },
-      { code: 103103, value: '诊断中', tag: 'amber' },
-      { code: 103104, value: '已完成', tag: 'green' },
-    ])
+    stubOk({
+      '1031': [
+        { code: 103101, value: '已登记', tag: 'blue' },
+        { code: 103102, value: '检查中', tag: 'amber' },
+        { code: 103103, value: '诊断中', tag: 'amber' },
+        { code: 103104, value: '已完成', tag: 'green' },
+      ],
+    })
     const { usOrderStatusLabels } = await freshResolver()
     const labels = await usOrderStatusLabels()
     expect(labels.map((l) => l.status)).toEqual([
@@ -197,13 +230,15 @@ describe('report status bridges (us-report-status-dict-web task 1.1)', () => {
   })
 
   it('reportStatusLabels(1032) resolves the dict order + hues through the id-anchored lookup', async () => {
-    stubOk([
-      { code: 103201, value: '待诊断', tag: 'blue' },
-      { code: 103202, value: '诊断中', tag: 'amber' },
-      { code: 103203, value: '已诊断', tag: 'green' },
-      { code: 103204, value: '已打印', tag: 'green' },
-      { code: 103205, value: '已取消', tag: 'gray' },
-    ])
+    stubOk({
+      '1032': [
+        { code: 103201, value: '待诊断', tag: 'blue' },
+        { code: 103202, value: '诊断中', tag: 'amber' },
+        { code: 103203, value: '已诊断', tag: 'green' },
+        { code: 103204, value: '已打印', tag: 'green' },
+        { code: 103205, value: '已取消', tag: 'gray' },
+      ],
+    })
     const { reportStatusLabels, US_REPORT_STATUS_DICT_ID } = await freshResolver()
     const labels = await reportStatusLabels(US_REPORT_STATUS_DICT_ID)
     expect(labels.map((l) => l.label)).toEqual(['待诊断', '诊断中', '已诊断', '已打印', '已取消'])

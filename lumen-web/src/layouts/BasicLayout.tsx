@@ -7,6 +7,7 @@ import {
   MenuFoldOutlined,
   RadarChartOutlined,
   SafetyCertificateOutlined,
+  ScheduleOutlined,
   SettingOutlined,
   SlidersOutlined,
 } from '@ant-design/icons'
@@ -112,6 +113,9 @@ const MENU_ICON_BY_NAME: Record<string, IconComponent> = {
   exam: ExamCatalogIcon,
   temp: TemplateBookIcon,
   tune: TuneIcon,
+  // the V62 booking-rules group (预约规则 under 设置): the stock AntD schedule glyph
+  // per the antd-icons-first ruling - no ported glyph needed.
+  schedule: ScheduleOutlined,
   // V36 the department workstation glyphs (eis-workstation-icons, user ruling
   // 2026-11-16): the EIS reference glyphs for the three department W nodes
   // (radiology / us / endo = the seed path values), ported in ops-icons.tsx -
@@ -194,9 +198,40 @@ const SIDE_MENU_THEME: ThemeConfig = {
   },
 }
 
+/**
+ * Optical-size overrides for stock AntD glyphs whose ink fills their viewBox
+ * beyond the ported-OPS family band (ops-icons.tsx: family ink ~72-84% of the
+ * viewBox). DatabaseOutlined spans the FULL viewBox height (y 64..960 of
+ * "64 64 896 896") - a tall three-row stack that read taller than every rail
+ * sibling (user feedback 2026-12-03); 0.8 lands it mid-band, mirroring the
+ * 0.8 <g>-scale idiom ops-icons.tsx uses for oversized verbatim ink.
+ * FolderOutlined rides 89.3% wide - the widest of the group-icon family
+ * (ported siblings <= 84%) - and its boxy hollow frame read bigger than the
+ * airy OPS glyphs (user feedback 2026-12-03); 0.85 lands the width mid-band
+ * (its height already sat at the band floor, so the scale targets width).
+ * ScheduleOutlined (the V62 预约规则 group) is another full-bleed boxy calendar
+ * frame - ink ~90% of the viewBox on both axes (user feedback 2026-12-03);
+ * 0.85 mirrors the folder precedent.
+ * The factors ride the fontSize so every rail/sider call site shrinks together.
+ */
+const ICON_OPTICAL_SCALE: Record<string, number> = { database: 0.8, folder: 0.85, schedule: 0.85 }
+
 export function MenuIcon({ name, size }: { name: string | null; size: number }) {
   const Icon = (name && MENU_ICON_BY_NAME[name]) || RAIL_FALLBACK_ICON
-  return <Icon style={{ fontSize: size }} />
+  const optical = (name && ICON_OPTICAL_SCALE[name]) || 1
+  if (optical === 1) return <Icon style={{ fontSize: size }} />
+  // Optical down-scale keeps the LAYOUT box at `size` and shrinks only the
+  // glyph inside a centered wrapper: left-aligned rows (the sidebar group
+  // label drives the leaf text column at 15 + 24 + 6 = 45px) must not shift
+  // when a glyph rides an optical scale (user feedback 2026-12-03: shrinking
+  // the folder fontSize moved the 档案 label 4px off the sibling columns).
+  return (
+    <span
+      style={{ display: 'inline-flex', width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Icon style={{ fontSize: Math.round(size * optical) }} />
+    </span>
+  )
 }
 
 export function BasicLayout() {
