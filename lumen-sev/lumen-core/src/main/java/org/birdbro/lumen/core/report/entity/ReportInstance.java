@@ -1,0 +1,80 @@
+package org.birdbro.lumen.core.report.entity;
+
+import java.util.Date;
+
+import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableId;
+import com.baomidou.mybatisplus.annotation.TableName;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NoArgsConstructor;
+import lombok.ToString;
+
+import org.birdbro.common.core.base.EntityBase;
+import org.birdbro.lumen.core.mapper.KernelJsonbTypeHandler;
+
+/**
+ * The per-order report instance (specs/exam-report "Report Instance Lifecycle";
+ * us-report-workflow-sev batch 1 tasks 1.1/1.2 - the {@code us_report} row, one per
+ * order, the US service's ledger): the jsonb content document (typed through the
+ * kernel's Types.OTHER jsonb handler - real jsonb, never a double-encoded quoted
+ * scalar), the KERNEL status token TEXT (REGISTERED/IN_EXAM/IN_DIAGNOSIS/COMPLETED/
+ * PRINTED - the instance never stores a cancel token of its own; the lifecycle
+ * transitions ride the order's exam-order state machine in later batches), the
+ * enter-lock pair ({@code lock_owner_uid}/{@code lock_at} - the single-owner enter
+ * lock, the design's conditional-UPDATE implementation), and the submit-sign pair
+ * ({@code signed_by} = 报告医师, {@code signed_at} = 诊断时间 - US one-level 提交即签,
+ * no audit chain). The instance SURVIVES abandon (the report and its captured files
+ * live on for the next enter).
+ *
+ * <p>The entity lives in the kernel report domain and maps to the CONSUMER's schema
+ * table under the consumer's ledger (the vendored-DDL rule - {@code us.us_report}
+ * here).</p>
+ *
+ * @author birdbro
+ */
+@TableName(value = "us_report", autoResultMap = true)
+@Data
+@Builder
+@AllArgsConstructor
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = true)
+@ToString(callSuper = true)
+public class ReportInstance extends EntityBase {
+
+    /** Primary key, database auto-increment. */
+    @TableId(value = "id", type = IdType.AUTO)
+    private Integer id;
+
+    /** The owning order id (1:1, unique - logical reference, no physical FK). */
+    private Integer orderId;
+
+    /**
+     * The v1 content document (sections/measures/normals/values + findingsText +
+     * impression) - the typed jsonb projection, verbatim persistence.
+     */
+    @TableField(typeHandler = KernelJsonbTypeHandler.class)
+    private ReportContent content;
+
+    /**
+     * The kernel status token text (REGISTERED/IN_EXAM/IN_DIAGNOSIS/COMPLETED/PRINTED)
+     * - the report-instance mirror of the order machine, never a cancel token.
+     */
+    private String status;
+
+    /** The enter-lock owner uid (NULL = the lock is free). */
+    private Integer lockOwnerUid;
+
+    /** The lock acquisition moment (the identity a lock-conflict error carries). */
+    private Date lockAt;
+
+    /** 报告医师 uid (the submitting operator - submit = sign, 提交即签). */
+    private Integer signedBy;
+
+    /** 诊断时间 (the submit moment). */
+    private Date signedAt;
+}

@@ -14,6 +14,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Menu-seed proof for ledger V58 (us-worklist-web batch 1, task 1.2; specs/us-station
@@ -70,14 +71,23 @@ class UsWorklistMenuSeedTests extends UsIntegrationTestBase {
         assertEquals(2, ((Number) page.get(0).get("sort")).intValue(),
                 "the C page sort must be 2 (the registration page stays sort 1)");
 
-        Integer fChildren = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM system.menu_info "
+        // The V58 seed itself adds NO F buttons (the scenario's no-F rule - no
+        // us:order family ever hangs on the worklist page). The report workflow's
+        // V63 perms seed (us-report-workflow-sev, specs/exam-report "Report Perms
+        // Seed") later binds the us:report family under this page, so the live F
+        // children must now carry ONLY that family - any other perms here is a
+        // violation of the no-F rule as superseded.
+        List<Map<String, Object>> fChildren = jdbcTemplate.queryForList(
+                "SELECT perms FROM system.menu_info "
                 + "WHERE type = 'F' AND deleted = 0 "
                 + "AND up_id = (SELECT id FROM system.menu_info "
-                + "WHERE type = 'C' AND component = 'us/worklist/index' AND deleted = 0)",
-                Integer.class);
-        assertEquals(0, fChildren.intValue(),
-                "the 诊断 page carries NO F button nodes (the scenario's no-F rule)");
+                + "WHERE type = 'C' AND component = 'us/worklist/index' AND deleted = 0)");
+        for (Map<String, Object> child : fChildren) {
+            String perms = String.valueOf(child.get("perms"));
+            assertTrue(perms.startsWith("us:report:"),
+                    "the 诊断 page carries ONLY the report workflow's F family (the V58 "
+                    + "no-F rule stays for every other family), found: " + perms);
+        }
     }
 
     @Test
