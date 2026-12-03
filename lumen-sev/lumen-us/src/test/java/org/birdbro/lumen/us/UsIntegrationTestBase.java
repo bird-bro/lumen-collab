@@ -72,6 +72,15 @@ public abstract class UsIntegrationTestBase {
             new java.util.concurrent.atomic.AtomicInteger(0);
 
     /**
+     * The capture staging pool's test storage root (us-report-workflow-sev batch 3): a
+     * per-JVM temp dir injected as {@code upload.home} so the capture uploads land
+     * outside the module tree (the OrgLogoUploadTests storage precedent, shared HERE so
+     * the ONE-context family keeps a single context instead of a dedicated per-suite
+     * boot; the files live in java.io.tmpdir - swept by the OS, never the repo).
+     */
+    private static final java.nio.file.Path UPLOAD_TEST_HOME = createUploadTestHome();
+
+    /**
      * The Feign seam stubs (design D8): lenient unique-band defaults every suite
      * inherits - the adapters' counterparties never answer in this JVM.
      */
@@ -176,6 +185,8 @@ public abstract class UsIntegrationTestBase {
         // the suite's station department binding (us-order-exam-room-sev): the create
         // gate + the directory scope anchor - the base room stub answers did=307
         registry.add("lumen.us.station-dept-id", () -> "307");
+        // the capture upload root (us-report-workflow-sev batch 3) - see UPLOAD_TEST_HOME
+        registry.add("upload.home", () -> UPLOAD_TEST_HOME.toString());
         String redisPassword = env.optional(UsTestEnv.REDIS_PASSWORD, null);
 
         String pgHost = required.get(UsTestEnv.PG_HOST);
@@ -223,6 +234,14 @@ public abstract class UsIntegrationTestBase {
         } catch (NumberFormatException e) {
             throw new IllegalStateException(name + " must be an integer, but was: '"
                     + raw + "'", e);
+        }
+    }
+
+    private static java.nio.file.Path createUploadTestHome() {
+        try {
+            return java.nio.file.Files.createTempDirectory("us-upload-home");
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("cannot create the test upload.home temp dir", e);
         }
     }
 }

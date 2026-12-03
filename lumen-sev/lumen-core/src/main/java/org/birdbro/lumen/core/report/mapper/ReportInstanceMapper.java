@@ -2,6 +2,7 @@ package org.birdbro.lumen.core.report.mapper;
 
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
@@ -112,4 +113,22 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
             + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
     int releaseOnAbandon(@Param("orderId") Integer orderId,
             @Param("operatorUid") Integer operatorUid);
+
+    /**
+     * CAPTURE/IMAGE NUMBERING SERIALIZATION (us-report-workflow-sev batch 3): takes the
+     * report ROW's database lock (FOR UPDATE) inside the caller's transaction, so the
+     * number_no mutations (paste append, unpin renumber, drag reorder, and the
+     * pool-delete cascade) serialize per report - two near-simultaneous pastes cannot
+     * both read the same max numberNo, and a concurrent paste cannot interleave with
+     * the cascade's renumber. This is a TRANSACTIONAL ROW LOCK, never a report-lock
+     * CHECK: it refuses nothing and touches no column (the pool's 免锁旁路 stays -
+     * pool writes run with or without the report lock held). Returns the instance row
+     * id, or NULL when the order carries no instance (nothing to serialize either).
+     *
+     * @param orderId the owning order id
+     * @return the instance row id (locked until the caller's transaction ends), or null
+     */
+    @Select("SELECT id FROM us_report WHERE order_id = #{orderId} AND deleted = 0"
+            + " FOR UPDATE")
+    Integer selectOrderIdForUpdate(@Param("orderId") Integer orderId);
 }

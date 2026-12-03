@@ -118,6 +118,49 @@ final class UsReportFixtures {
                 "http://integration/us/captures/usrpt-" + marker + ".png", numberNo);
     }
 
+    /**
+     * Ensures a run-scoped SECOND-operator identity for a batch-3 suite (the base's
+     * A-clone mechanics, generalized): reuses a live row when one exists, clones the
+     * seeded admin (same bcrypt hash, role 1 binding) otherwise. The caller owns the
+     * account name ({@code itus3c_}/{@code itus3d_} families - distinct from the base's
+     * {@code itus3_} and the lifecycle suite's {@code itus3b_}) and sweeps it through
+     * {@link #sweepOperator}.
+     *
+     * @return the cloned user's id
+     */
+    static Long ensureOperatorClone(JdbcTemplate jdbcTemplate, String account) {
+        List<Long> existing = jdbcTemplate.query(
+                "SELECT id FROM system.user_info WHERE username = ? AND deleted = 0",
+                (rs, rowNum) -> rs.getLong(1), account);
+        if (!existing.isEmpty()) {
+            return existing.get(0);
+        }
+        jdbcTemplate.update(
+                "INSERT INTO system.user_info (username, password, name) "
+                        + "SELECT ?, password, 'it-us run fixture operator'"
+                        + " FROM system.user_info WHERE username = 'admin' AND deleted = 0",
+                account);
+        jdbcTemplate.update(
+                "INSERT INTO system.user_role (user_id, role_id) "
+                        + "VALUES ((SELECT id FROM system.user_info WHERE username = ?"
+                        + " AND deleted = 0), 1)", account);
+        return jdbcTemplate.queryForObject(
+                "SELECT id FROM system.user_info WHERE username = ? AND deleted = 0",
+                Long.class, account);
+    }
+
+    /**
+     * Hard-DELETEs a suite operator's identity rows (log_info &rarr; user_role &rarr;
+     * user_info - the base's sweep shape, parameterized). Idempotent: a missing row set
+     * sweeps nothing.
+     */
+    static void sweepOperator(JdbcTemplate jdbcTemplate, String account) {
+        jdbcTemplate.update("DELETE FROM public.log_info WHERE account = ?", account);
+        jdbcTemplate.update("DELETE FROM system.user_role WHERE user_id IN "
+                + "(SELECT id FROM system.user_info WHERE username = ?)", account);
+        jdbcTemplate.update("DELETE FROM system.user_info WHERE username = ?", account);
+    }
+
     /** The order's live report instance id, or null when the order carries none. */
     static Integer reportIdOf(JdbcTemplate jdbcTemplate, int orderId) {
         return jdbcTemplate.queryForObject(

@@ -1,11 +1,6 @@
 package org.birdbro.lumen.us.report.service.impl;
 
 import java.util.Date;
-import java.util.List;
-import java.util.stream.Collectors;
-
-import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.date.DateUtil;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -23,9 +18,7 @@ import org.birdbro.lumen.core.entity.ExamOrderStatus;
 import org.birdbro.lumen.core.entity.ExamExecution;
 import org.birdbro.lumen.core.mapper.ExamExecutionMapper;
 import org.birdbro.lumen.core.mapper.ExamOrderMapper;
-import org.birdbro.lumen.core.report.entity.CaptureFile;
 import org.birdbro.lumen.core.report.entity.ReportContent;
-import org.birdbro.lumen.core.report.entity.ReportImage;
 import org.birdbro.lumen.core.report.entity.ReportInstance;
 import org.birdbro.lumen.core.report.mapper.CaptureFileMapper;
 import org.birdbro.lumen.core.report.mapper.ReportImageMapper;
@@ -33,11 +26,11 @@ import org.birdbro.lumen.core.report.mapper.ReportInstanceMapper;
 import org.birdbro.lumen.core.report.service.ReportContentValidator;
 import org.birdbro.lumen.core.service.ExamOrderStateMachineService;
 
-import org.birdbro.lumen.us.report.dto.CaptureFileItem;
 import org.birdbro.lumen.us.report.dto.ReportDraftResult;
-import org.birdbro.lumen.us.report.dto.ReportImageItem;
 import org.birdbro.lumen.us.report.dto.ReportInstanceView;
 import org.birdbro.lumen.us.report.service.UsReportLifecycleService;
+import org.birdbro.lumen.us.report.service.support.UsReportRefusals;
+import org.birdbro.lumen.us.report.service.support.UsReportViews;
 
 /**
  * The US report lifecycle glue (us-report-workflow-sev batch 2, tasks 2.1-2.6): thin -
@@ -194,40 +187,17 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
     }
 
     /**
-     * The lock-conflict refusal (the brief's 2.2 shape): the A0440 conflict code (the
-     * errors-spec A-class family, no invented code) with the OWNER identity and the
-     * lock acquisition moment in the message; data stays null (the copied envelope).
-     * The zero-row causes are distinguished honestly: no instance (never entered), a
-     * free lock (nothing to operate on in that stage), a foreign owner (the conflict
-     * itself), or the report standing outside IN_DIAGNOSIS (e.g. the double submit).
+     * The lock-conflict refusal (the brief's 2.2 shape) - delegated to the shared
+     * {@link UsReportRefusals} shapes since batch 3 (the image writes answer the
+     * IDENTICAL family; one source of truth for the response face).
      */
     private BusinessException lockConflict(Integer orderId, Integer callerUid,
             String action) {
         ReportInstance instance = readInstanceOrNull(orderId);
         if (instance == null) {
-            return new BusinessException(ExceptionEnum.ERROR_A0440,
-                    "报告实例不存在（请先进入报告页）: order " + orderId);
+            return UsReportRefusals.missingInstance(orderId);
         }
-        Integer owner = instance.getLockOwnerUid();
-        if (owner == null) {
-            return new BusinessException(ExceptionEnum.ERROR_A0440,
-                    action + "失败：报告未被锁定且不在诊断中（当前状态 "
-                            + instance.getStatus() + "）");
-        }
-        if (!owner.equals(callerUid)) {
-            // STATUS-AWARE: a signed report is DONE - the refusal says 已签发不可重复
-            // 操作 (nobody is writing it); the in-progress 编写 shape fits only the
-            // live IN_DIAGNOSIS hold (review Minor-1)
-            if (isSigned(instance.getStatus())) {
-                return new BusinessException(ExceptionEnum.ERROR_A0440,
-                        "报告已由操作员 " + owner + " 签发，不可重复操作");
-            }
-            return new BusinessException(ExceptionEnum.ERROR_A0440,
-                    action + "失败：报告正被操作员 " + owner + " 编写（自 "
-                            + DateUtil.formatDateTime(instance.getLockAt()) + "）");
-        }
-        return new BusinessException(ExceptionEnum.ERROR_A0440,
-                action + "失败：报告不在诊断中（当前状态 " + instance.getStatus() + "）");
+        return UsReportRefusals.conflict(instance, callerUid, action);
     }
 
     /**
@@ -251,13 +221,12 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
     }
 
     /**
-     * The signed terminal states (提交即签 chain): COMPLETED is the signed landing,
-     * PRINTED its print advance - a foreign-owner refusal on either says the report is
-     * already SIGNED, never that someone is writing it.
+     * READ (task 3.1b): the coordination contract's 读实例 row - the same view the
+     * lifecycle actions return, read with NO lock side effects at ANY status.
      */
-    private static boolean isSigned(String status) {
-        return ExamOrderStatus.COMPLETED.name().equals(status)
-                || ExamOrderStatus.PRINTED.name().equals(status);
+    @Override
+    public ReportInstanceView readInstance(Integer orderId) {
+        return buildView(orderId);
     }
 
     private ReportInstance readInstanceOrNull(Integer orderId) {
@@ -275,37 +244,13 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
     }
 
     /**
-     * The entity &rarr; view assembly: same-name scalars + the typed content copy via
-     * the house idiom; the two child lists assemble explicitly (paste list numberNo
-     * ascending - ruling #5; pool rows in creation order).
+     * The entity &rarr; view assembly - delegated to the shared
+     * {@link UsReportViews#assemble} since batch 3 (the read/paste/unpin/reorder
+     * responses carry the IDENTICAL face; the pool list order is now the explicit
+     * creation order, id ascending).
      */
     private ReportInstanceView toView(ReportInstance instance) {
-        ReportInstanceView view = new ReportInstanceView();
-        BeanUtil.copyProperties(instance, view, true);
-        List<ReportImage> images = reportImageMapper.selectList(
-                new LambdaQueryWrapper<ReportImage>()
-                        .eq(ReportImage::getReportId, instance.getId())
-                        .orderByAsc(ReportImage::getNumberNo));
-        view.setImages(images.stream()
-                .map(image -> ReportImageItem.builder()
-                        .id(image.getId())
-                        .captureFileId(image.getCaptureFileId())
-                        .url(image.getUrl())
-                        .numberNo(image.getNumberNo())
-                        .build())
-                .collect(Collectors.toList()));
-        List<CaptureFile> captures = captureFileMapper.selectList(
-                new LambdaQueryWrapper<CaptureFile>()
-                        .eq(CaptureFile::getOrderId, instance.getOrderId()));
-        view.setCaptures(captures.stream()
-                .map(file -> CaptureFileItem.builder()
-                        .id(file.getId())
-                        .url(file.getUrl())
-                        .mime(file.getMime())
-                        .fileName(file.getFileName())
-                        .build())
-                .collect(Collectors.toList()));
-        return view;
+        return UsReportViews.assemble(instance, reportImageMapper, captureFileMapper);
     }
 
     /** Serializes the content document through the app mapper (the NON_NULL face). */

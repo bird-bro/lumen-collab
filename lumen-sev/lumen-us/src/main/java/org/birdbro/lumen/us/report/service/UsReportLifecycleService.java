@@ -98,4 +98,18 @@ public interface UsReportLifecycleService {
      * @return the released instance view (REGISTERED, lock pair cleared)
      */
     ReportInstanceView abandon(Integer orderId);
+
+    /**
+     * READ (us-report-workflow-sev batch 3, task 3.1b - the coordination contract's
+     * 读实例 row, the web stack's dependency face): returns the instance view (content
+     * document + paste list numberNo ascending + staging pool) with NO lock side
+     * effects - the lock pair and the order token are never touched, and the read is
+     * available at ANY instance status (IN_DIAGNOSIS during the write, REGISTERED
+     * after abandon, COMPLETED after submit). A never-entered order (no instance row)
+     * refuses with the missing-instance shape (nothing exists to read).
+     *
+     * @param orderId the order id whose report instance is read
+     * @return the instance view (content + paste list numberNo ascending + pool)
+     */
+    ReportInstanceView readInstance(Integer orderId);
 }

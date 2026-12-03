@@ -27,6 +27,13 @@ spring:
   mvc:
     pathmatch:
       matching-strategy: ant_path_matcher   # springfox 3.0 requirement on Boot 2.5
+  servlet:
+    multipart:
+      # Transport ceiling only (the org-logo-upload shape copied 1:1) - the capture
+      # upload's business validation lives in UsCaptureServiceImpl (extension
+      # whitelist; the endpoint's contract pins no size cap, so no business cap).
+      max-file-size: 5MB
+      max-request-size: 10MB
   jackson:
     time-zone: GMT+8
     date-format: yyyy-MM-dd HH:mm:ss    # data spec: audit timestamps serialize GMT+8
@@ -73,9 +80,19 @@ dispose:
 #     to empty); the lumen-system-owned anonymous paths (login/auth-key) belong to the
 #     JWT issuer. The patient-internal endpoints consumed server-side ride the
 #     internal key, never a user permission.
-#   - upload.*: framework WebMvcConfig keeps the location-less /profile/** parity
-#     registration when upload.home is absent (adaptation #7 default) - us has no
-#     upload surface.
+
+# Capture staging pool upload (us-report-workflow-sev batch 3, task 3.1) - the
+# org-logo-upload storage convention 1:1 (the lumen-system CommonController shape):
+# FileUtils.uploadFile composes the stored value under upload.home, framework
+# WebMvcConfig completes the /profile/** file: locations from upload.home
+# (adaptation #7), and the anonymous GET /profile/** read-back serves the bytes.
+# upload.capture is the URL-path prefix persisted as the stored value (the disk tree
+# mirrors the URL tree). Safe defaults only; prefer an ABSOLUTE upload.home in the
+# gitignored application-dev.yml (user decision 2026-11-06 - a relative value anchors
+# at the launcher's CWD and breaks the read-back with a silent 404).
+upload:
+  home: ./upload
+  capture: /profile/captures
 
 logging:
   level:
