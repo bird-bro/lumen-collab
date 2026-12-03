@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 
 import org.birdbro.lumen.feign.system.SettingExamItemApi;
+import org.birdbro.lumen.feign.system.SettingRepTempApi;
 import org.birdbro.lumen.feign.system.SystemUserApi;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,6 +37,10 @@ class UsApplicationFeignRegistrationTests {
         // the exam-catalog join (us-order-type-body-projection)
         assertTrue(registered.contains(SettingExamItemApi.class),
                 "SettingExamItemApi is @Autowired by RegistrationOrderServiceImpl but not registered"
+                        + " in @EnableFeignClients — production boot would fail");
+        // the template aggregation (us-report-workflow-sev batch 4)
+        assertTrue(registered.contains(SettingRepTempApi.class),
+                "SettingRepTempApi is @Autowired by UsReportTemplateServiceImpl but not registered"
                         + " in @EnableFeignClients — production boot would fail");
     }
 }

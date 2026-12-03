@@ -68,7 +68,15 @@ public interface UsReportLifecycleService {
      * DRAFT: the full-content autosave. Version-pinned first (an unknown version
      * refuses and persists NOTHING), then the owner+stage-pinned write; the response
      * carries the refreshed instance and the positional per-measure over-range verdicts
-     * (never persisted, never a blocker).
+     * computed against the SERVER-HELD anchor copy (batch 4 task 4.1, the flags 归源
+     * alignment - batch2-review Minor#3): the PREVIOUS save's stored normals (on the
+     * honest path, the server-served template skeleton's, echoed verbatim) govern
+     * while the structure matches positionally, a structure drift (a re-applied
+     * template, ruling #9) re-anchors from the newly-merged document. The anchor
+     * TRAILS one save behind (the persisted jsonb is verbatim) - a tampered echo
+     * cannot manufacture the CURRENT save's verdicts, while a tampered save's own
+     * normals converge into the anchor from the next save onward. The verdicts stay
+     * flags-only: never persisted, never a blocker.
      *
      * @param orderId the order id whose report is being drafted
      * @param content the full content document (sections as submitted - no server-side

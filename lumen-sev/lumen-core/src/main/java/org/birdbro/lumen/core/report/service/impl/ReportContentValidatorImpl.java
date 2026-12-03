@@ -46,19 +46,35 @@ public class ReportContentValidatorImpl implements ReportContentValidator {
 
     @Override
     public List<ReportOverRangeFlag> computeOverRangeFlags(ReportContent content) {
+        return computeOverRangeFlags(content, null);
+    }
+
+    @Override
+    public List<ReportOverRangeFlag> computeOverRangeFlags(ReportContent content,
+            ReportContent normalAnchor) {
         if (content == null || content.getSections() == null) {
             return Collections.emptyList();
         }
         List<ReportOverRangeFlag> flags = new ArrayList<>();
         List<ReportSection> sections = content.getSections();
+        List<ReportSection> anchorSections = normalAnchor == null
+                ? null : normalAnchor.getSections();
         for (int s = 0; s < sections.size(); s++) {
             ReportSection section = sections.get(s);
             if (section == null || section.getMeasures() == null) {
                 continue;
             }
             List<ReportMeasure> measures = section.getMeasures();
+            List<ReportMeasure> anchorMeasures = null;
+            if (anchorSections != null && s < anchorSections.size()
+                    && anchorSections.get(s) != null) {
+                anchorMeasures = anchorSections.get(s).getMeasures();
+            }
             for (int m = 0; m < measures.size(); m++) {
-                flags.add(new ReportOverRangeFlag(s, m, isOverRange(measures.get(m))));
+                ReportMeasure anchorMeasure = anchorMeasures != null
+                        && m < anchorMeasures.size() ? anchorMeasures.get(m) : null;
+                flags.add(new ReportOverRangeFlag(s, m,
+                        isOverRange(measures.get(m), anchorMeasure)));
             }
         }
         return flags;
@@ -67,11 +83,15 @@ public class ReportContentValidatorImpl implements ReportContentValidator {
     /**
      * The single-measure verdict: outside the inclusive range interval flags, a
      * boundary value does not, and a text/null normal or a blank/non-numeric value
-     * never flags (不标红).
+     * never flags (不标红). The ANCHOR-SOURCED face (batch 4, task 4.1): the normal
+     * rides the anchor measure when one exists at the position (an anchor null normal
+     * means no template range - never flags), falling back to the document's own
+     * normal only beyond the anchor's shape; the VALUE always comes from the document.
      */
-    private boolean isOverRange(ReportMeasure measure) {
-        if (measure == null || measure.getNormal() == null
-                || !ReportMeasureNormal.KIND_RANGE.equals(measure.getNormal().getKind())) {
+    private boolean isOverRange(ReportMeasure measure, ReportMeasure anchorMeasure) {
+        ReportMeasureNormal normal = anchorMeasure != null
+                ? anchorMeasure.getNormal() : measure.getNormal();
+        if (normal == null || !ReportMeasureNormal.KIND_RANGE.equals(normal.getKind())) {
             return false;
         }
         String value = measure.getValue();
@@ -84,7 +104,6 @@ public class ReportContentValidatorImpl implements ReportContentValidator {
         } catch (NumberFormatException e) {
             return false;
         }
-        ReportMeasureNormal normal = measure.getNormal();
         if (normal.getMax() != null && numeric.compareTo(normal.getMax()) > 0) {
             return true;
         }

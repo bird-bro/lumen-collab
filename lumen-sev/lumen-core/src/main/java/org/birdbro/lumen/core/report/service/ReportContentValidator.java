@@ -45,4 +45,32 @@ public interface ReportContentValidator {
      * @return the positional flag list (possibly empty, never null)
      */
     List<ReportOverRangeFlag> computeOverRangeFlags(ReportContent content);
+
+    /**
+     * The ANCHOR-SOURCED overload (us-report-workflow-sev batch 4, task 4.1 - the
+     * flags 归源 alignment, batch2-review Minor#3): the verdicts read the range
+     * normals from the SERVER-HELD anchor copy (the PREVIOUS SAVE's stored document -
+     * on the honest path its normals are the server-served template skeleton's,
+     * echoed verbatim) instead of the freshly-submitted document - a tampered echo
+     * cannot manufacture the CURRENT save's verdicts. The anchor TRAILS the document
+     * one save behind (the persisted jsonb is verbatim): a tampered save's normals
+     * become the anchor from the NEXT same-structure save onward - the defense is
+     * against the current submission manufacturing its own verdicts, never a
+     * permanent template pin. Positional semantics: at every (sectionIndex,
+     * measureIndex) the ANCHOR measure's normal governs when an anchor measure exists
+     * there (an anchor null normal means the template defined no range - never flags,
+     * the submission echoing a range manufactures nothing); positions beyond the
+     * anchor's shape fall back to the document's own normal; the VALUE always comes
+     * from the document (the anchor's values are never read). A {@code null} anchor is
+     * exactly the one-arg behavior (the document's own normals - the first save /
+     * re-anchored shape). The verdicts stay flags-only: never persisted, never a
+     * blocker (rule #10).
+     *
+     * @param content the content document (null yields an empty flag list)
+     * @param normalAnchor the server-held normals copy (null = the document's own
+     *        normals, the one-arg behavior)
+     * @return the positional flag list (possibly empty, never null)
+     */
+    List<ReportOverRangeFlag> computeOverRangeFlags(ReportContent content,
+            ReportContent normalAnchor);
 }

@@ -120,10 +120,12 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
         reportContentValidator.assertContentVersion(content);
         // the flags anchor read BEFORE the write (batch 4 task 4.1 - the flags 归源
         // alignment, batch2-review Minor#3): the verdicts source the SERVER-HELD copy
-        // of the template normals - the stored document's normals (established from
-        // the server-served skeleton at the first post-apply save), never the
-        // freshly-submitted ones, so a tampered echo cannot manufacture its own
-        // verdicts. The anchor rides the validator's ANCHOR overload - the submitted
+        // - the PREVIOUS save's stored normals (on the honest path, the server-served
+        // template skeleton's, echoed verbatim), never the freshly-submitted ones, so
+        // a tampered echo cannot manufacture the CURRENT save's verdicts. The anchor
+        // TRAILS one save behind (the persisted jsonb is verbatim): a tampered save's
+        // own normals converge into the anchor from the next same-structure save
+        // onward. The anchor rides the validator's ANCHOR overload - the submitted
         // document is never mutated, so the verbatim-persistence contract is
         // independent of the call order below.
         ReportContent stored = null;
@@ -187,23 +189,27 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
     /**
      * The flag-source anchor (us-report-workflow-sev batch 4, task 4.1 - the batch-2
      * transitional implementation's 归源对齐, design decision 3's 读模板 normals):
-     * the over-range verdicts ride the TEMPLATE normals - the SERVER-HELD copy (the
-     * stored document's normals, established from the server-served template skeleton
-     * at the first post-apply save) whenever the stored structure still matches the
-     * submission positionally (section count + section names + per-section measure
-     * counts + measure labels - the template-owned structure riding verbatim), so a
-     * client echoing tampered normals cannot manufacture its own verdicts. On any
+     * the over-range verdicts ride the SERVER-HELD copy - the PREVIOUS save's stored
+     * document's normals (on the honest path, the server-served template skeleton's,
+     * echoed verbatim) - whenever the stored structure still matches the submission
+     * positionally (section count + section names + per-section measure counts +
+     * measure labels - the template-owned structure riding verbatim), so a client
+     * echoing tampered normals cannot manufacture the CURRENT save's verdicts. On any
      * structure drift (the first save after the empty enter skeleton, a re-applied
      * template - ruling #9's client-driven rebuild, including a same-shape template
      * swap) the submitted normals ARE the new anchor - the newly merged skeleton's
      * normals came from the server's own apply read.
      *
-     * <p>The honest client echoes the skeleton verbatim on every save, so the verdicts
-     * are byte-identical to the pre-alignment behavior on every honest path - only
-     * drift overrides. The anchor rides the kernel validator's ANCHOR overload
-     * (positions beyond the anchor's shape fall back to the document's own normals);
-     * the submitted document is never mutated here, so the verbatim-persistence
-     * contract is independent of the save's call order.</p>
+     * <p>The anchor TRAILS the document one save behind (the persisted jsonb is
+     * verbatim): a tampered save that persists converges into the anchor from the
+     * NEXT same-structure save onward - the defense is against the current
+     * submission manufacturing its own verdicts, not a permanent template pin. The
+     * honest client echoes the skeleton verbatim on every save, so the verdicts are
+     * byte-identical to the pre-alignment behavior on every honest path - only drift
+     * overrides. The anchor rides the kernel validator's ANCHOR overload (positions
+     * beyond the anchor's shape fall back to the document's own normals); the
+     * submitted document is never mutated here, so the verbatim-persistence contract
+     * is independent of the save's call order.</p>
      */
     private ReportContent flagAnchor(ReportContent stored, ReportContent submitted) {
         if (!sameStructure(stored, submitted)) {

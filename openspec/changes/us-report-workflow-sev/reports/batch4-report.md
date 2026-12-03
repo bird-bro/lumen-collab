@@ -237,3 +237,78 @@ Status: DONE. All deliverables in place, all tests green (full reactor exit 0).
   `UsReportLifecycleApiTests` — the two flags pins)
 - `lumen-sev/lumen-system/src/test/java/org/birdbro/lumen/setting/AuthRepTempInternalApiTests.java`
   (new)
+
+---
+
+## Review follow-ups (2026-12-03, coordinator NEEDS_FIXES: 1 Critical + 2 需修 Minor + 2 记录性)
+
+Commit: `fix(sev): the template aggregation review follow-ups (us-report-workflow-sev batch 4)`.
+
+- **Critical — the committed tree did not compile standalone**: commit 7e1840b's
+  `UsReportLifecycleServiceImpl.saveDraft` calls the TWO-ARG
+  `computeOverRangeFlags(content, flagAnchor(stored, content))`, but the commit
+  carried only the ONE-ARG kernel signature — the two-arg overload (interface +
+  impl + its validator pins) sat in worktree edits this report had mis-attributed
+  to a parallel session. **Ownership correction**: those files are OURS (batch 4) —
+  `ReportContentValidator` + `ReportContentValidatorImpl` (the two-arg anchor
+  overload, its javadoc already naming batch-4 task 4.1),
+  `UsReportContentValidatorTests` (the 4 overload pins),
+  `SettingRepTempApiFallbackContractTest` (the fallback contract, the
+  `SystemRoomApiFallbackContractTest` split-semantics precedent),
+  `UsApplicationFeignRegistrationTests` (pins the `SettingRepTempApi` registration —
+  inspected first: its diff is OUR surface, committed), and the
+  `UsReportLifecycleService` draft-method javadoc (the anchor wording). The final
+  anchor mechanics are also BETTER than the originally-reported shape:
+  `flagAnchor` gates the anchor on POSITIONAL STRUCTURE EQUALITY (section count +
+  section names + per-section measure counts + measure labels), the kernel overload
+  does the positional zip (anchor normal governs per position, positions beyond the
+  anchor's shape fall back to the document's own normal, the anchor's values are
+  never read), and the submitted document is never mutated. This section
+  SUPERSEDES deviation (a)'s original mechanism wording below.
+- **Minor#2 — the anchor residual window reworded to the honest shape** (interface +
+  impl + service javadocs + this report): the anchor is the PREVIOUS SAVE's stored
+  document and TRAILS the document one save behind (the persisted jsonb is
+  verbatim) — a tampered save that persists converges into the anchor from the NEXT
+  same-structure save onward. The defense is against the CURRENT submission
+  manufacturing its own verdicts, NOT a permanent template pin; the original
+  "established at the first post-apply save" wording over-claimed permanence.
+- **Minor#3 — the same-name `.ne(patientUid, selfUid)` NULL filtering recorded as
+  INTENTIONAL** (no code change, no pin): `us.exam_order.patient_uid` is NOT NULL
+  (the V1 vendored DDL — line 29), so NULL-uid rows cannot exist and the `.ne`
+  NULL-filtering is vacuous in this schema; semantically the exclusion is also the
+  RIGHT face — 同名检查 means OTHER PATIENTS' reports, and a hypothetically
+  identity-less row (NULL uid) is not a patient and must not ride the compare
+  drawer. A pin would require breaking the NOT NULL constraint, so none exists.
+- **Minor#4 — the private-template unreachability recorded in the coordination
+  doc** (`openspec/coordination/us-report-workflow.md` Decisions Log, 2026-12-03):
+  the writing surface's template aggregation serves PUBLIC templates only (the
+  machine read carries no session identity — the PRIVATE owner-bound scope is
+  structurally unreachable); no personal-template entry on the writing surface is
+  the v1 terminal state, with the product-level follow-up (an identity-carrying or
+  user-proxied internal read) noted there.
+- **Standalone-compile proof**: after the follow-up commit the worktree carries no
+  uncommitted lumen-sev changes (`git status lumen-sev` clean), and a DETACHED
+  worktree checkout of the commit HEAD compiles clean —
+  `./mvnw -q -pl lumen-us -am compile` exit 0 plus the focused suites
+  (`UsReportContentValidatorTests` / `SettingRepTempApiFallbackContractTest` /
+  `UsApplicationFeignRegistrationTests` / the four batch-4 suites) green — the
+  acceptance bar.
+
+### Follow-up commit files (the ownership set above)
+
+- `lumen-sev/lumen-core/src/main/java/org/birdbro/lumen/core/report/service/ReportContentValidator.java`
+  (additive: the two-arg anchor overload + javadoc)
+- `lumen-sev/lumen-core/src/main/java/org/birdbro/lumen/core/report/service/impl/ReportContentValidatorImpl.java`
+  (additive: the overload impl + the anchor-sourced single-measure verdict)
+- `lumen-sev/lumen-us/src/main/java/org/birdbro/lumen/us/report/service/UsReportLifecycleService.java`
+  (draft-method javadoc — the anchor wording, Minor#2 reworded)
+- `lumen-sev/lumen-us/src/main/java/org/birdbro/lumen/us/report/service/impl/UsReportLifecycleServiceImpl.java`
+  (Minor#2 javadoc reword — the anchor/flagAnchor wording; mechanics unchanged)
+- `lumen-sev/lumen-us/src/test/java/org/birdbro/lumen/us/report/UsReportContentValidatorTests.java`
+  (+4 overload pins)
+- `lumen-sev/lumen-us/src/test/java/org/birdbro/lumen/us/SettingRepTempApiFallbackContractTest.java`
+  (new, 3 tests)
+- `lumen-sev/lumen-us/src/test/java/org/birdbro/lumen/us/UsApplicationFeignRegistrationTests.java`
+  (+1 registration pin)
+- `openspec/coordination/us-report-workflow.md` (Minor#4 Decisions Log line)
+- `openspec/changes/us-report-workflow-sev/reports/batch4-report.md` (this section)

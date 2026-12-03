@@ -163,6 +163,81 @@ class UsReportContentValidatorTests {
                 .isEmpty(), "a measureless section computes no flags");
     }
 
+    // ============== anchor-sourced verdicts (batch 4, task 4.1 - flags 归源) ==============
+
+    @Test
+    void anchorNormalsOverrideTheSubmissionPositionally() {
+        // the batch-4 stored-anchor contract (batch2-review Minor#3): the verdict reads
+        // the ANCHOR's normal at the matching position, never the freshly-submitted one
+        // - a tampered echo (30-40 narrowing around 34.5) cannot manufacture its own
+        // verdict while the anchor holds the true template range (19-40)
+        ReportContent submission = content(1);
+        submission.getSections().get(0).getMeasures().get(0).setNormal(
+                normal("range", "30", "40"));
+        List<ReportOverRangeFlag> flags = validator.computeOverRangeFlags(
+                submission, content(1));
+        assertEquals(1, flags.size(), "one measure yields exactly one flag entry");
+        assertEquals(Boolean.FALSE, flags.get(0).isOverRange(),
+                "34.5 rides the ANCHOR normal 19-40 (in range), not the tampered 30-40");
+    }
+
+    @Test
+    void anchorMeasureWithNullNormalNeverFlags() {
+        // the anchor is AUTHORITATIVE: an anchor measure without a range normal means
+        // the template defined none - the submission echoing a range never manufactures
+        // a verdict against it
+        ReportContent submission = content(1);
+        ReportContent anchor = content(1);
+        anchor.getSections().get(0).getMeasures().get(0).setNormal(null);
+        List<ReportOverRangeFlag> flags = validator.computeOverRangeFlags(submission, anchor);
+        assertEquals(Boolean.FALSE, flags.get(0).isOverRange(),
+                "an anchor null normal never flags (no template range exists)");
+    }
+
+    @Test
+    void anchorPositionsBeyondTheAnchorFallBackToTheDocumentNormals() {
+        // the document's structure is template-owned, but the guard is positional: a
+        // section/measure beyond the anchor's shape rides the document's own normal
+        ReportContent submission = ReportContent.builder().version(1)
+                .sections(Arrays.asList(
+                        ReportSection.builder().name("心脏")
+                                .measures(Collections.singletonList(
+                                        measure("41", normal("range", "19", "40"))))
+                                .build(),
+                        ReportSection.builder().name("肝脏")
+                                .measures(Collections.singletonList(
+                                        measure("6", normal("range", null, "5"))))
+                                .build()))
+                .build();
+        ReportContent anchor = ReportContent.builder().version(1)
+                .sections(Collections.singletonList(ReportSection.builder().name("心脏")
+                        .measures(Collections.singletonList(
+                                measure("999", normal("range", "19", "40"))))
+                        .build()))
+                .build();
+        List<ReportOverRangeFlag> flags = validator.computeOverRangeFlags(submission, anchor);
+        assertEquals(2, flags.size(), "every document measure answers one verdict");
+        assertTrue(flags.get(0).isOverRange(),
+                "section 0 rides the anchor normal: the doc value 41 against the "
+                        + "anchor's 19-40 flags (the anchor VALUE is never read)");
+        assertTrue(flags.get(1).isOverRange(),
+                "section 1 is beyond the anchor - the document's own normal (max 5, "
+                        + "value 6) governs");
+    }
+
+    @Test
+    void nullAnchorRidesTheDocumentNormalsExactlyLikeTheOneArgFace() {
+        ReportContent doc = content(1);
+        List<ReportOverRangeFlag> oneArg = validator.computeOverRangeFlags(doc);
+        List<ReportOverRangeFlag> nullAnchor =
+                validator.computeOverRangeFlags(doc, null);
+        assertEquals(oneArg.size(), nullAnchor.size(), "the same verdict count");
+        for (int i = 0; i < oneArg.size(); i++) {
+            assertEquals(oneArg.get(i).isOverRange(), nullAnchor.get(i).isOverRange(),
+                    "the null anchor IS the one-arg behavior (the batch-2 face)");
+        }
+    }
+
     // ===================== helpers =====================
 
     private ReportContent content(Integer version) {
