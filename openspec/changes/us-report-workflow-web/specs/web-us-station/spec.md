@@ -136,14 +136,18 @@ list — one data source, ruling #5).
 
 The right panel's template tree (公共/个人 tabs, search, folder/leaf structure) SHALL list
 US templates from the aggregated report-template endpoint; 套用 rebuilds the section area
-from the template content after a confirm dialog (覆盖前确认 — the server exposes content,
-the client owns the confirmation). 预览 opens the template's content read-only.
+from the template content AND backfills the 影像学所见/影像学意见 textareas from the
+template's finding/impression pair after a confirm dialog (覆盖前确认 — the server exposes
+content and the prose pair, the client owns the confirmation; backfill per rep-temp-content-v3
+2026-12-03 — the template's fixed prose rides the apply so the doctor never retypes it).
+预览 opens the template's content read-only.
 
-#### Scenario: Applying a template rebuilds the section area after confirm
+#### Scenario: Applying a template rebuilds the section area and backfills the pair after confirm
 
 - **WHEN** the operator picks 套用 on a leaf template
-- **THEN** a confirm dialog warns the section area will be rebuilt; on confirm the paper's
-  measure paragraphs re-render from the template skeleton (values cleared) and the next
+- **THEN** a confirm dialog warns the section area AND the 影像学所见/影像学意见 texts will
+  be overwritten; on confirm the paper's measure paragraphs re-render from the template
+  skeleton (values cleared), findingsText/impression carry the template's pair, and the next
   autosave persists the rebuilt content
 
 ### Requirement: History Compare Side Rail

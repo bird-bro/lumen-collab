@@ -61,7 +61,7 @@
 4. **拖拽** = HTML5 dnd（原型同款逻辑：insertBefore + 编号即时重算），落 `PUT images/order` 批量回写；纸面条与面板同一列表 state。
 5. **浮窗** = 固定定位 div（非 AntD Modal）：拖拽（pointer events）、最大化 600×480（localStorage 键 `us-capture.window`）、最小化悬挂 chip；getUserMedia 流生命周期挂窗口开关；F7 = `document.onkeydown` + debounce(300ms) + canvas 抓帧（EIS YmCamera 同构）；快捷键可配置（localStorage `us-capture.shortcutKey` 默认 F7）。
 6. **图标列** = 44px 竖列（页面最右 flex item）；弹层 absolute 向左（298px 宽）；勾选态驱动 对比（n）；对比抽屉 = AntD Drawer 960px 双栏报告 mini 纸面（只读 content 渲染 + 贴图）。
-7. **三大段渲染** = content 驱动纯函数：sections → 测量段（节名 lead + m-grid），findingsText/impression → 两个大 textarea；套用模板 = confirm 后重建 sections 骨架（值清空）。
+7. **三大段渲染** = content 驱动纯函数：sections → 测量段（节名 lead + m-grid），findingsText/impression → 两个大 textarea；套用模板 = confirm 后重建 sections 骨架（值清空）+ 回填模板所见/意见（rep-temp-content-v3 2026-12-03：模板 finding/impression 两列固定文本随套用写入 findingsText/impression；回填字段来自该变更的内部契约 `/internal/rep-temps/{id}/content`，任务 4.4 实现排在其合入之后）。
 8. **4px 节奏 + 锁视口** = 页面级 CSS 变量（`--wb-gap: 4px`）；workbench 高度 `calc(100vh - shell)`，滚动吞进卡内（worklist 同款断言：`[aria-label]` closest 圈控件）。
 9. **测试缝**：api 模块 `vi.mock('@/api/us-report')`（runtime 真后端不受影响）；拖拽用 dnd 事件模拟；F7 用 keydown 派发；autosave 用 fake timers；验证 vitest-jsdom 六坑（picker Enter 提交/overlay 断行为/Select textContent 子串/带载抖动按静机全量重跑）。
 - **Technical constraints**:

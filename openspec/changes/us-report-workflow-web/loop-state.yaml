@@ -1,8 +1,8 @@
 # Per-change workflow state (parallel-safe: each change owns its own file).
-phase: proposing
+phase: applying
 change: us-report-workflow-web
 execution_mode: SDD
 tasks_total: 12
 tasks_done: 12
 workflow_mode: full
-artifacts_hash: fbd5d9809dfa44ee965445dc3c10955e1352dbf39d9feb4e378c3d53c0350a2f
+artifacts_hash: 9205fc37d6f450b57fd4f699706d123428037843bd32963b0b6e6fc5ea4696b0
