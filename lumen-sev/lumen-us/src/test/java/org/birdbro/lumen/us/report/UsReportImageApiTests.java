@@ -25,6 +25,7 @@ import org.birdbro.common.core.pojo.user.UserLogin;
 import org.birdbro.common.core.pojo.user.UserSign;
 
 import org.birdbro.lumen.us.UsApiTestBase;
+import org.birdbro.lumen.us.UsTestEnv;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -138,6 +139,107 @@ class UsReportImageApiTests extends UsApiTestBase {
                         + " us_report WHERE order_id = ?) AND capture_file_id = ?",
                 Integer.class, orderId, captureId);
         assertEquals(Integer.valueOf(1), rows, "exactly one live row (the pair holds)");
+    }
+
+    @Test
+    void pasteRechecksTheGuardAfterTheSerializationRowLockHardens() throws Exception {
+        // the check-then-act pin (image review Important#1): the owner+stage guard must
+        // read AFTER the FOR UPDATE serialization point - a paste in flight across a
+        // concurrent same-owner submit passes on the stale IN_DIAGNOSIS state and would
+        // mutate a signed report's paste set; the post-lock re-read refuses instead
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        int captureId = UsReportFixtures.seedCaptureFile(jdbcTemplate, orderId, stamp());
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter", null,
+                operatorAToken()));
+
+        // hold the us_report row lock UNCOMMITTED on a private connection, so the paste
+        // blocks inside the serialization FOR UPDATE until the flip commits
+        java.sql.Connection holder = openTestServerConnection();
+        java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            holder.setAutoCommit(false);
+            holder.createStatement().executeUpdate(
+                    "UPDATE us_report SET lock_owner_uid = lock_owner_uid WHERE order_id = "
+                            + orderId);
+            java.util.concurrent.Future<ResponseEntity<String>> pending = pool.submit(
+                    () -> postJson(REPORTS_URL + "/" + orderId + "/images",
+                            "{\"captureFileId\":" + captureId + "}", operatorAToken()));
+            awaitBlockedPaste();
+
+            // the concurrent same-owner submit completes the report while the paste
+            // waits inside the FOR UPDATE
+            holder.createStatement().executeUpdate(
+                    "UPDATE us_report SET status = 'COMPLETED' WHERE order_id = "
+                            + orderId);
+            holder.createStatement().executeUpdate(
+                    "UPDATE exam_order SET status = 'COMPLETED' WHERE id = " + orderId);
+            holder.commit();
+
+            // the lock proceeds, the guard RE-READS after it and refuses the signed
+            // report - the whole paste (nothing persisted) rolls back with the refusal
+            ResponseEntity<String> entity = pending.get(30,
+                    java.util.concurrent.TimeUnit.SECONDS);
+            JsonNode refused = parse(entity);
+            assertEquals("A0440", refused.path("code").asText(),
+                    "the in-flight paste refuses on the post-lock re-read (never a 200 "
+                            + "mutation of a signed report): " + refused);
+            assertTrue(refused.path("msg").asText().contains("不在诊断中"),
+                    "the refusal names the wrong stage: " + refused);
+            Integer rows = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM us_report_image", Integer.class);
+            assertEquals(Integer.valueOf(0), rows, "nothing was pasted");
+            String status = jdbcTemplate.queryForObject(
+                    "SELECT status FROM us_report WHERE order_id = ?", String.class,
+                    orderId);
+            assertEquals("COMPLETED", status, "the concurrent completion is untouched");
+        } finally {
+            pool.shutdownNow();
+            holder.close();
+        }
+    }
+
+    @Test
+    void twinPastesStayNoOpThroughTheSerializationRowLock() throws Exception {
+        // the race-safety pin (image review Important#2): the FOR UPDATE row lock
+        // serializes twin pastes - BOTH answer 200 (never a 4xx/5xx from a unique
+        // violation) and the pair index sees exactly ONE row
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter", null,
+                operatorAToken()));
+
+        for (int round = 0; round < 5; round++) {
+            // a fresh staged file per round so each round races a real first paste
+            int captureN = UsReportFixtures.seedCaptureFile(jdbcTemplate, orderId,
+                    stamp() + round + 10);
+            java.util.concurrent.ExecutorService pool =
+                    java.util.concurrent.Executors.newFixedThreadPool(2);
+            try {
+                java.util.concurrent.Callable<ResponseEntity<String>> twinPaste =
+                        () -> postJson(REPORTS_URL + "/" + orderId + "/images",
+                                "{\"captureFileId\":" + captureN + "}", operatorAToken());
+                java.util.concurrent.Future<ResponseEntity<String>> first =
+                        pool.submit(twinPaste);
+                java.util.concurrent.Future<ResponseEntity<String>> second =
+                        pool.submit(twinPaste);
+                JsonNode left = parse(first.get(30, java.util.concurrent.TimeUnit.SECONDS));
+                JsonNode right = parse(second.get(30,
+                        java.util.concurrent.TimeUnit.SECONDS));
+                assertEquals("200", left.path("code").asText(),
+                        "twin paste ONE stays a no-op 200 (round " + round + "): " + left);
+                assertEquals("200", right.path("code").asText(),
+                        "twin paste TWO stays a no-op 200 (round " + round + "): "
+                                + right);
+                Integer rows = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM us_report_image WHERE report_id = (SELECT id"
+                                + " FROM us_report WHERE order_id = ?) AND capture_file_id = ?",
+                        Integer.class, orderId, captureN);
+                assertEquals(Integer.valueOf(1), rows,
+                        "exactly one row survives the twin race (round " + round + ")");
+            } finally {
+                pool.shutdownNow();
+            }
+        }
     }
 
     @Test
@@ -487,6 +589,22 @@ class UsReportImageApiTests extends UsApiTestBase {
     // ----------------------------------- 3.1b the instance read (web dependency face)
 
     @Test
+    void instanceReadRefusesANeverEnteredOrderWithTheMissingInstanceShape() throws Exception {
+        // the shape pin (image review Minor#3): the never-entered read refuses with the
+        // A0440 missing-instance shape the interface javadoc + UsReportRefusals promise
+        // (请先进入报告页) - never the bare A0400 parameter shape
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+
+        JsonNode refused = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + orderId, null, operatorAToken()));
+        assertEquals("A0440", refused.path("code").asText(),
+                "the never-entered read refuses with the missing-instance code: "
+                        + refused);
+        assertTrue(refused.path("msg").asText().contains("请先进入报告页"),
+                "the refusal points at the enter-first flow: " + refused);
+    }
+
+    @Test
     void instanceReadSurfacesContentImagesAndCapturesAtAnyStatus() throws Exception {
         int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
         int c1 = UsReportFixtures.seedCaptureFile(jdbcTemplate, orderId, stamp());
@@ -665,6 +783,43 @@ class UsReportImageApiTests extends UsApiTestBase {
 
     private ResponseEntity<String> postJson(String url, String json, String token) {
         return exchangeJson(HttpMethod.POST, url, json, token);
+    }
+
+    /** Polls pg_stat_activity until the async paste's FOR UPDATE sits WAITING on the
+     *  holder's row lock (deterministic readiness - no sleep guessing). */
+    private void awaitBlockedPaste() {
+        long deadline = System.currentTimeMillis() + 15000;
+        while (System.currentTimeMillis() < deadline) {
+            Integer waiting = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                            + " AND query LIKE '%FOR UPDATE%'", Integer.class);
+            if (waiting != null && waiting >= 1) {
+                return;
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("interrupted while awaiting the blocked"
+                        + " paste", e);
+            }
+        }
+        throw new IllegalStateException("the paste never blocked on the serialization"
+                + " row lock");
+    }
+
+    /** Plain-JDBC connection to the test server (the base's resolution - the base's
+     *  own helper is private, so the suite carries the same eight-line copy). */
+    private static java.sql.Connection openTestServerConnection() throws java.sql.SQLException {
+        UsTestEnv env = UsTestEnv.load();
+        Map<String, String> required = env.require(
+                UsTestEnv.PG_HOST, UsTestEnv.PG_PORT, UsTestEnv.PG_USER, UsTestEnv.PG_PASSWORD);
+        String database = env.optional(UsTestEnv.DB, UsTestEnv.DEFAULT_DB);
+        String url = "jdbc:postgresql://" + required.get(UsTestEnv.PG_HOST) + ":"
+                + required.get(UsTestEnv.PG_PORT) + "/" + database
+                + "?currentSchema=us,public";
+        return java.sql.DriverManager.getConnection(url, required.get(UsTestEnv.PG_USER),
+                required.get(UsTestEnv.PG_PASSWORD));
     }
 
     private ResponseEntity<String> putJson(String url, String json, String token) {

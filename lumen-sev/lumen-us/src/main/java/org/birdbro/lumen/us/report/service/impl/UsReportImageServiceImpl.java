@@ -10,7 +10,6 @@ import java.util.stream.Collectors;
 import cn.hutool.core.collection.CollUtil;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import org.springframework.dao.DuplicateKeyException;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,14 +34,16 @@ import org.birdbro.lumen.us.report.service.support.UsReportViews;
 
 /**
  * The report image glue (us-report-workflow-sev batch 3, tasks 3.2-3.4): thin over the
- * kernel mappers - the idempotence pair is the live-row partial unique index (the
- * duplicate paste returns the existing row; the index is the RACE backstop, the
- * service check is the ordinary path), the unpin/cascade removals are the kernel
- * hard-deletes followed by the hole-free renumber, the reorder is the submitted
- * sequence written back 1..N in one transaction. Every method: the owner+stage
- * predicate (the batch-2 report-write guard family - a signed report never mutates
- * its paste set), the row-lock serialization (the kernel FOR UPDATE), and the shared
- * view assembly for the response.
+ * kernel mappers - the paste idempotence pair is the (capture_file_id, report_id)
+ * live-row partial unique index, RACE SAFETY rides the kernel FOR UPDATE row lock
+ * (twin pastes serialize; the second reads the winner's row and answers the no-op -
+ * the review Important#2: a unique-violation catch would be dead AND abort the
+ * transaction), the unpin/cascade removals are the kernel hard-deletes followed by
+ * the hole-free renumber, the reorder is the submitted sequence written back 1..N in
+ * one transaction. Every method takes the serialization row lock FIRST and reads the
+ * owner+stage predicate (the batch-2 report-write guard family - a signed report
+ * never mutates its paste set) AFTER it - facts read after the grab, the batch-2
+ * discipline (review Important#1's check-then-act closure).
  *
  * @author birdbro
  */
@@ -64,9 +65,13 @@ public class UsReportImageServiceImpl implements UsReportImageService {
     @Transactional
     public ReportInstanceView paste(Integer orderId, Integer captureFileId) {
         Integer operatorUid = SecurityUtils.getUserId();
-        ReportInstance instance = requireOwnerInDiagnosis(orderId, operatorUid, "贴图");
-        // serialize the numbering (a twin paste cannot read the same max numberNo)
+        // the serialization row lock FIRST (the batch-2 discipline: facts read after
+        // the grab) - the owner+stage guard re-reads AFTER it, so a paste in flight
+        // across a concurrent same-owner submit sees the completed report and refuses
+        // (never a 200 mutation of a signed report's paste set); the lock also
+        // serializes twin pastes, so the second reads the winner's row and no-ops
         reportInstanceMapper.selectOrderIdForUpdate(orderId);
+        ReportInstance instance = requireOwnerInDiagnosis(orderId, operatorUid, "贴图");
         CaptureFile capture = captureFileMapper.selectById(captureFileId);
         if (capture == null) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
@@ -88,13 +93,7 @@ public class UsReportImageServiceImpl implements UsReportImageService {
                     .numberNo(UsReportImageNumbering.nextNumberNo(reportImageMapper,
                             instance.getId()))
                     .build();
-            try {
-                reportImageMapper.insert(image);
-            } catch (DuplicateKeyException race) {
-                // the (capture_file_id, report_id) live-row pair index is the
-                // idempotence BACKSTOP - a concurrent twin paste won the race and its
-                // row IS the answer (the read below returns it - still a no-op, non-4xx)
-            }
+            reportImageMapper.insert(image);
         }
         return viewOf(instance);
     }
@@ -103,9 +102,9 @@ public class UsReportImageServiceImpl implements UsReportImageService {
     @Transactional
     public ReportInstanceView unpin(Integer orderId, Integer imageId) {
         Integer operatorUid = SecurityUtils.getUserId();
-        ReportInstance instance = requireOwnerInDiagnosis(orderId, operatorUid, "取消贴图");
-        // serialize the renumber (补洞) against concurrent paste/reorder/cascade
+        // the serialization row lock FIRST (facts read after the grab - 同 paste)
         reportInstanceMapper.selectOrderIdForUpdate(orderId);
+        ReportInstance instance = requireOwnerInDiagnosis(orderId, operatorUid, "取消贴图");
         ReportImage image = reportImageMapper.selectById(imageId);
         if (image == null || !instance.getId().equals(image.getReportId())) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
@@ -121,12 +120,12 @@ public class UsReportImageServiceImpl implements UsReportImageService {
     @Transactional
     public ReportInstanceView reorder(Integer orderId, List<Integer> imageIds) {
         Integer operatorUid = SecurityUtils.getUserId();
+        // the serialization row lock FIRST (facts read after the grab - 同 paste)
+        reportInstanceMapper.selectOrderIdForUpdate(orderId);
         ReportInstance instance = requireOwnerInDiagnosis(orderId, operatorUid, "图片排序");
         if (CollUtil.isEmpty(imageIds)) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "排序序列不能为空");
         }
-        // serialize the batch write-back against concurrent paste/unpin/cascade
-        reportInstanceMapper.selectOrderIdForUpdate(orderId);
         List<ReportImage> live = reportImageMapper.selectList(
                 new LambdaQueryWrapper<ReportImage>()
                         .eq(ReportImage::getReportId, instance.getId())

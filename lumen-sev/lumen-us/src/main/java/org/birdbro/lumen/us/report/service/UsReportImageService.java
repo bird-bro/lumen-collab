@@ -27,11 +27,13 @@ public interface UsReportImageService {
 
     /**
      * PASTE: pins a staged file onto the order's report, IDEMPOTENT per the
-     * (staging-file, report) pair (design decision 5 - the live-row partial unique
-     * index is the backstop): re-pasting the same staged file is a NO-OP returning the
-     * existing image (200, never a 4xx). The new image appends at max(numberNo)+1.
-     * The staged file must exist and belong to THIS order (cross-order pastes refuse
-     * A0400).
+     * (staging-file, report) pair (design decision 5): re-pasting the same staged file
+     * is a NO-OP returning the existing image (200, never a 4xx). RACE SAFETY rides
+     * the serialization row lock (the kernel FOR UPDATE taken FIRST - twin pastes
+     * serialize and the second reads the winner's row; the pair index stays the
+     * idempotence KEY and the storage-level guarantee). The new image appends at
+     * max(numberNo)+1. The staged file must exist and belong to THIS order
+     * (cross-order pastes refuse A0400).
      *
      * @param orderId       the order id whose report receives the paste
      * @param captureFileId the staged source file id

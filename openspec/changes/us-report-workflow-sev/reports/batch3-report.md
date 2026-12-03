@@ -177,3 +177,45 @@ contract keeps no cleanup surface).
 - `lumen-sev/lumen-us/src/test/java/org/birdbro/lumen/us/report/UsReportCaptureApiTests.java` (new)
 - `lumen-sev/lumen-us/src/test/java/org/birdbro/lumen/us/report/UsReportImageApiTests.java` (new)
 - `.gitignore` (upload rule widened to `lumen-sev/*/upload/`)
+
+---
+
+## Review follow-ups (2026-12-03, coordinator NEEDS_FIXES: 2 Important + 2 Minor)
+
+Commit: `fix(sev): the image review follow-ups (us-report-workflow-sev batch 3)`.
+
+- **Important-1 — check-then-act closed**: paste/unpin/reorder took the owner+stage
+  guard BEFORE the serialization `FOR UPDATE` - a paste in flight across a concurrent
+  same-owner submit passed on the stale IN_DIAGNOSIS state and would mutate a signed
+  report's paste set. All three methods now take `selectOrderIdForUpdate` FIRST and
+  read the guard AFTER it (the batch-2 discipline: facts read after the grab; the pool
+  delete already locked before its numbering mutations). Pinned RED-first by the
+  interleave test `pasteRechecksTheGuardAfterTheSerializationRowLockHardens`
+  (batch-2 Minor-3's mechanics): the holder connection takes the us_report row lock
+  uncommitted, the in-flight paste blocks inside the FOR UPDATE, the concurrent
+  same-owner submit flips us_report+exam_order to COMPLETED, the holder commits - the
+  reproduced RED answered **200 with the image row inserted onto the signed report**;
+  the fix refuses A0440 报告不在诊断中 with nothing persisted, the completion untouched.
+- **Important-2 — the dead catch deleted**: the `DuplicateKeyException` "race backstop"
+  was unreachable (the FOR UPDATE already serializes twin pastes) and misleading -
+  PostgreSQL aborts the transaction on the statement error, so a "continue" branch
+  could only 5xx. Deleted; race safety re-attributed to the FOR UPDATE row lock (the
+  interface javadoc `UsReportImageService` updated; the impl class javadoc rewritten).
+  Pinned by `twinPastesStayNoOpThroughTheSerializationRowLock` (5 rounds of concurrent
+  twin pastes, fresh staged file per round): BOTH answer 200 (never a 4xx/5xx from a
+  unique violation) and each round leaves exactly ONE row. Not RED-first by
+  construction - the catch was dead code, so deletion is behavior-preserving; the pin
+  guards the serialization path the deletion now relies on.
+- **Minor-3 — the 3.1b never-entered read shape aligned**: `readInstance` threw the
+  bare A0400 via buildView while the interface javadoc + `UsReportRefusals` promise the
+  A0440 missing-instance shape. Now throws `UsReportRefusals.missingInstance` (A0440
+  请先进入报告页). Pinned RED-first by
+  `instanceReadRefusesANeverEnteredOrderWithTheMissingInstanceShape` (RED: A0400;
+  GREEN: A0440).
+- **Minor-4 — `readInstance` is `@Transactional(readOnly = true)`** (the three
+  autocommit SELECTs ride one read-only transaction). Behavioral no-op - no RED pin.
+
+TDD: 3 new pins written RED-first (2 failures reproduced the holes exactly; the
+twin-paste pin green by construction) → GREEN. Suites re-run: UsReportCaptureApiTests
+10 / UsReportImageApiTests 19 (+3) / UsReportLifecycleApiTests 17 - all green. Full
+reactor **681 green, exit 0** (lumen-us 197 = 194 + 3).

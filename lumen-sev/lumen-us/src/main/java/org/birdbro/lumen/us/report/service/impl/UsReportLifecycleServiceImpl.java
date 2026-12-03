@@ -222,11 +222,18 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
 
     /**
      * READ (task 3.1b): the coordination contract's 读实例 row - the same view the
-     * lifecycle actions return, read with NO lock side effects at ANY status.
+     * lifecycle actions return, read with NO lock side effects at ANY status. A
+     * never-entered order refuses with the A0440 missing-instance shape (the shared
+     * {@link UsReportRefusals} promise - review Minor#3's shape alignment).
      */
     @Override
+    @Transactional(readOnly = true)
     public ReportInstanceView readInstance(Integer orderId) {
-        return buildView(orderId);
+        ReportInstance instance = readInstanceOrNull(orderId);
+        if (instance == null) {
+            throw UsReportRefusals.missingInstance(orderId);
+        }
+        return toView(instance);
     }
 
     private ReportInstance readInstanceOrNull(Integer orderId) {
