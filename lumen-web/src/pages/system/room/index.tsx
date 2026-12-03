@@ -12,7 +12,6 @@ import {
   message,
   theme,
 } from 'antd'
-import type { TableColumnsType } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   createRoom,
@@ -38,7 +37,8 @@ import {
   ConsolePanel,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
   ConsoleWorkArea,
 } from '../console-shell'
@@ -338,11 +338,16 @@ export default function RoomPage() {
     [currentQuery, loadPage, messageApi],
   )
 
-  const columns: TableColumnsType<RoomRow> = [
+  // the station column defs (console-station-table-web batch 2): the fixed
+  // width+minWidth double pins; the 诊室/编码 stacked identity cell pins first.
+  // The 未绑定 note STAYS — it is a semantic state (no device bound), not a
+  // filler.
+  const columns: ConsoleStationColumn<RoomRow>[] = [
     {
+      key: 'name',
       title: '诊室 / 编码',
-      dataIndex: 'name',
-      render: (_, row) => (
+      width: 200,
+      render: (row) => (
         <div>
           <div>{row.name}</div>
           {row.code && (
@@ -354,11 +359,11 @@ export default function RoomPage() {
       ),
     },
     {
+      key: 'enable',
       title: '状态',
-      dataIndex: 'enable',
       width: 110,
       align: 'center',
-      render: (_, row) => (
+      render: (row) => (
         <Switch
           aria-label={`${row.name}启停`}
           checked={row.enable === 1}
@@ -370,10 +375,10 @@ export default function RoomPage() {
       ),
     },
     {
+      key: 'devName',
       title: '设备',
-      dataIndex: 'devName',
       width: 230,
-      render: (_, row) =>
+      render: (row) =>
         row.devId === null ? (
           <span style={{ color: token.colorTextTertiary }}>未绑定</span>
         ) : (
@@ -388,10 +393,10 @@ export default function RoomPage() {
         ),
     },
     {
+      key: 'did',
       title: '科室',
-      dataIndex: 'did',
       width: 150,
-      render: (did: number) => depNameById.get(did) ?? String(did),
+      render: (row) => depNameById.get(row.did) ?? String(row.did),
     },
   ]
 
@@ -461,12 +466,11 @@ export default function RoomPage() {
           </ConsoleToolRow>
 
           <ConsolePanel>
-            <ConsoleTable<RoomRow>
+            <ConsoleStationTable<RoomRow>
               rowKey={(row) => row.id}
               columns={columns}
               dataSource={page?.records ?? []}
               loading={listLoading}
-              scrollX={780}
               onRefresh={() => void loadPage(currentQuery())}
               actions={{
                 width: 110,

@@ -1,5 +1,5 @@
 import { Button, Col, Drawer, Form, Input, InputNumber, Popconfirm, Row, Select, Switch, Tag, message, theme } from 'antd'
-import type { TableColumnsType } from 'antd'
+
 import { useCallback, useEffect, useState } from 'react'
 import {
   createExamItem,
@@ -28,7 +28,8 @@ import {
   ConsolePanel,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
 } from '@/pages/system/console-shell'
 
@@ -330,17 +331,21 @@ export default function ExamItemPage() {
     }
   }
 
-  const columns: TableColumnsType<ExamItem> = [
+  // the station column defs (console-station-table-web batch 2): comfortable
+  // fixed widths (width+minWidth double-pinned, the h-scroll release valve),
+  // 没有数据不要显示 — absent values render BLANK (the em-dash fillers retire);
+  // the money pair keeps the right-aligned BODY family while the headers center
+  // ALWAYS (the 2026-11-30 station ruling supersedes the money-header right).
+  const columns: ConsoleStationColumn<ExamItem>[] = [
     {
       // 项目 (2026-11-17 header polish; user review - the cell STACKS two lines
       // like the deps 科室 / roles 创建人 idiom): the name truncates on the first
       // line, the in-hospital 编码 rides the SECOND line in the tertiary small
-      // font; null codes render the name alone (no empty second line). No
-      // column-level ellipsis - the spans truncate individually.
-      title: '项目',
-      dataIndex: 'exam',
+      // font; null codes render the name alone (no empty second line).
       key: 'exam',
-      render: (_, row) => (
+      title: '项目',
+      width: 220,
+      render: (row) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {row.exam}
@@ -361,83 +366,65 @@ export default function ExamItemPage() {
       ),
     },
     {
-      title: '对照码',
-      dataIndex: 'externalCode',
       key: 'externalCode',
-      ellipsis: true,
-      render: (externalCode: string | null) =>
-        externalCode ? <span style={{ color: token.colorTextTertiary }}>{externalCode}</span> : '—',
-    },
-    {
-      // 设备描述 (exam-catalog-device-fields): the MWL-facing Latin text; blank
-      // rows show the em-dash.
-      title: '设备描述',
-      dataIndex: 'deviceDesc',
-      key: 'deviceDesc',
-      ellipsis: true,
-      render: (deviceDesc: string | null) =>
-        deviceDesc ? <span style={{ color: token.colorTextTertiary }}>{deviceDesc}</span> : '—',
-    },
-    { title: '部位', dataIndex: 'bodyName', key: 'bodyName', ellipsis: true },
-    {
-      title: '检查方法',
-      dataIndex: 'methodNames',
-      key: 'methodNames',
+      title: '对照码',
       width: 160,
-      ellipsis: true,
-      render: (names: string) =>
-        names
-          ? names.split(',').map((name) => (
+      ink: 'secondary',
+      render: (row) => row.externalCode ?? '',
+    },
+    {
+      // 设备描述 (exam-catalog-device-fields): the MWL-facing Latin text;
+      // 没有数据不要显示 — absent renders BLANK.
+      key: 'deviceDesc',
+      title: '设备描述',
+      width: 200,
+      ink: 'secondary',
+      render: (row) => (
+        <span style={{ display: 'inline-block', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.deviceDesc ?? undefined}>
+          {row.deviceDesc ?? ''}
+        </span>
+      ),
+    },
+    { key: 'bodyName', title: '部位', width: 160 },
+    {
+      key: 'methodNames',
+      title: '检查方法',
+      width: 160,
+      render: (row) =>
+        row.methodNames
+          ? row.methodNames.split(',').map((name) => (
               <Tag key={name} style={{ fontSize: token.fontSize }}>
                 {name}
               </Tag>
             ))
-          : '—',
+          : '',
     },
     {
-      title: '单价（元）',
-      dataIndex: 'price',
       key: 'price',
+      title: '单价（元）',
       width: 110,
       align: 'right',
-      render: (price: number | null) =>
-        price != null ? price.toFixed(2) : '—',
+      render: (row) => (row.price != null ? row.price.toFixed(2) : ''),
     },
     {
-      title: '折扣',
-      dataIndex: 'rate',
       key: 'rate',
+      title: '折扣',
       width: 100,
       align: 'right',
-      render: (rate: number | null) => (rate != null ? rate.toFixed(2) : '—'),
+      render: (row) => (row.rate != null ? row.rate.toFixed(2) : ''),
     },
-    // Column widths (2026-11-17 review round 3): 单价 110, the rest of the
-    // numeric band unified at 100 (house band 70-120) - 备注/项目 keep the flex
-    // space. 检查方法 pins 160 (2026-11-18, user direct: was flex; Tags wrap
-    // within the width).
-    { title: '计费数量', dataIndex: 'tag', key: 'tag', width: 100, align: 'center', render: (tag: number | null) => tag ?? '—' },
+    { key: 'tag', title: '计费数量', width: 100, align: 'center', render: (row) => (row.tag == null ? '' : row.tag) },
+    { key: 'scoreRep', title: '诊断得分', width: 100, align: 'center', render: (row) => (row.scoreRep == null ? '' : row.scoreRep) },
+    { key: 'scoreAud', title: '审核得分', width: 100, align: 'center', render: (row) => (row.scoreAud == null ? '' : row.scoreAud) },
     {
-      title: '诊断得分',
-      dataIndex: 'scoreRep',
-      key: 'scoreRep',
-      width: 100,
-      align: 'center',
-      render: (score: number | null) => score ?? '—',
-    },
-    {
-      title: '审核得分',
-      dataIndex: 'scoreAud',
-      key: 'scoreAud',
-      width: 100,
-      align: 'center',
-      render: (score: number | null) => score ?? '—',
-    },
-    {
-      title: '备注',
-      dataIndex: 'remark',
       key: 'remark',
-      ellipsis: true,
-      render: (remark: string | null) => remark || '—',
+      title: '备注',
+      width: 220,
+      render: (row) => (
+        <span style={{ display: 'inline-block', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.remark ?? undefined}>
+          {row.remark ?? ''}
+        </span>
+      ),
     },
   ]
 
@@ -478,12 +465,11 @@ export default function ExamItemPage() {
           />
           <ConsoleQueryButton onClick={search} />
         </ConsoleToolRow>
-        <ConsoleTable<ExamItem>
+        <ConsoleStationTable<ExamItem>
           rowKey={(row) => row.id}
           loading={loading}
           columns={columns}
           dataSource={rows}
-          scrollX={1560}
           // Shared ops chrome (2026-11-17 review): the verbs move onto the
           // shell's action column - 删除 carries the delete glyph (it rode
           // ConsoleAction's edit-glyph default) and the 操作 header gains the

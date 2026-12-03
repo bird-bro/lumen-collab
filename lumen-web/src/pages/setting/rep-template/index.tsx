@@ -1,5 +1,4 @@
 import { Button, Card, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Radio, Segmented, Select, Tag, message, theme } from 'antd'
-import type { TableColumnsType } from 'antd'
 import { DeleteOutlined, DownOutlined, FolderOutlined, PlusOutlined, UpOutlined } from '@ant-design/icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -23,7 +22,8 @@ import {
   ConsolePanel,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
   ConsoleWorkArea,
 } from '@/pages/system/console-shell'
@@ -884,17 +884,19 @@ export default function RepTemplatePage() {
     }
   }
 
-  const columns: TableColumnsType<RepTemp> = [
-    { title: '模板名称', dataIndex: 'name', key: 'name', width: 200 },
+  // the station column defs (console-station-table-web batch 2): the fixed
+  // width+minWidth double pins; 没有数据不要显示 — the em-dash fillers retire
+  // (an absent finding/impression renders BLANK).
+  const columns: ConsoleStationColumn<RepTemp>[] = [
+    { key: 'name', title: '模板名称', width: 200, render: (row) => row.name },
     {
-      title: '影像学表现',
-      dataIndex: 'finding',
       key: 'finding',
-      ellipsis: true,
+      title: '影像学表现',
+      width: 260,
       // D7: structured rows collapse to the 「N 节 · M 项」 summary in the
       // tertiary text color (the content rides the page response - no extra
       // request); prose rows render the raw column as before.
-      render: (text: string | null, row) => {
+      render: (row) => {
         if (row.content) {
           const measures = row.content.sections.reduce((sum, section) => sum + (section.measures ?? []).length, 0)
           return (
@@ -905,22 +907,33 @@ export default function RepTemplatePage() {
         }
         // Placeholder tokens highlight inline (rep-temp-placeholder-preview-web):
         // the stored text is plain, the amber wrap is render-layer only.
-        return text ? renderTemplateText(text, phStyle) : '—'
+        return row.finding ? (
+          <span style={{ display: 'inline-block', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {renderTemplateText(row.finding, phStyle)}
+          </span>
+        ) : ''
       },
     },
     {
-      title: '影像意见',
-      dataIndex: 'impression',
       key: 'impression',
-      ellipsis: true,
+      title: '影像意见',
+      width: 260,
       // D7: the structured row's conclusion lives in content.impression (the
       // impression column is NULL there, D1 互斥); placeholder tokens
       // highlight in both shapes.
-      render: (text: string | null, row) => {
+      render: (row) => {
         if (row.content) {
-          return row.content.impression ? renderTemplateText(row.content.impression, phStyle) : '—'
+          return row.content.impression ? (
+            <span style={{ display: 'inline-block', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {renderTemplateText(row.content.impression, phStyle)}
+            </span>
+          ) : ''
         }
-        return text ? renderTemplateText(text, phStyle) : '—'
+        return row.impression ? (
+          <span style={{ display: 'inline-block', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {renderTemplateText(row.impression, phStyle)}
+          </span>
+        ) : ''
       },
     },
   ]
@@ -1052,12 +1065,11 @@ export default function RepTemplatePage() {
             />
             <ConsoleQueryButton onClick={search} />
           </ConsoleToolRow>
-          <ConsoleTable<RepTemp>
+          <ConsoleStationTable<RepTemp>
             rowKey={(row) => row.id}
             loading={tableLoading}
             columns={columns}
             dataSource={files}
-            scrollX={770}
             // Shared ops chrome (rep-temp-ops-chrome-web 2026-11-20 - the page
             // had hand-rolled a key:'ops' column, the last one in the repo):
             // the verbs ride ConsoleTable's actions column (刷新 affordance

@@ -11,7 +11,7 @@
 - [x] 2.4 The three pages' tests flip the console-table DOM probes to the station probes.
 
 ## 3. Batch 2 — the remaining flat pages
-- [ ] 3.1 deps / device / room / number-rule / exam-method / exam-slot / exam-item / rep-template (the mechanical swap) + their tests.
+- [x] 3.1 deps / device / room / number-rule / exam-method / exam-slot / exam-item / rep-template (the mechanical swap) + their tests; the component's align grows 'right' for the money columns (headers still center ALWAYS — the 2026-11-30 ruling supersedes the money-header right); the slot/number-rule mono cells keep the ids-row exception; the 未绑定/全局/不带 notes STAY (semantic states, not fillers).
 
 ## 4. Batch 3 — master-detail / tree
 - [ ] 4.1 Design the hand-rolled tree idiom (expand/indent) for exam-body + menus; dicts' selected+onRow rides ConsoleStationTable's selectedRowKey/onRow.
@@ -19,4 +19,5 @@
 
 ## 5. Verify
 - [x] 5.1 Batch 1: full web regression 661/661 (exit 0) + tsc clean; one transient room-page red was a single-run green flake (load jitter, page untouched).
+- [x] 5.3 Batch 2: the seven page suites 144/144; full regression 661/661 (two transient registration reds were single-run-green flakes — the birthdate suite passes alone); tsc clean.
 - [ ] 5.2 User visual confirm per batch → archive: hand-sync `web-system-console` prose, path-isolated commit.

@@ -473,9 +473,9 @@ export interface ConsoleStationColumn<RowType> {
   /** The comfortable fixed width (width+minWidth together — the horizontal
    * scrollbar is the release valve, the station ruling). */
   width: number
-  /** The body-cell alignment; headers center ALWAYS (the 2026-11-30 station
-   * ruling). */
-  align?: 'left' | 'center'
+  /** The body-cell alignment (right joins for the money columns); headers
+   * center ALWAYS (the 2026-11-30 station ruling). */
+  align?: 'left' | 'center' | 'right'
   /** The cell ink family: default (identity words) / secondary (stamps and
    * audit text) / tertiary. */
   ink?: 'default' | 'secondary' | 'tertiary'
@@ -565,7 +565,7 @@ export function ConsoleStationTable<RowType extends object>({
   }
   const cellStyleFor = (col: ConsoleStationColumn<RowType>): CSSProperties => ({
     ...tdStyle,
-    textAlign: col.align === 'center' ? 'center' : 'left',
+    textAlign: col.align === 'center' || col.align === 'right' ? col.align : 'left',
     whiteSpace: col.nowrap === false ? undefined : 'nowrap',
     color: inkMap[col.ink ?? 'default'],
   })

@@ -1,5 +1,4 @@
 import { Button, Drawer, Form, Input, InputNumber, Popconfirm, Select, Tag, message, theme } from 'antd'
-import type { TableColumnsType } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { createExamMethod, deleteExamMethod, pageExamMethods, updateExamMethod } from '@/api/exam-method'
 import { ApiError } from '@/api/client'
@@ -14,7 +13,8 @@ import {
   ConsolePanel,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
 } from '@/pages/system/console-shell'
 
@@ -178,25 +178,27 @@ export default function ExamMethodPage() {
     }
   }
 
-  const columns: TableColumnsType<ExamMethod> = [
-    { title: '方法', dataIndex: 'name', key: 'name', ellipsis: true },
-    {
-      title: '编码',
-      dataIndex: 'code',
-      key: 'code',
-      ellipsis: true,
-      render: (code: string | null) => (code ? <span style={{ color: token.colorTextTertiary }}>{code}</span> : '—'),
-    },
-    {
-      // 设备描述 (exam-catalog-device-fields): the Latin text charset-strict
-      // devices render - blank rows show the em-dash.
-      title: '设备描述',
-      dataIndex: 'deviceDesc',
-      key: 'deviceDesc',
-      ellipsis: true,
-      render: (deviceDesc: string | null) => deviceDesc ?? '—',
-    },
-    { title: '备注', dataIndex: 'remark', key: 'remark', ellipsis: true, render: (remark: string | null) => remark ?? '—' },
+  // the station column defs (console-station-table-web batch 2): comfortable
+  // fixed widths (width+minWidth double-pinned, the h-scroll release valve),
+  // 没有数据不要显示 — absent values render BLANK (the em-dash filler retires);
+  // long text keeps the span cap + native title affordance.
+  const columns: ConsoleStationColumn<ExamMethod>[] = [
+    { key: 'name', title: '方法', width: 220, render: (row) => (
+      <span style={{ display: 'inline-block', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.name ?? undefined}>
+        {row.name ?? ''}
+      </span>
+    ) },
+    { key: 'code', title: '编码', width: 160, align: 'center', ink: 'secondary', render: (row) => row.code ?? '' },
+    { key: 'deviceDesc', title: '设备描述', width: 220, ink: 'secondary', render: (row) => (
+      <span style={{ display: 'inline-block', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.deviceDesc ?? undefined}>
+        {row.deviceDesc ?? ''}
+      </span>
+    ) },
+    { key: 'remark', title: '备注', width: 240, ink: 'secondary', render: (row) => (
+      <span style={{ display: 'inline-block', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.remark ?? undefined}>
+        {row.remark ?? ''}
+      </span>
+    ) },
   ]
 
   return (
@@ -231,12 +233,11 @@ export default function ExamMethodPage() {
           />
           <ConsoleQueryButton onClick={search} />
         </ConsoleToolRow>
-        <ConsoleTable<ExamMethod>
+        <ConsoleStationTable<ExamMethod>
           rowKey={(row) => row.id}
           loading={loading}
           columns={columns}
           dataSource={rows}
-          scrollX={810}
           // Shared ops chrome (2026-11-17, the exam-item review convention): the
           // verbs ride the shell's action column - 删除 carries the delete glyph
           // and the 操作 header gains the right-edge refresh affordance.

@@ -10,7 +10,6 @@ import {
   message,
   theme,
 } from 'antd'
-import type { TableColumnsType } from 'antd'
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import dayjs from 'dayjs'
@@ -31,7 +30,8 @@ import {
   ConsoleFormHint,
   ConsolePage,
   ConsolePanel,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
 } from '@/pages/system/console-shell'
 
@@ -169,35 +169,38 @@ export default function SlotConfigPage() {
     }
   }
 
-  const columns: TableColumnsType<SlotConfigView> = [
+  // the station column defs (console-station-table-web batch 2): the fixed
+  // width+minWidth double pins, the centered families at the default font (the
+  // cell mono retires with the wide-table default-font ruling); the 未放号 note
+  // STAYS — it is a semantic state (booking refused without windows), not a
+  // filler.
+  const columns: ConsoleStationColumn<SlotConfigView>[] = [
     {
-      title: '检查类型',
-      dataIndex: 'modality',
       key: 'modality',
+      title: '检查类型',
       width: 100,
       align: 'center',
-      render: (value: string) => <span className="mono">{value}</span>,
+      render: (row) => row.modality ?? '',
     },
     {
-      title: '时段时长(分钟)',
-      dataIndex: 'granularityMinutes',
       key: 'granularityMinutes',
+      title: '时段时长(分钟)',
       width: 130,
       align: 'center',
+      render: (row) => row.granularityMinutes,
     },
     {
-      title: '号源数量',
-      dataIndex: 'slotCapacity',
       key: 'slotCapacity',
+      title: '号源数量',
       width: 120,
       align: 'center',
+      render: (row) => row.slotCapacity,
     },
     {
-      title: '放号时段',
-      dataIndex: 'openWindows',
       key: 'openWindows',
+      title: '放号时段',
       width: 280,
-      render: (_: unknown, row) => {
+      render: (row) => {
         const pairs = row.openWindows ?? []
         if (pairs.length === 0) {
           return <span style={{ color: token.colorTextTertiary }}>未放号（预约拒绝）</span>
@@ -236,12 +239,11 @@ export default function SlotConfigPage() {
             onChange={(next) => setTypeFilter(next ?? null)}
           />
         </ConsoleToolRow>
-        <ConsoleTable<SlotConfigView>
+        <ConsoleStationTable<SlotConfigView>
           rowKey={(row) => row.id}
           loading={loading}
           columns={columns}
           dataSource={visibleRows}
-          scrollX={750}
           onRefresh={() => void load()}
           actions={{
             width: 120,

@@ -158,7 +158,7 @@ describe('exam item page - filters and display-resolved table', () => {
     expect(screen.getByText('3')).toBeTruthy()
   })
 
-  it('renders the 备注 column (ellipsis title; — for null remark)', async () => {
+  it('renders the 备注 column (the span cap + title; BLANK for null remark)', async () => {
     const plain = item({ id: 22, exam: '头颅CT平扫', code: 'TCT-002', remark: null })
     vi.mocked(itemApi.pageExamItems).mockResolvedValue(
       pageFixture([CHEST_CT, plain], 2),
@@ -170,7 +170,9 @@ describe('exam item page - filters and display-resolved table', () => {
     expect(remarked.getAttribute('title')).toBe('需空腹；检查前禁食 4 小时')
     const plainRow = screen.getByText('头颅CT平扫').closest('tr')
     expect(plainRow).toBeTruthy()
-    expect(within(plainRow!).getAllByText('—').length).toBeGreaterThan(0)
+    // 没有数据不要显示 (project rule 2026-12-03): the unremarked row renders no
+    // dash anywhere
+    expect(within(plainRow!).queryAllByText('—')).toHaveLength(0)
   })
 
   it('merges the in-hospital code into the 项目 cell and renders the 对照码 column', async () => {
@@ -197,10 +199,11 @@ describe('exam item page - filters and display-resolved table', () => {
     const stack = screen.getByText('对照CT').closest('div') as HTMLElement
     expect(stack).toHaveStyle({ flexDirection: 'column' })
 
-    // CHEST_CT maps to nothing: the 对照码 cell renders —, right after 项目.
+    // CHEST_CT maps to nothing: the 对照码 cell renders BLANK (没有数据不要
+    // 显示), right after 项目.
     const plainRow = screen.getByText('胸部CT平扫').closest('tr') as HTMLElement
     const plainCells = Array.from(plainRow.querySelectorAll('td')).map((c) => c.textContent)
-    expect(plainCells[1]).toBe('—')
+    expect(plainCells[1]).toBe('')
   })
 
   it('maintains the 设备描述 field (exam-catalog-device-fields)', async () => {
@@ -217,12 +220,13 @@ describe('exam item page - filters and display-resolved table', () => {
     renderPage()
     await screen.findByText('头颅CT平扫')
 
-    // the 设备描述 column renders the Latin text; the blank row shows the em-dash
+    // the 设备描述 column renders the Latin text; the blank row renders BLANK
+    // (没有数据不要显示 — never the dash)
     expect(screen.getByRole('columnheader', { name: '设备描述' })).toBeTruthy()
     expect(screen.getByText('CT HEAD PLAIN')).toBeTruthy()
     const plainRow = screen.getByText('胸部CT平扫').closest('tr') as HTMLElement
     const plainCells = Array.from(plainRow.querySelectorAll('td')).map((c) => c.textContent)
-    expect(plainCells[2]).toBe('—')
+    expect(plainCells[2]).toBe('')
 
     // the drawer echoes the field and the PUT carries the edit
     await user.click(screen.getAllByRole('button', { name: /编辑/ })[0])
@@ -249,16 +253,13 @@ describe('exam item page - filters and display-resolved table', () => {
     for (const retired of ['项目名称', '项目编码', '对照编码', '诊断计费数量', '创建时间']) {
       expect(screen.queryByRole('columnheader', { name: retired })).toBeNull()
     }
-    // The ruling's centered set: 计费数量 + the two scores.
-    for (const header of ['计费数量', '诊断得分', '审核得分']) {
+    // the station grammar centers ALL headers (2026-11-30, superseding the
+    // money-header right): the centered set AND the money pair read center.
+    for (const header of ['计费数量', '诊断得分', '审核得分', '单价（元）', '折扣']) {
       expect(screen.getByRole('columnheader', { name: header })).toHaveStyle({
         textAlign: 'center',
       })
     }
-    // 单价 / 折扣 were not named - they keep the money-column right alignment.
-    expect(screen.getByRole('columnheader', { name: '单价（元）' })).toHaveStyle({
-      textAlign: 'right',
-    })
   })
 
   it('filtering by 部位分组 pages through the group filter', async () => {

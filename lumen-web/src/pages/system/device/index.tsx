@@ -18,7 +18,6 @@ import {
   message,
   theme,
 } from 'antd'
-import type { TableColumnsType } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createDevice, deleteDevice, getDevice, pageDevice, updateDevice } from '@/api/orgDevice'
@@ -36,7 +35,8 @@ import {
   ConsolePanel,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
   ConsoleWorkArea,
 } from '../console-shell'
@@ -344,11 +344,15 @@ export default function DevicePage() {
     [isCampusSelected, keyword, loadPage, messageApi, pageNum, pageSize, selectedOrgId, statusFilter, typeFilter],
   )
 
-  const columns: TableColumnsType<OrgDevice> = [
+  // the station column defs (console-station-table-web batch 2): the fixed
+  // width+minWidth double pins, 没有数据不要显示 — absent values render BLANK;
+  // the 名称/编号 stacked identity cell pins first.
+  const columns: ConsoleStationColumn<OrgDevice>[] = [
     {
+      key: 'name',
       title: '名称 / 编号',
-      dataIndex: 'name',
-      render: (_, row) => (
+      width: 200,
+      render: (row) => (
         <div>
           <div>{row.name}</div>
           <div style={{ fontSize: token.fontSizeSM, color: token.colorTextSecondary }}>
@@ -358,42 +362,43 @@ export default function DevicePage() {
       ),
     },
     {
+      key: 'status',
       title: '状态',
-      dataIndex: 'status',
       width: 96,
       align: 'center',
-      render: (status: number) => (
-        <Tag>{resolveDictLabel(deviceStatuses, status)}</Tag>
+      render: (row) => (
+        <Tag>{resolveDictLabel(deviceStatuses, row.status)}</Tag>
       ),
     },
     {
+      key: 'type',
       title: '类型',
-      dataIndex: 'type',
       width: 96,
       align: 'center',
-      render: (type: string) => (
-        <Tag color="blue">{resolveDictLabelByValue(deviceTypes, type)}</Tag>
+      render: (row) => (
+        <Tag color="blue">{resolveDictLabelByValue(deviceTypes, row.type)}</Tag>
       ),
     },
     {
+      key: 'did',
       title: '科室',
-      dataIndex: 'did',
       width: 110,
-      render: (did: number | null) => (did === null ? '—' : (depNameById.get(did) ?? String(did))),
+      render: (row) => (row.did === null ? '' : (depNameById.get(row.did) ?? String(row.did))),
     },
     {
+      key: 'startDate',
       title: '使用期限',
-      dataIndex: 'startDate',
       width: 200,
-      render: (_, row) =>
-        row.startDate === null ? '—' : `${row.startDate}${row.endDate ? ` 至 ${row.endDate}` : ''}`,
+      render: (row) =>
+        row.startDate === null ? '' : `${row.startDate}${row.endDate ? ` 至 ${row.endDate}` : ''}`,
     },
     {
+      key: 'brand',
       title: '品牌 / 型号',
-      dataIndex: 'brand',
-      render: (_, row) => (
+      width: 200,
+      render: (row) => (
         <div>
-          <div>{row.brand ?? '—'}</div>
+          <div>{row.brand ?? ''}</div>
           {(row.model || row.spec) && (
             <div style={{ fontSize: token.fontSizeSM, color: token.colorTextSecondary }}>
               {[row.model, row.spec].filter(Boolean).join(' · ')}
@@ -480,12 +485,11 @@ export default function DevicePage() {
           </ConsoleToolRow>
 
           <ConsolePanel>
-            <ConsoleTable<OrgDevice>
+            <ConsoleStationTable<OrgDevice>
               rowKey={(row) => row.id}
               columns={columns}
               dataSource={page?.records ?? []}
               loading={listLoading}
-              scrollX={1032}
               onRefresh={() =>
                 void loadPage({
                   pageNum,

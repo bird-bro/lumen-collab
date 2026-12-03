@@ -1,7 +1,6 @@
 import { Button, Col, Drawer, Form, Input, InputNumber, Popconfirm, Row, Select, Switch, Tag, message, theme } from 'antd'
 
 const { TextArea } = Input
-import type { TableColumnsType } from 'antd'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useState } from 'react'
 import {
@@ -28,7 +27,8 @@ import {
   ConsolePage,
   ConsolePanel,
   ConsolePagination,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
 } from '@/pages/system/console-shell'
 
@@ -320,46 +320,47 @@ export default function NumberRulePage() {
     await load({ pageNum, pageSize })
   }
 
-  const columns: TableColumnsType<NumberRule> = [
+  // the station column defs (console-station-table-web batch 2): the fixed
+  // width+minWidth double pins; the number-pattern cells keep the mono family
+  // (the ids-row exception — digit shapes are the data); 没有数据不要显示 — the
+  // prefix/suffix dashes retire (the 全局 / 不带 notes STAY: semantic states).
+  const columns: ConsoleStationColumn<NumberRule>[] = [
     {
-      title: '类型',
-      dataIndex: 'ruleType',
       key: 'ruleType',
-      align: 'center',
+      title: '类型',
       width: 110,
-      render: (value: string) => (
+      align: 'center',
+      render: (row) => (
         // the stored token IS the dict 编号类型 value - the display label renders verbatim
-        <Tag style={{ marginInlineEnd: 0, fontSize: token.fontSize }}>{value}</Tag>
+        <Tag style={{ marginInlineEnd: 0, fontSize: token.fontSize }}>{row.ruleType}</Tag>
       ),
     },
     {
       // the dict-1024 scope (number-rule-modality-scope): 全局 for a NULL
       // modality, the raw token otherwise (token display only - the dict name
       // lookup is not needed here)
-      title: '适用范围',
-      dataIndex: 'modality',
       key: 'modality',
-      align: 'center',
+      title: '适用范围',
       width: 110,
-      render: (value: string | null) =>
-        value ? (
-          <Tag style={{ marginInlineEnd: 0, fontSize: token.fontSize }}>{value}</Tag>
+      align: 'center',
+      render: (row) =>
+        row.modality ? (
+          <Tag style={{ marginInlineEnd: 0, fontSize: token.fontSize }}>{row.modality}</Tag>
         ) : (
           <span style={{ color: token.colorTextTertiary }}>全局</span>
         ),
     },
     {
-      title: '状态',
-      dataIndex: 'active',
       key: 'active',
-      align: 'center',
+      title: '状态',
       width: 120,
-      render: (value: number, row) => (
+      align: 'center',
+      render: (row) => (
         // the orgs-page 启停 precedent: the inline switch IS the status (✓/✕
         // children), optimistic flip + server re-sync; the duplicate-active
         // refusal surfaces verbatim
         <Switch
-          checked={value === 1}
+          checked={row.active === 1}
           disabled={!hasPerm('system:number:update')}
           aria-label={`启用 ${row.ruleType}`}
           checkedChildren="✓"
@@ -369,60 +370,59 @@ export default function NumberRulePage() {
       ),
     },
     {
-      title: '前缀',
-      dataIndex: 'prefix',
       key: 'prefix',
-      align: 'center',
+      title: '前缀',
       width: 120,
-      render: (value: string | null) =>
-        value ? <span className="mono">{value}</span> : <span style={{ color: token.colorTextTertiary }}>—</span>,
+      align: 'center',
+      render: (row) => (row.prefix ? <span className="mono">{row.prefix}</span> : ''),
     },
     {
-      title: '后缀',
-      dataIndex: 'suffix',
       key: 'suffix',
-      align: 'center',
+      title: '后缀',
       width: 120,
-      render: (value: string | null) =>
-        value ? <span className="mono">{value}</span> : <span style={{ color: token.colorTextTertiary }}>—</span>,
-    },
-    { title: '编号长度', dataIndex: 'serialLength', key: 'serialLength', width: 120, align: 'center' },
-    {
-      title: '格式',
-      dataIndex: 'isStamp',
-      key: 'isStamp',
       align: 'center',
+      render: (row) => (row.suffix ? <span className="mono">{row.suffix}</span> : ''),
+    },
+    { key: 'serialLength', title: '编号长度', width: 120, align: 'center', render: (row) => row.serialLength },
+    {
+      key: 'isStamp',
+      title: '格式',
       width: 160,
-      render: (value: number, row) =>
-        value === 1 ? (
+      align: 'center',
+      render: (row) =>
+        row.isStamp === 1 ? (
           <span style={{ color: token.colorTextTertiary }}>{row.stamp}</span>
         ) : (
           <span style={{ color: token.colorTextTertiary }}>不带</span>
         ),
     },
     {
-      title: '示例',
-      dataIndex: 'sample',
       key: 'sample',
+      title: '示例',
       width: 200,
-      render: (_: unknown, row) => <span className="mono">{composeSample(row.prefix, row.stamp, row.serialLength, row.suffix, row.isStamp === 1)}</span>,
+      render: (row) => <span className="mono">{composeSample(row.prefix, row.stamp, row.serialLength, row.suffix, row.isStamp === 1)}</span>,
     },
     {
-      title: '当前编号',
-      dataIndex: 'serialCur',
       key: 'serialCur',
+      title: '当前编号',
       width: 160,
-      render: (_: number, row) => <span className="mono">{paddedSerial(row)}</span>,
+      render: (row) => <span className="mono">{paddedSerial(row)}</span>,
     },
     {
-      // the flex column: absorbs the container's leftover space under
-      // tableLayout=fixed; scrollX pins its 180px floor on narrow viewports
-      title: '备注',
-      dataIndex: 'remark',
+      // 没有数据不要显示 — absent renders BLANK; the span cap + native title
+      // keeps the long remark reachable.
       key: 'remark',
-      ellipsis: true,
-      render: (value: string | null) =>
-        value ? <span style={{ color: token.colorTextSecondary }}>{value}</span> : <span style={{ color: token.colorTextTertiary }}>—</span>,
+      title: '备注',
+      width: 220,
+      ink: 'secondary',
+      render: (row) => (
+        <span
+          style={{ display: 'inline-block', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          title={row.remark ?? undefined}
+        >
+          {row.remark ?? ''}
+        </span>
+      ),
     },
   ]
 
@@ -435,12 +435,11 @@ export default function NumberRulePage() {
             hasPerm('system:number:create') && <ConsoleAddButton label="新建规则" onClick={openAdd} />
           }
         />
-        <ConsoleTable<NumberRule>
+        <ConsoleStationTable<NumberRule>
           rowKey={(row) => row.id}
           loading={loading}
           columns={columns}
           dataSource={rows}
-          scrollX={1530}
           onRefresh={() => void load({ pageNum, pageSize })}
           actions={{
             width: 130,

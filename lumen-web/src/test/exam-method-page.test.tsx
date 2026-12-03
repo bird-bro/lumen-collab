@@ -228,10 +228,11 @@ describe('exam method page - create/edit/delete round-trips', () => {
     renderPage()
     await screen.findByText('增强')
 
-    // the table renders the Latin text; the blank row shows the em-dash
+    // the table renders the Latin text; the blank row renders BLANK (没有数据
+    // 不要显示 — the no-data project rule 2026-12-03, never a dash filler)
     expect(screen.getByText('Enhanced')).toBeInTheDocument()
     const plainRow = screen.getByText('平扫').closest('tr') as HTMLElement
-    expect(within(plainRow).getByText('—')).toBeInTheDocument()
+    expect(within(plainRow).queryByText('—')).not.toBeInTheDocument()
 
     // the drawer echoes and the PUT carries the edited value
     await user.click(screen.getAllByRole('button', { name: /编辑/ })[0])
