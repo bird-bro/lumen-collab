@@ -1428,3 +1428,23 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
   hardening (standalone commit); specs synced (web-us-station +Worklist Page,
   us-station Menu and Perms Seed superset); guard verifying->archived PASS;
   archived to openspec/changes/archive/2026-12-01-us-worklist-web/
+
+## 2026-12-03 08:46 — us-order-type-body-projection
+- Batch A (tasks 1.1–2.2): DONE_WITH_CONCERNS → commit a37a9ae (10 files +505, additive). Concern: permit-all entry for the internal path added (brief gap; design D1 + user-family precedent line 84 same shape) — accepted. lumen-system 338/338 green.
+- Reviewer dispatched (a37a9ae diff vs provider-side spec scenarios + D1–D4).
+- Batch A review: **Approved** — provider scenarios all compliant, permit-all addition accepted (D1-forced, precedent line 84 same shape). 3 minors: tasks.md 1.3 wording AMENDED (done); 2.2 seam clause deferred to C (disclosed); containsKey+get double lookup cosmetic (noted, skipped).
+
+## Change: us-report-workflow-sev
+## Execution Mode: SDD
+## Started: 2026-12-03
+## Base: dev-US @ 4229508 (branch: dev-US)
+
+### Batch 1: 报告域地基 (tasks 1.1-1.5)
+- Status: Implemented (commit fc5edeb) — review in flight
+- Implementer: 2 RED rounds; new suites 23/23 green (Schema 7 / Perms 3 / RoundTrip 2 / Validator 11); full reactor 634 exit 0
+- Declared deviations: full audit block + deleted col (house iron rule); text-variant normal field `text` not `raw`; V58 no-F invariant superseded (UsWorklistMenuSeedTests amended); perms ids 900-907 band above shared-DB ceiling 118
+- Notes: parallel session landed 6c2bf0d mid-batch (excluded from fc5edeb); one shared-DB checksum repair after comment-only edit
+- Batch C (tasks 3.1–3.4): DONE_WITH_CONCERNS → commit 6c2bf0d (view +2 fields, applyExamCatalogJoin, UsApplication +SettingExamItemApi, UsIntegrationTestBase seam +21 [4th file, justified: 57 context-boot errors without the @MockBean], 5 scenario tests). RED 4/5-fail → GREEN; full reactor exit 0; lumen-us 151/0/0 after rider.
+- RIDER commit 8fd7b9c: SystemUserApi latent prod-boot breaker CONFIRMED (only registration surface = the clients array; pre-C array lacked it; masked by @MockBean seams + stale running instance). Fix = one array element + reflection guard test (RED asserted absent → GREEN). lumen-us 151/0/0 fresh surefire.
+- Reviewer dispatched for 6c2bf0d + 8fd7b9c.
+- Batch C review: **Approved** — S1/S2/S3 all pinned (LinkedHashSet dedupe, invocation-count via ArgumentCaptor, never() empty-page), D5/D6 compliant, rider verified end-to-end (no scanning, no spring.factories — array is the only path), 4th-file deviation upheld (5th @MockBean mirrors the four base seams). 1 minor: guard test name overpromises discovery — accepted as-is.

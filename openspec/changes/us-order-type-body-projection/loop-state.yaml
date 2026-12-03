@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: verifying
+change: us-order-type-body-projection
+execution_mode: SDD
+tasks_total: 14
+tasks_done: 14
+workflow_mode: full
+artifacts_hash: 2e75bf8b0107fc7055f1fae7d5fc2b5971456a03f9f9d1ac4fabc635429ebac1
