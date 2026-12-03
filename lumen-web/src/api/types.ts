@@ -893,22 +893,25 @@ export interface RepTempMeasure {
   normal: RepTempMeasureNormal | null;
 }
 
-/** One section of a structured template (节名 free text; 内镜-style sections may carry no measures). */
+/**
+ * One section of a structured template (v3, rep-temp-content-v3 2026-12-03:
+ * sections carry the 节名 + measure rows ONLY — no prose key; every template's
+ * 所见/意见 live in the finding/impression columns).
+ */
 export interface RepTempSection {
   name: string;
-  finding: string | null;
   measures: RepTempMeasure[];
 }
 
 /**
- * Structured template content (`rep_temp.content` jsonb, D2 shape; version is
- * pinned to 2 server-side since rep-temp-normal-range - the v1 shape was retired
- * by the V47 one-shot migration).
+ * Structured template content (`rep_temp.content` jsonb, v3 shape since
+ * rep-temp-content-v3 — sections carry name + measures only, no prose keys).
+ * Version is pinned to 3 server-side; the v2 shape was retired by the V63
+ * one-shot migration.
  */
 export interface RepTempContent {
   version: number;
   sections: RepTempSection[];
-  impression: string | null;
 }
 
 /** Template row (`GET /setting/rep-temps/page` - flag=1 files under one parent). */
@@ -922,7 +925,7 @@ export interface RepTemp {
   name: string;
   finding: string | null;
   impression: string | null;
-  /** D1 互斥: content != null = structured (prose columns unread/NULL); null = prose. */
+  /** v3: content != null = structured (the pair columns STILL carry the 所见/意见 — D1 互斥 retired); null = prose. */
   content: RepTempContent | null;
   createTime?: string;
 }
@@ -935,7 +938,7 @@ export interface CreateRepTempBody {
   name: string;
   finding?: string | null;
   impression?: string | null;
-  /** null/absent = prose; structured templates carry the D2 content object. Directories (flag=0) never carry it (D8). */
+  /** null/absent = prose; structured templates carry the v3 content object (sections of name + measures only). Directories (flag=0) never carry it. */
   content?: RepTempContent | null;
 }
 
@@ -950,7 +953,7 @@ export interface UpdateRepTempBody {
   name: string;
   finding?: string | null;
   impression?: string | null;
-  /** Full-replace: content null = prose (a structured row converts destructively, spec-declared); directories never carry it (D8). */
+  /** Full-replace: content null = prose; structured rows carry the v3 content object and the pair columns ride normally. Directories never carry it. */
   content?: RepTempContent | null;
 }
 

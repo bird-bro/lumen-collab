@@ -46,10 +46,14 @@ import {
  * 请先选择目录 when no directory node is selected. DUAL-FORM templates
  * (structured-content delta 2026-11-18, D6): the drawer carries a 类型 radio (2026-11-20 follow-up, ex-Select)
  * (简单模板/分节模板; 2026-11-19 rename+restyle, ex-模板形态 radio) -
- * 简单模板 keeps the prose form, 分节模板 swaps in section cards
- * (节名 + measure rows + 所见) serializing into `content` jsonb at save (D1 互斥
- * nulls the prose columns); edits backfill by the row's content, 简单→分节 maps
- * 表现 → first section's 所见, 分节→简单 is refused. The left tree renders
+ * BOTH modes share the SAME 影像学表现/影像意见 textareas at the drawer top
+ * (rep-temp-content-v3 2026-12-03: every template carries exactly one 所见 +
+ * one 意见 in the finding/impression columns — the pair is form-independent);
+ * 分节模板 adds section cards (节名 + measure rows ONLY — sections carry no
+ * prose) serializing into `content` jsonb at save (v3 =
+ * {version:3, sections:[{name, measures}]}); edits backfill the sections from
+ * the row's content and the pair from the columns, 简单→分节 maps NOTHING (the
+ * pair stays), 分节→简单 is refused. The left tree renders
  * DIRECTORIES only (2026-11-20 ruling, rep-temp-tree-dirs-only-web): template
  * leaves (flag=1) never render there - a tree-side template edit would PUT
  * content-blind (tree nodes carry no finding/impression and the backend update
@@ -252,13 +256,15 @@ function PreviewParagraphs({ text, phStyle }: { text: string; phStyle: CSSProper
  * head (borderless input + the gray 节 N tag for verbal reference; the former
  * body row and the title-echo rendering are retired) + measure rows
  * (名称 label / 单位 unit / 正常范围 normal as the v2 UNION editor - per-row
- * Select 区间/文本, null renders 区间 with empty ends + row delete) + 所见
- * TextArea. The 项目 code input is RETIRED (rep-template-ux-polish: the
+ * Select 区间/文本, null renders 区间 with empty ends + row delete). v3
+ * (rep-temp-content-v3 2026-12-03): the per-section 所见 TextArea is RETIRED —
+ * sections configure measurements ONLY, the prose lives in the shared
+ * drawer-top pair inputs. The 项目 code input is RETIRED (rep-template-ux-polish: the
  * printed B-form never shows the code) — the state keeps `code` as a nullable
  * passthrough so legacy rows survive the full-replace PUT. Card verbs are
  * ICON-ONLY (user ruling 2026-11-20): 折叠/展开 (Up/Down chevrons), 删除节 and
  * 删除测量项 (trash), 添加测量项 (plus, dashed) — each keeps its aria-label so
- * the verbs stay announceable. 折叠 hides the measure rows and findings; all
+ * the verbs stay announceable. 折叠 hides the measure rows; all
  * state is pure frontend form state - saveTemplate serializes it into the
  * RepTempContent jsonb shape (节名/label required, validated with field-named
  * messages).
@@ -437,16 +443,6 @@ function TemplateSectionCard({ index, section, onPatch, onRemove }: SectionCardP
                 添加测量项
               </Button>
             </div>
-            <div style={{ marginBottom: 4 }}>
-              <span style={{ fontSize: token.fontSizeSM, color: token.colorTextSecondary }}>所见</span>
-            </div>
-            <Input.TextArea
-              aria-label="所见"
-              placeholder="所见"
-              rows={14}
-              value={section.finding ?? ''}
-              onChange={(e) => onPatch({ finding: e.target.value })}
-            />
           </>
         )}
       </Card>
@@ -731,17 +727,16 @@ export default function RepTemplatePage() {
     setTplDrawerOpen(true)
   }
 
-  // Mode select (D6 conversion semantics; 2026-11-19 rename+restyle, ex-模板形态
-  // radio): 简单→分节 maps 表现 → the first
-  // section's 所见 (auto-created; 节名 left empty for the user - the backend
-  // @NotBlank is the guard); the global 意见 form field IS content.impression,
-  // so it carries over untouched. 分节→简单 is REFUSED (sections would be
-  // dropped) - warn and keep the controlled value on 分节模板.
+  // Mode select (2026-11-19 rename+restyle, ex-模板形态 radio). Conversion
+  // semantics v3 (rep-temp-content-v3): 简单→分节 maps NOTHING — the pair
+  // inputs are shared form fields and stay untouched; the content starts an
+  // EMPTY sections skeleton (节名 left empty for the user - the field-named
+  // validation message at save is the guard). 分节→简单 is REFUSED (sections
+  // would be dropped) - warn and keep the controlled value on 分节模板.
   const handleTplModeSwitch = (mode: 'simple' | 'structured') => {
     if (mode === 'structured') {
       if (tplSections.length === 0) {
-        const finding = normalizeLines((tplForm.getFieldValue('finding') as string | undefined) ?? '').trim()
-        setTplSections([{ name: '', finding: finding || null, measures: [] }])
+        setTplSections([{ name: '', measures: [] }])
       }
       setTplStructured(true)
       return
@@ -752,14 +747,15 @@ export default function RepTemplatePage() {
   const patchTplSection = (si: number, patch: Partial<RepTempSection>) =>
     setTplSections((prev) => prev.map((s, i) => (i === si ? { ...s, ...patch } : s)))
   const addTplSection = () =>
-    setTplSections((prev) => [...prev, { name: '', finding: null, measures: [] }])
+    setTplSections((prev) => [...prev, { name: '', measures: [] }])
   const removeTplSection = (si: number) =>
     setTplSections((prev) => prev.filter((_, i) => i !== si))
 
-  // Edit backfill (D6): structured rows (content != null) land in 分节模式 with
-  // the section list deep-copied from content (state must not alias the row);
-  // prose rows keep 简单模式. The global 意见 field reads content.impression on
-  // structured rows (the prose columns are NULL there, D1 互斥).
+  // Edit backfill: structured rows (content != null) land in 分节模式 with the
+  // section list deep-copied from content (state must not alias the row); prose
+  // rows keep 简单模式. v3 (rep-temp-content-v3): the pair fields read the
+  // finding/impression COLUMNS for BOTH shapes (D1 互斥 retired — the columns
+  // carry every template's 所见/意见).
   const openTemplateEdit = (row: RepTemp) => {
     setEditingTpl(row)
     setTplParent(null)
@@ -768,29 +764,28 @@ export default function RepTemplatePage() {
       // Server contract allows measures: null (API-direct writes) - normalize at
       // the boundary so the form state always holds arrays (batch3 review Minor 1).
       setTplSections(row.content.sections.map((s) => ({ ...s, measures: (s.measures ?? []).map((m) => ({ ...m })) })))
-      tplForm.setFieldsValue({
-        name: row.name,
-        finding: undefined,
-        impression: row.content.impression ?? undefined,
-      })
     } else {
       setTplStructured(false)
       setTplSections([])
-      tplForm.setFieldsValue({
-        name: row.name,
-        finding: row.finding ?? undefined,
-        impression: row.impression ?? undefined,
-      })
     }
+    tplForm.setFieldsValue({
+      name: row.name,
+      finding: row.finding ?? undefined,
+      impression: row.impression ?? undefined,
+    })
     setTplDrawerOpen(true)
   }
 
   const saveTemplate = async () => {
     try {
       const values = await tplForm.validateFields()
-      // D1 互斥: structured saves serialize content and null the prose columns
-      // (the backend re-asserts and clears server-side); prose saves carry
-      // content: null - a full-replace that keeps the row prose.
+      // v3 (rep-temp-content-v3 2026-12-03): structured saves serialize the
+      // measurement skeleton ONLY ({version:3, sections:[{name, measures}]} —
+      // NO section finding key, NO top-level impression key); the
+      // finding/impression pair rides the request NORMALLY in both modes (the
+      // columns carry every template's 所见/意见 — the D1 互斥 set-null branch
+      // is retired). Prose saves still carry content: null - a full-replace
+      // that keeps the row prose.
       let content: RepTempContent | null = null
       if (tplStructured) {
         if (tplSections.some((section) => !section.name.trim())) {
@@ -815,10 +810,9 @@ export default function RepTemplatePage() {
           }
         }
         content = {
-          version: 2,
+          version: 3,
           sections: tplSections.map((section) => ({
             name: section.name.trim(),
-            finding: normalizeLines(section.finding ?? '').trim() || null,
             measures: section.measures.map((measure) => ({
               // The 项目 code is a nullable passthrough (rep-template-ux-polish):
               // legacy rows keep theirs (backfill), new measures ride null — the
@@ -829,7 +823,6 @@ export default function RepTemplatePage() {
               normal: serializeMeasureNormal(measure.normal),
             })),
           })),
-          impression: values.impression?.trim() || null,
         }
       }
       setTplSaving(true)
@@ -839,8 +832,8 @@ export default function RepTemplatePage() {
           flag: 1,
           upId: editingTpl.upId,
           name: values.name,
-          finding: content ? null : normalizeLines(values.finding ?? '') || null,
-          impression: content ? null : normalizeLines(values.impression ?? '') || null,
+          finding: normalizeLines(values.finding ?? '') || null,
+          impression: normalizeLines(values.impression ?? '') || null,
           content,
         })
         messageApi.success('修改成功')
@@ -853,8 +846,8 @@ export default function RepTemplatePage() {
           flag: 1,
           upId: tplParent?.id ?? null,
           name: values.name,
-          finding: content ? null : normalizeLines(values.finding ?? '') || null,
-          impression: content ? null : normalizeLines(values.impression ?? '') || null,
+          finding: normalizeLines(values.finding ?? '') || null,
+          impression: normalizeLines(values.impression ?? '') || null,
           content,
         })
         messageApi.success('添加成功')
@@ -918,23 +911,15 @@ export default function RepTemplatePage() {
       key: 'impression',
       title: '影像意见',
       width: 260,
-      // D7: the structured row's conclusion lives in content.impression (the
-      // impression column is NULL there, D1 互斥); placeholder tokens
-      // highlight in both shapes.
-      render: (row) => {
-        if (row.content) {
-          return row.content.impression ? (
-            <span style={{ display: 'inline-block', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {renderTemplateText(row.content.impression, phStyle)}
-            </span>
-          ) : ''
-        }
-        return row.impression ? (
+      // v3 (rep-temp-content-v3): the 意见 cell reads the impression COLUMN
+      // for ALL rows (uniform with simple rows — content v3 carries no
+      // impression key); placeholder tokens highlight as before.
+      render: (row) =>
+        row.impression ? (
           <span style={{ display: 'inline-block', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {renderTemplateText(row.impression, phStyle)}
           </span>
-        ) : ''
-      },
+        ) : '',
     },
   ]
 
@@ -1151,7 +1136,7 @@ export default function RepTemplatePage() {
           编辑模板 from the right table's loaded row). WIDE drawer at a FIXED
           960px (2026-11-19 ruling - the 分节模板 section cards' size, bigger
           than the old 640 simple-mode drawer) so the long-form 影像学表现/意见
-          text areas breathe (rows 10/8) and switching the 类型 radio never
+          text areas breathe (rows 14/8) and switching the 类型 radio never
           resizes the drawer. House drawer shape: close button top-right,
           maskClosable off. */}
       <Drawer
@@ -1198,8 +1183,9 @@ export default function RepTemplatePage() {
               the dropdown; ex-Select, and the original 模板形态 radio lineage).
               类型 is not a Form field (state-driven), so it mimics the
               Form.Item label styling to keep the two column labels aligned.
-              The global 影像意见 below is the ONE field shared by both modes
-              (structured saves it into content.impression, D2). */}
+              The 影像学表现/影像意见 pair below is shared by BOTH modes (v3,
+              rep-temp-content-v3: the columns carry every template's
+              所见/意见 — the pair is form-independent). */}
           <div style={{ display: 'flex', gap: 16, marginBottom: token.marginLG }}>
             <Form.Item
               name="name"
@@ -1229,17 +1215,24 @@ export default function RepTemplatePage() {
               </Radio.Group>
             </div>
           </div>
-          {!tplStructured && (
-            <Form.Item
-              name="finding"
-              label="影像学表现"
-              rules={[{ required: true, message: '影像学表现不能为空' }]}
-            >
-              {/* Tall text areas (2026-11-18 ruling): the findings/impression
-                  prose is long-form - 10/8 rows in the 960px drawer. */}
-              <Input.TextArea rows={10} />
-            </Form.Item>
-          )}
+          {/* v3 (rep-temp-content-v3 2026-12-03): the pair inputs ride BOTH
+              modes at the drawer top — every template carries exactly one
+              所见 + one 意见 in the finding/impression columns; in 分节模式
+              they sit ABOVE the section cards (the per-section 所见 textarea
+              and the former bottom 影像意见 block are retired). */}
+          <Form.Item
+            name="finding"
+            label="影像学表现"
+            rules={[{ required: true, message: '影像学表现不能为空' }]}
+          >
+            {/* FOURTEEN rows (user ruling 2026-11-20 follow-up, 3→6→10→14):
+                the pair inputs are shared across both modes — the former
+                per-section 所见 row count retires with it. */}
+            <Input.TextArea rows={14} />
+          </Form.Item>
+          <Form.Item name="impression" label="影像意见">
+            <Input.TextArea rows={8} />
+          </Form.Item>
           {tplStructured && (
             <div
               style={{
@@ -1270,21 +1263,20 @@ export default function RepTemplatePage() {
               </Button>
             </div>
           )}
-          <Form.Item name="impression" label="影像意见">
-            <Input.TextArea rows={8} />
-          </Form.Item>
         </Form>
 
         {/* 报告预览 as an ON-DEMAND MODAL (rep-temp-placeholder-preview-web
             2026-11-20; ux-polish ruling: the always-on bottom preview retired —
             the footer's 预览 button summons it). The live print shape — one
-            paragraph per line with the 2em first-line indent, 【...】 tokens
-            highlighted amber (the warning-class tint: 待编辑), and in 分节模式
-            the B-form mini measure table (拍板点 2: B 测值表式起步; the unit
-            rides the HEADERS in parentheses when homogeneous —
-            rep-temp-preview-unit-header-web). Display-only: reads useWatch /
-            section state, never the wire; draft values stay live while the
-            drawer is open. */}
+            paragraph per line with the 2em first-line indent and 【...】 tokens
+            highlighted amber (the warning-class tint: 待编辑). In 分节模式 the
+            paper renders in its THREE-BLOCK order (v3, rep-temp-content-v3
+            2026-12-03): each section's 节名 + the B-form mini measure table
+            (拍板点 2: B 测值表式起步) FIRST, then the 影像所见 paragraphs read
+            from the SHARED 表现 field, then the 影像意见 paragraph — the
+            per-section 所见 paragraphs are retired (v3 sections carry no
+            prose). Display-only: reads useWatch / section state, never the
+            wire; draft values stay live while the drawer is open. */}
         <Modal
           title="报告预览"
           open={previewOpen}
@@ -1297,8 +1289,9 @@ export default function RepTemplatePage() {
           styles={{ body: { height: '70vh', overflowY: 'auto' } }}
         >
           <div aria-label="报告预览">
-            {tplStructured
-              ? tplSections.map((section, si) => (
+            {tplStructured ? (
+              <>
+                {tplSections.map((section, si) => (
                   <div key={si} style={{ marginBottom: si < tplSections.length - 1 ? token.marginSM : 0 }}>
                     <div
                       style={{ fontWeight: 600, fontSize: 13, color: token.colorTextHeading, marginBottom: 4 }}
@@ -1306,10 +1299,26 @@ export default function RepTemplatePage() {
                       {section.name.trim() || `节 ${si + 1}`}
                     </div>
                     {section.measures.length > 0 && <PreviewMeasureTable section={section} token={token} />}
-                    {section.finding && <PreviewParagraphs text={section.finding} phStyle={phStyle} />}
                   </div>
-                ))
-              : findingWatch && <PreviewParagraphs text={findingWatch} phStyle={phStyle} />}
+                ))}
+                {findingWatch && (
+                  <div
+                    style={{
+                      marginTop: token.marginSM,
+                      paddingTop: token.marginSM,
+                      borderTop: `1px dashed ${token.colorBorderSecondary}`,
+                    }}
+                  >
+                    <div style={{ fontWeight: 600, fontSize: 13, color: token.colorTextHeading, marginBottom: 4 }}>
+                      影像所见
+                    </div>
+                    <PreviewParagraphs text={findingWatch} phStyle={phStyle} />
+                  </div>
+                )}
+              </>
+            ) : (
+              findingWatch && <PreviewParagraphs text={findingWatch} phStyle={phStyle} />
+            )}
             {impressionWatch && (
               <div
                 style={{
