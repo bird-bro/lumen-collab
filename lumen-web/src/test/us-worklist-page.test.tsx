@@ -1,5 +1,5 @@
 import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { ConfigProvider } from 'antd'
+import { ConfigProvider, message } from 'antd'
 import dayjs from 'dayjs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import UsWorklistPage from '@/pages/us/worklist'
@@ -355,10 +355,146 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     // one icon-only action per row (the ConsoleAction chrome: glyph + Tooltip)
     const diagButtons = screen.getAllByLabelText('诊断')
     expect(diagButtons).toHaveLength(2)
+    // us-worklist-ops-columns-web W2: 诊断 rides the report-document glyph
+    // (`anticon-file-text`) — the RCP report-doc mirror (user ruling
+    // 2026-12-02 superseding the enter arrow for THIS verb)
+    expect(diagButtons[0].querySelector('.anticon-file-text')).toBeTruthy()
     fireEvent.click(diagButtons[0])
     expect(navigateFn).toHaveBeenCalledWith('/us/diagnosis?orderId=11')
     // no refetch, no lock side effect — pure navigation
     expect(vi.mocked(usOrdersApi.pageOrders).mock.calls.length).toBe(1)
+  })
+
+  // us-worklist-ops-columns-web W2 (the RCP diagnose grammar mirror — the
+  // common-operator-wrap): each row carries the TWO visible icon actions
+  // (诊断/影像) + the 更多 popover trigger, and the popover lists the collapsed
+  // 申请单 + 下载影像 pair in the RCP order (申请单 first). The ops th widens
+  // 76 → 120 (BOTH width and minWidth).
+  it('the ops trio mirrors the RCP grammar: 诊断/影像 + the 更多 popover (申请单 first)', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    // three icon-only tooltip'd actions per row (the ConsoleAction chrome)
+    expect(screen.getAllByLabelText('诊断')).toHaveLength(2)
+    expect(screen.getAllByLabelText('影像')).toHaveLength(2)
+    expect(screen.getAllByLabelText('更多')).toHaveLength(2)
+    // 诊断 rides the report-document glyph, NOT the enter arrow
+    const row = screen.getByText('张三').closest('tr') as HTMLElement
+    const diagBtn = within(row).getByLabelText('诊断')
+    expect(diagBtn.querySelector('.anticon-file-text')).toBeTruthy()
+    expect(diagBtn.querySelector('.anticon-arrow-right')).toBeNull()
+    // the ops th width doubles (the trio's room — BOTH pins)
+    const opsTh = document.querySelector('thead th[data-col="ops"]') as HTMLElement
+    expect(opsTh.style.width).toBe('120px')
+    expect(opsTh.style.minWidth).toBe('120px')
+    // the popover content mounts ON click (the jsdom overlay gotcha: never
+    // assert before mount)
+    fireEvent.click(within(row).getByLabelText('更多'))
+    const applyBtn = await screen.findByLabelText('申请单')
+    const downloadBtn = screen.getByLabelText('下载影像')
+    // the RCP order: 申请单 precedes 下载影像
+    expect(applyBtn.compareDocumentPosition(downloadBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  // W2 2.3① the click semantics: the imaging verbs are honest hints until the
+  // 影像集成 proposal lands — message.info, no navigation, no list mutation.
+  it('影像 and 下载影像 hint via message.info (no navigation, no refetch)', async () => {
+    // the narrow seam: spy the message namespace's useMessage hook (the page
+    // renders messageApi from it) — the rest of antd stays untouched
+    const info = vi.fn()
+    const spy = vi.spyOn(message, 'useMessage').mockReturnValue([
+      { info, error: vi.fn(), warning: vi.fn(), success: vi.fn() } as never,
+      null as never,
+    ])
+    try {
+      renderPage()
+      await screen.findByText('张三')
+      const row = screen.getByText('张三').closest('tr') as HTMLElement
+      fireEvent.click(within(row).getByLabelText('影像'))
+      expect(info).toHaveBeenCalledWith('影像调阅将在影像集成提案落地后开放')
+      // 下载影像 rides inside the 更多 popover
+      fireEvent.click(within(row).getByLabelText('更多'))
+      fireEvent.click(await screen.findByLabelText('下载影像'))
+      expect(info).toHaveBeenCalledWith('影像下载将在影像集成提案落地后开放')
+      // no navigation, no refetch — the hints are pure chrome
+      expect(navigateFn).not.toHaveBeenCalled()
+      expect(vi.mocked(usOrdersApi.pageOrders).mock.calls.length).toBe(1)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  // W2 2.3② the 申请单 modal: the READ-ONLY 检查申请单 fact sheet built ONLY
+  // from the row (the 16px fact idiom; the anchor bookingTime wins over
+  // createTime — the card's read), footer close-ONLY.
+  it('申请单 opens the read-only 检查申请单 modal built from the row (anchor + close-only footer)', async () => {
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(
+      pageFixture([
+        orderView({
+          orderId: 11,
+          roomName: '超声1室',
+          examItems: [{ itemId: 1, itemName: '腹部彩超' }, { itemId: 3, itemName: '泌尿彩超' }],
+          bookingTime: '2026-11-20 15:30:00',
+          note: '胆囊息肉',
+          applyDept: '门诊超声科',
+          applyDoctor: '王医生',
+          applyTime: '2026-11-20 14:00:00',
+        }),
+        orderView({
+          orderId: 12,
+          accessionNo: 'US26000002',
+          patientSnapshot: { name: '李四', patId: 'P00000200', gender: 100402, age: '30岁' },
+        }),
+      ]) as never,
+    )
+    renderPage()
+    await screen.findByText('张三')
+    const row = screen.getByText('张三').closest('tr') as HTMLElement
+    fireEvent.click(within(row).getByLabelText('更多'))
+    fireEvent.click(await screen.findByLabelText('申请单'))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('检查申请单')).toBeInTheDocument()
+    // the fact pair: the label node's next sibling carries the value
+    const factValue = (label: string) =>
+      within(dialog).getByText(label).nextElementSibling!.textContent
+    expect(factValue('患者姓名')).toBe('张三')
+    expect(factValue('性别·年龄')).toBe('男 · 45岁')
+    expect(factValue('就诊卡号')).toBe('C0001')
+    expect(factValue('检查号')).toBe('US26000001')
+    // the item names join 、 (the items column's read)
+    expect(factValue('检查项目')).toBe('腹部彩超、泌尿彩超')
+    expect(factValue('检查室')).toBe('超声1室')
+    // the anchor: bookingTime wins over createTime
+    expect(factValue('检查时间')).toBe('2026-11-20 15:30')
+    expect(factValue('临床诊断')).toBe('胆囊息肉')
+    expect(factValue('申请科室')).toBe('门诊超声科')
+    expect(factValue('申请医生')).toBe('王医生')
+    expect(factValue('申请时间')).toBe('2026-11-20 14:00')
+    // the footer is close-ONLY (no ok/cancel pair); the two-CJK label rides
+    // antd's default inter-char balance (关 闭) — normalize before matching
+    const footer = dialog.querySelector('.ant-modal-footer') as HTMLElement
+    expect(within(footer).getAllByRole('button').map((b) => (b.textContent ?? '').replace(/\s/g, ''))).toEqual(['关闭'])
+  })
+
+  // the no-filler grammar INSIDE the fact sheet: absent values render BLANK,
+  // never a dash filler (the cell stamp's em dash never enters the modal)
+  it('the 申请单 modal renders absent values BLANK (no dash filler)', async () => {
+    renderPage()
+    await screen.findByText('张三')
+    // row 12 (李四): no room/note/apply facts/bookingTime/cardNo
+    const row2 = screen.getByText('李四').closest('tr') as HTMLElement
+    fireEvent.click(within(row2).getByLabelText('更多'))
+    fireEvent.click(await screen.findByLabelText('申请单'))
+    const dialog = await screen.findByRole('dialog')
+    const factValue = (label: string) =>
+      within(dialog).getByText(label).nextElementSibling!.textContent
+    // 检查时间 falls back to createTime (the anchor read), the rest ride BLANK
+    expect(factValue('检查时间')).toBe('2026-11-20 16:30')
+    expect(factValue('就诊卡号')).toBe('')
+    expect(factValue('检查室')).toBe('')
+    expect(factValue('临床诊断')).toBe('')
+    expect(factValue('申请科室')).toBe('')
+    expect(factValue('申请医生')).toBe('')
+    expect(factValue('申请时间')).toBe('')
   })
 
   it('重置 clears the typed filters back to the defaults (today 检查时间 + empty fields, chips untouched)', async () => {

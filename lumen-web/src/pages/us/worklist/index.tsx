@@ -436,6 +436,10 @@ export default function UsWorklistPage() {
   const [myQueriesOpen, setMyQueriesOpen] = useState(false)
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
   const [saveName, setSaveName] = useState('')
+  // the 申请单 modal state (us-worklist-ops-columns-web W2 — the RCP
+  // openApplication mirror): the row under inspection, null = closed — the
+  // READ-ONLY fact sheet renders from the row alone (design D3)
+  const [applyModalRow, setApplyModalRow] = useState<UsOrderView | null>(null)
   // the auto-refresh defaults ON (us-worklist-style-sync-web 2026-12-01 — the
   // registration board pick's mirror): the list should stay live without anyone
   // remembering to flip the switch — the 30s interval re-runs the current page +
@@ -1518,12 +1522,14 @@ export default function UsWorklistPage() {
         {/* the table area: sticky header, the pinned-right ops column, the
             injected row hover fill; the body scrolls INSIDE the rail card (the
             workstation viewport-lock convention — the page owns no document
-            scrollbar). The ops column renders ONE icon-only action: 诊断 = pure
-            navigation to the workbench placeholder (design D3: no list mutation,
-            no lock change — the exam-start/lock semantics belong to the report
-            kernel). The report-domain verbs (报告预览/打印、解锁、呼叫) NEVER
-            render — their domains are not built (the spec's dead-button
-            prohibition). */}
+            scrollbar). The ops column mirrors the RCP diagnose grammar's
+            common-operator-wrap (us-worklist-ops-columns-web W2, user ruling
+            2026-12-02): TWO visible icon actions (诊断 = pure navigation to the
+            workbench placeholder — design D3: no list mutation, no lock change;
+            影像 = the honest hint) + the 更多 popover hosting the collapsed
+            申请单 (the read-only fact sheet) + 下载影像 (the hint). The
+            report-domain verbs (报告预览/打印、解锁、呼叫) NEVER render —
+            their domains are not built (the spec's dead-button prohibition). */}
         <div style={{ flex: 1, minHeight: 0, overflowX: 'auto', overflowY: 'auto' }}>
           <style>{`.us-otable > tbody > tr:hover > td { background: ${token.colorPrimaryBg}; }\n.us-otable > tbody > tr:hover > td[data-col="patient"] { background: ${token.colorPrimaryBg} !important; }\n.us-otable > tbody > tr:hover > td[data-col="ops"] { background: ${token.colorPrimaryBg} !important; }`}</style>
           {/* the fixed-layout lock (the registration grammar): fixed layout +
@@ -1551,7 +1557,7 @@ export default function UsWorklistPage() {
                     {col.label}
                   </th>
                 ))}
-                <th data-col="ops" style={{ ...thStyle, textAlign: 'center', ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, width: 76, minWidth: 76 }}>
+                <th data-col="ops" style={{ ...thStyle, textAlign: 'center', ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, width: 120, minWidth: 120 }}>
                   {/* the column settings (the registration's RCP TableHeader
                       isomorph's mirror — the 2026-12-02 user ask 诊断页缺少列设置):
                       the gear rides the label, the popover projects the two
@@ -1647,11 +1653,41 @@ export default function UsWorklistPage() {
                       </td>
                     ))}
                     <td data-col="ops" style={{ ...tdStyle, ...stickyBodyStyle, boxShadow: opsPinShadow }}>
-                      <ConsoleAction
-                        label="诊断"
-                        icon="enter"
-                        onClick={() => navigate('/us/diagnosis?orderId=' + row.orderId)}
-                      />
+                      {/* the RCP common-operator-wrap trio (us-worklist-ops-columns-web
+                          W2): 诊断 rides the report-doc glyph (the 2026-12-02 ruling
+                          superseding the enter arrow for THIS verb); 影像 hints (the
+                          影像集成 proposal's honest placeholder); the 更多 popover
+                          stacks 申请单 (the read-only fact-sheet modal) + 下载影像
+                          (the hint) — the RCP order, 申请单 first. Every action
+                          keeps its tooltip'd ConsoleAction chrome. */}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                        <ConsoleAction
+                          label="诊断"
+                          icon="report"
+                          onClick={() => navigate('/us/diagnosis?orderId=' + row.orderId)}
+                        />
+                        <ConsoleAction
+                          label="影像"
+                          icon="image"
+                          onClick={() => messageApi.info('影像调阅将在影像集成提案落地后开放')}
+                        />
+                        <Popover trigger="click" placement="bottomRight" content={
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                            <ConsoleAction
+                              label="申请单"
+                              icon="applyForm"
+                              onClick={() => setApplyModalRow(row)}
+                            />
+                            <ConsoleAction
+                              label="下载影像"
+                              icon="download"
+                              onClick={() => messageApi.info('影像下载将在影像集成提案落地后开放')}
+                            />
+                          </div>
+                        }>
+                          <ConsoleAction label="更多" icon="more" onClick={() => {}} />
+                        </Popover>
+                      </div>
                     </td>
                   </tr>
                 )
@@ -1690,6 +1726,74 @@ export default function UsWorklistPage() {
           onChange={(event) => setSaveName(event.target.value)}
         />
       </Modal>
+
+      {/* the 申请单 modal (us-worklist-ops-columns-web W2 — the 更多 popover's
+          申请单 action): the READ-ONLY fact sheet for the row under inspection */}
+      <WorklistApplyModal
+        row={applyModalRow}
+        genderItems={genderItems}
+        onClose={() => setApplyModalRow(null)}
+      />
     </ConsolePage>
+  )
+}
+
+/** The 申请单 modal (us-worklist-ops-columns-web W2 — design D3, one consumer:
+ * the worklist row's 申请单 action). The RCP openApplication mirror as a fact
+ * sheet: the READ-ONLY display built ONLY from the row (a fact display, NOT a
+ * form — the 回显 ruling bans disabled inputs) in the house 16px fact idiom
+ * (label tertiary small, value default ink 16px) as a simple two-column stack.
+ * Absent values render BLANK — the cell stamp's em-dash filler never enters a
+ * fact sheet (the no-filler grammar). Footer = close-ONLY. */
+function WorklistApplyModal({ row, genderItems, onClose }: {
+  row: UsOrderView | null
+  genderItems: DictItem[]
+  onClose: () => void
+}) {
+  const { token } = theme.useToken()
+  // the fact-sheet stamp: the cell formatStamp's dash retires here — an
+  // absent/invalid value renders BLANK (the no-filler ruling)
+  const stamp = (value?: string | number | null) => {
+    if (value == null || value === '') return ''
+    const d = dayjs(value)
+    return d.isValid() ? d.format('YYYY-MM-DD HH:mm') : ''
+  }
+  const snap = row?.patientSnapshot
+  // the patient cell's 性别·年龄 read (the same join the patient line 2 rides)
+  const genderAge = [
+    snap?.gender != null ? resolveDictLabel(genderItems, snap.gender) : '',
+    snap?.age ?? '',
+  ].filter(Boolean).join(' · ')
+  const facts: { label: string; value: string }[] = [
+    { label: '患者姓名', value: snap?.name ?? '' },
+    { label: '性别·年龄', value: genderAge },
+    { label: '就诊卡号', value: snap?.cardNo ?? '' },
+    { label: '检查号', value: row?.accessionNo ?? '' },
+    { label: '检查项目', value: (row?.examItems ?? []).map((item) => item.itemName).join('、') },
+    { label: '检查室', value: row?.roomName ?? '' },
+    // the anchor: bookingTime when set else createTime (the examTime cell's read)
+    { label: '检查时间', value: stamp(row ? row.bookingTime || row.createTime : null) },
+    { label: '临床诊断', value: row?.note ?? '' },
+    { label: '申请科室', value: row?.applyDept ?? '' },
+    { label: '申请医生', value: row?.applyDoctor ?? '' },
+    { label: '申请时间', value: stamp(row?.applyTime) },
+  ]
+  return (
+    <Modal
+      title="检查申请单"
+      open={!!row}
+      onCancel={onClose}
+      width={520}
+      footer={<Button onClick={onClose}>关闭</Button>}
+    >
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', columnGap: 24, rowGap: 14, paddingTop: 4 }}>
+        {facts.map((fact) => (
+          <div key={fact.label}>
+            <div style={{ fontSize: 12, color: token.colorTextTertiary }}>{fact.label}</div>
+            <div style={{ fontSize: 16, color: token.colorText, overflowWrap: 'anywhere' }}>{fact.value}</div>
+          </div>
+        ))}
+      </div>
+    </Modal>
   )
 }

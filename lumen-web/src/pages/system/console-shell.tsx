@@ -2,7 +2,11 @@ import {
   ArrowRightOutlined,
   CloseCircleOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
+  EllipsisOutlined,
+  EyeOutlined,
+  FileTextOutlined,
   LockOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -235,6 +239,26 @@ const ACTION_ICONS = {
    * workbench. Declared per the ConsoleAction invariant (non-edit verbs
    * explicitly declare their icon - `edit` stays the only default). */
   enter: ArrowRightOutlined,
+  /** ── us-worklist-ops-columns-web W2 (the US worklist ops column mirrors the
+   * RCP diagnose grammar - the common-operator-wrap: two visible icon buttons
+   * + a More popover hosting the collapsed actions; user rulings 2026-12-02).
+   * Every new verb declares its icon explicitly (the invariant - `enter` was
+   * added the same way); ADDITIVE keys only, `enter` stays for its verbs. */
+  /** 诊断 - the report-document glyph: the RCP report-doc mirror (user ruling
+   * 2026-12-02 superseding the enter arrow for THIS verb; `enter` keeps its
+   * other navigation verbs). */
+  report: FileTextOutlined,
+  /** 影像 - the eye reads as "view" (the 影像调阅 hint verb until the 影像
+   * 集成 proposal lands). */
+  image: EyeOutlined,
+  /** 更多 - the ellipsis trigger hosting the collapsed-actions popover (the
+   * RCP More trigger's mirror). */
+  more: EllipsisOutlined,
+  /** 申请单 - the same doc glyph as `report`: the tooltip disambiguates (RCP's
+   * own grammar reuses the family for its collapsed 查看申请单). */
+  applyForm: FileTextOutlined,
+  /** 下载影像 - the down-into-tray download glyph. */
+  download: DownloadOutlined,
 } as const
 
 /**
