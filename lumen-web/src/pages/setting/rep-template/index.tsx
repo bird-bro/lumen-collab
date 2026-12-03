@@ -46,7 +46,9 @@ import {
  * 请先选择目录 when no directory node is selected. DUAL-FORM templates
  * (structured-content delta 2026-11-18, D6): the drawer carries a 类型 radio (2026-11-20 follow-up, ex-Select)
  * (简单模板/分节模板; 2026-11-19 rename+restyle, ex-模板形态 radio) -
- * BOTH modes share the SAME 影像学表现/影像意见 textareas at the drawer top
+ * BOTH modes share the SAME 影像学表现/影像意见 textareas (in 分节模式 they
+ * sit BELOW the section cards — 节区 → 表现 → 意见, the paper's three-block
+ * order, order ruling 2026-12-03)
  * (rep-temp-content-v3 2026-12-03: every template carries exactly one 所见 +
  * one 意见 in the finding/impression columns — the pair is form-independent);
  * 分节模板 adds section cards (节名 + measure rows ONLY — sections carry no
@@ -1215,24 +1217,13 @@ export default function RepTemplatePage() {
               </Radio.Group>
             </div>
           </div>
-          {/* v3 (rep-temp-content-v3 2026-12-03): the pair inputs ride BOTH
-              modes at the drawer top — every template carries exactly one
+          {/* v3 (rep-temp-content-v3 2026-12-03, order ruling 2026-12-03): the
+              pair inputs ride BOTH modes — every template carries exactly one
               所见 + one 意见 in the finding/impression columns; in 分节模式
-              they sit ABOVE the section cards (the per-section 所见 textarea
-              and the former bottom 影像意见 block are retired). */}
-          <Form.Item
-            name="finding"
-            label="影像学表现"
-            rules={[{ required: true, message: '影像学表现不能为空' }]}
-          >
-            {/* FOURTEEN rows (user ruling 2026-11-20 follow-up, 3→6→10→14):
-                the pair inputs are shared across both modes — the former
-                per-section 所见 row count retires with it. */}
-            <Input.TextArea rows={14} />
-          </Form.Item>
-          <Form.Item name="impression" label="影像意见">
-            <Input.TextArea rows={8} />
-          </Form.Item>
+              the section cards come FIRST and the pair sits BELOW them (节区
+              → 表现 → 意见 — the report paper's three-block order; the
+              per-section 所见 textarea and the former bottom 影像意见 block
+              are retired). */}
           {tplStructured && (
             <div
               style={{
@@ -1263,6 +1254,19 @@ export default function RepTemplatePage() {
               </Button>
             </div>
           )}
+          <Form.Item
+            name="finding"
+            label="影像学表现"
+            rules={[{ required: true, message: '影像学表现不能为空' }]}
+          >
+            {/* FOURTEEN rows (user ruling 2026-11-20 follow-up, 3→6→10→14):
+                the pair inputs are shared across both modes — the former
+                per-section 所见 row count retires with it. */}
+            <Input.TextArea rows={14} />
+          </Form.Item>
+          <Form.Item name="impression" label="影像意见">
+            <Input.TextArea rows={8} />
+          </Form.Item>
         </Form>
 
         {/* 报告预览 as an ON-DEMAND MODAL (rep-temp-placeholder-preview-web

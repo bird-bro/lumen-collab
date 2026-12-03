@@ -528,7 +528,7 @@ describe('report template page - structured form (dual mode)', () => {
     expect(within(headRow).getByText('节 1')).toBeTruthy()
   })
 
-  it('分节模板 keeps the shared pair inputs ABOVE the section cards (no per-section 所见) at the fixed 960 width', async () => {
+  it('分节模板 keeps the shared pair inputs BELOW the section cards — 节区 → 表现 → 意见 (no per-section 所见) at the fixed 960 width', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('呼吸系统')
@@ -538,8 +538,8 @@ describe('report template page - structured form (dual mode)', () => {
     await pickTemplateType(user, '分节模板')
 
     expect(drawerWrapper().style.width).toBe('960px')
-    // v3 (rep-temp-content-v3): the pair inputs ride BOTH modes at the drawer
-    // top — the cards carry NO per-section 所见 textarea.
+    // v3 (rep-temp-content-v3): the pair inputs ride BOTH modes BELOW the
+    // section cards — the cards carry NO per-section 所见 textarea.
     expect(within(drawer).getByLabelText('影像学表现')).toBeTruthy()
     expect(within(drawer).getByLabelText('影像意见')).toBeTruthy()
     expect(within(drawer).queryByLabelText('所见')).toBeNull()
@@ -547,12 +547,13 @@ describe('report template page - structured form (dual mode)', () => {
     expect(within(drawer).getByRole('button', { name: '添加测量项' })).toBeTruthy()
     expect(within(drawer).getByRole('button', { name: '添加节' })).toBeTruthy()
     expect(within(drawer).getByRole('button', { name: '删除节' })).toBeTruthy()
-    // The pair textareas sit ABOVE the first section card (scenario order).
+    // The section cards come FIRST; the pair textareas sit BELOW them (the
+    // paper's three-block order, order ruling 2026-12-03).
     const finding = within(drawer).getByLabelText('影像学表现')
     const impression = within(drawer).getByLabelText('影像意见')
     const card = within(drawer).getByRole('group', { name: '节卡片 1' })
-    expect(finding.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(impression.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(card.compareDocumentPosition(finding) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(card.compareDocumentPosition(impression) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('structured save validates 节名 and measure 名称 (the 项目 code input is retired), naming the field', async () => {
@@ -607,7 +608,8 @@ describe('report template page - structured form (dual mode)', () => {
     await user.type(within(drawer).getByLabelText('名称'), '心脏超声')
     await pickTemplateType(user, '分节模板')
     // v3: 所见/意见 ride the SHARED pair inputs (the per-section 所见 textarea
-    // is retired; the bottom 影像意见 block is gone — the pair sits at the top).
+    // is retired; the bottom 影像意见 block is gone — the pair sits BELOW the
+    // section cards).
     await user.type(within(drawer).getByLabelText('影像学表现'), '左房增大。')
     const card = within(drawer).getByRole('group', { name: '节卡片 1' })
     await user.type(within(card).getByLabelText('节名'), '心腔')
