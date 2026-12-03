@@ -4,7 +4,7 @@
 
 ## 1. 共享 rail 提取（字节保真先行）
 
-- [ ] 1.1 红：登记页现状 DOM 快照基线（窄栏卡片流 anatomy 断言）→ 提取 `src/pages/us/shared/QueueRail.tsx` + `QueueOrderCard.tsx`
+- [x] 1.1 红：登记页现状 DOM 快照基线（窄栏卡片流 anatomy 断言）→ 提取 `src/pages/us/shared/QueueRail.tsx` + `QueueOrderCard.tsx` —— src/test/us-rail-card-baseline.test.tsx：四变体卡 outerHTML 字节快照 + 壳 aria 锚集；字典桩 code 对齐 fixture（raw-code 兜底教训）
 - [ ] 1.2 登记页改共享消费——改造前后快照字节相等（DOM/视觉零变化）+ 登记页既有测试全绿
 - [ ] 1.3 红：诊断队列槽位测试（1032 chips/呼叫 icon/进入·诊断时刻/我·锁定徽章/检查室下拉）→ 绿：报告队列宿主接共享组件
 
