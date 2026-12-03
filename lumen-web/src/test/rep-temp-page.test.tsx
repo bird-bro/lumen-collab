@@ -965,17 +965,19 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
   })
 })
 
-describe('report template page - structured table summary (3.5 / rep-temp-content-v3)', () => {
-  it('structured rows render the 「N 节 · M 项」 summary and the impression COLUMN; prose rows unchanged', async () => {
+describe('report template page - structured table cells (3.5 / rep-temp-content-v3)', () => {
+  it('structured rows render the finding COLUMN text (the 「N 节 · M 项」 summary retires) and the impression COLUMN; prose rows unchanged', async () => {
     mockPageRows([PUBLIC_TEMP, STRUCTURED_TEMP])
     renderPage()
     await screen.findByText('心脏超声')
 
-    // v3 (rep-temp-content-v3): the structured row's 表现 cell KEEPS the
-    // 「N 节 · M 项」 summary; the 意见 cell reads the impression COLUMN for
-    // ALL rows (uniform with simple rows — content v3 carries no impression
-    // key, so this text can only come from the column).
-    expect(screen.getByText('2 节 · 5 项')).toBeTruthy()
+    // v3 (rep-temp-content-v3, 表现列全文 ruling 2026-12-03): the structured
+    // row's 表现 cell renders the finding COLUMN text uniformly with prose
+    // rows — the former 「N 节 · M 项」 summary is retired; the 意见 cell
+    // reads the impression COLUMN for ALL rows (content v3 carries no
+    // impression key, so this text can only come from the column).
+    expect(screen.getByText('左房增大。')).toBeTruthy()
+    expect(screen.queryByText('2 节 · 5 项')).toBeNull()
     expect(screen.getByText('先随访后复查。')).toBeTruthy()
     // The prose row's cells render the raw columns as before.
     expect(screen.getByText('右肺上叶见磨玻璃结节影…')).toBeTruthy()

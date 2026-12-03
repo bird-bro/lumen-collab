@@ -888,26 +888,18 @@ export default function RepTemplatePage() {
       key: 'finding',
       title: '影像学表现',
       width: 260,
-      // D7: structured rows collapse to the 「N 节 · M 项」 summary in the
-      // tertiary text color (the content rides the page response - no extra
-      // request); prose rows render the raw column as before.
-      render: (row) => {
-        if (row.content) {
-          const measures = row.content.sections.reduce((sum, section) => sum + (section.measures ?? []).length, 0)
-          return (
-            <span style={{ color: token.colorTextTertiary }}>
-              {`${row.content.sections.length} 节 · ${measures} 项`}
-            </span>
-          )
-        }
-        // Placeholder tokens highlight inline (rep-temp-placeholder-preview-web):
-        // the stored text is plain, the amber wrap is render-layer only.
-        return row.finding ? (
+      // v3 (rep-temp-content-v3 2026-12-03 ruling): every row renders the
+      // finding column text UNIFORMLY - structured rows carry the pair too,
+      // so the former 「N 节 · M 项」 summary retires. Placeholder tokens
+      // highlight inline (rep-temp-placeholder-preview-web): the stored text
+      // is plain, the amber wrap is render-layer only; absent → blank
+      // (没有数据不要显示).
+      render: (row) =>
+        row.finding ? (
           <span style={{ display: 'inline-block', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {renderTemplateText(row.finding, phStyle)}
           </span>
-        ) : ''
-      },
+        ) : '',
     },
     {
       key: 'impression',
