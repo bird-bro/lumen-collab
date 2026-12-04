@@ -11,7 +11,7 @@
 ## 2. 页面壳与锁冲突
 
 - [ ] 2.1 红：路由 `/us/report/:orderId` + 三栏壳 + 右缘图标列渲染 + 锁视口断言（无页面级滚动）→ 绿：页面骨架
-- [ ] 2.2 红：enter 失败毛玻璃遮罩（owner 身份 + 时刻 + 仅退出）→ 绿：冲突路径
+- [x] 2.2 红：enter 失败毛玻璃遮罩（owner 身份 + 时刻 + 仅退出）→ 绿：冲突路径 —— enter A0440 → inset 毛玻璃 dialog（owner+时刻 verbatim）+ 仅退出回 worklist；非 A0440 不遮罩；红测 3/3
 - [ ] 2.3 `src/api/us-report.ts` / `us-capture.ts` / `us-report-template.ts` 客户端（类型自 api spec）
 
 ## 3. 报告纸面三大段
