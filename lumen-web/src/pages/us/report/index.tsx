@@ -1,10 +1,11 @@
 import { FileTextOutlined, HistoryOutlined, SwapOutlined, TeamOutlined } from '@ant-design/icons'
-import { Select, theme } from 'antd'
+import { Button, Select, theme } from 'antd'
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import * as usOrdersApi from '@/api/us-orders'
 import type { UsOrderStatus, UsOrderView } from '@/api/us-orders'
 import * as usReportApi from '@/api/us-report'
+import { ApiError } from '@/api/client'
 import type { ReportInstanceView } from '@/api/us-report'
 import { QueueOrderCard } from '../shared/QueueOrderCard'
 import { AutoRefreshSwitch, CardListContainer, QuickSearchInput } from '../shared/QueueRail'
@@ -33,12 +34,14 @@ import { useDictItems } from '@/hooks/use-dict-items'
  */
 export default function UsReportPage() {
   const { orderId } = useParams()
+  const navigate = useNavigate()
   const { token } = theme.useToken()
   const orderIdNum = Number(orderId)
 
   // the enter lock (the page's own data fetch — enter IS the read): the
   // lock-conflict path renders the frosted mask (task 2.2).
   const [instance, setInstance] = useState<ReportInstanceView | null>(null)
+  const [enterError, setEnterError] = useState<ApiError | null>(null)
 
   // ── the queue rail state (the worklist idiom's mirror, report slots) ──────
   const [statusLabels, setStatusLabels] = useState<ReportStatusLabel[]>(
@@ -83,8 +86,8 @@ export default function UsReportPage() {
       .then((view) => {
         if (alive) setInstance(view)
       })
-      .catch(() => {
-        // the lock-conflict mask lands in task 2.2 — the shell renders regardless
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.code === 'A0440') setEnterError(error)
       })
     return () => {
       alive = false
@@ -164,7 +167,26 @@ export default function UsReportPage() {
   const currentRow = rows.find((row) => row.orderId === orderIdNum) ?? null
 
   return (
-    <section style={{ height: '100%', minHeight: 0, display: 'flex', gap: 4 }}>
+    <section style={{ position: 'relative', height: '100%', minHeight: 0, display: 'flex', gap: 4 }}>
+      {enterError && (
+        <div
+          role="dialog"
+          aria-label="报告锁定冲突"
+          style={{
+            position: 'absolute', inset: 0, zIndex: 100,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            background: 'rgba(255, 255, 255, 0.72)', backdropFilter: 'blur(6px)',
+          }}
+        >
+          <div style={{ maxWidth: 420, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 12, padding: '24px 28px', background: token.colorBgContainer, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 10, boxShadow: token.boxShadowTertiary }}>
+            <div style={{ fontSize: 15, fontWeight: 600, color: token.colorText }}>报告锁定冲突</div>
+            <div style={{ fontSize: 13, color: token.colorTextSecondary, lineHeight: 1.7 }}>{enterError.msg}</div>
+            <Button type="primary" aria-label="退出诊断" onClick={() => navigate('/us/worklist')}>
+              退出诊断
+            </Button>
+          </div>
+        </div>
+      )}
       {/* ── left: the full diagnosis queue (station-anatomy cards, report slots) ── */}
       <aside
         aria-label="诊断队列"

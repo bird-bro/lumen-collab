@@ -1,4 +1,6 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { ApiError } from '@/api/client'
 import { ConfigProvider } from 'antd'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import UsReportPage from '@/pages/us/report'
@@ -116,6 +118,26 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(screen.getByLabelText('日期导航')).toBeInTheDocument()
     // the lock is OURS on enter (the enter call carries the order)
     expect(usReportApi.enterReport).toHaveBeenCalled()
+  })
+
+  it('renders the frosted lock-conflict mask with the owner identity and the exit-only control', async () => {
+    vi.mocked(usReportApi.enterReport).mockRejectedValueOnce(
+      new ApiError('A0440', '进入失败：报告正被操作员 7 编写（自 2026-11-26 10:02:00）'),
+    )
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    // the frosted mask covers the workbench and carries the server's owner + moment
+    const mask = await screen.findByRole('dialog', { name: /报告锁定/ })
+    expect(mask).toBeInTheDocument()
+    expect(mask.textContent).toContain('操作员 7')
+    expect(mask.textContent).toContain('2026-11-26 10:02:00')
+    // the ONLY action is the exit (the writing surface stays covered)
+    const exit = screen.getByRole('button', { name: '退出诊断' })
+    await userEvent.click(exit)
+    expect(navigateFn).toHaveBeenCalledWith('/us/worklist')
   })
 
   it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {
