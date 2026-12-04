@@ -41,25 +41,19 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     vi.mocked(useParams).mockReturnValue({ orderId: '33' })
     invalidateDictItemsCache()
     useAuthStore.getState().setSession({ perms: REPORT_PERMS })
-    vi.mocked(dictsApi.fetchDictItemsById).mockImplementation(async (catalId: number) => {
-      if (catalId === 1032) {
-        // the 1032 报告状态 catalog (us-report-status-dict-sev): the merged
-        // 待诊断 chip owns REGISTERED+IN_EXAM (the bridge contract)
-        return [
-          { code: 103201, value: '待诊断', tag: 'blue' },
-          { code: 103202, value: '诊断中', tag: 'amber' },
-          { code: 103203, value: '已诊断', tag: 'green' },
-          { code: 103204, value: '已打印', tag: 'green' },
-          { code: 103205, value: '已取消', tag: 'gray' },
-        ]
-      }
-      if (catalId === 1004) {
-        return [
-          { code: 1, value: '男' },
-          { code: 2, value: '女' },
-        ]
-      }
-      return []
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+      1032: [
+        // the 1032 报告状态 catalog: the merged 待诊断 chip owns REGISTERED+IN_EXAM
+        { code: 103201, value: '待诊断', tag: 'blue' },
+        { code: 103202, value: '诊断中', tag: 'amber' },
+        { code: 103203, value: '已诊断', tag: 'green' },
+        { code: 103204, value: '已打印', tag: 'green' },
+        { code: 103205, value: '已取消', tag: 'gray' },
+      ],
+      1004: [
+        { code: 1, value: '男' },
+        { code: 2, value: '女' },
+      ],
     })
     vi.mocked(usReportApi.enterReport).mockResolvedValue({
       report: { orderId: 33, content: { version: 1, sections: [], findingsText: '', impression: '' } },

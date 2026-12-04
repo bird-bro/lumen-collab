@@ -1,0 +1,147 @@
+/**
+ * US report workflow typed clients (us-report-workflow-web task 2.3)
+ * - the 诊断页's transport against the REAL `/api/v1/us/reports/**` backend (no
+ * mock layer, ruling 2026-11-05). SELF-CONTAINED module (types + client in one
+ * file) - the `us-orders.ts` precedent.
+ *
+ * Contract mirror: `org.birdbro.lumen.us.controller.UsReportController` + its
+ * DTOs, kernel `ReportContent` (the v1 document: sections/measures/findingsText/
+ * impression), `ReportMeasureNormal` (the v2 tagged union: kind range|text with
+ * independent nullable min/max) and `ReportOverRangeFlag` (the positional
+ * draft verdicts — flags only, never a blocker, rule #10).
+ */
+import { apiRequest } from './client';
+
+/** The report-status token family the instance view carries (kernel machine tokens). */
+export type ReportStatus =
+  | 'REGISTERED'
+  | 'IN_EXAM'
+  | 'IN_DIAGNOSIS'
+  | 'COMPLETED'
+  | 'PRINTED';
+
+/** The v2 normal tagged union (rep-temp-normal-range): independent nullable
+ * bounds on range, verbatim text otherwise. Mirrors ReportMeasureNormal. */
+export interface ReportMeasureNormal {
+  kind: string;
+  min?: number | null;
+  max?: number | null;
+  text?: string | null;
+}
+
+export interface ReportMeasure {
+  code: string;
+  label: string;
+  unit: string;
+  normal: ReportMeasureNormal | null;
+  /** The only operator-writable field per measure (unit/normal are template anchors). */
+  value: string | null;
+}
+
+export interface ReportSection {
+  name: string;
+  measures: ReportMeasure[];
+}
+
+/** The report body document (v1 — the three-block writing surface's data shape:
+ * sections ride the applied template, findingsText is the 所见-level free text
+ * hosting every prose outside measure rows, impression is the global verdict). */
+export interface ReportContent {
+  version: number;
+  sections: ReportSection[];
+  findingsText: string;
+  impression: string;
+}
+
+export interface ReportOverRangeFlag {
+  sectionIndex: number;
+  measureIndex: number;
+  overRange: boolean;
+}
+
+export interface ReportImageItem {
+  id: number;
+  captureFileId: number;
+  url: string;
+  numberNo: number;
+}
+
+export interface ReportInstanceView {
+  id: number;
+  orderId: number;
+  status: ReportStatus;
+  content: ReportContent;
+  lockOwnerUid: number | null;
+  lockAt: string | null;
+  signedBy: number | null;
+  signedAt: string | null;
+  /** The paste list, numberNo ascending (the paper strip and the panel share it). */
+  images: ReportImageItem[];
+  /** The staging pool (the capture files available for pasting). */
+  captures: import('./us-capture').CaptureFileItem[];
+}
+
+export interface ReportDraftResult {
+  report: ReportInstanceView;
+  overRangeFlags: ReportOverRangeFlag[];
+}
+
+export interface ReportHistoryItem {
+  reportId: number;
+  orderId: number;
+  patUid: number;
+  patientName: string;
+  gender: number | null;
+  examItemName: string | null;
+  signedBy: number | null;
+  signedByName: string | null;
+  signedAt: string | null;
+  accessionNo: string | null;
+}
+
+export interface ReportHistoryDetail {
+  reportId: number;
+  orderId: number;
+  content: ReportContent;
+  images: ReportImageItem[];
+}
+
+/** Enters the report page: acquires the lock, moves the order IN_DIAGNOSIS,
+ * initializes the skeleton (the EMPTY content document — sections ride the
+ * client-driven template apply, never the enter path). */
+export function enterReport(orderId: number): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/enter`, { method: 'POST' });
+}
+
+/** The lock-free instance read at any status (content + paste list numberNo asc
+ * + staging pool). */
+export function readReport(orderId: number): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}`, { method: 'GET' });
+}
+
+/** The 5s autosave's PUT: full-content save; the response carries the positional
+ * per-measure over-range verdicts (flags only — never a blocker). */
+export function saveDraft(orderId: number, content: ReportContent): Promise<ReportDraftResult> {
+  return apiRequest<ReportDraftResult>(`/us/reports/${orderId}/draft`, { method: 'PUT', body: content });
+}
+
+/** 提交即签: the lock owner signs (报告医师 = submitter, 诊断时间 = submit moment). */
+export function submitReport(orderId: number): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/submit`, { method: 'POST' });
+}
+
+/** Abandons: releases the lock back to 待诊断; instance/pool/images survive. */
+export function abandonReport(orderId: number): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/abandon`, { method: 'POST' });
+}
+
+/** The history-compare read: patUid = this patient's COMPLETED reports,
+ * name = same-name OTHER patients' COMPLETED reports — newest first. */
+export function listReportHistory(query: { patUid?: number; name?: string }): Promise<ReportHistoryItem[]> {
+  return apiRequest<ReportHistoryItem[]>('/us/reports/history', { method: 'GET', query });
+}
+
+/** The picked history report's detail (content + images, lock-free). */
+export function readReportHistoryDetail(reportId: number): Promise<ReportHistoryDetail> {
+  return apiRequest<ReportHistoryDetail>(`/us/reports/history/${reportId}`, { method: 'GET' });
+}
