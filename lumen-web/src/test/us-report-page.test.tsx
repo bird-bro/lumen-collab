@@ -101,7 +101,28 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       total: 1, size: 20, current: 1, pages: 1,
     } as never)
     vi.mocked(usReportApi.enterReport).mockResolvedValue({
-      report: { orderId: 33, content: { version: 1, sections: [], findingsText: '', impression: '' } },
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: {
+          version: 1,
+          sections: [
+            {
+              name: '心腔',
+              measures: [
+                { code: 'LA', label: '左房内径（LA）', unit: 'mm', normal: { kind: 'range', min: 19, max: 40, text: null }, value: '34' },
+                { code: 'AO', label: '主动脉根部内径（AO）', unit: 'mm', normal: { kind: 'range', min: 20, max: 37, text: null }, value: '32' },
+              ],
+            },
+            {
+              name: '心功能',
+              measures: [
+                { code: 'EF', label: '射血分数（EF）', unit: '%', normal: { kind: 'range', min: 50, max: 75, text: null }, value: '58' },
+              ],
+            },
+          ],
+        findingsText: '左房增大。二尖瓣回声纤细，CDFI 未见明显反流。',
+        impression: '心功能未见明显异常，建议随访复查。',
+      },
       images: [],
       captures: [],
     } as never)
@@ -138,6 +159,29 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const exit = screen.getByRole('button', { name: '退出诊断' })
     await userEvent.click(exit)
     expect(navigateFn).toHaveBeenCalledWith('/us/worklist')
+  })
+
+  it('renders the three-block writing surface: bare section leads + the large findings/impression areas', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    // the measure sections lead by their BARE section name (no 节 N numbering,
+    // no card chrome, no add/delete-section controls — the writing surface
+    // cannot mutate the section structure)
+    expect(await screen.findByText('心腔')).toBeInTheDocument()
+    expect(screen.getByText('心功能')).toBeInTheDocument()
+    expect(screen.queryByText(/添加节|删除节|清空节/)).not.toBeInTheDocument()
+    // the measure labels/values render (the InputNumber controls arrive in 3.2)
+    expect(screen.getByText('左房内径（LA）')).toBeInTheDocument()
+    // the findings area is the TALLER one (260 vs 160)
+    const findings = screen.getByLabelText('影像学所见') as HTMLTextAreaElement
+    const impression = screen.getByLabelText('影像学意见') as HTMLTextAreaElement
+    expect(findings.value).toBe('左房增大。二尖瓣回声纤细，CDFI 未见明显反流。')
+    expect(impression.value).toBe('心功能未见明显异常，建议随访复查。')
+    expect(findings.style.minHeight).toContain('260')
+    expect(impression.style.minHeight).toContain('160')
   })
 
   it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {

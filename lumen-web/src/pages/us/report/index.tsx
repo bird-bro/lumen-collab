@@ -42,6 +42,7 @@ export default function UsReportPage() {
   // lock-conflict path renders the frosted mask (task 2.2).
   const [instance, setInstance] = useState<ReportInstanceView | null>(null)
   const [enterError, setEnterError] = useState<ApiError | null>(null)
+  const [content, setContent] = useState<ReportInstanceView['content'] | null>(null)
 
   // ── the queue rail state (the worklist idiom's mirror, report slots) ──────
   const [statusLabels, setStatusLabels] = useState<ReportStatusLabel[]>(
@@ -84,7 +85,10 @@ export default function UsReportPage() {
     usReportApi
       .enterReport(orderIdNum)
       .then((view) => {
-        if (alive) setInstance(view)
+        if (alive) {
+          setInstance(view)
+          setContent(view.content)
+        }
       })
       .catch((error: unknown) => {
         if (error instanceof ApiError && error.code === 'A0440') setEnterError(error)
@@ -282,7 +286,56 @@ export default function UsReportPage() {
                 <span style={{ color: token.colorTextSecondary }}>{currentRow.examItems.map((item) => item.itemName).join('、')}</span>
               </div>
             )}
-            <div style={{ color: token.colorTextTertiary, fontSize: 12 }}>书写面（批次 3：三大段/测值/所见/意见）</div>
+            {content && (
+              <div className="us-report-paper" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {/* block 1: 节 — measure-section paragraphs, bare name leads,
+                    no 节 N numbering, no card chrome, no add/delete controls (the
+                    writing surface cannot mutate the template structure) */}
+                {content.sections.map((section, sectionIndex) => (
+                  <div key={`${section.name}-${sectionIndex}`} style={{ border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, background: token.colorFillQuaternary, padding: '10px 12px' }}>
+                    <span
+                      style={{ display: 'block', fontSize: 13, fontWeight: 600, color: token.colorText, marginBottom: 8 }}
+                    >
+                      {section.name}
+                    </span>
+                    <div
+                      style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 8 }}
+                    >
+                      {section.measures.map((measure) => (
+                        <div key={measure.code} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+                          <span style={{ flex: 1, minWidth: 0, color: token.colorTextSecondary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {measure.label}
+                          </span>
+                          <span style={{ flex: 'none', fontFamily: 'monospace', fontSize: 12.5, color: token.colorTextTertiary }}>{measure.value ?? '—'}</span>
+                          <span style={{ flex: 'none', color: token.colorTextTertiary }}>{measure.unit}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {/* block 2: 影像学所见 — the findings-level free text, the
+                    SINGLE home for prose outside measure rows (260px min) */}
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: token.colorText }}>影像学所见</span>
+                  <textarea
+                    aria-label="影像学所见"
+                    style={{ minHeight: 260, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: '10px 12px', fontSize: 13, lineHeight: 1.9, resize: 'vertical', outline: 'none', background: token.colorBgContainer }}
+                    value={content.findingsText}
+                    onChange={(e) => setContent((prev) => (prev ? { ...prev, findingsText: e.target.value } : prev))}
+                  />
+                </label>
+                {/* block 3: 影像学意见 — the global verdict (160px min, shorter than findings) */}
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: token.colorText }}>影像学意见</span>
+                  <textarea
+                    aria-label="影像学意见"
+                    style={{ minHeight: 160, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: '10px 12px', fontSize: 13, lineHeight: 1.9, resize: 'vertical', outline: 'none', background: token.colorBgContainer }}
+                    value={content.impression}
+                    onChange={(e) => setContent((prev) => (prev ? { ...prev, impression: e.target.value } : prev))}
+                  />
+                </label>
+              </div>
+            )}
           </div>
         ) : (
           <div style={{ margin: 'auto', color: token.colorTextTertiary, fontSize: 13 }}>进入报告中…</div>

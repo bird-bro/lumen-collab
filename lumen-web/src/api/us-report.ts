@@ -106,11 +106,15 @@ export interface ReportHistoryDetail {
   images: ReportImageItem[];
 }
 
+/** The enter response envelope (the controller returns the instance view
+ * directly — this alias documents the unwrap point in the page). */
+export interface EnterReportResult extends ReportInstanceView {}
+
 /** Enters the report page: acquires the lock, moves the order IN_DIAGNOSIS,
  * initializes the skeleton (the EMPTY content document — sections ride the
  * client-driven template apply, never the enter path). */
-export function enterReport(orderId: number): Promise<ReportInstanceView> {
-  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/enter`, { method: 'POST' });
+export function enterReport(orderId: number): Promise<EnterReportResult> {
+  return apiRequest<EnterReportResult>(`/us/reports/${orderId}/enter`, { method: 'POST' });
 }
 
 /** The lock-free instance read at any status (content + paste list numberNo asc
