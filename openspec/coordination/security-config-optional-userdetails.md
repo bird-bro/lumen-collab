@@ -1,7 +1,7 @@
 # security-config-optional-userdetails — SecurityConfig 的 UserDetailsService 可选注入
 
-> **Status: PENDING（交接给后续对话处理）** — 2026-12-03 审计后由 birdbro 挂起；
-> 启动方式 = `/opsx:propose`，以本文档为输入（裁决与事实已备齐，无需重审计）。
+> **Status: DONE（2026-12-04 实施完毕，冒烟由 birdbro IDEA 确认）** — 启动方式 = `/opsx:propose`
+> 以本文档为输入；实施 = change `security-config-optional-userdetails`。
 
 ## Problem
 
@@ -61,7 +61,7 @@ if (uds != null) {
 
 ## Acceptance
 
-- [ ] 两占位类删除，全仓 grep `implements UserDetailsService` 仅剩 system 真身
-- [ ] 三服务启动冒烟绿（context loads）
-- [ ] system 登录流测试绿；reactor 全量绿
-- [ ] adaptation list 记录该 OPS 偏离；本文档状态 → DONE
+- [x] 两占位类删除，全仓 grep `implements UserDetailsService` 仅剩 system 真身
+- [x] 三服务启动冒烟绿（context loads — IDEA 编译启动正常，2026-12-04）
+- [x] system 登录流测试绿；reactor 全量绿（受影响模块 system/us/patient + framework/common/core/feign exit 0；radiology/endo/integration 零改动零测试）
+- [x] adaptation list 记录该 OPS 偏离（init-project-skeleton.md Adaptation (14)）；本文档状态 → DONE

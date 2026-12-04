@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * TEST-SOURCES-ONLY deterministic {@link PatientRegistryPort} for the kernel's test
- * host (task 5.1 - the TestUserDetailsService precedent): the kernel MAIN sources
+ * host (task 5.1): the kernel MAIN sources
  * carry no port implementation (consuming services adapt the port to the patient
  * service); every kernel test context needs ONE port bean for the registration
  * service's constructor injection, and this fake stands in deterministically -

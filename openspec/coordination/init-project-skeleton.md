@@ -155,6 +155,17 @@ those services assign them and update this table.
   catch-all; no copied line touched. Behavior-neutral today (single consumer); the
   invariant is now platform-guaranteed. RED/GREEN re-proven by `AuthPermEnforcementTests`.
   - 2026-11-06
+- **(14) SecurityConfig UserDetailsService injection made optional** (`framework/config/SecurityConfig.java`,
+  security-config-optional-userdetails): the copied `SecurityConfig` constructor takes
+  `ObjectProvider<UserDetailsService>` and wires the provider + NoOp encoder into the
+  `AuthenticationManagerBuilder` only when a bean exists — `lumen-system` (sole JWT issuer)
+  unchanged; token-only services (`lumen-us` / `lumen-patient`, kernel test host) boot with NO
+  placeholder credentials source. DIRECT MODIFICATION of two copied lines (the field + the
+  `configure(AuthenticationManagerBuilder)` body) — an ADDITIVE-FIRST exception: upstream
+  `SecurityConfig` updates merge manually. The always-throwing placeholders
+  `UsUserDetailsService` / `PatientUserDetailsService` (main) and lumen-core's
+  `TestUserDetailsService` (test) are deleted; the NoOp-pairing incident comment (c214bd1)
+  stays verbatim. - 2026-12-04
 - **Package naming: dual root by code origin** - user decision 2026-10-29. groupId
   `org.birdbro` everywhere; copied modules keep `org.birdbro.{framework,common}`; new
   modules use `org.birdbro.lumen.*` (`org.birdbro.lumen.{auth,patient,radiology,us,endo,
