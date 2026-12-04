@@ -18,7 +18,7 @@
 
 - [x] 3.1 红：三大段渲染（测量段=节名裸显+测值栅格；所见 260/意见 160 大输入区；无增删节控件）→ 绿：content 驱动渲染 —— 测量段节名裸显/auto-fill 栅格/所见 260·意见 160/无增删节控件；content 本地态；红测 4/4
 - [x] 3.2 红：测值控件（InputNumber 单位后缀只读、hover 步进、auto-fill 两列、超差红框红字可编辑）→ 绿 —— InputNumber+unit suffix/hover 步进/auto-fill 两列/us-over-range 红框（enter flags 驱动，3.4 接 draft）；红测 6/6
-- [ ] 3.3 红：患者条四行序 + 状态 chip 右上 + US 水印条内右下 + 标题行不存在断言 → 绿
+- [x] 3.3 红：患者条四行序 + 状态 chip 右上 + US 水印条内右下 + 标题行不存在断言 → 绿 —— 三行患者条（身份+chip 右上/临床带/检查项目+US 水印右下）；无标题行；gender 走 1004 seam；红测 7/7
 - [ ] 3.4 红：5s 自动保存（dirty→draft PUT、指示器时间戳、仅诊断中、提交前 flush）→ 绿（fake timers）
 
 ## 4. 采集与图文两段式
