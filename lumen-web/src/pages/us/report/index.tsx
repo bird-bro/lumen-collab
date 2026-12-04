@@ -69,7 +69,7 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
     fontSize: `${token.fontSize}px`,
   }
   return `
-  .usrp { padding: 12px; height: 100%; min-height: 0;
+  .usrp { padding: 12px; height: 100vh; min-height: 0;
     background: ${v.pageBg}; }
   .usrp * { box-sizing: border-box; }
   .usrp .workbench { display: flex; gap: 4px; align-items: stretch; height: 100%; min-height: 0; }
@@ -443,18 +443,7 @@ export default function UsReportPage() {
   const currentRow = rows.find((row) => row.orderId === orderIdNum) ?? null
 
   return (
-    <div
-      className="usrp"
-      style={{
-        // the EIS report-page recipe, adapted for the nested shell: position
-        // FIXED relative to the viewport (unlike EIS's absolute — which worked
-        // only because their el-main had no positioning context; our
-        // BasicLayout's Content carries padding+overflow that would clip it).
-        // fixed ignores every ancestor position/overflow and covers the whole
-        // viewport edge-to-edge — the shell header/sider stay mounted underneath.
-        position: 'fixed', inset: 0, zIndex: 30,
-      }}
-    >
+    <div className="usrp">
       <style>{pageCss(token)}</style>
       <div className="workbench">
         {/* ── left: the diagnosis queue rail ── */}

@@ -216,6 +216,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     // the frosted mask covers the workbench and carries the server's owner + moment
     const banner = await screen.findByText(/报告正被操作员 7/)
     expect(banner).toBeInTheDocument()
+    const usrp = banner.closest('.usrp') as HTMLElement
+    // eslint-disable-next-line no-console
+    console.log('DBG pos:', getComputedStyle(usrp).position, 'rect:', JSON.stringify(usrp.getBoundingClientRect()))
     expect(banner.textContent).toContain('2026-11-26 10:02:00')
     // the banner offers the exit (the lock-conflict surface)
     const exit = screen.getByRole('button', { name: '退出诊断' })

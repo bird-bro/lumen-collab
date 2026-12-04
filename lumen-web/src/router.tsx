@@ -77,6 +77,17 @@ export const appRoutes: RouteObject[] = [
     element: <LoginPage />,
   },
   {
+    // the report workbench is a STANDALONE fullscreen route (the EIS
+    // ultrasonic/report idiom: the writing surface owns the whole viewport,
+    // the shell header/sider do not apply) — guarded but outside the layout
+    path: '/us/report/:orderId',
+    element: (
+      <RequireAuth>
+        <UsReportPage />
+      </RequireAuth>
+    ),
+  },
+  {
     path: '/',
     element: (
       <RequireAuth>
@@ -108,7 +119,6 @@ export const appRoutes: RouteObject[] = [
       { path: 'endoscopy', element: <EndoscopyPage /> },
       { path: 'us/registration', element: <UsRegistrationPage /> },
       { path: 'us/worklist', element: <UsWorklistPage /> },
-      { path: 'us/report/:orderId', element: <UsReportPage /> },
     ],
   },
 ]
