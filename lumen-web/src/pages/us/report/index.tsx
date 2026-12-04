@@ -1,12 +1,12 @@
 import { FileTextOutlined, HistoryOutlined, SwapOutlined, TeamOutlined } from '@ant-design/icons'
-import { Button, Select, theme } from 'antd'
+import { Button, InputNumber, Select, theme } from 'antd'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import * as usOrdersApi from '@/api/us-orders'
 import type { UsOrderStatus, UsOrderView } from '@/api/us-orders'
 import * as usReportApi from '@/api/us-report'
 import { ApiError } from '@/api/client'
-import type { ReportInstanceView } from '@/api/us-report'
+import type { ReportInstanceView, ReportOverRangeFlag } from '@/api/us-report'
 import { QueueOrderCard } from '../shared/QueueOrderCard'
 import { AutoRefreshSwitch, CardListContainer, QuickSearchInput } from '../shared/QueueRail'
 import { ConsoleAction } from '@/pages/system/console-shell'
@@ -43,6 +43,7 @@ export default function UsReportPage() {
   const [instance, setInstance] = useState<ReportInstanceView | null>(null)
   const [enterError, setEnterError] = useState<ApiError | null>(null)
   const [content, setContent] = useState<ReportInstanceView['content'] | null>(null)
+  const [overRangeFlags, setOverRangeFlags] = useState<ReportOverRangeFlag[]>([])
 
   // ── the queue rail state (the worklist idiom's mirror, report slots) ──────
   const [statusLabels, setStatusLabels] = useState<ReportStatusLabel[]>(
@@ -88,6 +89,9 @@ export default function UsReportPage() {
         if (alive) {
           setInstance(view)
           setContent(view.content)
+          // the enter view MAY carry flags (the draft envelope's steady state);
+          // absent = no prior verdicts (the first enter's empty skeleton)
+          setOverRangeFlags((view as { overRangeFlags?: ReportOverRangeFlag[] }).overRangeFlags ?? [])
         }
       })
       .catch((error: unknown) => {
@@ -168,10 +172,25 @@ export default function UsReportPage() {
   }
 
   const chipActive = (chip: ReportStatusLabel) => chip.tokens.every((item) => activeTokens.includes(item))
+  const setMeasureValue = (sectionIndex: number, measureIndex: number, value: string) => {
+    setContent((prev) => {
+      if (!prev) return prev
+      const sections = prev.sections.map((section, si) =>
+        si !== sectionIndex
+          ? section
+          : {
+              ...section,
+              measures: section.measures.map((measure, mi) => (mi !== measureIndex ? measure : { ...measure, value })),
+            },
+      )
+      return { ...prev, sections }
+    })
+  }
   const currentRow = rows.find((row) => row.orderId === orderIdNum) ?? null
 
   return (
     <section style={{ position: 'relative', height: '100%', minHeight: 0, display: 'flex', gap: 4 }}>
+      <style>{`.us-over-range.ant-input-number { border-color: ${token.colorError} !important; } .us-over-range input { color: ${token.colorError} !important; }`}</style>
       {enterError && (
         <div
           role="dialog"
@@ -301,15 +320,28 @@ export default function UsReportPage() {
                     <div
                       style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 8 }}
                     >
-                      {section.measures.map((measure) => (
-                        <div key={measure.code} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
-                          <span style={{ flex: 1, minWidth: 0, color: token.colorTextSecondary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {measure.label}
-                          </span>
-                          <span style={{ flex: 'none', fontFamily: 'monospace', fontSize: 12.5, color: token.colorTextTertiary }}>{measure.value ?? '—'}</span>
-                          <span style={{ flex: 'none', color: token.colorTextTertiary }}>{measure.unit}</span>
-                        </div>
-                      ))}
+                      {section.measures.map((measure, measureIndex) => {
+                        const flagged = overRangeFlags.some(
+                          (flag) => flag.sectionIndex === sectionIndex && flag.measureIndex === measureIndex && flag.overRange,
+                        )
+                        return (
+                          <div key={measure.code} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+                            <span style={{ flex: 1, minWidth: 0, color: token.colorTextSecondary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {measure.label}
+                            </span>
+                            <span className={flagged ? 'us-over-range ant-input-number-group-wrapper' : undefined} style={{ display: 'inline-flex' }}>
+                              <InputNumber
+                                aria-label={measure.label}
+                                size="small"
+                                style={{ flex: 'none', width: 110, ...(flagged ? { borderColor: token.colorError, color: token.colorError } : {}) }}
+                                value={measure.value === '' || measure.value == null ? null : Number(measure.value)}
+                                onChange={(next) => setMeasureValue(sectionIndex, measureIndex, next == null ? '' : String(next))}
+                                suffix={<span style={{ color: token.colorTextTertiary }}>{measure.unit}</span>}
+                              />
+                            </span>
+                          </div>
+                        )
+                      })}
                     </div>
                   </div>
                 ))}

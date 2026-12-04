@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ApiError } from '@/api/client'
 import { ConfigProvider } from 'antd'
@@ -182,6 +182,73 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(impression.value).toBe('心功能未见明显异常，建议随访复查。')
     expect(findings.style.minHeight).toContain('260')
     expect(impression.style.minHeight).toContain('160')
+  })
+
+  it('renders measure rows as InputNumber controls with read-only unit suffixes and the auto-fill grid', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    expect(await screen.findByText('心腔')).toBeInTheDocument()
+    // the three measures each carry an InputNumber (spinbutton role) — the
+    // stepper handlers are AntD's own hover-reveal chrome, no custom button
+    const spinButtons = screen.getAllByRole('spinbutton')
+    expect(spinButtons).toHaveLength(3)
+    // the unit suffixes are read-only labels inside the control (never an
+    // editable field — the template owns unit/normal)
+    expect((await screen.findAllByText('mm')).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('%')).toBeInTheDocument()
+    // the grid is the auto-fill 300px floor (two columns at the paper width)
+    const grid = spinButtons[0].closest('[style*="grid-template-columns"]') as HTMLElement
+    expect(grid.style.gridTemplateColumns).toContain('minmax(300px')
+    // the measure value is editable and updates the content state (the write
+    // lands in draft via the autosave in 3.4 — here only the control contract)
+    await userEvent.clear(spinButtons[0])
+    await userEvent.type(spinButtons[0], '36')
+    expect((spinButtons[0] as HTMLInputElement).value).toBe('36')
+  })
+
+  it('marks over-range measures red from the draft envelope flags', async () => {
+    // the over-range case: the enter view carries one red-flagged measure
+    vi.mocked(usReportApi.enterReport).mockResolvedValue({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: {
+        version: 1,
+        sections: [
+          { name: '心腔', measures: [{ code: 'LA', label: '左房内径（LA）', unit: 'mm', normal: { kind: 'range', min: 19, max: 40, text: null }, value: '99' }] },
+        ],
+        findingsText: '', impression: '',
+      },
+      overRangeFlags: [{ sectionIndex: 0, measureIndex: 0, overRange: true }],
+      images: [], captures: [],
+    } as never)
+    vi.mocked(usReportApi.saveDraft).mockResolvedValue({
+      report: {
+        id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+        signedBy: null, signedAt: null,
+        content: {
+          version: 1,
+          sections: [
+            { name: '心腔', measures: [{ code: 'LA', label: '左房内径（LA）', unit: 'mm', normal: { kind: 'range', min: 19, max: 40, text: null }, value: '99' }] },
+          ],
+          findingsText: '', impression: '',
+        },
+      },
+      overRangeFlags: [{ sectionIndex: 0, measureIndex: 0, overRange: true }],
+    } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    // wait for the enter view's flags to paint the red control (the async
+    // enter promise resolves after the shell mounts)
+    const input = await screen.findByRole('spinbutton', { name: '左房内径（LA）' })
+    const wrap = input.closest('.us-over-range') as HTMLElement
+    expect(wrap).not.toBeNull()
+    expect(wrap.className).toContain('us-over-range')
   })
 
   it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {
