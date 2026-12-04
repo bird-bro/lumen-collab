@@ -69,7 +69,7 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
     fontSize: `${token.fontSize}px`,
   }
   return `
-  .usrp { padding: 4px; height: calc(100vh - 218px); min-height: 680px;
+  .usrp { padding: 12px; height: 100%; min-height: 0;
     background: ${v.pageBg}; }
   .usrp * { box-sizing: border-box; }
   .usrp .workbench { display: flex; gap: 4px; align-items: stretch; height: 100%; min-height: 0; }
@@ -443,7 +443,15 @@ export default function UsReportPage() {
   const currentRow = rows.find((row) => row.orderId === orderIdNum) ?? null
 
   return (
-    <div className="usrp">
+    <div
+      className="usrp"
+      style={{
+        // the EIS report-page recipe: the workbench ABSOLUTES over the shell
+        // (position: absolute; inset: 0; z-index: 2 — the layout header/sider
+        // stay mounted underneath; the workbench covers the whole viewport)
+        position: 'absolute', inset: 0, zIndex: 2,
+      }}
+    >
       <style>{pageCss(token)}</style>
       <div className="workbench">
         {/* ── left: the diagnosis queue rail ── */}
