@@ -457,6 +457,7 @@ export default function RepTemplatePage() {
   const hasPerm = usePerm()
   const { token } = theme.useToken()
   const [messageApi, contextHolder] = message.useMessage()
+  const [modalApi, modalContextHolder] = Modal.useModal()
 
   const modalityOpts = useDictItems([MODALITY_DICT_ID], messageApi)[MODALITY_DICT_ID]
   const [modality, setModality] = useState<string>('')
@@ -724,8 +725,12 @@ export default function RepTemplatePage() {
   // semantics v3 (rep-temp-content-v3): 简单→分节 maps NOTHING — the pair
   // inputs are shared form fields and stay untouched; the content starts an
   // EMPTY sections skeleton (节名 left empty for the user - the field-named
-  // validation message at save is the guard). 分节→简单 is REFUSED (sections
-  // would be dropped) - warn and keep the controlled value on 分节模板.
+  // validation message at save is the guard). 分节→简单 (user ruling
+  // 2026-12-04): a skeleton with NO configured section (no 节名 typed, no
+  // measure rows - the auto-created empty节 included) switches DIRECTLY;
+  // configured sections confirm first - the dialog names the dropped
+  // N-section measurement config while the pair fields survive (both forms
+  // share the columns).
   const handleTplModeSwitch = (mode: 'simple' | 'structured') => {
     if (mode === 'structured') {
       if (tplSections.length === 0) {
@@ -734,7 +739,20 @@ export default function RepTemplatePage() {
       setTplStructured(true)
       return
     }
-    messageApi.warning('切换为简单模板将丢失分节内容')
+    if (!tplSections.some((s) => s.name.trim() !== '' || (s.measures ?? []).length > 0)) {
+      setTplStructured(false)
+      return
+    }
+    modalApi.confirm({
+      title: '切换为简单模板',
+      content: `将丢弃 ${tplSections.length} 节测量配置，影像学表现/影像意见保留`,
+      okText: '切换',
+      cancelText: '取消',
+      onOk: () => {
+        setTplSections([])
+        setTplStructured(false)
+      },
+    })
   }
 
   const patchTplSection = (si: number, patch: Partial<RepTempSection>) =>
@@ -963,6 +981,7 @@ export default function RepTemplatePage() {
   return (
     <ConsolePage>
       {contextHolder}
+      {modalContextHolder}
       <ConsoleWorkArea
         aside={
           <ConsolePanel>

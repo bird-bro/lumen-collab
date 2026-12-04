@@ -138,7 +138,12 @@ function drawerWrapper(): HTMLElement {
  * dropdown returned to a single-select radio per user ruling — the checked
  * radio's value maps back to its label for the label-style assertions). */
 function shownTemplateType(): string | null {
-  const checked = screen.getByRole('dialog').querySelector('input[type=radio]:checked') as
+  // The mode-switch confirm dialog can STAY in the DOM after closing (rc-motion
+  // never fires transitionend under jsdom) - the drawer is always the FIRST
+  // dialog node (mounted before any confirm), so query within it, not the
+  // ambiguous single-dialog `screen.getByRole('dialog')`.
+  const drawer = screen.getAllByRole('dialog')[0]
+  const checked = drawer.querySelector('input[type=radio]:checked') as
     | HTMLInputElement
     | null
   if (!checked) return null
@@ -708,7 +713,24 @@ describe('report template page - mode conversion (3.3 / rep-temp-content-v3)', (
     expect(within(card).queryByLabelText('项目')).toBeNull()
   })
 
-  it('分节→简单 is refused with a warning and stays in 分节模式', async () => {
+  it('分节→简单: an unconfigured skeleton switches DIRECTLY (no confirm)', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+
+    await user.click(screen.getByRole('button', { name: /添加模板/ }))
+    const drawer = screen.getByRole('dialog')
+    await pickTemplateType(user, '分节模板')
+    // The auto-created empty节 carries no 节名 and no measure rows - switching
+    // back is direct (user ruling 2026-12-04), no confirm dialog at all.
+    await user.click(within(drawer).getByRole('radio', { name: '简单模板' }))
+
+    expect(within(drawer).queryByLabelText('节名')).toBeNull()
+    expect(within(drawer).getByLabelText('影像学表现')).toBeTruthy()
+    expect(shownTemplateType()).toBe('简单模板')
+  })
+
+  it('分节→简单: configured sections confirm first; cancel keeps 分节模式', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('呼吸系统')
@@ -719,12 +741,32 @@ describe('report template page - mode conversion (3.3 / rep-temp-content-v3)', (
     await user.type(within(drawer).getByLabelText('节名'), '心腔')
     await pickTemplateType(user, '简单模板')
 
-    // Delta: switching back would drop sections - warn and keep 分节模式.
-    // v3: the shared pair inputs stay in the drawer either way.
-    await screen.findByText('切换为简单模板将丢失分节内容')
+    // The confirm names the dropped section count; the shared pair inputs stay.
+    expect(await screen.findByText('将丢弃 1 节测量配置，影像学表现/影像意见保留')).toBeTruthy()
+    await user.click(within(document.body.querySelector('.ant-modal-confirm') as HTMLElement).getByRole('button', { name: /取\s*消/ }))
     expect(within(drawer).getByLabelText('节名')).toBeTruthy()
     expect(within(drawer).getByLabelText('影像学表现')).toBeTruthy()
     expect(shownTemplateType()).toBe('分节模板')
+  })
+
+  it('分节→简单: confirming the dialog drops the sections and lands on 简单模式', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+
+    await user.click(screen.getByRole('button', { name: /添加模板/ }))
+    const drawer = screen.getByRole('dialog')
+    await pickTemplateType(user, '分节模板')
+    await user.type(within(drawer).getByLabelText('节名'), '心腔')
+    await pickTemplateType(user, '简单模板')
+    await screen.findByText('将丢弃 1 节测量配置，影像学表现/影像意见保留')
+    await user.click(within(document.body.querySelector('.ant-modal-confirm') as HTMLElement).getByRole('button', { name: /切\s*换/ }))
+
+    // Sections dropped, the pair fields SURVIVE (both forms share the columns).
+    await waitFor(() => expect(shownTemplateType()).toBe('简单模板'))
+    expect(within(drawer).queryByLabelText('节名')).toBeNull()
+    expect(within(drawer).getByLabelText('影像学表现')).toBeTruthy()
+    expect(within(drawer).getByLabelText('影像意见')).toBeTruthy()
   })
 })
 
