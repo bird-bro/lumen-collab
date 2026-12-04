@@ -1,4 +1,4 @@
-import { Button, InputNumber, Select, theme } from 'antd'
+import { Button, InputNumber, Select, Tooltip, theme } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import * as usOrdersApi from '@/api/us-orders'
@@ -55,6 +55,7 @@ export default function UsReportPage() {
   const [overRangeFlags, setOverRangeFlags] = useState<ReportOverRangeFlag[]>([])
   const [savedAt, setSavedAt] = useState<Date | null>(null)
   const [captureOpen, setCaptureOpen] = useState(false)
+  const [criticalReported, setCriticalReported] = useState(false)
   // the test seam: a fake stream for jsdom (no camera); production
   // leaves it undefined so the component uses navigator.mediaDevices
   const dirtyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -339,6 +340,60 @@ export default function UsReportPage() {
       >
         {instance ? (
           <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8, overflowY: 'auto', minHeight: 0 }}>
+            {/* the action bar: the exit tile leads (the navigation action),
+                the document actions follow (the enablement matrix rides
+                IN_DIAGNOSIS; print is COMPLETED-gated) */}
+            <div
+              aria-label="动作条"
+              style={{ display: 'flex', alignItems: 'center', gap: 6, paddingBottom: 8, borderBottom: `1px solid ${token.colorBorderSecondary}` }}
+            >
+              <Button aria-label="退出诊断" onClick={() => navigate('/us/worklist')}>退出</Button>
+              <Tooltip title={criticalReported ? '危急值已上报（打印将加危急标记）' : '上报后打印版式加危急标记行'}>
+                <Button
+                  aria-label="危急值"
+                  danger={criticalReported}
+                  type={criticalReported ? 'primary' : 'default'}
+                  onClick={() => setCriticalReported((prev) => !prev)}
+                >
+                  危急值
+                </Button>
+              </Tooltip>
+              <Tooltip title="提交即签后可用（入口保留，版式/机制归打印提案）">
+                <Button aria-label="打印" disabled={instance.status !== 'COMPLETED'}>打印</Button>
+              </Tooltip>
+              <span style={{ flex: 1 }} />
+              <Button
+                aria-label="保存草稿"
+                onClick={() => content && usReportApi.saveDraft(orderIdNum, content).then((result) => {
+                  setOverRangeFlags(result.overRangeFlags ?? [])
+                  setSavedAt(new Date())
+                }).catch(() => undefined)}
+              >
+                保存草稿
+              </Button>
+              <Button
+                aria-label="完成报告"
+                type="primary"
+                disabled={instance.status !== 'IN_DIAGNOSIS'}
+                onClick={() => usReportApi.submitReport(orderIdNum).then((view) => {
+                  setInstance(view)
+                  setContent(view.content)
+                }).catch(() => undefined)}
+              >
+                完成报告
+              </Button>
+              <Button
+                aria-label="放弃"
+                danger
+                disabled={instance.status !== 'IN_DIAGNOSIS'}
+                onClick={() => usReportApi.abandonReport(orderIdNum).then((view) => {
+                  setInstance(view)
+                  setContent(view.content)
+                }).catch(() => undefined)}
+              >
+                放弃
+              </Button>
+            </div>
             {savedAt && (
               <span aria-label="已自动保存" style={{ alignSelf: 'flex-end', fontSize: 12, color: token.colorSuccess, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <span style={{ width: 6, height: 6, borderRadius: 999, background: token.colorSuccess }} />

@@ -1,5 +1,5 @@
 import { HistoryOutlined, MoreOutlined, SwapOutlined, TeamOutlined } from '@ant-design/icons'
-import { Badge, Button, Checkbox, Drawer, Empty, Popover, theme } from 'antd'
+import { Badge, Button, Checkbox, Drawer, Empty, Modal, Popover, theme } from 'antd'
 import { useEffect, useState } from 'react'
 import * as reportApi from '@/api/us-report'
 import type { ReportHistoryDetail, ReportHistoryItem } from '@/api/us-report'
@@ -18,6 +18,7 @@ export function HistorySideRail({ patientUid, patientName }: { patientUid?: numb
   const [checked, setChecked] = useState<Set<number>>(new Set())
   const [drawerReports, setDrawerReports] = useState<ReportHistoryDetail[]>([])
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [logOpen, setLogOpen] = useState(false)
 
   useEffect(() => {
     if (!open) return
@@ -179,7 +180,7 @@ export function HistorySideRail({ patientUid, patientName }: { patientUid?: numb
           </span>
         </Popover>
         {railButton('多人对比', <SwapOutlined />, undefined, () => undefined)}
-        {railButton('操作记录', <MoreOutlined />, undefined, () => undefined)}
+        {railButton('操作记录', <MoreOutlined />, undefined, () => setLogOpen(true))}
       </nav>
 
       <Drawer
@@ -215,6 +216,15 @@ export function HistorySideRail({ patientUid, patientName }: { patientUid?: numb
           ))}
         </div>
       </Drawer>
+
+      <Modal
+        open={logOpen}
+        title="操作记录"
+        footer={null}
+        onCancel={() => setLogOpen(false)}
+      >
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="操作时间线（后续提案接入）" style={{ margin: '16px 0' }} />
+      </Modal>
     </>
   )
 }

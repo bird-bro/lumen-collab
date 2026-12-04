@@ -587,6 +587,64 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(usReportApi.readReportHistoryDetail).toHaveBeenCalledWith(701)
   })
 
+  it('renders the action bar with the exit tile leftmost and the status-gated enablement matrix', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const tiles = ['退出', '危急值', '打印', '保存草稿', '完成报告', '放弃']
+    for (const label of tiles) {
+      // the button TEXT matches exactly (the aria-label carries the full
+      // verb like 退出诊断; the rail chips never carry these bare texts)
+      expect(screen.getByRole('button', { name: new RegExp(`^${label}`) })).toBeInTheDocument()
+    }
+    // the exit tile leads the bar (the navigation action separates from docs)
+    const buttons = screen.getAllByRole('button')
+    const exitIndex = buttons.findIndex((b) => b.getAttribute('aria-label')?.includes('退出'))
+    const saveIndex = buttons.findIndex((b) => b.getAttribute('aria-label')?.includes('保存草稿'))
+    expect(exitIndex).toBeGreaterThanOrEqual(0)
+    expect(exitIndex).toBeLessThan(saveIndex)
+    // the print tile is disabled while the order is IN_DIAGNOSIS (the
+    // COMPLETED gate enables it after 提交即签)
+    // exact match excludes the rail's 已打印 status chip (it carries
+    // aria-pressed; the action bar's print tile does not)
+    const print = screen.getByRole('button', { name: /^打印/ })
+    expect(print).toBeDisabled()
+    // the lifecycle tiles (save/submit/abandon) are enabled in 诊断中
+    expect(screen.getByRole('button', { name: /^完成报告/ })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: /^放弃/ })).not.toBeDisabled()
+  })
+
+  it('toggles the critical-value tile into the red reported state', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const tile = screen.getByRole('button', { name: /^危急值/ })
+    expect(tile).not.toHaveClass('ant-btn-dangerous')
+    await userEvent.click(tile)
+    // the reported state carries the danger class (the print marker is
+    // wired through the print proposal; the tile IS the local state)
+    expect(tile).toHaveClass('ant-btn-dangerous')
+    await userEvent.click(tile)
+    expect(tile).not.toHaveClass('ant-btn-dangerous')
+  })
+
+  it('opens the operation log timeline from the side rail', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('button', { name: '操作记录' }))
+    expect(await screen.findByRole('dialog', { name: '操作记录' })).toBeInTheDocument()
+  })
+
   it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {
     render(
       <ConfigProvider theme={themeConfig}>

@@ -141,7 +141,7 @@ export function CaptureFloatWindow({
   const dragState = useRef<{ startX: number; startY: number; originLeft: number; originTop: number } | null>(null)
   const onPointerDown = (event: React.PointerEvent) => {
     dragState.current = { startX: event.clientX, startY: event.clientY, originLeft: windowBox.left, originTop: windowBox.top }
-    ;(event.target as HTMLElement).setPointerCapture(event.pointerId)
+    ;try { (event.target as HTMLElement).setPointerCapture?.(event.pointerId) } catch { /* jsdom lacks pointer capture */ }
   }
   const onPointerMove = (event: React.PointerEvent) => {
     if (!dragState.current) return
@@ -178,7 +178,7 @@ export function CaptureFloatWindow({
         onPointerUp={onPointerUp}
         style={{
           display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px',
-          background: token.colorPrimary, color: '#fff', cursor: 'move', userSelect: 'none',
+          background: token.colorPrimary, color: token.colorTextLightSolid, cursor: 'move', userSelect: 'none',
         }}
       >
         <CameraOutlined />
@@ -187,7 +187,7 @@ export function CaptureFloatWindow({
           size="small"
           type="text"
           aria-label="最小化"
-          icon={<MinusOutlined style={{ color: '#fff' }} />}
+          icon={<MinusOutlined style={{ color: token.colorTextLightSolid }} />}
           onClick={() => onClose?.()}
         />
         <Button
@@ -195,12 +195,12 @@ export function CaptureFloatWindow({
           type="text"
           aria-label="最大化"
           onClick={() => setMaximized((prev) => !prev)}
-          style={{ color: '#fff' }}
+          style={{ color: token.colorTextLightSolid }}
         >
           {maximized ? '还原' : '最大化'}
         </Button>
       </div>
-      <div style={{ flex: 1, minHeight: 0, background: '#0a1120', display: 'flex' }}>
+      <div style={{ flex: 1, minHeight: 0, background: token.colorBgSpotlight, display: 'flex' }}>
         <video ref={videoRef} muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderTop: `1px solid ${token.colorBorderSecondary}` }}>

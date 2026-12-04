@@ -106,7 +106,7 @@ export function ImagePanel({ orderId }: ImagePanelProps) {
               title={`#${image.numberNo}`}
             >
               <img src={image.url} alt={`贴图 ${image.numberNo}`} style={{ width: '100%', height: 72, objectFit: 'cover', display: 'block' }} />
-              <span style={{ position: 'absolute', right: 4, bottom: 4, background: 'rgba(0,0,0,0.55)', color: '#fff', borderRadius: 999, padding: '0 6px', fontSize: 11 }}>{image.numberNo}</span>
+              <span style={{ position: 'absolute', right: 4, bottom: 4, background: token.colorBgMask, color: token.colorTextLightSolid, borderRadius: 999, padding: '0 6px', fontSize: 11 }}>{image.numberNo}</span>
               <Tooltip title="取消贴图（回临时池）">
                 <Button
                   type="text"
@@ -114,7 +114,7 @@ export function ImagePanel({ orderId }: ImagePanelProps) {
                   aria-label="取消贴图"
                   icon={<CloseOutlined />}
                   onClick={() => handleUnpin(image)}
-                  style={{ position: 'absolute', top: 2, right: 2, color: '#fff', background: 'rgba(0,0,0,0.45)' }}
+                  style={{ position: 'absolute', top: 2, right: 2, color: token.colorTextLightSolid, background: token.colorBgMask }}
                 />
               </Tooltip>
             </div>
