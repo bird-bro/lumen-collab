@@ -54,6 +54,7 @@ import type { DictItem, ExamItem } from '@/api/types'
 import { ApiError } from '@/api/client'
 import { sourceTagHues } from '@/theme'
 import { QueueOrderCard } from '../shared/QueueOrderCard'
+import { AutoRefreshSwitch, CardListContainer, QuickSearchInput } from '../shared/QueueRail'
 import { usePerm } from '@/utils/perm'
 import {
   createFilter,
@@ -2102,18 +2103,12 @@ export default function UsRegistrationPage() {
               // min-content is ONE character — under the head's nowrap squeeze it
               // would wrap 自动刷/新; the cluster never shrinks, the datenav
               // picker owns ALL the yield
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, marginLeft: 'auto', fontSize: 16, flex: 'none', whiteSpace: 'nowrap' }}>
-                自动刷新
-                <Switch id="us-autorefresh" aria-label="自动刷新" size="small" checked={autoRefresh} onChange={setAutoRefresh} />
-              </span>
+              <AutoRefreshSwitch checked={autoRefresh} onChange={setAutoRefresh} />
             )}
             {mode === 'wide' && chipsRow}
             {mode === 'wide' && (
               // flex none + nowrap — the same squeeze guard as the compact twin
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: token.colorTextTertiary, marginLeft: 12, fontSize: 16, flex: 'none', whiteSpace: 'nowrap' }}>
-                自动刷新
-                <Switch id="us-autorefresh" aria-label="自动刷新" size="small" checked={autoRefresh} onChange={setAutoRefresh} />
-              </span>
+              <AutoRefreshSwitch checked={autoRefresh} onChange={setAutoRefresh} style={{ marginLeft: 12 }} />
             )}
             {/* the workbench toggle (user ruling 2026-12-02, final pass): the head
                 row RIGHT of the autorefresh switch, in BOTH states (the sync
@@ -2143,12 +2138,7 @@ export default function UsRegistrationPage() {
           {mode === 'compact' && (
             <div style={railChipsStyle}>
               {chipsRow}
-              <Input
-                aria-label="快速查询"
-                style={{ flex: '1 1 100%' }}
-                placeholder="姓名 / 检查号 / 影像号"
-                prefix={<SearchOutlined style={{ color: token.colorTextTertiary, fontSize: 12 }} />}
-                allowClear
+              <QuickSearchInput
                 value={railSearch}
                 onChange={(e) => setRailSearch(e.target.value)}
               />
@@ -2425,13 +2415,7 @@ export default function UsRegistrationPage() {
               NO horizontal scroll, no squeezed columns; the wide state restores
               the xtable form (edge toggle). */}
           {mode === 'compact' && (
-            <div style={{ flex: 1, overflowY: 'auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '9px 10px' }}>
-              {/* the card hover fill (user ruling 2026-12-02: 窄卡卡片要和宽列表一样
-                  悬停有高亮) — the wide table's tr:hover grammar mirrored onto the
-                  cards: the same colorPrimaryBg wash; the !important beats the
-                  card's inline background (the wide table's pinned-cell override
-                  pattern) */}
-              <style>{`.us-ocard:hover { background: ${token.colorPrimaryBg} !important; }`}</style>
+            <CardListContainer emptyText="暂无登记单" loading={loading} count={rows.length}>
               {rows.map((row) => (
                 <QueueOrderCard
                   key={row.orderId}
@@ -2444,10 +2428,7 @@ export default function UsRegistrationPage() {
                   onToggleItems={() => setExpandedItems((prev) => ({ ...prev, [row.orderId]: !prev[row.orderId] }))}
                 />
               ))}
-              {rows.length === 0 && !loading && (
-                <div style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无登记单</div>
-              )}
-            </div>
+            </CardListContainer>
           )}
 
           {/* the WIDE xtable (us-registration-wide-web batch 2, D3/D7: the 9-column
