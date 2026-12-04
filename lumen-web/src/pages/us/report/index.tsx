@@ -21,6 +21,7 @@ import {
 import { useDictItems } from '@/hooks/use-dict-items'
 import { resolveDictLabel } from '@/utils/dict-items'
 import { CaptureFloatWindow } from './CaptureFloatWindow'
+import { ImagePanel } from './ImagePanel'
 
 /**
  * The US report workbench (us-report-workflow-web spec delta `web-us-station`
@@ -478,9 +479,11 @@ export default function UsReportPage() {
         <div style={{ flex: 1, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: 10, fontSize: 12, color: token.colorTextTertiary, background: token.colorBgContainer }}>
           模板库（批次 3）
         </div>
-        <div style={{ flex: 1, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: 10, background: token.colorBgContainer, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <Button type="primary" aria-label="采集影像" onClick={() => setCaptureOpen(true)}>采集影像</Button>
-          <div style={{ fontSize: 12, color: token.colorTextTertiary }}>临时池与贴图（任务 4.2）</div>
+        <div style={{ flex: 1, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: 10, background: token.colorBgContainer, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <Button type="primary" aria-label="采集影像" onClick={() => setCaptureOpen(true)} style={{ marginBottom: 10 }}>采集影像</Button>
+          <div style={{ flex: 1, minHeight: 0 }}>
+            <ImagePanel orderId={orderIdNum} />
+          </div>
         </div>
         {captureOpen && (
           <CaptureFloatWindow

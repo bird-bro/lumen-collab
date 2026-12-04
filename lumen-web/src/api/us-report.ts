@@ -139,6 +139,35 @@ export function abandonReport(orderId: number): Promise<ReportInstanceView> {
   return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/abandon`, { method: 'POST' });
 }
 
+export interface ReportImagePasteBody {
+  captureFileId: number
+}
+
+/** Pastes a staging file into the report (idempotent per staging file —
+ * the server's pair unique index + the FOR UPDATE row lock make repeated
+ * double-clicks one row). */
+export function pasteImage(orderId: number, captureFileId: number): Promise<ReportImageItem> {
+  return apiRequest<ReportImageItem>(`/us/reports/${orderId}/images`, {
+    method: 'POST',
+    body: { captureFileId },
+  })
+}
+
+/** Unpins a report image; the staging file stays available for re-paste
+ * (cascade deletes only happen when the staging file itself is removed). */
+export function unpinImage(orderId: number, imageId: number): Promise<void> {
+  return apiRequest<void>(`/us/reports/${orderId}/images/${imageId}`, { method: 'DELETE' })
+}
+
+/** Persists the drag-reordered image sequence (the paper strip and the
+ * panel share this one list — numberNo recomputes 1..N server-side). */
+export function reorderImages(orderId: number, imageIds: number[]): Promise<void> {
+  return apiRequest<void>(`/us/reports/${orderId}/images/order`, {
+    method: 'PUT',
+    body: imageIds,
+  })
+}
+
 /** The history-compare read: patUid = this patient's COMPLETED reports,
  * name = same-name OTHER patients' COMPLETED reports — newest first. */
 export function listReportHistory(query: { patUid?: number; name?: string }): Promise<ReportHistoryItem[]> {

@@ -96,6 +96,22 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
         { code: 2, value: '女' },
       ],
     })
+    vi.mocked(usCaptureApi.listCaptures).mockResolvedValue([
+      { id: 201, url: '/profile/c201.png', mime: 'image/png', fileName: 'c201.png' },
+      { id: 202, url: '/profile/c202.png', mime: 'image/png', fileName: 'c202.png' },
+    ])
+    vi.mocked(usCaptureApi.uploadCapture).mockResolvedValue({ id: 203, url: '/profile/c203.png', mime: 'image/png', fileName: 'c203.png' })
+    vi.mocked(usReportApi.readReport).mockResolvedValue({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: { version: 1, sections: [], findingsText: '', impression: '' },
+      images: [], captures: [],
+    } as never)
+    vi.mocked(usReportApi.pasteImage).mockResolvedValue({
+      id: 301, captureFileId: 201, url: '/profile/c201.png', numberNo: 1,
+    })
+    vi.mocked(usReportApi.unpinImage).mockResolvedValue(undefined)
+    vi.mocked(usReportApi.reorderImages).mockResolvedValue(undefined)
     vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
       { id: 1, name: '1 号诊室' },
     ])
@@ -425,6 +441,60 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const hanging = await screen.findByRole('button', { name: '影像采集 · 已最小化' })
     await userEvent.click(hanging)
     expect(await screen.findByRole('dialog', { name: '影像采集浮窗' })).toBeInTheDocument()
+  })
+
+  it('renders the two-stage image panel: staging pool and the paste list', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    expect(await screen.findByText('采图临时池')).toBeInTheDocument()
+    expect(screen.getByText('报告贴图')).toBeInTheDocument()
+    // the two staging files render as pastable thumbnails
+    expect(screen.getAllByRole('button', { name: /转贴图/ })).toHaveLength(2)
+  })
+
+  it('pastes a staging file on double-click and unpins it back to the pool', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const pasteButtons = await screen.findAllByRole('button', { name: /转贴图/ })
+    await userEvent.dblClick(pasteButtons[0].closest('[data-capture-id]') as HTMLElement)
+    await waitFor(() => expect(usReportApi.pasteImage).toHaveBeenCalledWith(33, 201))
+    // the unpin action on the pasted image returns it to the pool
+    const unpin = await screen.findByRole('button', { name: '取消贴图' })
+    await userEvent.click(unpin)
+    await waitFor(() => expect(usReportApi.unpinImage).toHaveBeenCalledWith(33, 301))
+  })
+
+  it('drag-reorders the paste list and persists the batch sequence', async () => {
+    vi.mocked(usReportApi.pasteImage).mockResolvedValueOnce({ id: 301, captureFileId: 201, url: '/profile/c201.png', numberNo: 1 } as never)
+    vi.mocked(usReportApi.pasteImage).mockResolvedValueOnce({ id: 302, captureFileId: 202, url: '/profile/c202.png', numberNo: 2 } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const pasteButtons = await screen.findAllByRole('button', { name: /转贴图/ })
+    await userEvent.dblClick(pasteButtons[0].closest('[data-capture-id]') as HTMLElement)
+    await userEvent.dblClick(pasteButtons[1].closest('[data-capture-id]') as HTMLElement)
+    const pinned = await screen.findAllByRole('img')
+    expect(pinned.length).toBeGreaterThanOrEqual(2)
+    // the HTML5 dnd pair (dragstart → drop) drives the batch reorder
+    const cards = document.querySelectorAll('[data-image-id]')
+    expect(cards.length).toBeGreaterThanOrEqual(2)
+    fireEvent.dragStart(cards[1], { dataTransfer: {} as unknown as DataTransfer })
+    fireEvent.drop(cards[0], { dataTransfer: {} as unknown as DataTransfer })
+    await waitFor(() => expect(usReportApi.reorderImages).toHaveBeenCalled())
+    const call = vi.mocked(usReportApi.reorderImages).mock.calls[0]
+    expect(call[0]).toBe(33)
+    expect(call[1]).toBeInstanceOf(Array)
   })
 
   it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {
