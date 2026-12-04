@@ -27,6 +27,9 @@ export interface QueueOrderCardProps {
   statusChip: (row: UsOrderView) => ReactNode
   /** the host's row-actions node (already rendered with the host's callbacks) */
   actions: ReactNode
+  /** the band's right-cluster badge BEFORE the status chip (我·锁定 — the
+   * entered order's card carries it; the registration pass passes none) */
+  bandChip?: ReactNode
   /** the multi-item chevron state for THIS row (the page owns the keyed map) */
   expanded: boolean
   onToggleItems: () => void
@@ -65,7 +68,7 @@ const sourceTag = (source: string | null | undefined, size: number | undefined, 
   )
 }
 
-export function QueueOrderCard({ row, genderItems, statusHue, statusChip, actions, expanded, onToggleItems }: QueueOrderCardProps) {
+export function QueueOrderCard({ row, genderItems, statusHue, statusChip, actions, bandChip, expanded, onToggleItems }: QueueOrderCardProps) {
   const { token } = theme.useToken()
   const line = token.colorBorderSecondary
   const snap = row.patientSnapshot
@@ -171,6 +174,7 @@ export function QueueOrderCard({ row, genderItems, statusHue, statusChip, action
           </span>
         )}
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, flex: 'none' }}>
+          {bandChip}
           {statusChip(row)}
         </span>
       </div>

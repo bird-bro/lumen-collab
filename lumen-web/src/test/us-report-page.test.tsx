@@ -3,6 +3,8 @@ import { ConfigProvider } from 'antd'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import UsReportPage from '@/pages/us/report'
 import * as usReportApi from '@/api/us-report'
+import * as usOrdersApi from '@/api/us-orders'
+import type { UsOrderView } from '@/api/us-orders'
 import * as dictsApi from '@/api/dicts'
 import { invalidateDictItemsCache } from '@/utils/dict-items'
 import { useAuthStore } from '@/stores/auth'
@@ -20,6 +22,7 @@ import { themeConfig } from '@/theme'
  * no page data flows through a mock at runtime, ruling 2026-11-05).
  */
 vi.mock('@/api/us-report')
+vi.mock('@/api/us-orders')
 vi.mock('@/api/dicts')
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
@@ -33,6 +36,36 @@ const REPORT_PERMS = [
 ]
 
 const navigateFn = vi.fn()
+
+function orderView(partial: Partial<UsOrderView> & { orderId: number }): UsOrderView {
+  return {
+    accessionNo: 'US26000001',
+    status: 'REGISTERED',
+    patientUid: 101,
+    patientSnapshot: { name: '张三', patId: 'P00000100', gender: 1, phone: '13800000001' },
+    examItems: [{ itemId: 1, itemName: '腹部彩超' }],
+    emgFlag: 0,
+    cancelReason: null,
+    createTime: '2026-11-20 15:00:00',
+    createBy: null,
+    registrarName: null,
+    registrationType: null,
+    bookingTime: null,
+    roomId: null,
+    roomName: null,
+    pregnancyStatus: null,
+    gestationalWeeks: null,
+    note: null,
+    applyDept: null,
+    applyDoctor: null,
+    applyTime: null,
+    applyDeptId: null,
+    applyDoctorId: null,
+    examType: null,
+    examBody: null,
+    ...partial,
+  }
+}
 
 describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', () => {
   beforeEach(() => {
@@ -55,6 +88,16 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
         { code: 2, value: '女' },
       ],
     })
+    vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
+      { id: 1, name: '1 号诊室' },
+    ])
+    vi.mocked(usOrdersApi.statusCounts).mockResolvedValue({
+      REGISTERED: 1, IN_EXAM: 0, IN_DIAGNOSIS: 0, COMPLETED: 0, PRINTED: 0, CANCELLED: 0,
+    })
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue({
+      records: [orderView({ orderId: 33, status: 'REGISTERED' })],
+      total: 1, size: 20, current: 1, pages: 1,
+    } as never)
     vi.mocked(usReportApi.enterReport).mockResolvedValue({
       report: { orderId: 33, content: { version: 1, sections: [], findingsText: '', impression: '' } },
       images: [],
@@ -81,7 +124,10 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
         <UsReportPage />
       </ConfigProvider>,
     )
-    // the 1032 chip set in dict sort order (the merged 待诊断 chip)
+    // the 1032 chip set in dict sort order — the merged 待诊断 chip owns
+    // REGISTERED+IN_EXAM (the counts sum per the bridge contract); the gate
+    // waits for the RESOLVED labels (the fallback seed renders hue-less chips)
+    expect(await screen.findByLabelText('待诊断 1')).toBeInTheDocument()
     const chips = [...document.querySelectorAll('[role="button"][data-status-hue]')]
     expect(chips.map((el) => el.getAttribute('aria-label'))).toEqual([
       '待诊断 1',
@@ -92,10 +138,12 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     ])
     // the quick search row carries the room dropdown (Station Room Directory)
     expect(screen.getByLabelText('快速查询')).toBeInTheDocument()
-    expect(screen.getByLabelText('检查室条件')).toBeInTheDocument()
+    // AntD Select mirrors its aria-label onto the inner input — the closest
+    // container is the assertion target (the duplicate-label idiom)
+    expect((await screen.findAllByLabelText('检查室条件')).length).toBeGreaterThanOrEqual(1)
     // the queue cards share the station anatomy with the report slots
     expect(await screen.findAllByText('张三')).toBeTruthy()
     expect(screen.getByLabelText('呼叫')).toBeInTheDocument()
-    expect(screen.getByText('我 · 锁定')).toBeInTheDocument()
+    expect(await screen.findByText('我 · 锁定')).toBeInTheDocument()
   })
 })

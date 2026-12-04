@@ -15,8 +15,7 @@ import {
   InfoCircleFilled,
   SafetyCertificateOutlined,
   SearchOutlined,
-  StarOutlined,
-} from '@ant-design/icons'
+  StarOutlined, PhoneOutlined } from '@ant-design/icons'
 import { Button, Pagination, Space, Spin, Tooltip, Typography, theme } from 'antd'
 import type { FormInstance } from 'antd'
 import { Children, type CSSProperties, type ReactNode } from 'react'
@@ -258,6 +257,10 @@ const ACTION_ICONS = {
   applyForm: FileTextOutlined,
   /** 下载影像 - the down-into-tray download glyph. */
   download: DownloadOutlined,
+  /** 呼叫 - the phone glyph (the 叫号占位 verb — us-report-workflow-web's queue
+   * rail carries the 呼叫占位 action until the kernel 叫号域 lands; ADDITIVE per
+   * the invariant). */
+  call: PhoneOutlined,
 } as const
 
 /**

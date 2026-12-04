@@ -1,0 +1,307 @@
+import { FileTextOutlined, HistoryOutlined, SwapOutlined, TeamOutlined } from '@ant-design/icons'
+import { Select, theme } from 'antd'
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router-dom'
+import * as usOrdersApi from '@/api/us-orders'
+import type { UsOrderStatus, UsOrderView } from '@/api/us-orders'
+import * as usReportApi from '@/api/us-report'
+import type { ReportInstanceView } from '@/api/us-report'
+import { QueueOrderCard } from '../shared/QueueOrderCard'
+import { AutoRefreshSwitch, CardListContainer, QuickSearchInput } from '../shared/QueueRail'
+import { ConsoleAction } from '@/pages/system/console-shell'
+import {
+  GENDER_DICT_ID,
+  reportStatusChipIndex,
+  reportStatusFallbackLabels,
+  reportStatusLabels,
+  US_REPORT_STATUS_DICT_ID,
+  type ReportStatusLabel,
+} from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
+
+/**
+ * The US report workbench (us-report-workflow-web spec delta `web-us-station`
+ * § Diagnosis Page Shell): the EIS three-column skeleton — left the FULL
+ * diagnosis queue (station-anatomy cards, report slots), center the report
+ * paper, right the template/image panel — plus the FAR-RIGHT icon rail (the
+ * RCP side-list 同构; 偶发查阅靠边). The page locks viewport (2026-11-25
+ * ruling): height fills the shell, scroll absorbs into the columns.
+ *
+ * Task 2.1 scope: the shell + the queue rail slots (1032 chips via the bridge,
+ * 呼叫 action, 我·锁定 badge, the room dropdown) + the enter lock. The writing
+ * surface / panels / popovers land in batches 3-4.
+ */
+export default function UsReportPage() {
+  const { orderId } = useParams()
+  const { token } = theme.useToken()
+  const orderIdNum = Number(orderId)
+
+  // the enter lock (the page's own data fetch — enter IS the read): the
+  // lock-conflict path renders the frosted mask (task 2.2).
+  const [instance, setInstance] = useState<ReportInstanceView | null>(null)
+
+  // ── the queue rail state (the worklist idiom's mirror, report slots) ──────
+  const [statusLabels, setStatusLabels] = useState<ReportStatusLabel[]>(
+    reportStatusFallbackLabels(US_REPORT_STATUS_DICT_ID),
+  )
+  const [counts, setCounts] = useState<Record<UsOrderStatus, number> | null>(null)
+  const [rows, setRows] = useState<UsOrderView[]>([])
+  const [loading, setLoading] = useState(true)
+  const [railSearch, setRailSearch] = useState('')
+  const [roomId, setRoomId] = useState<number | null>(null)
+  const [rooms, setRooms] = useState<{ id: number; name: string }[]>([])
+  const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({})
+  // every chip starts selected (the worklist default — deselecting is the
+  // explicit narrowing act)
+  const [activeTokens, setActiveTokens] = useState<UsOrderStatus[]>([])
+
+  const dicts = useDictItems([GENDER_DICT_ID])
+  const genderItems = dicts[GENDER_DICT_ID]
+
+  const chipIndex = reportStatusChipIndex(statusLabels)
+
+  useEffect(() => {
+    let alive = true
+    reportStatusLabels(US_REPORT_STATUS_DICT_ID)
+      .then((labels) => {
+        if (alive) setStatusLabels(labels)
+      })
+      .catch(() => {
+        if (alive) setStatusLabels(reportStatusFallbackLabels(US_REPORT_STATUS_DICT_ID))
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // the enter lock: once per order id
+  useEffect(() => {
+    let alive = true
+    if (!Number.isFinite(orderIdNum)) return undefined
+    usReportApi
+      .enterReport(orderIdNum)
+      .then((view) => {
+        if (alive) setInstance(view)
+      })
+      .catch(() => {
+        // the lock-conflict mask lands in task 2.2 — the shell renders regardless
+      })
+    return () => {
+      alive = false
+    }
+  }, [orderIdNum])
+
+  // the queue load: the selected chips' token union drives the status IN-set
+  useEffect(() => {
+    let alive = true
+    const status = activeTokens.length ? activeTokens : undefined
+    setLoading(true)
+    usOrdersApi
+      .pageOrders({ pageNum: 1, pageSize: 20, status, roomId: roomId ? [roomId] : null, keyword: railSearch.trim() || null })
+      .then((page) => {
+        if (!alive) return
+        setRows(page.records)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (alive) setLoading(false)
+      })
+    usOrdersApi.statusCounts({ status, roomId: roomId ? [roomId] : null, keyword: railSearch.trim() || null }).then((c) => {
+      if (alive) setCounts(c)
+    })
+    return () => {
+      alive = false
+    }
+  }, [activeTokens, roomId, railSearch])
+
+  useEffect(() => {
+    let alive = true
+    usOrdersApi.listStationRooms().then((list) => {
+      if (alive) setRooms(list)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const chipCount = (chip: ReportStatusLabel) => chip.tokens.reduce((sum, item) => sum + (counts?.[item] ?? 0), 0)
+  const toggleChip = (chip: ReportStatusLabel) => {
+    setActiveTokens((prev) =>
+      prev.length && chip.tokens.every((item) => prev.includes(item))
+        ? prev.filter((item) => !chip.tokens.includes(item))
+        : [...new Set([...prev, ...chip.tokens.filter((item) => !prev.includes(item))])],
+    )
+  }
+  const statusHue = (status: UsOrderStatus) => chipIndex.get(status)?.hue ?? null
+  // the worklist hueChipColors mirror (the token-name → color pair map — the
+  // hue rides the chip pill grammar, never raw hex)
+  const hueChipColors = (hue: string | null | undefined, tk: typeof token) => {
+    if (hue === 'blue') return { background: tk.colorPrimaryBgHover, color: tk.colorPrimary }
+    if (hue === 'green') return { background: tk.colorSuccessBgHover, color: tk.colorSuccess }
+    if (hue === 'amber') return { background: tk.colorWarningBgHover, color: tk.colorWarning }
+    if (hue === 'red') return { background: tk.colorErrorBgHover, color: tk.colorError }
+    return { background: tk.colorFillSecondary, color: tk.colorTextTertiary }
+  }
+  const reportStatusChip = (row: UsOrderView) => {
+    const hue = statusHue(row.status)
+    const label = chipIndex.get(row.status)?.label ?? row.status
+    const pair = hueChipColors(hue, token)
+    return (
+      <span
+        data-status-hue={hue}
+        style={{
+          display: 'inline-flex', alignItems: 'center', padding: '6px 12px', lineHeight: 1,
+          borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 500,
+          border: `1px solid ${pair.color}`, background: pair.background, color: token.colorText,
+        }}
+      >
+        {label}
+      </span>
+    )
+  }
+
+  const chipActive = (chip: ReportStatusLabel) => chip.tokens.every((item) => activeTokens.includes(item))
+  const currentRow = rows.find((row) => row.orderId === orderIdNum) ?? null
+
+  return (
+    <section style={{ height: '100%', minHeight: 0, display: 'flex', gap: 4 }}>
+      {/* ── left: the full diagnosis queue (station-anatomy cards, report slots) ── */}
+      <aside
+        aria-label="诊断队列"
+        style={{ flex: '0 0 400px', width: 400, display: 'flex', flexDirection: 'column', minHeight: 0 }}
+      >
+        <div
+          role="group"
+          aria-label="日期导航"
+          style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderBottom: `1px solid ${token.colorBorderSecondary}`, background: token.colorFillQuaternary, flexWrap: 'nowrap' }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 20, minWidth: 0 }}>
+            诊断队列
+          </span>
+          <AutoRefreshSwitch checked onChange={() => undefined} />
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', padding: '7px 10px', borderBottom: `1px solid ${token.colorBorderSecondary}`, background: token.colorBgContainer }}>
+          {statusLabels.map((chip) => {
+            const active = chipActive(chip)
+            const pair = hueChipColors(active ? chip.hue : null, token)
+            const border = active ? pair.color : token.colorBorder
+            return (
+              <span
+                key={chip.label}
+                role="button"
+                aria-label={`${chip.label} ${chipCount(chip)}`}
+                data-status-hue={chip.hue}
+                aria-pressed={active}
+                onClick={() => toggleChip(chip)}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px',
+                  borderRadius: 999, cursor: 'pointer', userSelect: 'none', fontSize: token.fontSize,
+                  lineHeight: 1.2, whiteSpace: 'nowrap',
+                  border: `1px solid ${border}`,
+                  background: active ? pair.background : token.colorBgContainer,
+                  color: active ? token.colorText : token.colorTextSecondary,
+                }}
+              >
+                {chip.label}
+                <span style={{ fontFamily: 'monospace', fontSize: 11 }}>{chipCount(chip)}</span>
+              </span>
+            )
+          })}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '7px 10px', borderBottom: `1px solid ${token.colorBorderSecondary}`, background: token.colorBgContainer }}>
+          <QuickSearchInput value={railSearch} onChange={(e) => setRailSearch(e.target.value)} />
+          <Select
+            aria-label="检查室条件"
+            allowClear
+            placeholder="全部检查室"
+            style={{ flex: 'none', minWidth: 128 }}
+            size="middle"
+            value={roomId ?? undefined}
+            onChange={(v) => setRoomId(v ?? null)}
+            options={rooms.map((room) => ({ value: room.id, label: room.name }))}
+          />
+        </div>
+        <CardListContainer emptyText="暂无诊断单" loading={loading} count={rows.length}>
+          {rows.map((row) => (
+            <QueueOrderCard
+              key={row.orderId}
+              row={row}
+              genderItems={genderItems}
+              statusHue={statusHue}
+              statusChip={reportStatusChip}
+              actions={
+                <ConsoleAction
+                  label="呼叫"
+                  icon="call"
+                  onClick={() => undefined}
+                />
+              }
+              bandChip={row.orderId === orderIdNum ? <span style={{ fontSize: 12, color: token.colorPrimary, whiteSpace: 'nowrap' }}>我 · 锁定</span> : undefined}
+              expanded={!!expandedItems[row.orderId]}
+              onToggleItems={() => setExpandedItems((prev) => ({ ...prev, [row.orderId]: !prev[row.orderId] }))}
+                          />
+          ))}
+        </CardListContainer>
+      </aside>
+
+      {/* ── center: the report paper (batch 3 fills the writing surface) ── */}
+      <main
+        aria-label="报告纸面"
+        style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', background: token.colorBgContainer, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, overflow: 'hidden' }}
+      >
+        {instance ? (
+          <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8, overflowY: 'auto', minHeight: 0 }}>
+            <div style={{ fontSize: 13, color: token.colorTextSecondary }}>
+              报告 #{instance.id} · 单 {instance.orderId} · {instance.status}
+            </div>
+            {currentRow && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap', fontSize: 13, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: '10px 14px', background: token.colorFillQuaternary }}>
+                <span style={{ fontSize: 15, fontWeight: 700 }}>{currentRow.patientSnapshot?.name}</span>
+                <span style={{ color: token.colorTextSecondary }}>{currentRow.examItems.map((item) => item.itemName).join('、')}</span>
+              </div>
+            )}
+            <div style={{ color: token.colorTextTertiary, fontSize: 12 }}>书写面（批次 3：三大段/测值/所见/意见）</div>
+          </div>
+        ) : (
+          <div style={{ margin: 'auto', color: token.colorTextTertiary, fontSize: 13 }}>进入报告中…</div>
+        )}
+      </main>
+
+      {/* ── right: 模板库 + 影像 (batches 3-4 fill) ── */}
+      <aside
+        aria-label="模板与影像"
+        style={{ flex: '0 0 316px', width: 316, display: 'flex', flexDirection: 'column', gap: 4, minHeight: 0 }}
+      >
+        <div style={{ flex: 1, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: 10, fontSize: 12, color: token.colorTextTertiary, background: token.colorBgContainer }}>
+          模板库（批次 3）
+        </div>
+        <div style={{ flex: 1, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: 10, fontSize: 12, color: token.colorTextTertiary, background: token.colorBgContainer }}>
+          影像（批次 3：临时池 + 贴图）
+        </div>
+      </aside>
+
+      {/* ── far right: the icon rail (RCP side-list 同构) ── */}
+      <nav
+        aria-label="报告侧栏"
+        style={{ flex: '0 0 44px', width: 44, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '10px 0', background: token.colorBgContainer, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8 }}
+      >
+        {[['历史检查', <HistoryOutlined />], ['同名检查', <TeamOutlined />], ['多人对比', <SwapOutlined />], ['操作记录', <FileTextOutlined />]].map(
+          ([label, icon]) => (
+            <span
+              key={label as string}
+              role="button"
+              aria-label={label as string}
+              title={label as string}
+              style={{
+                width: 32, height: 32, borderRadius: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                color: token.colorTextTertiary, cursor: 'pointer', fontSize: 16,
+              }}
+            >
+              {icon}
+            </span>
+          ),
+        )}
+      </nav>
+    </section>
+  )
+}
