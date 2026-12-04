@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ApiError } from '@/api/client'
 import { ConfigProvider } from 'antd'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import UsReportPage from '@/pages/us/report'
 import * as usReportApi from '@/api/us-report'
 import * as usOrdersApi from '@/api/us-orders'
@@ -70,6 +70,10 @@ function orderView(partial: Partial<UsOrderView> & { orderId: number }): UsOrder
 }
 
 describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(useNavigate).mockReturnValue(navigateFn)
@@ -105,6 +109,14 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
         note: '高血压 2 级 · 2 型糖尿病',
       })],
       total: 1, size: 20, current: 1, pages: 1,
+    } as never)
+    vi.mocked(usReportApi.saveDraft).mockResolvedValue({
+      report: {
+        id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+        signedBy: null, signedAt: null,
+        content: { version: 1, sections: [], findingsText: '', impression: '' },
+      },
+      overRangeFlags: [],
     } as never)
     vi.mocked(usReportApi.enterReport).mockResolvedValue({
       id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
@@ -287,6 +299,83 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(rows[2].contains(watermark)).toBe(true)
     // the paper has NO document-title row (the 超声检查报告单 heading retired)
     expect(screen.queryByText('超声检查报告单')).not.toBeInTheDocument()
+  })
+
+  it('autosaves the full content after the 5s debounce and paints the saved indicator', async () => {
+    vi.useFakeTimers()
+    try {
+      render(
+        <ConfigProvider theme={themeConfig}>
+          <UsReportPage />
+        </ConfigProvider>,
+      )
+      await act(async () => {
+        vi.advanceTimersByTime(0)
+      })
+      const findings = screen.getByLabelText('影像学所见') as HTMLTextAreaElement
+      expect(screen.queryByLabelText('已自动保存')).not.toBeInTheDocument()
+      fireEvent.change(findings, { target: { value: `${findings.value}追加所见` } })
+      await act(async () => {
+        vi.advanceTimersByTime(0)
+      })
+      // the debounce holds the save for 5s
+      vi.advanceTimersByTime(4999)
+      expect(usReportApi.saveDraft).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(usReportApi.saveDraft).toHaveBeenCalledTimes(1)
+      const call = vi.mocked(usReportApi.saveDraft).mock.calls[0]
+      expect(call[0]).toBe(33)
+      expect(call[1].findingsText).toContain('追加所见')
+      // restore real timers so the save promise's microtask settles (the
+      // fake clock holds the microtask queue, not just setTimeout)
+      vi.useRealTimers()
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(screen.getByLabelText('已自动保存')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('writes the draft envelope over-range flags back to the red controls', async () => {
+    vi.mocked(usReportApi.saveDraft).mockResolvedValue({
+      report: {
+        id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+        signedBy: null, signedAt: null,
+        content: { version: 1, sections: [], findingsText: '', impression: '' },
+      },
+      overRangeFlags: [{ sectionIndex: 0, measureIndex: 0, overRange: true }],
+    } as never)
+    vi.useFakeTimers()
+    try {
+      render(
+        <ConfigProvider theme={themeConfig}>
+          <UsReportPage />
+        </ConfigProvider>,
+      )
+      await act(async () => {
+        vi.advanceTimersByTime(0)
+      })
+      const findings = screen.getByLabelText('影像学所见') as HTMLTextAreaElement
+      fireEvent.change(findings, { target: { value: `${findings.value}x` } })
+      await act(async () => {
+        vi.advanceTimersByTime(0)
+      })
+      vi.advanceTimersByTime(5000)
+      expect(usReportApi.saveDraft).toHaveBeenCalled()
+      // restore real timers so the save promise settles and the envelope
+      // flags paint the red control (the fake clock holds microtasks); waitFor
+      // polls until the red wrapper renders regardless of microtask timing
+      vi.useRealTimers()
+      await waitFor(() => {
+        // the wrapper span carries the red class (the InputNumber itself
+        // swallows its own className)
+        expect(document.querySelector('.us-over-range')).not.toBeNull()
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {

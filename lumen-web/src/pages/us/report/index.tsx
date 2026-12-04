@@ -1,6 +1,6 @@
 import { FileTextOutlined, HistoryOutlined, SwapOutlined, TeamOutlined } from '@ant-design/icons'
 import { Button, InputNumber, Select, theme } from 'antd'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import * as usOrdersApi from '@/api/us-orders'
 import type { UsOrderStatus, UsOrderView } from '@/api/us-orders'
@@ -45,6 +45,10 @@ export default function UsReportPage() {
   const [enterError, setEnterError] = useState<ApiError | null>(null)
   const [content, setContent] = useState<ReportInstanceView['content'] | null>(null)
   const [overRangeFlags, setOverRangeFlags] = useState<ReportOverRangeFlag[]>([])
+  const [savedAt, setSavedAt] = useState<Date | null>(null)
+  const dirtyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const contentRef = useRef(content)
+  contentRef.current = content
 
   // ── the queue rail state (the worklist idiom's mirror, report slots) ──────
   const [statusLabels, setStatusLabels] = useState<ReportStatusLabel[]>(
@@ -78,6 +82,31 @@ export default function UsReportPage() {
     return () => {
       alive = false
     }
+  }, [])
+
+  // the 5s autosave (design #2): any content change schedules ONE full-content
+  // PUT; the save is IN_DIAGNOSIS-only (the draft endpoint owns the stage gate)
+  const scheduleAutosave = (next: ReportInstanceView['content']) => {
+    // eslint-disable-next-line no-console
+    console.log('DBG scheduleAutosave', next?.findingsText)
+    if (dirtyTimer.current) clearTimeout(dirtyTimer.current)
+    dirtyTimer.current = setTimeout(() => {
+      if (!next || !Number.isFinite(orderIdNum)) return
+      usReportApi
+        .saveDraft(orderIdNum, next)
+        .then((result) => {
+          setOverRangeFlags(result.overRangeFlags ?? [])
+          setSavedAt(new Date())
+        })
+        .catch(() => {
+          // the next dirty change reschedules — a single missed save never
+          // blocks the writing surface (the draft endpoint's failures surface
+          // through the indicator's absence, not a modal)
+        })
+    }, 5000)
+  }
+  useEffect(() => () => {
+    if (dirtyTimer.current) clearTimeout(dirtyTimer.current)
   }, [])
 
   // the enter lock: once per order id
@@ -184,7 +213,9 @@ export default function UsReportPage() {
               measures: section.measures.map((measure, mi) => (mi !== measureIndex ? measure : { ...measure, value })),
             },
       )
-      return { ...prev, sections }
+      const next = { ...prev, sections }
+      scheduleAutosave(next)
+      return next
     })
   }
   const currentRow = rows.find((row) => row.orderId === orderIdNum) ?? null
@@ -297,6 +328,12 @@ export default function UsReportPage() {
       >
         {instance ? (
           <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8, overflowY: 'auto', minHeight: 0 }}>
+            {savedAt && (
+              <span aria-label="已自动保存" style={{ alignSelf: 'flex-end', fontSize: 12, color: token.colorSuccess, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <span style={{ width: 6, height: 6, borderRadius: 999, background: token.colorSuccess }} />
+                已自动保存 {savedAt.toLocaleTimeString('zh-CN', { hour12: false })}
+              </span>
+            )}
             <div style={{ fontSize: 13, color: token.colorTextSecondary }}>
               报告 #{instance.id} · 单 {instance.orderId} · {instance.status}
             </div>
@@ -393,7 +430,12 @@ export default function UsReportPage() {
                     aria-label="影像学所见"
                     style={{ minHeight: 260, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: '10px 12px', fontSize: 13, lineHeight: 1.9, resize: 'vertical', outline: 'none', background: token.colorBgContainer }}
                     value={content.findingsText}
-                    onChange={(e) => setContent((prev) => (prev ? { ...prev, findingsText: e.target.value } : prev))}
+                    onChange={(e) => setContent((prev) => {
+                      if (!prev) return prev
+                      const next = { ...prev, findingsText: e.target.value }
+                      scheduleAutosave(next)
+                      return next
+                    })}
                   />
                 </label>
                 {/* block 3: 影像学意见 — the global verdict (160px min, shorter than findings) */}
@@ -403,7 +445,12 @@ export default function UsReportPage() {
                     aria-label="影像学意见"
                     style={{ minHeight: 160, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: '10px 12px', fontSize: 13, lineHeight: 1.9, resize: 'vertical', outline: 'none', background: token.colorBgContainer }}
                     value={content.impression}
-                    onChange={(e) => setContent((prev) => (prev ? { ...prev, impression: e.target.value } : prev))}
+                    onChange={(e) => setContent((prev) => {
+                      if (!prev) return prev
+                      const next = { ...prev, impression: e.target.value }
+                      scheduleAutosave(next)
+                      return next
+                    })}
                   />
                 </label>
               </div>
