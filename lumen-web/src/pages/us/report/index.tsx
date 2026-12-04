@@ -446,10 +446,13 @@ export default function UsReportPage() {
     <div
       className="usrp"
       style={{
-        // the EIS report-page recipe: the workbench ABSOLUTES over the shell
-        // (position: absolute; inset: 0; z-index: 2 — the layout header/sider
-        // stay mounted underneath; the workbench covers the whole viewport)
-        position: 'absolute', inset: 0, zIndex: 2,
+        // the EIS report-page recipe, adapted for the nested shell: position
+        // FIXED relative to the viewport (unlike EIS's absolute — which worked
+        // only because their el-main had no positioning context; our
+        // BasicLayout's Content carries padding+overflow that would clip it).
+        // fixed ignores every ancestor position/overflow and covers the whole
+        // viewport edge-to-edge — the shell header/sider stay mounted underneath.
+        position: 'fixed', inset: 0, zIndex: 30,
       }}
     >
       <style>{pageCss(token)}</style>
