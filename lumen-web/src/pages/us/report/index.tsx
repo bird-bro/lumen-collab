@@ -1,4 +1,3 @@
-import { FileTextOutlined, HistoryOutlined, SwapOutlined, TeamOutlined } from '@ant-design/icons'
 import { Button, InputNumber, Select, theme } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -23,6 +22,7 @@ import { resolveDictLabel } from '@/utils/dict-items'
 import { CaptureFloatWindow } from './CaptureFloatWindow'
 import { ImagePanel } from './ImagePanel'
 import { TemplatePanel } from './TemplatePanel'
+import { HistorySideRail } from './HistorySideRail'
 
 /**
  * The US report workbench (us-report-workflow-web spec delta `web-us-station`
@@ -506,27 +506,10 @@ export default function UsReportPage() {
       </aside>
 
       {/* ── far right: the icon rail (RCP side-list 同构) ── */}
-      <nav
-        aria-label="报告侧栏"
-        style={{ flex: '0 0 44px', width: 44, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '10px 0', background: token.colorBgContainer, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8 }}
-      >
-        {[['历史检查', <HistoryOutlined />], ['同名检查', <TeamOutlined />], ['多人对比', <SwapOutlined />], ['操作记录', <FileTextOutlined />]].map(
-          ([label, icon]) => (
-            <span
-              key={label as string}
-              role="button"
-              aria-label={label as string}
-              title={label as string}
-              style={{
-                width: 32, height: 32, borderRadius: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                color: token.colorTextTertiary, cursor: 'pointer', fontSize: 16,
-              }}
-            >
-              {icon}
-            </span>
-          ),
-        )}
-      </nav>
+      <HistorySideRail
+        patientUid={currentRow?.patientUid}
+        patientName={currentRow?.patientSnapshot?.name ?? undefined}
+      />
     </section>
   )
 }

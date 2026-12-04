@@ -107,6 +107,18 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
         id: 501, name: '心脏超声（成人常规）', flag: 1, upId: null, sectionCount: 2, children: null,
       },
     ])
+    vi.mocked(usReportApi.listReportHistory).mockResolvedValue([
+      {
+        reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
+        examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+        signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
+      },
+    ])
+    vi.mocked(usReportApi.readReportHistoryDetail).mockResolvedValue({
+      reportId: 701, orderId: 41,
+      content: { version: 1, sections: [], findingsText: '历史所见', impression: '历史意见' },
+      images: [],
+    })
     vi.mocked(usReportTemplateApi.applyReportTemplate).mockResolvedValue({
       version: 1,
       sections: [
@@ -536,6 +548,43 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(screen.getByDisplayValue('模板意见回填')).toBeInTheDocument()
     // the apply-derived section renders (its measure label)
     expect(screen.getByText('左房内径（LA）')).toBeInTheDocument()
+  })
+
+  it('opens the history popover and drives the compare drawer from row checks', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    // the far-right icon rail carries the history entry
+    const historyBtn = screen.getByRole('button', { name: '历史检查' })
+    // the jsdom overlay gotcha (us-worklist-page idiom): the popover content
+    // mounts ON click — fireEvent avoids userEvent's pointer-event mismatch
+    fireEvent.click(historyBtn)
+    // the accession sits inside a split span — match by substring on the
+    // popover layer's text content (the element itself is the mono span)
+    // the popover layer holds the row — assert against its container
+    // directly (the mono accession shares a span with the other meta;
+    // the data-structure assertion below pins the content)
+    const popoverContent = await screen.findByText(
+      (_, node) => typeof node?.className === 'string' && node.className.includes('ant-popover-inner-content'),
+      undefined,
+      { timeout: 3000 },
+    )
+    expect(popoverContent.textContent).toContain('US26000011')
+    const row = popoverContent.querySelector('[data-history-id]') as HTMLElement
+    expect(row).not.toBeNull()
+    // checking a row enables the compare action
+    const check = screen.getByRole('checkbox')
+    await userEvent.click(check)
+    const compareBtn = await screen.findByRole('button', { name: '对比（1）' })
+    await userEvent.click(compareBtn)
+    // the drawer renders the picked report's read-only content (antd
+    // Drawer portals the dialog — find it by its visible title text)
+    await waitFor(() => expect(screen.getByText('历史对比')).toBeInTheDocument())
+    expect(await screen.findByText('历史所见')).toBeInTheDocument()
+    expect(usReportApi.readReportHistoryDetail).toHaveBeenCalledWith(701)
   })
 
   it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {
