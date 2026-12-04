@@ -1662,7 +1662,7 @@ export default function UsWorklistPage() {
                         <ConsoleAction
                           label="诊断"
                           icon="report"
-                          onClick={() => navigate('/us/diagnosis?orderId=' + row.orderId)}
+                          onClick={() => navigate('/us/report/' + row.orderId)}
                         />
                         <ConsoleAction
                           label="影像"

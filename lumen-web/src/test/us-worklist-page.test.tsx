@@ -367,8 +367,8 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     expect((screen.getByLabelText('项目名称条件') as HTMLInputElement).value).toBe('腹部')
   })
 
-  // Scenario: Diagnosis action navigates to the workbench placeholder
-  it('the row 诊断 icon action navigates to /us/diagnosis?orderId={id} (no list mutation)', async () => {
+  // Scenario: Diagnosis action navigates to the real report workbench
+  it('the row 诊断 icon action navigates to /us/report/{id} (no list mutation)', async () => {
     renderPage()
     await screen.findByText('张三')
     // one icon-only action per row (the ConsoleAction chrome: glyph + Tooltip)
@@ -379,7 +379,7 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     // 2026-12-02 superseding the enter arrow for THIS verb)
     expect(diagButtons[0].querySelector('.anticon-file-text')).toBeTruthy()
     fireEvent.click(diagButtons[0])
-    expect(navigateFn).toHaveBeenCalledWith('/us/diagnosis?orderId=11')
+    expect(navigateFn).toHaveBeenCalledWith('/us/report/11')
     // no refetch, no lock side effect — pure navigation
     expect(vi.mocked(usOrdersApi.pageOrders).mock.calls.length).toBe(1)
   })

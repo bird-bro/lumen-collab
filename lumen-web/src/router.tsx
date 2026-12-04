@@ -109,7 +109,6 @@ export const appRoutes: RouteObject[] = [
       { path: 'us/registration', element: <UsRegistrationPage /> },
       { path: 'us/worklist', element: <UsWorklistPage /> },
       { path: 'us/report/:orderId', element: <UsReportPage /> },
-      { path: 'us/diagnosis', element: <Result status="info" title="诊断工作台建设中" subTitle="报告书写工作台将在后续提案落地（us-worklist-web 占位）" /> },
     ],
   },
 ]
