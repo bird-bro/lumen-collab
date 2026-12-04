@@ -20,10 +20,9 @@ import {
   message,
   theme,
 } from 'antd'
-import { BarcodeOutlined, CalendarOutlined, CheckOutlined, ClockCircleOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, EnvironmentOutlined, HolderOutlined, LeftOutlined, LockOutlined, PlusOutlined, ReloadOutlined, RightOutlined, SaveOutlined, SearchOutlined, SettingOutlined, StarOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
+import { CalendarOutlined, CheckOutlined, DeleteOutlined, DoubleLeftOutlined, DoubleRightOutlined, DownOutlined, EditOutlined, HolderOutlined, LeftOutlined, LockOutlined, PlusOutlined, ReloadOutlined, RightOutlined, SaveOutlined, SearchOutlined, SettingOutlined, StarOutlined, UndoOutlined, UpOutlined } from '@ant-design/icons'
 // @remixicon/react = the missing-glyph backup (antd-icons-primary ruling): the
 // medical-imaging scan glyph the antd set lacks.
-import { RiBodyScanLine } from '@remixicon/react'
 import dayjs, { Dayjs } from 'dayjs'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -54,6 +53,7 @@ import { pageExamItems } from '@/api/exam-item'
 import type { DictItem, ExamItem } from '@/api/types'
 import { ApiError } from '@/api/client'
 import { sourceTagHues } from '@/theme'
+import { QueueOrderCard } from '../shared/QueueOrderCard'
 import { usePerm } from '@/utils/perm'
 import {
   createFilter,
@@ -1466,7 +1466,6 @@ export default function UsRegistrationPage() {
     if (!(filters.createTimeStart && filters.createTimeEnd)) setActiveDate((p) => p.add(days, 'day'))
   }
 
-  const rowItemsText = (row: UsOrderView) => (row.examItems ?? []).map((item) => item.itemName).join('、')
   const rowPregnancy = (row: UsOrderView) =>
     row.pregnancyStatus
       ? `${row.pregnancyStatus}${row.gestationalWeeks ? `${row.gestationalWeeks}周` : ''}`
@@ -2433,197 +2432,18 @@ export default function UsRegistrationPage() {
                   card's inline background (the wide table's pinned-cell override
                   pattern) */}
               <style>{`.us-ocard:hover { background: ${token.colorPrimaryBg} !important; }`}</style>
-              {rows.map((row) => {
-                // the card head's identity pair (user addition 2026-11-26): gender·age
-                // beside the name, the same facts the wide table's patient cell renders
-                // (gender resolves the 1004 dict with the raw-code fallback, age is the
-                // composed 岁月天 string) — hidden when the snapshot carries neither.
-                const snap = row.patientSnapshot
-                const genderAge = [
-                  snap?.gender != null ? resolveDictLabel(genderItems, snap.gender) : '',
-                  snap?.age ?? '',
-                ].filter(Boolean).join(' · ')
-                // the variant-A state stripe (us-rail-card-v2, user pick 2026-11-26):
-                // the dict tag hue rides a 4px left bar so the rail scans as a status
-                // color column; 已取消 gets the diagonal hatch + a dimmed card (it
-                // exits the visual field instead of alarming).
-                const cancelled = row.status === 'CANCELLED'
-                // the pre-registration dashed stripe rides FUTURE-NESS only (user
-                // ruling 2026-12-02: 预登记的检查时间到了当天不应该显示为灰色虚线
-                // 应该正常显示颜色) — the dash marks a booking whose exam day has
-                // NOT arrived (booking date > today); once the day arrives the
-                // card reads its status hue like any live order
-                const prereg = row.registrationType === 'PRE_REGISTERED' && dayjs(row.bookingTime).isAfter(dayjs(), 'day')
-                const stripeHue = ({ blue: token.colorPrimary, green: token.colorSuccess, amber: token.colorWarning, red: token.colorError } as Record<string, string>)[statusHue(row.status) ?? ''] ?? 'transparent'
-                const stripe = cancelled
-                  ? `repeating-linear-gradient(45deg, ${token.colorTextQuaternary} 0 3px, transparent 3px 6px)`
-                  // the pre-registration dashed stripe (user picks 2026-12-01: dashed
-                  // shape first, GRAY ink the same day — "和原型一样用灰色"): the
-                  // prototype's stripe channel keeps its grays neutral (the cancel
-                  // hatch rides --ink-4), so a booked-not-yet-here card renders the
-                  // vertical dash in that SAME ink-4 gray instead of the status hue —
-                  // the status chip alone carries the state; the cancel hatch still
-                  // wins the edge
-                  : prereg
-                    ? `repeating-linear-gradient(180deg, ${token.colorTextQuaternary} 0 6px, transparent 6px 10px)`
-                    : stripeHue
-                // the single 检查时间 anchor (semantic ruling 2026-11-26): ALWAYS the
-                // exam time — 预约单 renders the booked slot datetime; 现场单 renders
-                // the registration moment (当天 + 登记时分, user follow-up same day;
-                // the wide table's 登记时间 column keeps the audit value). Uniform
-                // glyph + tint, no caption.
-                const timeIsBooking = row.bookingTime != null && row.bookingTime !== ''
-                return (
-                <div
+              {rows.map((row) => (
+                <QueueOrderCard
                   key={row.orderId}
-                  className="us-ocard"
-                  data-stripe={cancelled ? 'hatch' : statusHue(row.status) ?? 'none'}
-                  style={{
-                    position: 'relative', overflow: 'hidden',
-                    // flexShrink: 0 (user report 2026-11-30): the card's own
-                    // overflow:hidden zeroes its automatic flex minimum — without
-                    // this the short-height rail COMPRESSES every card instead of
-                    // the list scrolling (the viewport-lock chain's last link)
-                    flexShrink: 0,
-                    // the emergency border (user ruling 2026-11-26): LIVE emergency
-                    // cards read a red frame — the clinical-alarm case where red is
-                    // the right semantics; the left stripe stays the STATE channel
-                    // (the two edges never compete). Cancelled cards keep the
-                    // default line + the dim/hatch exit treatment (no alarm).
-                    border: `1px solid ${!cancelled && row.emgFlag === 1 ? token.colorError : line}`,
-                    borderRadius: 8, background: token.colorBgContainer,
-                    padding: '9px 12px 11px 14px',
-                    opacity: cancelled ? 0.55 : undefined,
-                  }}
-                >
-                  <span aria-hidden data-stripe style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, background: stripe }} />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-                      <span style={{ fontSize: 20, fontWeight: 500, ...ellipsis }} title={row.patientSnapshot?.name ?? '无名氏'}>
-                        {row.patientSnapshot?.name ?? '无名氏'}
-                      </span>
-                      {/* user ruling 2026-12-02 (the RCP look): gender·age reads the
-                          DEFAULT ink at the name's own weight — never gray */}
-                      {genderAge && <span style={{ flex: 'none', marginLeft: 8, fontSize: 16, fontWeight: 500, color: token.colorText, whiteSpace: 'nowrap' }}>{genderAge}</span>}
-                      {/* the visit source LEFT the head (user pick 2026-12-01: it rides
-                          the ids line's left edge — the head stays pure identity: name +
-                          gender·age + pregnancy) */}
-                      {/* the pregnancy suffix joins the head tail of the identity lead
-                          (user pick 2026-12-01): after the visit source, off the items
-                          line — the head stays one nowrap cluster */}
-                      {rowPregnancy(row) && <span style={{ flex: 'none', fontSize: 16, color: token.colorInfo }}> · {rowPregnancy(row)}</span>}
-                    </span>
-                    {/* the head tail: the 修改登记单 action alone (2026-12-02 ruling —
-                        the emergency mark LEFT the head for the ids row's right
-                        edge; the head stays pure identity + action) */}
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto', flex: 'none' }}>
-                      {railRowActions(row, openEdit)}
-                    </span>
-                  </div>
-                  {/* the head/body hairline (user ruling 2026-11-26): the identity head
-                      separates from the clinical body */}
-                  <div style={{ height: 1, background: line, marginTop: 7 }} />
-                  {/* the items line (user ruling 2026-11-26): ONE line by default, the
-                      chevron expands to the full list on CLICK — no hover tooltips
-                      (they jitter the layout). Multi-item cards only; single-item
-                      rows carry no chevron noise. */}
-                  <div style={{ marginTop: 7, display: 'flex', alignItems: 'flex-start', gap: 2 }}>
-                    <div
-                      style={{
-                        flex: 1, minWidth: 0, fontSize: 14, color: token.colorTextSecondary, lineHeight: 1.5,
-                        ...(expandedItems[row.orderId] ? {} : {
-                          display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 1,
-                          overflow: 'hidden',
-                        }),
-                      }}
-                    >
-                      {rowItemsText(row) || ''}
-                    </div>
-                    {row.examItems.length > 1 && (
-                      <Tooltip title={expandedItems[row.orderId] ? '收起项目' : '展开项目'}>
-                        <Button
-                          type="text"
-                          size="small"
-                          aria-label={expandedItems[row.orderId] ? '收起项目' : '展开项目'}
-                          aria-expanded={!!expandedItems[row.orderId]}
-                          icon={expandedItems[row.orderId]
-                            ? <UpOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />
-                            : <DownOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />}
-                          onClick={() => setExpandedItems((prev) => ({ ...prev, [row.orderId]: !prev[row.orderId] }))}
-                          style={{ flex: 'none', width: 22, height: 22, minWidth: 22, padding: 0 }}
-                        />
-                      </Tooltip>
-                    )}
-                  </div>
-                  {/* the retrieval ids (user ruling 2026-11-26; the card-number slot
-                      rides 影像号 instead — user pick 2026-12-01): icon-prefixed
-                      影像号 (the snapshot patId — the US query DTO's 患者影像号 jsonb
-                      key) + 检查流水号 — the glyphs teach the two numbers apart at
-                      scan distance; the dot separator is gone (the icons delimit) */}
-                  <div style={{ fontSize: 16, color: token.colorTextTertiary, marginTop: 6, display: 'flex', alignItems: 'center', gap: 10, fontFamily: 'monospace' }}>
-                    {/* the visit source leads the ids row (user pick 2026-12-01: LEFT of
-                        the 影像号 — the outlined tag anchors the metadata line; the head
-                        stays pure identity), at the row's own 16px scale */}
-                    {sourceTag(snap?.patientSource, 16)}
-                    {/* no hover hints on the card (user pick 2026-12-01): the
-                        glyphs alone teach 影像号/检查流水号 apart */}
-                    {snap?.patId ? (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        <RiBodyScanLine size={14} />
-                        {snap.patId}
-                      </span>
-                    ) : null}
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                      <BarcodeOutlined style={{ fontSize: 14 }} />
-                      {row.accessionNo}
-                    </span>
-                    {/* the 急 mark anchors the ids row's RIGHT edge (user ruling
-                        2026-12-02 — the v2 placement returns; the head tail keeps
-                        the 修改登记单 action alone): marginLeft auto pins it right,
-                        the alarm styling stays the identity scale (16px / weight
-                        500 red; the live-emergency card border remains the louder
-                        alarm channel) */}
-                    {row.emgFlag === 1 && (
-                      <span style={{ marginLeft: 'auto', flex: 'none', fontSize: 16, fontWeight: 500, color: token.colorError, whiteSpace: 'nowrap' }}>急</span>
-                    )}
-                  </div>
-                  {/* the TIME BAND — the card's BOTTOM row (user ruling 2026-12-02):
-                      the exam-time anchor + room chain slide BELOW the retrieval ids;
-                      the status chip keeps the band's right edge (the bottom-right
-                      corner answers 到哪步). 预约单 renders the booked slot datetime,
-                      现场单 the registration moment; no field-label hover hints —
-                      the glyph's aria-label announces the verb. */}
-                  <div style={{ fontSize: 16, color: token.colorText, marginTop: 7, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span
-                      role="img"
-                      aria-label="检查时间"
-                      style={{ display: 'inline-flex', alignItems: 'center', flex: 'none', color: token.colorTextTertiary }}
-                    >
-                      <ClockCircleOutlined style={{ fontSize: 16 }} />
-                    </span>
-                    <span style={{ fontFamily: 'monospace', flex: 'none' }}>
-                      {formatStamp(timeIsBooking ? row.bookingTime : row.createTime, 'YYYY-MM-DD HH:mm')}
-                    </span>
-                    {/* the room rides THIS band (us-order-exam-room-web task 4.2):
-                        WHEN + WHERE read as one line; a legacy/dangling room renders
-                        nothing. The pin glyph replaces the old dot separator (the
-                        icons delimit — same idiom as the ids row) */}
-                    {row.roomName && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-                        <EnvironmentOutlined style={{ fontSize: 14, color: token.colorTextTertiary, flex: 'none' }} />
-                        <span style={{ ...ellipsis }} title={row.roomName}>{row.roomName}</span>
-                      </span>
-                    )}
-                    <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, flex: 'none' }}>
-                      {/* the emergency chip LEFT the band (user pick 2026-12-01: it rides
-                          the head lead after the gender·age) — the right edge is the
-                          status chip alone */}
-                      {statusChip(row)}
-                    </span>
-                  </div>
-                </div>
-                )
-              })}
+                  row={row}
+                  genderItems={genderItems}
+                  statusHue={statusHue}
+                  statusChip={statusChip}
+                  actions={railRowActions(row, openEdit)}
+                  expanded={!!expandedItems[row.orderId]}
+                  onToggleItems={() => setExpandedItems((prev) => ({ ...prev, [row.orderId]: !prev[row.orderId] }))}
+                />
+              ))}
               {rows.length === 0 && !loading && (
                 <div style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无登记单</div>
               )}
