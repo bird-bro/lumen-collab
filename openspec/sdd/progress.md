@@ -1484,3 +1484,13 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 - Status: Complete — commits 4f9bcb5 (us.station 对齐, 含并行会话 system 对称化混合归属) + 170d0b3 (core.exam 折叠) + 31ab913 (naming.md 同步)
 - 终态：system = system.{manage,search,setting}；us = us.{station,report}（根 = app + security 壳）；core = core.{exam,number,patient,report} 四域（内核 ExamOrder 聚合/状态机/容量/HIS/钩子/快照折叠入 exam，测试树镜像：基座/shell 留测试根）；patient = 单域平铺（合规）；feign = feign.{number,patient,system}（合规）；bom 纯 pom
 - 反应堆 715 绿 × 2 轮（us 对齐后 / core 对齐后）
+
+## Change: us-report-workflow-web
+## Execution Mode: Batch Inline
+## Started: 2026-12-04
+## Base: dev-US @ 5373fe9 (branch: dev-US)
+
+### Batch 1: 共享 rail 提取 (tasks 1.1-1.3)
+- Status: 1.1 ✓ (byte baseline: 四变体卡 outerHTML 字节快照 + 壳锚集；字典桩 code 对齐 fixture、快照等字典稳态两教训) / 1.2 ✓ (QueueOrderCard 卡解剖逐字 + QueueRail 三原语 QuickSearchInput/AutoRefreshSwitch/CardListContainer；双态头留登记页；字节快照零改动 + 121/121) / 1.3 RED 落位（us-report-page.test.tsx：import 失败即红，2.1-2.3 绿之）
+- Commits: 基线 (331 行) → 7c129aa (QueueOrderCard) → 05ffcf3 (QueueRail 原语) → 5373fe9 (红测)
+- 教训：resolveDictLabel raw-code 兜底会把数字码钉进快照（桩 code 必须对齐 fixture）；快照须等字典解析稳态（首绘/解析后两态抖动）
