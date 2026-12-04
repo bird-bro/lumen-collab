@@ -161,8 +161,8 @@ async function pickTemplateType(user: ReturnType<typeof userEvent.setup>, label:
  * matching option row (`.at(-1)` because antd keeps the previous dropdown in
  * the DOM while it animates closed; option titles 区间/文本 are unique - the
  * drawer's 类型 select offers 简单模板/分节模板). */
-async function pickNormalKind(user: ReturnType<typeof userEvent.setup>, scope: HTMLElement, label: string) {
-  await user.click(within(scope).getByRole('combobox', { name: '正常范围类型' }))
+async function pickNormalKind(user: ReturnType<typeof userEvent.setup>, scope: HTMLElement, label: string, index = 0) {
+  await user.click(within(scope).getAllByRole('combobox', { name: '正常范围类型' })[index])
   const option = await waitFor(() => {
     const els = Array.from(document.querySelectorAll(`.ant-select-item-option[title="${label}"]`))
     if (els.length === 0) throw new Error(`normal kind option ${label} not found`)
@@ -621,6 +621,7 @@ describe('report template page - structured form (dual mode)', () => {
     await user.click(within(card).getByRole('button', { name: '添加测量项' }))
     await user.type(within(card).getByLabelText('项目'), '左房内径')
     await user.type(within(card).getByLabelText('单位'), 'mm')
+    await pickNormalKind(user, card, '区间')
     await user.type(within(card).getByLabelText('正常范围最小值'), '19')
     await user.type(within(card).getByLabelText('正常范围最大值'), '40')
     await user.type(within(drawer).getByLabelText('影像意见'), '先随访后复查。')
@@ -877,11 +878,13 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
     await user.click(within(card).getByRole('button', { name: '添加测量项' }))
     // Row 0: two-sided decimal range.
     await user.type(within(card).getByLabelText('项目'), '左房内径')
+    await pickNormalKind(user, card, '区间')
     await user.type(within(card).getByLabelText('正常范围最小值'), '19.5')
     await user.type(within(card).getByLabelText('正常范围最大值'), '40')
     // Row 1: min-only open interval (max left blank).
     await user.click(within(card).getByRole('button', { name: '添加测量项' }))
     await user.type(within(card).getAllByLabelText('项目')[1], '左室内径')
+    await pickNormalKind(user, card, '区间', 1)
     await user.type(within(card).getAllByLabelText('正常范围最小值')[1], '3')
     await user.click(within(drawer).getByRole('button', { name: /保 存|保存/ }))
 
@@ -964,6 +967,43 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
     })
   })
 
+  it('无参考范围 serializes null directly and the measure header renders with rows', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+
+    await user.click(screen.getByRole('button', { name: /添加模板/ }))
+    const drawer = screen.getByRole('dialog')
+    await pickTemplateType(user, '分节模板')
+    const card = within(drawer).getByRole('group', { name: '节卡片 1' })
+    // No rows yet - the column header stays hidden.
+    expect(within(card).queryByText('参考范围')).toBeNull()
+    await user.click(within(card).getByRole('button', { name: '添加测量项' }))
+    // Rows present - the header labels appear above the grid.
+    expect(within(card).getByText('项目')).toBeTruthy()
+    expect(within(card).getByText('单位')).toBeTruthy()
+    expect(within(card).getByText('类型')).toBeTruthy()
+    expect(within(card).getByText('参考范围')).toBeTruthy()
+    // A fresh measure row defaults to the explicit 无参考范围 state.
+    expect(
+      within(card)
+        .getByRole('combobox', { name: '正常范围类型' })
+        .closest('.ant-select')?.textContent,
+    ).toContain('无参考范围')
+    await user.type(within(drawer).getByLabelText('名称'), '心包超声')
+    await user.type(within(drawer).getByLabelText('影像学表现'), '心包腔内未见明显液性暗区。')
+    await user.type(within(card).getByLabelText('节名'), '心包')
+    await user.type(within(card).getByLabelText('项目'), '心包积液')
+    await user.click(within(drawer).getByRole('button', { name: /保 存|保存/ }))
+
+    await waitFor(() => {
+      const arg = vi.mocked(tempApi.createRepTemp).mock.calls.at(-1)?.[0]
+      const measure = arg?.content?.sections[0]?.measures[0]
+      expect(measure?.label).toBe('心包积液')
+      expect(measure?.normal).toBeNull()
+    })
+  })
+
   it('inverted range is blocked client-side with a naming message and no request', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -978,6 +1018,7 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
     await user.type(within(card).getByLabelText('节名'), '心腔')
     await user.click(within(card).getByRole('button', { name: '添加测量项' }))
     await user.type(within(card).getByLabelText('项目'), '主动脉')
+    await pickNormalKind(user, card, '区间')
     await user.type(within(card).getByLabelText('正常范围最小值'), '40')
     await user.type(within(card).getByLabelText('正常范围最大值'), '19')
     await user.click(within(drawer).getByRole('button', { name: /保 存|保存/ }))
@@ -1001,8 +1042,16 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
     // Row 1 (text): the 文本-mode input EXISTS (only a text-kind row renders it)
     // with the stored phrase - the mode itself is the kind proof.
     expect((within(card).getByLabelText('正常范围') as HTMLInputElement).value).toBe('清晰')
-    // Row 2 (null): 区间 default with empty ends (no third state).
-    expect((within(card).getAllByLabelText('正常范围最小值')[1] as HTMLInputElement).value).toBe('')
+    // Row 2 (null): the explicit 无参考范围 state (user ruling 2026-12-04) —
+    // the kind select shows it and NO value inputs render for the row.
+    // AntD5 mirrors the aria-label on BOTH the select root and its search input -
+// query by combobox role (one per row) and read the selected label off the root.
+    expect(
+      within(card)
+        .getAllByRole('combobox', { name: '正常范围类型' })[2]
+        ?.closest('.ant-select')?.textContent,
+    ).toContain('无参考范围')
+    expect(within(card).queryAllByLabelText('正常范围最小值')).toHaveLength(1)
     expect(within(card).getAllByLabelText('正常范围')).toHaveLength(1)
   })
 })
@@ -1119,6 +1168,7 @@ describe('report template page - placeholder preview (rep-temp-placeholder-previ
     await user.click(within(card).getByRole('button', { name: '添加测量项' }))
     await user.type(within(card).getByLabelText('项目'), '左房内径')
     await user.type(within(card).getByLabelText('单位'), 'mm')
+    await pickNormalKind(user, card, '区间')
     await user.type(within(card).getByLabelText('正常范围最小值'), '19')
     await user.type(within(card).getByLabelText('正常范围最大值'), '40')
     // v3: the placeholder token types into the SHARED 表现 field (the
@@ -1148,6 +1198,7 @@ describe('report template page - placeholder preview (rep-temp-placeholder-previ
     await user.click(within(card).getByRole('button', { name: '添加测量项' }))
     await user.type(within(card).getAllByLabelText('项目')[1], '射血分数')
     await user.type(within(card).getAllByLabelText('单位')[1], '%')
+    await pickNormalKind(user, card, '区间', 1)
     await user.type(within(card).getAllByLabelText('正常范围最小值')[1], '50')
     await user.type(within(card).getAllByLabelText('正常范围最大值')[1], '75')
     await user.click(within(drawer).getByRole('button', { name: /预 览|预览/ }))

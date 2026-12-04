@@ -333,13 +333,34 @@ function TemplateSectionCard({ index, section, onPatch, onRemove }: SectionCardP
         {!collapsed && (
           <>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, margin: '12px 0' }}>
+              {section.measures.length > 0 && (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(90px,1fr) 66px 108px 178px 24px',
+                    gap: 6,
+                    color: token.colorTextSecondary,
+                    fontSize: token.fontSizeSM,
+                    lineHeight: '22px',
+                  }}
+                >
+                  <span>项目</span>
+                  <span>单位</span>
+                  <span>类型</span>
+                  <span>参考范围</span>
+                  <span />
+                </div>
+              )}
               {section.measures.map((measure, mi) => (
-                <div key={mi} style={{ display: 'flex', gap: 6, alignItems: 'center', minWidth: 0 }}>
+                <div
+                  key={mi}
+                  style={{ display: 'grid', gridTemplateColumns: 'minmax(90px,1fr) 66px 108px 178px 24px', gap: 6, alignItems: 'center', minWidth: 0 }}
+                >
                   <Input
                     aria-label="项目"
                     placeholder="项目"
                     maxLength={64}
-                    style={{ flex: 1, minWidth: 90 }}
+                    style={{ minWidth: 0 }}
                     value={measure.label}
                     onChange={(e) => patchMeasure(mi, { label: e.target.value })}
                   />
@@ -347,7 +368,6 @@ function TemplateSectionCard({ index, section, onPatch, onRemove }: SectionCardP
                     aria-label="单位"
                     placeholder="单位"
                     maxLength={32}
-                    style={{ width: 66 }}
                     value={measure.unit ?? ''}
                     onChange={(e) => patchMeasure(mi, { unit: e.target.value })}
                   />
@@ -355,23 +375,28 @@ function TemplateSectionCard({ index, section, onPatch, onRemove }: SectionCardP
                       kind control is a Select per user ruling 2026-11-20 -
                       rep-temp-normal-kind-select-web, the Segmented read as a
                       data field and the dropdown felt handier): a per-row Select
-                      区间/文本 - a null normal renders 区间 with empty ends (no
-                      third state, D5); 区间 = min/max InputNumbers (a blank end
-                      is a single-sided open interval), 文本 = a ≤64 qualitative
-                      input. Empty shapes degrade to null at save. */}
+                      无参考范围/区间/文本 (user ruling 2026-12-04 - the explicit
+                      无 state replaces the D5 no-third-state reading; a null
+                      normal backfills 无 and renders NO value inputs). 区间 =
+                      min/max InputNumbers (a blank end is a single-sided open
+                      interval), 文本 = a ≤64 qualitative input. Empty shapes
+                      degrade to null at save. */}
                   <Select
                     aria-label="正常范围类型"
-                    style={{ width: 96 }}
-                    value={measure.normal?.kind ?? 'range'}
+                    style={{ width: '100%' }}
+                    value={measure.normal?.kind ?? 'none'}
                     onChange={(value) =>
                       patchMeasure(mi, {
                         normal:
                           value === 'text'
                             ? { kind: 'text', text: '' }
-                            : { kind: 'range', min: null, max: null },
+                            : value === 'range'
+                              ? { kind: 'range', min: null, max: null }
+                              : null,
                       })
                     }
                     options={[
+                      { label: '无参考范围', value: 'none' },
                       { label: '区间', value: 'range' },
                       { label: '文本', value: 'text' },
                     ]}
@@ -381,12 +406,12 @@ function TemplateSectionCard({ index, section, onPatch, onRemove }: SectionCardP
                       aria-label="正常范围"
                       placeholder="正常范围"
                       maxLength={64}
-                      style={{ width: 120 }}
+                      style={{ width: '100%' }}
                       value={measure.normal.text}
                       onChange={(e) => patchMeasure(mi, { normal: { kind: 'text', text: e.target.value } })}
                     />
-                  ) : (
-                    <>
+                  ) : measure.normal?.kind === 'range' ? (
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                       <InputNumber
                         aria-label="正常范围最小值"
                         placeholder="最小"
@@ -418,8 +443,8 @@ function TemplateSectionCard({ index, section, onPatch, onRemove }: SectionCardP
                           })
                         }
                       />
-                    </>
-                  )}
+                    </div>
+                  ) : null}
                   <Button
                     type="text"
                     size="small"
