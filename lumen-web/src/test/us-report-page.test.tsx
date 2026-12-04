@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import UsReportPage from '@/pages/us/report'
 import * as usReportApi from '@/api/us-report'
 import * as usOrdersApi from '@/api/us-orders'
+import * as usCaptureApi from '@/api/us-capture'
 import type { UsOrderView } from '@/api/us-orders'
 import * as dictsApi from '@/api/dicts'
 import { invalidateDictItemsCache } from '@/utils/dict-items'
@@ -25,6 +26,7 @@ import { themeConfig } from '@/theme'
  */
 vi.mock('@/api/us-report')
 vi.mock('@/api/us-orders')
+vi.mock('@/api/us-capture')
 vi.mock('@/api/dicts')
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
@@ -376,6 +378,53 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('opens the capture floating window and grabs a frame on F7', async () => {
+    // the fake stream carries a video element with real dimensions (jsdom
+    // has no camera; the canvas guard would otherwise skip the upload)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) => {
+      cb(new Blob(['x'], { type: 'image/png' }))
+    })
+    vi.spyOn(HTMLVideoElement.prototype, 'play').mockResolvedValue(undefined)
+    // the canvas guard reads videoWidth/videoHeight — the jsdom video
+    // element reports 0, so define the pair on the prototype BEFORE the
+    // window's stream assignment (the srcObject setter just accepts it)
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => 640 })
+    Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', { configurable: true, get: () => 480 })
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const openBtn = await screen.findByRole('button', { name: '采集影像' })
+    await userEvent.click(openBtn)
+    expect(await screen.findByRole('dialog', { name: '影像采集浮窗' })).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'F7' })
+    // the debounced grab lands the upload (the apiUpload seam posts the file)
+    await waitFor(() => expect(usCaptureApi.uploadCapture).toHaveBeenCalled(), { timeout: 2000 })
+  })
+
+  it('minimizes the capture window into the hanging chip and restores it', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(await screen.findByRole('button', { name: '采集影像' }))
+    const win = await screen.findByRole('dialog', { name: '影像采集浮窗' })
+    const minimize = screen.getByRole('button', { name: '最小化' })
+    await userEvent.click(minimize)
+    // the window hides; the hanging chip (the 预采 carrier) stays
+    expect(win).not.toBeInTheDocument()
+    const hanging = await screen.findByRole('button', { name: '影像采集 · 已最小化' })
+    await userEvent.click(hanging)
+    expect(await screen.findByRole('dialog', { name: '影像采集浮窗' })).toBeInTheDocument()
   })
 
   it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {

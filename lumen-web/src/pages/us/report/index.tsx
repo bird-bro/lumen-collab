@@ -20,6 +20,7 @@ import {
 } from '@/utils/dict-items'
 import { useDictItems } from '@/hooks/use-dict-items'
 import { resolveDictLabel } from '@/utils/dict-items'
+import { CaptureFloatWindow } from './CaptureFloatWindow'
 
 /**
  * The US report workbench (us-report-workflow-web spec delta `web-us-station`
@@ -33,6 +34,11 @@ import { resolveDictLabel } from '@/utils/dict-items'
  * 呼叫 action, 我·锁定 badge, the room dropdown) + the enter lock. The writing
  * surface / panels / popovers land in batches 3-4.
  */
+const captureTestStream: (() => Promise<MediaStream>) | undefined =
+  typeof window !== 'undefined' && '__usCaptureStream' in window
+    ? (window as unknown as { __usCaptureStream: () => Promise<MediaStream> }).__usCaptureStream
+    : undefined
+
 export default function UsReportPage() {
   const { orderId } = useParams()
   const navigate = useNavigate()
@@ -46,6 +52,9 @@ export default function UsReportPage() {
   const [content, setContent] = useState<ReportInstanceView['content'] | null>(null)
   const [overRangeFlags, setOverRangeFlags] = useState<ReportOverRangeFlag[]>([])
   const [savedAt, setSavedAt] = useState<Date | null>(null)
+  const [captureOpen, setCaptureOpen] = useState(false)
+  // the test seam: a fake stream for jsdom (no camera); production
+  // leaves it undefined so the component uses navigator.mediaDevices
   const dirtyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const contentRef = useRef(content)
   contentRef.current = content
@@ -469,9 +478,27 @@ export default function UsReportPage() {
         <div style={{ flex: 1, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: 10, fontSize: 12, color: token.colorTextTertiary, background: token.colorBgContainer }}>
           模板库（批次 3）
         </div>
-        <div style={{ flex: 1, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: 10, fontSize: 12, color: token.colorTextTertiary, background: token.colorBgContainer }}>
-          影像（批次 3：临时池 + 贴图）
+        <div style={{ flex: 1, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: 10, background: token.colorBgContainer, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <Button type="primary" aria-label="采集影像" onClick={() => setCaptureOpen(true)}>采集影像</Button>
+          <div style={{ fontSize: 12, color: token.colorTextTertiary }}>临时池与贴图（任务 4.2）</div>
         </div>
+        {captureOpen && (
+          <CaptureFloatWindow
+            orderId={orderIdNum}
+            onClose={() => setCaptureOpen(false)}
+            getMediaStream={captureTestStream}
+          />
+        )}
+        {!captureOpen && (
+          <button
+            type="button"
+            aria-label="影像采集 · 已最小化"
+            style={{ position: 'fixed', right: 60, bottom: 24, zIndex: 1100, borderRadius: 8, border: `1px solid ${token.colorPrimaryBorder}`, background: token.colorBgContainer, padding: '8px 12px', color: token.colorPrimary, cursor: 'pointer' }}
+            onClick={() => setCaptureOpen(true)}
+          >
+            影像采集 · 已最小化
+          </button>
+        )}
       </aside>
 
       {/* ── far right: the icon rail (RCP side-list 同构) ── */}
