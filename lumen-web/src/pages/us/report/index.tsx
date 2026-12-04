@@ -22,6 +22,7 @@ import { useDictItems } from '@/hooks/use-dict-items'
 import { resolveDictLabel } from '@/utils/dict-items'
 import { CaptureFloatWindow } from './CaptureFloatWindow'
 import { ImagePanel } from './ImagePanel'
+import { TemplatePanel } from './TemplatePanel'
 
 /**
  * The US report workbench (us-report-workflow-web spec delta `web-us-station`
@@ -476,8 +477,8 @@ export default function UsReportPage() {
         aria-label="模板与影像"
         style={{ flex: '0 0 316px', width: 316, display: 'flex', flexDirection: 'column', gap: 4, minHeight: 0 }}
       >
-        <div style={{ flex: 1, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: 10, fontSize: 12, color: token.colorTextTertiary, background: token.colorBgContainer }}>
-          模板库（批次 3）
+        <div style={{ flex: 1, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: 10, background: token.colorBgContainer, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <TemplatePanel onApply={(next) => setContent(next)} />
         </div>
         <div style={{ flex: 1, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: 10, background: token.colorBgContainer, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           <Button type="primary" aria-label="采集影像" onClick={() => setCaptureOpen(true)} style={{ marginBottom: 10 }}>采集影像</Button>

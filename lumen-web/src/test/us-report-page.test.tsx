@@ -7,6 +7,7 @@ import UsReportPage from '@/pages/us/report'
 import * as usReportApi from '@/api/us-report'
 import * as usOrdersApi from '@/api/us-orders'
 import * as usCaptureApi from '@/api/us-capture'
+import * as usReportTemplateApi from '@/api/us-report-template'
 import type { UsOrderView } from '@/api/us-orders'
 import * as dictsApi from '@/api/dicts'
 import { invalidateDictItemsCache } from '@/utils/dict-items'
@@ -27,6 +28,7 @@ import { themeConfig } from '@/theme'
 vi.mock('@/api/us-report')
 vi.mock('@/api/us-orders')
 vi.mock('@/api/us-capture')
+vi.mock('@/api/us-report-template')
 vi.mock('@/api/dicts')
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
@@ -100,6 +102,19 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       { id: 201, url: '/profile/c201.png', mime: 'image/png', fileName: 'c201.png' },
       { id: 202, url: '/profile/c202.png', mime: 'image/png', fileName: 'c202.png' },
     ])
+    vi.mocked(usReportTemplateApi.listReportTemplates).mockResolvedValue([
+      {
+        id: 501, name: '心脏超声（成人常规）', flag: 1, upId: null, sectionCount: 2, children: null,
+      },
+    ])
+    vi.mocked(usReportTemplateApi.applyReportTemplate).mockResolvedValue({
+      version: 1,
+      sections: [
+        { name: '心腔', measures: [{ code: 'LA', label: '左房内径（LA）', unit: 'mm', normal: { kind: 'range', min: 19, max: 40, text: null }, value: null }] },
+      ],
+      findingsText: '模板所见回填',
+      impression: '模板意见回填',
+    })
     vi.mocked(usCaptureApi.uploadCapture).mockResolvedValue({ id: 203, url: '/profile/c203.png', mime: 'image/png', fileName: 'c203.png' })
     vi.mocked(usReportApi.readReport).mockResolvedValue({
       id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
@@ -495,6 +510,32 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const call = vi.mocked(usReportApi.reorderImages).mock.calls[0]
     expect(call[0]).toBe(33)
     expect(call[1]).toBeInstanceOf(Array)
+  })
+
+  it('lists the template tree and applies a template after confirm', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    // the template leaf renders in the 模板库 panel
+    const leaf = await screen.findByText('心脏超声（成人常规）')
+    expect(leaf).toBeInTheDocument()
+    // the first apply click asks for confirmation (the overwrite guard)
+    const applyBtn = screen.getByRole('button', { name: '套用' })
+    await userEvent.click(applyBtn)
+    const confirm = await screen.findByRole('dialog', { name: /套用模板/ })
+    expect(confirm).toBeInTheDocument()
+    // no apply call before confirmation
+    expect(usReportTemplateApi.applyReportTemplate).not.toHaveBeenCalled()
+    await userEvent.click(await screen.findByText('确认套用'))
+    await waitFor(() => expect(usReportTemplateApi.applyReportTemplate).toHaveBeenCalledWith(501))
+    // the skeleton rebuilds the sections and backfills the fixed prose
+    expect(await screen.findByDisplayValue('模板所见回填')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('模板意见回填')).toBeInTheDocument()
+    // the apply-derived section renders (its measure label)
+    expect(screen.getByText('左房内径（LA）')).toBeInTheDocument()
   })
 
   it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {
