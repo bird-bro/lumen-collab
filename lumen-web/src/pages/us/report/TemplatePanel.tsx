@@ -1,5 +1,5 @@
-import { CheckOutlined, FolderOutlined, FileTextOutlined, SearchOutlined } from '@ant-design/icons'
-import { Button, Empty, Input, Modal, Tree, theme } from 'antd'
+import { FolderOutlined, FileTextOutlined, SearchOutlined } from '@ant-design/icons'
+import { Empty, Input, Modal, Tree, theme } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import { useEffect, useMemo, useState } from 'react'
 import * as templateApi from '@/api/us-report-template'
@@ -11,6 +11,11 @@ import type { ReportContent } from '@/api/us-report'
  * the client-driven apply per ruling #9: the server only exposes the
  * content skeleton, the writing surface owns the confirm-before-overwrite
  * dialog and the local content replacement).
+ *
+ * The apply verb rides a plain text op (the prototype's `.op` span), NOT
+ * a Button inside a Tree node — rc-tree's row container swallows nested
+ * button clicks. The confirm is the imperative Modal.confirm (the
+ * patients-page precedent), avoiding a nested controlled Modal.
  */
 export interface TemplatePanelProps {
   onApply: (content: ReportContent) => void
@@ -20,7 +25,6 @@ export function TemplatePanel({ onApply }: TemplatePanelProps) {
   const { token } = theme.useToken()
   const [tree, setTree] = useState<ReportTemplateNode[]>([])
   const [keyword, setKeyword] = useState('')
-  const [pending, setPending] = useState<ReportTemplateNode | null>(null)
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
@@ -60,41 +64,53 @@ export function TemplatePanel({ onApply }: TemplatePanelProps) {
     return walk(tree)
   }, [tree, keyword])
 
+  const askApply = (node: ReportTemplateNode) => {
+    Modal.confirm({
+      title: '套用模板',
+      content: `套用「${node.name}」将按模板骨架重建节区并回填固定所见/意见，当前未保存的书写内容会被覆盖。确认继续？`,
+      okText: '确认套用',
+      cancelText: '取消',
+      onOk: () =>
+        templateApi
+          .applyReportTemplate(node.id)
+          .then((content) => onApply(content))
+          .catch(() => undefined),
+    })
+  }
+
   const toTreeData = (nodes: ReportTemplateNode[]): DataNode[] =>
     nodes.map((node) => ({
       key: node.id,
       title: (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+        <span
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}
+          onDoubleClick={() => node.flag === 1 && askApply(node)}
+        >
           <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{node.name}</span>
           {node.flag === 1 && (
-            <Button
-              size="small"
-              type="text"
-              aria-label="套用"
+            <span
+              role="button"
+              aria-label={`套用 ${node.name}`}
               onClick={(event) => {
                 event.stopPropagation()
-                setPending(node)
+                askApply(node)
+              }}
+              style={{
+                flex: 'none', fontSize: 12, color: token.colorPrimary, cursor: 'pointer',
+                padding: '0 6px', borderRadius: 4,
               }}
             >
               套用
-            </Button>
+            </span>
+          )}
+          {node.sectionCount != null && (
+            <span style={{ flex: 'none', fontSize: 11, color: token.colorTextTertiary }}>{node.sectionCount}节</span>
           )}
         </span>
       ),
       icon: node.flag === 0 ? <FolderOutlined /> : <FileTextOutlined />,
       children: node.children ? toTreeData(node.children) : undefined,
     }))
-
-  const confirmApply = () => {
-    if (!pending) return
-    templateApi
-      .applyReportTemplate(pending.id)
-      .then((content) => {
-        onApply(content)
-        setPending(null)
-      })
-      .catch(() => setPending(null))
-  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%', minHeight: 0 }}>
@@ -111,30 +127,12 @@ export function TemplatePanel({ onApply }: TemplatePanelProps) {
         {filteredTree.length === 0 && !loading ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无模板" style={{ margin: '12px 0' }} />
         ) : (
-          <Tree
-            showIcon
-            blockNode
-            selectable={false}
-            treeData={toTreeData(filteredTree)}
-            defaultExpandAll
-          />
+          <Tree showIcon blockNode selectable={false} treeData={toTreeData(filteredTree)} defaultExpandAll />
         )}
       </div>
-      <Modal
-        open={pending != null}
-        title="套用模板"
-        onCancel={() => setPending(null)}
-        footer={[
-          <Button key="cancel" onClick={() => setPending(null)}>取消</Button>,
-          <Button key="ok" type="primary" icon={<CheckOutlined />} onClick={confirmApply}>
-            确认套用
-          </Button>,
-        ]}
-      >
-        <p style={{ fontSize: 13, color: token.colorTextSecondary, marginBottom: 0 }}>
-          套用「{pending?.name}」将按模板骨架重建节区并回填固定所见/意见，当前未保存的书写内容会被覆盖。确认继续？
-        </p>
-      </Modal>
+      <div style={{ fontSize: 11, color: token.colorTextTertiary, lineHeight: 1.5 }}>
+        套用 = 按模板重建节区（覆盖前确认）
+      </div>
     </div>
   )
 }

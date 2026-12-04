@@ -534,14 +534,15 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     // the template leaf renders in the 模板库 panel
     const leaf = await screen.findByText('心脏超声（成人常规）')
     expect(leaf).toBeInTheDocument()
-    // the first apply click asks for confirmation (the overwrite guard)
-    const applyBtn = screen.getByRole('button', { name: '套用' })
+    // the apply verb rides a text op span (rc-tree swallows nested
+    // buttons); the first click opens the imperative confirm
+    const applyBtn = screen.getByRole('button', { name: '套用 心脏超声（成人常规）' })
     await userEvent.click(applyBtn)
-    const confirm = await screen.findByRole('dialog', { name: /套用模板/ })
+    const confirm = await screen.findByRole('dialog', { name: '套用模板' })
     expect(confirm).toBeInTheDocument()
-    // no apply call before confirmation
+    // no apply call before confirmation (the overwrite guard)
     expect(usReportTemplateApi.applyReportTemplate).not.toHaveBeenCalled()
-    await userEvent.click(await screen.findByText('确认套用'))
+    await userEvent.click(screen.getByRole('button', { name: '确认套用' }))
     await waitFor(() => expect(usReportTemplateApi.applyReportTemplate).toHaveBeenCalledWith(501))
     // the skeleton rebuilds the sections and backfills the fixed prose
     expect(await screen.findByDisplayValue('模板所见回填')).toBeInTheDocument()
@@ -642,7 +643,12 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     await screen.findByText('心腔')
     await userEvent.click(screen.getByRole('button', { name: '操作记录' }))
-    expect(await screen.findByRole('dialog', { name: '操作记录' })).toBeInTheDocument()
+    // the modal mounts with a fade — wait for the CONTENT (the dialog role
+    // rides the wrapping div whose labelledby id toggles during the fade)
+    const modal = await screen.findByText('操作时间线（后续提案接入）')
+    const dialog = modal.closest('.ant-modal')
+    expect(dialog).not.toBeNull()
+    expect(dialog!.textContent).toContain('操作记录')
   })
 
   it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {

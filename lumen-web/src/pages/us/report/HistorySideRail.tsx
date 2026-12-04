@@ -222,6 +222,7 @@ export function HistorySideRail({ patientUid, patientName }: { patientUid?: numb
         title="操作记录"
         footer={null}
         onCancel={() => setLogOpen(false)}
+        getContainer={false}
       >
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="操作时间线（后续提案接入）" style={{ margin: '16px 0' }} />
       </Modal>
