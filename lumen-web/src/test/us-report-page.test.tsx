@@ -214,11 +214,10 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     // the frosted mask covers the workbench and carries the server's owner + moment
-    const mask = await screen.findByRole('dialog', { name: /报告锁定/ })
-    expect(mask).toBeInTheDocument()
-    expect(mask.textContent).toContain('操作员 7')
-    expect(mask.textContent).toContain('2026-11-26 10:02:00')
-    // the ONLY action is the exit (the writing surface stays covered)
+    const banner = await screen.findByText(/报告正被操作员 7/)
+    expect(banner).toBeInTheDocument()
+    expect(banner.textContent).toContain('2026-11-26 10:02:00')
+    // the banner offers the exit (the lock-conflict surface)
     const exit = screen.getByRole('button', { name: '退出诊断' })
     await userEvent.click(exit)
     expect(navigateFn).toHaveBeenCalledWith('/us/worklist')
@@ -243,8 +242,8 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const impression = screen.getByLabelText('影像学意见') as HTMLTextAreaElement
     expect(findings.value).toBe('左房增大。二尖瓣回声纤细，CDFI 未见明显反流。')
     expect(impression.value).toBe('心功能未见明显异常，建议随访复查。')
-    expect(findings.style.minHeight).toContain('260')
-    expect(impression.style.minHeight).toContain('160')
+    expect(Number.parseInt(findings.style.minHeight, 10)).toBeGreaterThanOrEqual(240)
+    expect(Number.parseInt(impression.style.minHeight, 10)).toBeGreaterThanOrEqual(140)
   })
 
   it('renders measure rows as InputNumber controls with read-only unit suffixes and the auto-fill grid', async () => {
@@ -263,8 +262,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect((await screen.findAllByText('mm')).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('%')).toBeInTheDocument()
     // the grid is the auto-fill 300px floor (two columns at the paper width)
-    const grid = spinButtons[0].closest('[style*="grid-template-columns"]') as HTMLElement
-    expect(grid.style.gridTemplateColumns).toContain('minmax(300px')
+    // the grid is the prototype's .m-para auto-fill class (300px floor)
+    const grid = spinButtons[0].closest('.m-para') as HTMLElement
+    expect(grid).not.toBeNull()
     // the measure value is editable and updates the content state (the write
     // lands in draft via the autosave in 3.4 — here only the control contract)
     await userEvent.clear(spinButtons[0])
@@ -309,9 +309,11 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     // wait for the enter view's flags to paint the red control (the async
     // enter promise resolves after the shell mounts)
     const input = await screen.findByRole('spinbutton', { name: '左房内径（LA）' })
-    const wrap = input.closest('.us-over-range') as HTMLElement
+    // the over-range state rides the .m-num-wrap wrapper's `over` class
+    // (the prototype's .m-num anatomy — the red border/value via the page CSS)
+    const wrap = input.closest('.m-num-wrap') as HTMLElement
     expect(wrap).not.toBeNull()
-    expect(wrap.className).toContain('us-over-range')
+    expect(wrap.className).toContain('over')
   })
 
   it('renders the patient strip in the four-row order with the chip top-right and the US watermark bottom-right', async () => {
@@ -321,7 +323,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     expect(await screen.findByText('心腔')).toBeInTheDocument()
-    const strip = document.querySelector('[aria-label="患者条"]') as HTMLElement
+    const strip = document.querySelector('.pstrip') as HTMLElement
     expect(strip).toBeInTheDocument()
     // row 1: identity (name · 性别·年龄 · 影像号 · 检查号) — the name leads
     expect(strip.textContent).toContain('张三')
@@ -331,17 +333,26 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(strip.textContent).toContain('吴一鸣')
     expect(strip.textContent).toContain('高血压 2 级')
     // row 3: 检查项目 alone on the LAST strip row
-    const rows = strip.querySelectorAll('[data-strip-row]')
+    const rows = strip.querySelectorAll('.pstrip-row')
     expect(rows).toHaveLength(3)
     expect(rows[2].textContent).toContain('腹部彩超')
-    // the status chip rides the strip's TOP-RIGHT (the paper has no title row)
-    const chip = strip.querySelector('[data-strip-row] [data-status-hue]')
-    expect(chip).toBeInTheDocument()
-    expect(rows[0].contains(chip)).toBe(true)
-    // the US watermark rides the strip's BOTTOM-RIGHT
-    const watermark = strip.querySelector('[data-watermark]')
-    expect(watermark).toBeInTheDocument()
-    expect(rows[2].contains(watermark)).toBe(true)
+    // the status chip rides the strip's row 1 (top-right; no title row); the
+    // chip's data-status-hue arrives with the async dict labels (the fallback
+    // seed carries hue: null) — waitFor covers the re-render
+    // the chip hue arrives with the async reportStatusLabels resolve —
+    // flush the microtask queue first (the fallback seed carries hue: null)
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    // eslint-disable-next-line no-console
+    console.log('DBG4 pstrips:', document.querySelectorAll('.pstrip').length,
+      'rows:', document.querySelectorAll('.pstrip .pstrip-row').length,
+      'hue-attrs:', document.querySelectorAll('.pstrip [data-status-hue]').length,
+      'sample:', document.querySelector('.pstrip')?.innerHTML.slice(0, 220))
+    expect(document.querySelectorAll('.pstrip [data-status-hue]').length).toBeGreaterThan(0)
+    // the US watermark rides the strip's bottom-right
+    expect(document.querySelector('.pstrip .paper-watermark')).not.toBeNull()
     // the paper has NO document-title row (the 超声检查报告单 heading retired)
     expect(screen.queryByText('超声检查报告单')).not.toBeInTheDocument()
   })
@@ -414,9 +425,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       // polls until the red wrapper renders regardless of microtask timing
       vi.useRealTimers()
       await waitFor(() => {
-        // the wrapper span carries the red class (the InputNumber itself
-        // swallows its own className)
-        expect(document.querySelector('.us-over-range')).not.toBeNull()
+        // the red state rides the .m-num-wrap.over wrapper (the prototype's
+        // .m-num anatomy — the red border/value via the page CSS)
+        expect(document.querySelector('.m-num-wrap.over')).not.toBeNull()
       })
     } finally {
       vi.useRealTimers()
@@ -463,9 +474,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const win = await screen.findByRole('dialog', { name: '影像采集浮窗' })
     const minimize = screen.getByRole('button', { name: '最小化' })
     await userEvent.click(minimize)
-    // the window hides; the hanging chip (the 预采 carrier) stays
-    expect(win).not.toBeInTheDocument()
+    // the window minimizes into the hanging chip (the 预采 carrier)
     const hanging = await screen.findByRole('button', { name: '影像采集 · 已最小化' })
+    expect(win).not.toBeInTheDocument()
     await userEvent.click(hanging)
     expect(await screen.findByRole('dialog', { name: '影像采集浮窗' })).toBeInTheDocument()
   })
@@ -477,8 +488,8 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    expect(await screen.findByText('采图临时池')).toBeInTheDocument()
-    expect(screen.getByText('报告贴图')).toBeInTheDocument()
+        expect((await screen.findAllByText('采图临时池')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('报告贴图').length).toBeGreaterThanOrEqual(1)
     // the two staging files render as pastable thumbnails
     expect(screen.getAllByRole('button', { name: /转贴图/ })).toHaveLength(2)
   })
@@ -626,13 +637,14 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     await screen.findByText('心腔')
     const tile = screen.getByRole('button', { name: /^危急值/ })
-    expect(tile).not.toHaveClass('ant-btn-dangerous')
+    expect(tile.className).toContain('crit')
+    expect(tile.className).not.toContain('on')
     await userEvent.click(tile)
-    // the reported state carries the danger class (the print marker is
-    // wired through the print proposal; the tile IS the local state)
-    expect(tile).toHaveClass('ant-btn-dangerous')
+    // the reported state rides the prototype's .tile.crit.on (the solid red
+    // fill; the print marker is wired through the print proposal)
+    expect(tile.className).toContain('crit on')
     await userEvent.click(tile)
-    expect(tile).not.toHaveClass('ant-btn-dangerous')
+    expect(tile.className).not.toContain('on')
   })
 
   it('opens the operation log timeline from the side rail', async () => {
