@@ -23,7 +23,7 @@
 
 ## 4. 采集与图文两段式
 
-- [ ] 4.1 红：采集浮窗（拖拽/最大化/localStorage 窗口设置/最小化悬挂）→ 绿
+- [x] 4.1 红：采集浮窗（拖拽/最大化/localStorage 窗口设置/最小化悬挂）→ 绿 —— CaptureFloatWindow（拖拽/最大化/localStorage/F7 文档级+debounce/最小化悬挂）；window seam 注入 fake stream；红测 11/11
 - [ ] 4.2 红：F7 快捷键 debounce 抓帧入池（可配置键；免锁旁路——队列态可采）→ 绿（keydown 派发）
 - [ ] 4.3 红：两段式面板（双击转贴图/取消贴图回池/拖拽重排编号即时重算且纸面条同源）→ 绿（dnd 模拟）
 - [ ] 4.4 红：模板树 + 套用 confirm 重建节区（值清空）+ 回填模板所见/意见（回填文本依赖 rep-temp-content-v3 内部契约合入）→ 绿
