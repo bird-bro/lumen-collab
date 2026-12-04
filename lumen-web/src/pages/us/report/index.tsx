@@ -19,6 +19,7 @@ import {
   type ReportStatusLabel,
 } from '@/utils/dict-items'
 import { useDictItems } from '@/hooks/use-dict-items'
+import { resolveDictLabel } from '@/utils/dict-items'
 
 /**
  * The US report workbench (us-report-workflow-web spec delta `web-us-station`
@@ -300,9 +301,48 @@ export default function UsReportPage() {
               报告 #{instance.id} · 单 {instance.orderId} · {instance.status}
             </div>
             {currentRow && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap', fontSize: 13, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: '10px 14px', background: token.colorFillQuaternary }}>
-                <span style={{ fontSize: 15, fontWeight: 700 }}>{currentRow.patientSnapshot?.name}</span>
-                <span style={{ color: token.colorTextSecondary }}>{currentRow.examItems.map((item) => item.itemName).join('、')}</span>
+              <div
+                aria-label="患者条"
+                style={{ position: 'relative', border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: '10px 14px 11px', background: token.colorFillQuaternary, display: 'flex', flexDirection: 'column', gap: 7 }}
+              >
+                {/* row 1: identity ‖ the status chip (top-right; no document-title row) */}
+                <div data-strip-row style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 20, fontWeight: 500 }}>{currentRow.patientSnapshot?.name ?? '无名氏'}</span>
+                  {currentRow.patientSnapshot?.gender != null && (
+                    <span style={{ fontSize: 16, color: token.colorText }}>
+                      {resolveDictLabel(genderItems, currentRow.patientSnapshot.gender)}
+                      {currentRow.patientSnapshot.age ? ` · ${currentRow.patientSnapshot.age}` : ''}
+                    </span>
+                  )}
+                  {currentRow.patientSnapshot?.patId && (
+                    <span style={{ fontSize: 16, color: token.colorTextTertiary, fontFamily: 'monospace' }}>影像号 {currentRow.patientSnapshot.patId}</span>
+                  )}
+                  <span style={{ fontSize: 16, color: token.colorTextTertiary, fontFamily: 'monospace' }}>检查号 {currentRow.accessionNo}</span>
+                  <span style={{ marginLeft: 'auto', display: 'inline-flex' }}>{reportStatusChip(currentRow)}</span>
+                </div>
+                {/* row 2: 检查室·设备 ‖ 申请医生 · 申请科室 ‖ 临床诊断 */}
+                <div data-strip-row style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
+                  {currentRow.roomName && (
+                    <span style={{ color: token.colorTextSecondary }}>
+                      检查室·设备 <b style={{ color: token.colorText, fontWeight: 500 }}>{currentRow.roomName}</b>
+                    </span>
+                  )}
+                  {currentRow.applyDoctor && <span style={{ color: token.colorTextSecondary }}>申请医生 <b style={{ color: token.colorText, fontWeight: 500 }}>{currentRow.applyDoctor}</b></span>}
+                  {currentRow.applyDept && <span style={{ color: token.colorTextSecondary }}>申请科室 <b style={{ color: token.colorText, fontWeight: 500 }}>{currentRow.applyDept}</b></span>}
+                  {currentRow.note && <span style={{ color: token.colorTextSecondary }}>临床诊断 <b style={{ color: token.colorText, fontWeight: 500 }}>{currentRow.note}</b></span>}
+                </div>
+                {/* row 3: 检查项目 alone; the US watermark rides the strip's bottom-right */}
+                <div data-strip-row style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+                  <span style={{ flex: 1, minWidth: 0, color: token.colorTextSecondary }}>
+                    检查项目 {currentRow.examItems.map((item) => item.itemName).join('、')}
+                  </span>
+                  <span
+                    data-watermark
+                    style={{ flex: 'none', fontSize: 26, fontWeight: 800, letterSpacing: 1, color: 'rgba(43, 95, 217, 0.10)', userSelect: 'none' }}
+                  >
+                    US
+                  </span>
+                </div>
               </div>
             )}
             {content && (

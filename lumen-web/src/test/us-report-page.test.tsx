@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ApiError } from '@/api/client'
 import { ConfigProvider } from 'antd'
@@ -97,7 +97,13 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       REGISTERED: 1, IN_EXAM: 0, IN_DIAGNOSIS: 0, COMPLETED: 0, PRINTED: 0, CANCELLED: 0,
     })
     vi.mocked(usOrdersApi.pageOrders).mockResolvedValue({
-      records: [orderView({ orderId: 33, status: 'REGISTERED' })],
+      records: [orderView({
+        orderId: 33, status: 'REGISTERED',
+        applyDept: '心血管内科', applyDoctor: '吴一鸣',
+        roomName: '超声 2 室',
+        examType: '超声心动图', examBody: '成人常规',
+        note: '高血压 2 级 · 2 型糖尿病',
+      })],
       total: 1, size: 20, current: 1, pages: 1,
     } as never)
     vi.mocked(usReportApi.enterReport).mockResolvedValue({
@@ -249,6 +255,38 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const wrap = input.closest('.us-over-range') as HTMLElement
     expect(wrap).not.toBeNull()
     expect(wrap.className).toContain('us-over-range')
+  })
+
+  it('renders the patient strip in the four-row order with the chip top-right and the US watermark bottom-right', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    expect(await screen.findByText('心腔')).toBeInTheDocument()
+    const strip = document.querySelector('[aria-label="患者条"]') as HTMLElement
+    expect(strip).toBeInTheDocument()
+    // row 1: identity (name · 性别·年龄 · 影像号 · 检查号) — the name leads
+    expect(strip.textContent).toContain('张三')
+    expect(strip.textContent).toContain('P00000100')
+    // row 2: 检查室·设备 + 申请医生 + 临床诊断 on the same row
+    expect(strip.textContent).toContain('超声 2 室')
+    expect(strip.textContent).toContain('吴一鸣')
+    expect(strip.textContent).toContain('高血压 2 级')
+    // row 3: 检查项目 alone on the LAST strip row
+    const rows = strip.querySelectorAll('[data-strip-row]')
+    expect(rows).toHaveLength(3)
+    expect(rows[2].textContent).toContain('腹部彩超')
+    // the status chip rides the strip's TOP-RIGHT (the paper has no title row)
+    const chip = strip.querySelector('[data-strip-row] [data-status-hue]')
+    expect(chip).toBeInTheDocument()
+    expect(rows[0].contains(chip)).toBe(true)
+    // the US watermark rides the strip's BOTTOM-RIGHT
+    const watermark = strip.querySelector('[data-watermark]')
+    expect(watermark).toBeInTheDocument()
+    expect(rows[2].contains(watermark)).toBe(true)
+    // the paper has NO document-title row (the 超声检查报告单 heading retired)
+    expect(screen.queryByText('超声检查报告单')).not.toBeInTheDocument()
   })
 
   it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {
