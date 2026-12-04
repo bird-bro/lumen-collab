@@ -989,7 +989,7 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
       within(card)
         .getByRole('combobox', { name: '正常范围类型' })
         .closest('.ant-select')?.textContent,
-    ).toContain('无参考范围')
+    ).toContain('无')
     await user.type(within(drawer).getByLabelText('名称'), '心包超声')
     await user.type(within(drawer).getByLabelText('影像学表现'), '心包腔内未见明显液性暗区。')
     await user.type(within(card).getByLabelText('节名'), '心包')
@@ -1050,7 +1050,7 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
       within(card)
         .getAllByRole('combobox', { name: '正常范围类型' })[2]
         ?.closest('.ant-select')?.textContent,
-    ).toContain('无参考范围')
+    ).toContain('无')
     expect(within(card).queryAllByLabelText('正常范围最小值')).toHaveLength(1)
     expect(within(card).getAllByLabelText('正常范围')).toHaveLength(1)
   })

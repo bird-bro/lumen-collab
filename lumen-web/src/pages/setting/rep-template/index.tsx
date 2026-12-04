@@ -375,7 +375,7 @@ function TemplateSectionCard({ index, section, onPatch, onRemove }: SectionCardP
                       kind control is a Select per user ruling 2026-11-20 -
                       rep-temp-normal-kind-select-web, the Segmented read as a
                       data field and the dropdown felt handier): a per-row Select
-                      无参考范围/区间/文本 (user ruling 2026-12-04 - the explicit
+                      无/区间/文本 (user ruling 2026-12-04 - the explicit
                       无 state replaces the D5 no-third-state reading; a null
                       normal backfills 无 and renders NO value inputs). 区间 =
                       min/max InputNumbers (a blank end is a single-sided open
@@ -396,7 +396,7 @@ function TemplateSectionCard({ index, section, onPatch, onRemove }: SectionCardP
                       })
                     }
                     options={[
-                      { label: '无参考范围', value: 'none' },
+                      { label: '无', value: 'none' },
                       { label: '区间', value: 'range' },
                       { label: '文本', value: 'text' },
                     ]}
