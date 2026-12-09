@@ -1,14 +1,19 @@
-import { AlertOutlined, CameraOutlined, CheckOutlined, CloseOutlined, FileTextOutlined, LeftOutlined, PrinterOutlined, SaveOutlined, StarOutlined } from '@ant-design/icons'
-import { Button, InputNumber, Select, Switch, theme } from 'antd'
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { AlertOutlined, CameraOutlined, CheckOutlined, CloseOutlined, EditOutlined, EyeOutlined, FileTextOutlined, FormOutlined, LeftOutlined, LockOutlined, PrinterOutlined, RightOutlined, SaveOutlined, StarOutlined } from '@ant-design/icons'
+import { Button, DatePicker, Form, Image, Input, InputNumber, message, Modal, Select, theme, Tooltip } from 'antd'
+import dayjs, { type Dayjs } from 'dayjs'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import * as usOrdersApi from '@/api/us-orders'
 import type { UsOrderStatus, UsOrderView } from '@/api/us-orders'
 import * as usReportApi from '@/api/us-report'
+import * as captureApi from '@/api/us-capture'
+import type { CaptureFileItem } from '@/api/us-capture'
 import { ApiError } from '@/api/client'
-import type { ReportInstanceView, ReportOverRangeFlag } from '@/api/us-report'
+import { getUserPref, putUserPref } from '@/api/user-pref'
+import type { ReportImageItem, ReportInstanceView, ReportOverRangeFlag } from '@/api/us-report'
 import { QueueOrderCard } from '../shared/QueueOrderCard'
-import { QuickSearchInput } from '../shared/QueueRail'
+import { AutoRefreshSwitch, QuickSearchInput, RAIL_MAX_WIDTH_DEFAULT, RAIL_MIN_WIDTH } from '../shared/QueueRail'
+import { hueChipColors } from '../shared/chip-colors'
 import { ConsoleAction } from '@/pages/system/console-shell'
 import {
   GENDER_DICT_ID,
@@ -69,7 +74,7 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
     fontSize: `${token.fontSize}px`,
   }
   return `
-  .usrp { padding: 12px; height: 100vh; min-height: 0;
+  .usrp { padding: 0px; height: 100vh; min-height: 0; box-sizing: border-box;
     background: ${v.pageBg}; }
   .usrp * { box-sizing: border-box; }
   .usrp .workbench { display: flex; gap: 4px; align-items: stretch; height: 100%; min-height: 0; }
@@ -77,28 +82,18 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
     box-shadow: ${v.shadow}; overflow: hidden; display: flex; flex-direction: column; }
 
   /* ── left rail ── */
-  .usrp .rail { flex: 0 0 400px; width: 400px; }
-  .usrp .rail-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-    padding: 8px 10px; border-bottom: 1px solid ${v.line}; background: ${v.grayWeak}; flex-wrap: nowrap; }
-  .usrp .datenav { display: inline-flex; align-items: center; gap: 5px; font-size: ${v.fontSize}; color: ${v.ink};
-    min-width: 0; }
-  .usrp .datenav-title { font-size: 20px; font-weight: 500; color: ${v.ink}; white-space: nowrap; }
-  .usrp .datenav .spacer { flex: 1; }
+  .usrp .rail-head { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+    padding: 8px 10px; border-bottom: 1px solid ${v.line}; background: ${v.grayWeak}; }
   .usrp .rail-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
     padding: 7px 10px; border-bottom: 1px solid ${v.line}; background: ${v.card}; }
-  .usrp .schip { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px;
-    border-radius: 999px; font-size: ${v.fontSize}; border: 1px solid ${v.lineStrong};
-    background: ${v.card}; color: ${v.ink2}; cursor: pointer; user-select: none;
-    line-height: 1.2; white-space: nowrap; }
-  .usrp .schip.active { border-color: ${v.primaryLine}; color: ${v.ink}; font-weight: 500; }
-  .usrp .schip .n { font-family: ${v.mono}; font-size: 11px; color: ${v.ink3}; }
-  .usrp .schip.active .n { color: ${v.ink2}; }
   .usrp .rail-search { flex-basis: 100%; display: flex; align-items: center; gap: 6px; }
   .usrp .room-sel { flex: none; min-width: 128px; }
   .usrp .rail-cards { flex: 1; overflow-y: auto; min-height: 0;
     display: flex; flex-direction: column; gap: 8px; padding: 9px 10px; }
-  .usrp .ocard.cur { border-color: ${v.primary}; background: ${v.primaryWeak}; }
-  .usrp .band-chip { font-size: 12px; color: ${v.primary}; white-space: nowrap; }
+  /* the entered card's position anchor (the scroll target + the cur fill; the
+     card's inline chrome wins the cascade — the page-scoped !important, the
+     .m-num idiom) */
+  .usrp [data-ocard-cur] .us-ocard { border-color: ${v.primary} !important; background: ${v.primaryWeak} !important; }
 
   /* ── center bench ── */
   .usrp .bench { flex: 1; min-width: 0; }
@@ -107,11 +102,11 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .tilegrp { display: flex; gap: 3px; padding: 3px; background: ${v.card};
     border: 1px solid ${v.line}; border-radius: 8px; }
   .usrp .tilegrp .tilegrp-inner { display: flex; gap: 3px; }
-  .usrp .tile { width: 66px; height: 52px; border: none; background: transparent; border-radius: 6px;
+  .usrp .tile { width: 76px; height: 56px; border: none; background: transparent; border-radius: 6px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-    font-size: 11.5px; color: ${v.primary}; cursor: pointer; user-select: none; }
+    font-size: 16px; color: ${v.primary}; cursor: pointer; user-select: none; }
   .usrp .tile:hover { background: ${v.primaryWeak}; }
-  .usrp .tile svg { width: 17px; height: 17px; }
+  .usrp .tile svg { width: 20px; height: 20px; }
   .usrp .tile.warn { color: ${v.orange}; }
   .usrp .tile.warn:hover { background: ${v.orangeWeak}; }
   .usrp .tile.danger { color: ${v.danger}; }
@@ -123,19 +118,20 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .tile.crit { color: ${v.ink2}; }
   .usrp .tile.crit:hover { background: ${v.dangerWeak}; color: ${v.danger}; }
   .usrp .tile.crit.on, .usrp .tile.crit.on:hover { color: ${WHITE}; background: ${v.danger}; }
-  .usrp .autosave { margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
-    font-size: 11.5px; color: ${v.green}; background: ${v.greenWeak};
-    border: 1px solid ${v.greenWeak}; border-radius: 999px; padding: 3px 10px; }
+  .usrp .autosave { margin-left: auto; display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
+    font-size: 13px; color: ${v.green}; background: ${v.greenWeak};
+    border: 1px solid ${v.greenWeak}; border-radius: 999px; padding: 4px 12px; }
+  .usrp .autosave .row1 { display: inline-flex; align-items: center; gap: 6px; }
   .usrp .autosave .dot { width: 6px; height: 6px; border-radius: 50%; background: ${v.green};
     animation: usrp-apulse 2.4s ease-in-out infinite; }
   @keyframes usrp-apulse { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
-  .usrp .autosave .t { font-family: ${v.mono}; font-size: 10.5px; color: ${v.ink2}; }
-  .usrp .bench-body { flex: 1; min-height: 0; overflow-y: auto; background: ${v.pageBg}; padding: 4px; }
+  .usrp .autosave .t { font-family: ${v.mono}; font-size: 11px; color: ${v.ink2}; line-height: 1; }
+  .usrp .bench-body { flex: 1; min-height: 0; overflow-y: auto; background: ${v.pageBg}; padding: 0;
+    display: flex; flex-direction: column; }
 
   /* ── paper ── */
   .usrp .paper { max-width: none; margin: 0; background: ${v.card};
-    border: 1px solid ${v.line}; border-radius: ${v.radius}; box-shadow: ${v.shadow};
-    padding: 4px; position: relative; }
+    padding: 0; position: relative; flex: 1 1 auto; display: flex; flex-direction: column; }
   .usrp .paper-actions { display: flex; align-items: center; gap: 6px; padding: 8px 10px;
     border-bottom: 1px solid ${v.line}; background: ${v.grayWeak}; }
   .usrp .paper-actions .ant-btn + .ant-btn { margin-left: 6px; }
@@ -144,19 +140,43 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .pstrip { background: ${v.paperEcho}; border-radius: ${v.radius}; padding: 10px 14px;
     display: flex; flex-direction: column; gap: 7px; position: relative; }
   .usrp .pstrip-row { position: relative; display: flex; align-items: center; gap: 18px;
-    flex-wrap: wrap; font-size: 13px; }
+    flex-wrap: wrap; font-size: 16px; }
   .usrp .pstrip-row .pf { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
-  .usrp .pstrip-row .pf .k { color: ${v.ink3}; font-size: 12px; flex: none; }
+  .usrp .pstrip-row .pf .k { color: ${v.ink3}; font-size: 15px; flex: none; }
   .usrp .pstrip-row .pf .v { color: ${v.ink}; font-weight: 500; }
-  .usrp .pstrip-row .pf .v.strong { font-size: 15px; font-weight: 700; }
-  .usrp .paper-watermark { position: absolute; right: 10px; bottom: 4px; font-size: 26px;
-    font-weight: 800; letter-spacing: 1px; color: rgba(43, 95, 217, .10); user-select: none; line-height: 1; }
-  .usrp .sec-cap { display: flex; align-items: center; gap: 8px; margin: 16px 0 8px;
-    font-size: 13px; font-weight: 600; color: ${v.ink}; }
+  .usrp .pstrip-row .pf .v.mono { font-family: ${v.mono}; }
+  .usrp .pstrip-row .pf .v.strong { font-size: 18px; font-weight: 700; }
+  /* the lead row's values match the name's size (the name keeps its 700 weight) */
+  .usrp .pstrip-row.lead .pf .v { font-size: 18px; }
+  /* the status chip pins the strip's top-right (zero document-flow height —
+     the prototype's .paper-status anatomy); the hue rides the 1032 chip map */
+  .usrp .paper-status { position: absolute; right: 42px; top: 8px; z-index: 2;
+    display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; line-height: 1;
+    border-radius: 999px; white-space: nowrap; font-size: 16px; font-weight: 500; }
+  .usrp .paper-watermark { position: absolute; right: 10px; bottom: 4px; pointer-events: none;
+    font-size: 40px; font-weight: 800; letter-spacing: .05em; color: rgba(43, 95, 217, .10); user-select: none; line-height: 1; }
+  /* the strip's 信息修改 affordance (the prototype's .pedit — the EIS
+     ModifyInfoDialog entry; the status chip sits on its left) */
+  .usrp .pedit { position: absolute; right: 10px; top: 8px; z-index: 3; width: 24px; height: 24px;
+    border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
+    color: ${v.ink3}; cursor: pointer; border: none; background: transparent; }
+  .usrp .pedit:hover { color: ${v.primary}; background: ${v.card}; }
+  .usrp .pedit svg { width: 14px; height: 14px; }
+
+  .usrp .sec-cap { display: flex; align-items: center; gap: 4px; margin: 4px 0 4px; padding-left: 6px;
+    font-size: 16px; font-weight: 600; color: ${v.ink}; }
   .usrp .sec-cap::before { content: "▎"; color: ${v.primary}; font-size: 12px; }
-  .usrp .sec-cap .cap-hint { font-weight: 400; font-size: 11.5px; color: ${v.ink3}; margin-left: auto; }
+  /* the editors' shared A−/A+ stepper (one preference, both editors; the
+     buttons ride the tile grammar's ghost-hover sense) */
+  .usrp .sec-cap .fstep { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
+  .usrp .fstep-btn { border: none; background: transparent; cursor: pointer; font-size: 12px;
+    font-weight: 600; color: ${v.ink3}; padding: 2px 7px; border-radius: 6px; line-height: 1.2;
+    user-select: none; }
+  .usrp .fstep-btn:hover { color: ${v.primary}; background: ${v.primaryWeak}; }
+  .usrp .fstep-size { font-family: ${v.mono}; font-size: 11px; color: ${v.ink3};
+    min-width: 34px; text-align: center; }
   .usrp .pimgs { display: flex; flex-wrap: wrap; gap: 10px; }
-  .usrp .pimg { position: relative; width: 118px; height: 88px; border-radius: 6px; overflow: hidden;
+  .usrp .pimg { position: relative; width: 96px; height: 72px; border-radius: 6px; overflow: hidden;
     border: 2px solid ${v.primary}; box-shadow: 0 2px 8px rgba(43, 95, 217, .18); cursor: grab; }
   .usrp .pimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .usrp .pimg .no { position: absolute; right: 4px; bottom: 4px; min-width: 16px; height: 16px;
@@ -168,41 +188,40 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .pimg:hover .unpin { display: inline-flex; }
   .usrp .pimgs-empty { border: 1px dashed ${v.lineStrong}; border-radius: 6px; padding: 12px;
     font-size: 12px; color: ${v.ink3}; text-align: center; flex: 1; }
-  .usrp .m-para { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 8px 12px; margin: 14px 0 12px; border: 1px solid ${v.line}; border-radius: 8px;
+  .usrp .m-para { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 8px 12px; margin: 4px 0; border: 1px solid ${v.line}; border-radius: 8px;
     background: ${v.grayWeak}; padding: 10px 12px; }
-  .usrp .m-para-name { grid-column: 1 / -1; font-size: 13px; font-weight: 600; color: ${v.ink}; }
+  .usrp .m-para-name { grid-column: 1 / -1; font-size: 15px; font-weight: 600; color: ${v.ink}; }
   .usrp .m-para-name::before { content: "▎"; color: ${v.primary}; font-size: 12px; margin-right: 6px; }
-  .usrp .m-row { display: flex; align-items: center; gap: 6px; font-size: 12.5px; min-width: 0; }
-  .usrp .m-cell { flex: 1; min-width: 96px; overflow: hidden; text-overflow: ellipsis;
+  .usrp .m-row { display: flex; align-items: center; gap: 6px; font-size: 14.5px; min-width: 0; max-width: 240px; }
+  .usrp .m-cell { flex: 1; min-width: 110px; overflow: hidden; text-overflow: ellipsis;
     white-space: nowrap; color: ${v.ink2}; }
-  .usrp .m-num-wrap { display: inline-flex; }
-  .usrp .m-num-wrap.over .ant-input-number { border-color: ${v.danger} !important; }
-  .usrp .m-num-wrap.over .ant-input-number input { color: ${v.danger} !important; }
-  .usrp .op-box { border: 1px solid ${v.lineStrong}; border-radius: 8px; padding: 10px 12px;
-    min-height: 160px; font-size: 13px; line-height: 1.9; background: ${PAPER}; }
-  .usrp .op-box.big { min-height: 260px; }
+  .usrp .m-num.over { border-color: ${v.danger} !important; }
+  .usrp .m-num.over input { color: ${v.danger} !important; }
+  .usrp .op-box { border: 1px solid ${v.lineStrong}; border-radius: 8px; padding: 5px 6px;
+    min-height: 240px; font-size: 16px; line-height: 1.9; background: ${PAPER}; flex: 1 1 auto; }
+  .usrp .op-box.big { min-height: 260px; flex: 2 1 auto; }
   .usrp .op-box textarea { width: 100%; height: 100%; min-height: inherit; border: none;
     background: transparent; font-size: inherit; line-height: inherit; outline: none;
     resize: vertical; color: ${v.ink}; font-family: inherit; padding: 0; }
   .usrp .sign-strip { display: flex; justify-content: space-between; align-items: center;
-    gap: 14px; flex-wrap: wrap; margin-top: 16px; padding-top: 12px;
-    border-top: 1px solid ${v.lineStrong}; font-size: 12.5px; color: ${v.ink2}; }
+    gap: 14px; flex-wrap: wrap; margin-top: 2px; padding: 12px 10px;
+    border-top: 1px solid ${v.lineStrong}; font-size: 15px; color: ${v.ink2}; }
   .usrp .sign-strip .sig-slot { display: inline-flex; align-items: center; gap: 8px; }
   .usrp .sign-strip .sig-slot .k { color: ${v.ink3}; margin-right: 2px; }
-  .usrp .echo-txt { color: ${v.ink3}; font-size: 12.5px; }
-  .usrp .mini-sel { height: 28px; padding: 0 10px; display: inline-flex; align-items: center;
-    justify-content: space-between; gap: 6px; min-width: 128px; font-size: 12.5px; color: ${v.ink};
+  .usrp .echo-txt { color: ${v.ink3}; font-size: 14px; }
+  .usrp .mini-sel { height: 32px; padding: 0 10px; display: inline-flex; align-items: center;
+    justify-content: space-between; gap: 6px; min-width: 128px; font-size: 13.5px; color: ${v.ink};
     background: ${WHITE_BG}; border: 1px solid ${v.lineStrong}; border-radius: 6px; cursor: pointer; }
   .usrp .mini-sel .caret { color: ${v.ink3}; font-size: 10px; }
 
   /* ── right side ── */
-  .usrp .side { flex: 0 0 316px; width: 316px; }
+  .usrp .side { flex: 0 0 400px; width: 400px; }
   .usrp .side-block { display: flex; flex-direction: column; min-height: 0; padding: 10px; }
   .usrp .side-block.tpl { flex: 3; border-bottom: 1px solid ${v.line}; }
   .usrp .side-block.img { flex: 2; }
   .usrp .side-head { display: flex; align-items: center; gap: 8px; padding: 0 0 8px; }
-  .usrp .side-head .st { font-size: 12.5px; font-weight: 600; }
+  .usrp .side-head .st { font-size: 16px; font-weight: 600; }
   .usrp .side-head .hs-btn { margin-left: auto; }
   .usrp .igrid-wrap { flex: 1; overflow-y: auto; min-height: 0; }
   .usrp .igsub { display: flex; align-items: baseline; gap: 7px; margin: 3px 0 7px;
@@ -231,13 +250,14 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .paper-strip-flag { display: none; }
 
   /* ── far-right icon rail ── */
-  .usrp .side-list { flex: 0 0 44px; width: 44px; padding: 10px 0; gap: 8px;
+  .usrp .side-list { flex: 0 0 52px; width: 52px; padding: 10px 0; gap: 10px;
     align-items: center; overflow: visible; }
-  .usrp .side-item { position: relative; width: 32px; height: 32px; border-radius: 8px; flex: none;
+  .usrp .side-item { position: relative; width: 40px; height: 40px; border-radius: 8px; flex: none;
     display: inline-flex; align-items: center; justify-content: center;
-    color: ${v.ink3}; cursor: pointer; user-select: none; font-size: 16px; }
-  .usrp .side-item:hover { background: ${v.grayWeak}; color: ${v.primary}; }
-  .usrp .side-item svg { width: 17px; height: 17px; }
+    color: ${v.primary}; cursor: pointer; user-select: none; font-size: 20px; }
+  .usrp .side-item:hover { background: ${v.primaryWeak}; }
+  .usrp .side-item.on { background: ${v.primaryWeak}; }
+  .usrp .side-item svg { width: 21px; height: 21px; color: ${v.primary}; }
   .usrp .side-item .dot { position: absolute; right: 4px; top: 4px; width: 7px; height: 7px;
     border-radius: 50%; background: ${v.danger}; }
   .usrp .spop { width: 298px; display: flex; flex-direction: column; text-align: left; }
@@ -269,8 +289,8 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .slog .lt { font-family: ${v.mono}; color: ${v.ink3}; flex: none; }
 
   /* ── the measure InputNumber over-range wrapper ── */
-  .usrp .m-num-wrap.over .ant-input-number { border-color: ${v.danger} !important; }
-  .usrp .m-num-wrap.over .ant-input-number input { color: ${v.danger} !important; }
+  .usrp .m-num.over { border-color: ${v.danger} !important; }
+  .usrp .m-num.over input { color: ${v.danger} !important; }
 `
 }
 
@@ -279,11 +299,46 @@ const captureTestStream: (() => Promise<MediaStream>) | undefined =
     ? (window as unknown as { __usCaptureStream: () => Promise<MediaStream> }).__usCaptureStream
     : undefined
 
+/**
+ * The editors' font-size preference (batch 6 task 6.3; spec delta
+ * `web-us-station` § Editor Font Size Preference): the ladder walks
+ * 13/15/16/18 and the UNSTORED default 14 sits between 13 and 15 - stepping
+ * leaves it on the direction's adjacent rung. One server preference roams both
+ * editors with the account; applies ONLY to the two editors, never the print
+ * surfaces (those take their sizes from the print template).
+ */
+const EDITOR_FONT_KEY = 'us.report.editorFontSize'
+const EDITOR_FONT_LADDER = [13, 15, 16, 18]
+const EDITOR_FONT_DEFAULT = 14
+
+/**
+ * The worklist→workbench carry (the 诊断 action's history state, user ruling
+ * 2026-12-07): the entered row (the patient strip renders from it DIRECTLY —
+ * the rail query may not hold the order yet) + the rail seed conditions. The
+ * query carries only what the rail controls express — the chip tokens and the
+ * 检查时间 pair at full fidelity, ONE room (a multi-room set degrades to
+ * 不过滤: the rail shows the honest superset), the first text condition rides
+ * the quick-search. Absent on a deep link — the page keeps its defaults.
+ */
+export interface UsReportEnterState {
+  row: UsOrderView
+  query: {
+    status: UsOrderStatus[]
+    roomId: number[]
+    examStart: string
+    examEnd: string
+    keyword: string
+  }
+}
+
 export default function UsReportPage() {
   const { orderId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { token } = theme.useToken()
   const orderIdNum = Number(orderId)
+  const carry = (location.state ?? null) as UsReportEnterState | null
+  const carryRow = carry?.row?.orderId === orderIdNum ? carry.row : null
 
   const [instance, setInstance] = useState<ReportInstanceView | null>(null)
   const [enterError, setEnterError] = useState<ApiError | null>(null)
@@ -302,12 +357,31 @@ export default function UsReportPage() {
   const [counts, setCounts] = useState<Record<UsOrderStatus, number> | null>(null)
   const [rows, setRows] = useState<UsOrderView[]>([])
   const [loading, setLoading] = useState(true)
-  const [railSearch, setRailSearch] = useState('')
-  const [roomId, setRoomId] = useState<number | null>(null)
+  // the rail seeds from the worklist carry (the entered queue re-opens under
+  // the diagnostic list's conditions); the deep-link defaults stay untouched
+  const [railSearch, setRailSearch] = useState(carry?.query.keyword ?? '')
+  const [roomId, setRoomId] = useState<number | null>(carry?.query.roomId?.length === 1 ? carry.query.roomId[0] : null)
   const [rooms, setRooms] = useState<{ id: number; name: string }[]>([])
   const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({})
-  const [activeTokens, setActiveTokens] = useState<UsOrderStatus[]>([])
+  const [activeTokens, setActiveTokens] = useState<UsOrderStatus[]>(carry?.query.status ?? [])
   const [captureMinimized, setCaptureMinimized] = useState(false)
+  // the 检查时间 anchor (2026-12-04 user ask: the date control queries exam time)
+  // — the deep-link default = today's full-day bounds (the worklist ruling); the
+  // carry rides the worklist pair verbatim (an empty pair = the honest 不过滤)
+  const [examRange, setExamRange] = useState<[Dayjs, Dayjs] | null>(() => {
+    const start = carry?.query.examStart
+    const end = carry?.query.examEnd
+    return start && end ? [dayjs(start), dayjs(end)] : [dayjs().startOf('day'), dayjs().endOf('day')]
+  })
+  // the rail auto-refresh defaults ON — the 30s tick re-runs the queue (the
+  // registration/worklist idiom; the interval never gets a clock test)
+  const [autoRefresh, setAutoRefresh] = useState(true)
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (!autoRefresh) return undefined
+    const id = setInterval(() => setTick((t) => t + 1), 30000)
+    return () => clearInterval(id)
+  }, [autoRefresh])
 
   const dicts = useDictItems([GENDER_DICT_ID])
   const genderItems = dicts[GENDER_DICT_ID]
@@ -330,6 +404,8 @@ export default function UsReportPage() {
 
   const scheduleAutosave = (next: ReportInstanceView['content']) => {
     if (dirtyTimer.current) clearTimeout(dirtyTimer.current)
+    // the read-only gate (2026-12-08): a signed report takes no draft writes
+    if (!editable) return
     dirtyTimer.current = setTimeout(() => {
       if (!next || !Number.isFinite(orderIdNum)) return
       usReportApi
@@ -345,6 +421,13 @@ export default function UsReportPage() {
     if (dirtyTimer.current) clearTimeout(dirtyTimer.current)
   }, [])
 
+  // the image state lifts here (2026-12-04 user ruling: the side panel owns ONLY
+  // the staging pool — the paper strip is the paste list): one source for the
+  // strip's drag-reorder/unpin and the pool's paste
+  const [captures, setCaptures] = useState<CaptureFileItem[]>([])
+  const [reportImages, setReportImages] = useState<ReportImageItem[]>([])
+  const [dragIndex, setDragIndex] = useState<number | null>(null)
+
   useEffect(() => {
     let alive = true
     if (!Number.isFinite(orderIdNum)) return undefined
@@ -354,11 +437,15 @@ export default function UsReportPage() {
         if (alive) {
           setInstance(view)
           setContent(view.content)
+          setReportImages(view.images ?? [])
           setOverRangeFlags((view as { overRangeFlags?: ReportOverRangeFlag[] }).overRangeFlags ?? [])
         }
       })
       .catch((error: unknown) => {
-        if (error instanceof ApiError && error.code === 'A0440') setEnterError(error)
+        // EVERY enter refusal surfaces (2026-12-08: a signed COMPLETED report
+        // refuses through the state machine and the silent swallow pinned the
+        // page at the placeholder forever); the frosted mask keeps its A0440 styling
+        if (error instanceof ApiError) setEnterError(error)
       })
     return () => {
       alive = false
@@ -367,25 +454,125 @@ export default function UsReportPage() {
 
   useEffect(() => {
     let alive = true
+    captureApi
+      .listCaptures(orderIdNum)
+      .then((list) => {
+        if (alive) setCaptures(list)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [orderIdNum])
+
+  const refreshCaptures = useCallback(() => {
+    captureApi.listCaptures(orderIdNum).then(setCaptures).catch(() => undefined)
+  }, [orderIdNum])
+
+  const pasteImage = (captureFileId: number) => {
+    void usReportApi
+      .pasteImage(orderIdNum, captureFileId)
+      .then((view) => {
+        // the pool keeps EVERY staging file visible (2026-12-08 ruling: pasted
+        // tiles flip to the checked state; re-paste is blocked client-side and
+        // idempotent server-side). The paste response IS the instance view —
+        // the strip re-syncs from its images (appending the view object as an
+        // item was the url-less PreviewGroup crash)
+        setReportImages(view.images ?? [])
+      })
+      .catch(() => undefined)
+  }
+
+  const unpinImage = (image: ReportImageItem) => {
+    void usReportApi
+      .unpinImage(orderIdNum, image.id)
+      .then((view) => {
+        // the response carries the renumbered strip — re-sync from it
+        setReportImages(view.images ?? [])
+        if (image.captureFileId) {
+          // the cascade keeps the staging file alive — re-fetch to surface it
+          refreshCaptures()
+        }
+      })
+      .catch(() => undefined)
+  }
+
+  // the pool's checked-tile set (a staging file rides at most one pasted image)
+  const pastedCaptureIds = new Set(reportImages.map((item) => item.captureFileId))
+  // the strip's big-image browser state (single click on a pinned image opens it)
+  const [stripPreview, setStripPreview] = useState<{ open: boolean; index: number }>({ open: false, index: 0 })
+  // the 信息修改 dialog (the pedit affordance — the EIS ModifyInfoDialog shape; the
+  // write-back rides the amend contract's field-level snapshot patch)
+  const [editOpen, setEditOpen] = useState(false)
+  const [editForm] = Form.useForm()
+  const [messageApi, contextHolder] = message.useMessage()
+  // the amended row rides this override (the strip re-renders from it even when the
+  // rail query hasn't caught up)
+  const [stripOverride, setStripOverride] = useState<UsOrderView | null>(null)
+
+  const reorderImages = (targetIndex: number) => {
+    if (dragIndex == null || dragIndex === targetIndex) {
+      setDragIndex(null)
+      return
+    }
+    const next = [...reportImages]
+    const [moved] = next.splice(dragIndex, 1)
+    next.splice(targetIndex, 0, moved)
+    setDragIndex(null)
+    setReportImages(next)
+    // the server recomputes numberNo — the reorder response carries the
+    // persisted order (no extra read needed)
+    void usReportApi
+      .reorderImages(orderIdNum, next.map((item) => item.id))
+      .then((view) => setReportImages(view.images ?? []))
+      .catch(() => undefined)
+  }
+
+  const applyTimeStart = examRange ? examRange[0].format('YYYY-MM-DD 00:00:00') : null
+  const applyTimeEnd = examRange ? examRange[1].format('YYYY-MM-DD 23:59:59') : null
+
+  useEffect(() => {
+    let alive = true
     const status = activeTokens.length ? activeTokens : undefined
     setLoading(true)
     usOrdersApi
-      .pageOrders({ pageNum: 1, pageSize: 20, status, roomId: roomId ? [roomId] : null, keyword: railSearch.trim() || null })
+      .pageOrders({ pageNum: 1, pageSize: 20, status, roomId: roomId ? [roomId] : null, keyword: railSearch.trim() || null, applyTimeStart, applyTimeEnd })
       .then((page) => {
         if (!alive) return
-        setRows(page.records)
+        // the carried row rides the queue even when the fetched page misses it
+        // (a deep cohort can push the order past page 1 — the position anchor
+        // never drops; the fetched row wins once it appears)
+        const records = carryRow && !page.records.some((row) => row.orderId === carryRow.orderId)
+          ? [carryRow, ...page.records]
+          : page.records
+        setRows(records)
         setLoading(false)
       })
       .catch(() => {
         if (alive) setLoading(false)
       })
-    usOrdersApi.statusCounts({ status, roomId: roomId ? [roomId] : null, keyword: railSearch.trim() || null }).then((c) => {
+    // the meter stays per-status (the worklist idiom — no status filter, the
+    // chips narrow identically with the list)
+    usOrdersApi.statusCounts({ roomId: roomId ? [roomId] : null, keyword: railSearch.trim() || null, applyTimeStart, applyTimeEnd }).then((c) => {
       if (alive) setCounts(c)
     })
     return () => {
       alive = false
     }
-  }, [activeTokens, roomId, railSearch])
+  }, [activeTokens, roomId, railSearch, applyTimeStart, applyTimeEnd, tick, carryRow])
+
+  // the position anchor: once the queue renders, scroll the entered card into
+  // view — once per entered order (the 30s tick never re-yanks the scroll)
+  const scrolledRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (!rows.length || scrolledRef.current === orderIdNum) return
+    const el = document.querySelector('.usrp [data-ocard-cur] .us-ocard')
+    if (el) {
+      ;(el as HTMLElement & { scrollIntoView?: (options?: { block?: ScrollLogicalPosition }) => void })
+        .scrollIntoView?.({ block: 'center' })
+      scrolledRef.current = orderIdNum
+    }
+  }, [rows, orderIdNum])
 
   useEffect(() => {
     let alive = true
@@ -407,21 +594,61 @@ export default function UsReportPage() {
   }
   const chipActive = (chip: ReportStatusLabel) => chip.tokens.every((item) => activeTokens.includes(item))
   const statusHue = (status: UsOrderStatus) => chipIndex.get(status)?.hue ?? null
+  // the card status pill (the registration twin, 2026-12-02 final grammar):
+  // black ink + the `*BgHover` pastel fill + the solid-hue hairline
   const reportStatusChip = (row: UsOrderView) => {
-    const hue = statusHue(row.status)
-    const label = chipIndex.get(row.status)?.label ?? row.status
+    const pair = hueChipColors(statusHue(row.status), token)
     return (
       <span
-        data-status-hue={hue}
+        data-status-hue={statusHue(row.status)}
         style={{
           display: 'inline-flex', alignItems: 'center', padding: '6px 12px', lineHeight: 1,
-          borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 500,
-          border: `1px solid ${hue ?? token.colorBorder}`, background: token.colorBgContainer, color: token.colorText,
+          borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 500, fontSize: 16,
+          border: `1px solid ${pair.color}`, background: pair.background, color: token.colorText,
         }}
       >
-        {label}
+        {chipIndex.get(row.status)?.label ?? row.status}
       </span>
     )
+  }
+  // the filter chips ride the registration compact-rail grammar: the check
+  // glyph makes the checkbox semantics explicit; the hue tints the selected
+  // state through the token map
+  const schipStyle = (active: boolean, hue: string | null) => {
+    const pair = hueChipColors(hue, token)
+    return {
+      display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px',
+      borderRadius: 999, cursor: 'pointer', userSelect: 'none' as const,
+      fontSize: 16, lineHeight: 1.2, whiteSpace: 'nowrap' as const,
+      border: `1px solid ${active ? pair.color : token.colorBorder}`,
+      background: active ? pair.background : token.colorBgContainer,
+      color: active ? token.colorText : token.colorTextSecondary,
+    }
+  }
+  const chipCheckStyle = (active: boolean, hue: string | null) => {
+    const pair = hueChipColors(hue, token)
+    return {
+      width: 14, height: 14, flex: '0 0 auto', borderRadius: 3,
+      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+      border: `1px solid ${active ? pair.color : token.colorBorder}`,
+      background: active ? pair.color : token.colorBgContainer,
+      color: token.colorBgContainer, fontSize: 10, lineHeight: 1,
+    }
+  }
+  // the datenav preset group (the registration twin, re-derived per render so a
+  // midnight rollover never serves stale anchors)
+  const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
+    { label: '今天', value: [dayjs(), dayjs()] },
+    { label: '昨天', value: [dayjs().subtract(1, 'day'), dayjs().subtract(1, 'day')] },
+    { label: '近7天', value: [dayjs().subtract(6, 'day'), dayjs()] },
+    { label: '近30天', value: [dayjs().subtract(29, 'day'), dayjs()] },
+  ]
+  const shiftDate = (days: number) => {
+    setExamRange((prev) => {
+      const start = (prev?.[0] ?? dayjs()).add(days, 'day')
+      const end = (prev?.[1] ?? dayjs()).add(days, 'day')
+      return [start, end]
+    })
   }
 
   const setMeasureValue = (sectionIndex: number, measureIndex: number, value: string) => {
@@ -440,37 +667,109 @@ export default function UsReportPage() {
       return next
     })
   }
-  const currentRow = rows.find((row) => row.orderId === orderIdNum) ?? null
+  // the strip's fact source: the fetched queue row when present, else the
+  // carried row (the strip never waits for the rail query — user ruling 2026-12-07)
+  const currentRow = stripOverride ?? rows.find((row) => row.orderId === orderIdNum) ?? carryRow
+  // the read-only gate (2026-12-08: a signed report is a VIEW — the editing surface
+  // unlocks only in IN_DIAGNOSIS; the 修改报告 tile owns the explicit recall)
+  const editable = instance?.status === 'IN_DIAGNOSIS'
+  // the signed gate (the print tiles' v1 entry: COMPLETED/PRINTED only — the
+  // PRINTED reprint reuses the same tiles with the chip unchanged)
+  const signed = instance?.status === 'COMPLETED' || instance?.status === 'PRINTED'
+
+  const [editorFontSize, setEditorFontSize] = useState(EDITOR_FONT_DEFAULT)
+  // the mount read lands before the first editor paint in practice; a brief
+  // flash at the 14 default is accepted (the spec's noted trade)
+  useEffect(() => {
+    let alive = true
+    getUserPref(EDITOR_FONT_KEY)
+      .then((pref) => {
+        if (!alive || pref.value == null) return
+        const size = Number(pref.value)
+        if (EDITOR_FONT_LADDER.includes(size)) setEditorFontSize(size)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const stepEditorFont = (dir: 1 | -1) => {
+    const index = EDITOR_FONT_LADDER.indexOf(editorFontSize)
+    // at a bound (or below/above the ladder ends) the size holds with NO write;
+    // the unstored default leaves onto the direction's adjacent rung
+    const next = dir === 1
+      ? (index < 0 ? EDITOR_FONT_LADDER[1] : EDITOR_FONT_LADDER[Math.min(index + 1, EDITOR_FONT_LADDER.length - 1)])
+      : (index < 0 ? EDITOR_FONT_LADDER[0] : EDITOR_FONT_LADDER[Math.max(index - 1, 0)])
+    if (next === editorFontSize) return
+    setEditorFontSize(next)
+    putUserPref(EDITOR_FONT_KEY, String(next)).catch(() => undefined)
+  }
+
+  // both captions carry the SAME shared-size stepper pair (one preference, two editors)
+  const fontStepper = (
+    <span className="fstep" role="group" aria-label="编辑字号">
+      <button type="button" className="fstep-btn" aria-label="编辑字号减小" title="编辑字号减小（随账号保存）" onClick={() => stepEditorFont(-1)}>A−</button>
+      <span className="fstep-size">{editorFontSize}px</span>
+      <button type="button" className="fstep-btn" aria-label="编辑字号增大" title="编辑字号增大（随账号保存）" onClick={() => stepEditorFont(1)}>A+</button>
+    </span>
+  )
 
   return (
     <div className="usrp">
       <style>{pageCss(token)}</style>
       <div className="workbench">
-        {/* ── left: the diagnosis queue rail ── */}
-        <aside className="rail wb-card" aria-label="诊断队列">
-          <div className="rail-head" role="group" aria-label="日期导航">
-            <span className="datenav">
-              <span className="datenav-title">诊断队列</span>
+        {/* ── left: the diagnosis queue rail (2026-12-04 ruling: the report page
+            DIFFERS from registration — the rail keeps the registration NARROW
+            panel scale 400/480 always; no ≥1920 relaxation, so the status
+            chips stay the 3+2 two-row wrap) ── */}
+        <aside
+          className="wb-card"
+          aria-label="诊断队列"
+          style={{ flex: '1 0 30%', minWidth: RAIL_MIN_WIDTH, maxWidth: RAIL_MAX_WIDTH_DEFAULT, display: 'flex', flexDirection: 'column' }}
+        >
+          <div className="rail-head">
+            {/* the 检查时间 condition (2026-12-04 user ask, registration compact
+                order: the date cluster LEFT, the auto-refresh RIGHT — the
+                anchor = exam time, today's full-day bounds by default) */}
+            <span role="group" aria-label="日期导航" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+              <Button size="small" aria-label="上一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<LeftOutlined />} onClick={() => shiftDate(-1)} />
+              <DatePicker.RangePicker
+                aria-label="检查时间条件"
+                size="small"
+                allowClear
+                presets={rangePresets}
+                style={{ width: 280, minWidth: 0 }}
+                value={examRange}
+                onChange={(values) => setExamRange(values as [Dayjs, Dayjs] | null)}
+              />
+              <Button size="small" aria-label="下一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<RightOutlined />} onClick={() => shiftDate(1)} />
             </span>
-            <span className="spacer" />
-            <span className="mini-refresh">
-              自动刷新
-              <Switch id="us-autorefresh" aria-label="自动刷新" size="small" checked onChange={() => undefined} />
-            </span>
+            <AutoRefreshSwitch checked={autoRefresh} onChange={setAutoRefresh} />
           </div>
           <div className="rail-chips">
-            {statusLabels.map((chip) => (
-              <span
-                key={chip.label}
-                role="button"
-                aria-label={`${chip.label} ${chipCount(chip)}`}
-                data-status-hue={chip.hue}
-                className={chipActive(chip) ? 'schip active' : 'schip'}
-                onClick={() => toggleChip(chip)}
-              >
-                {chip.label} <span className="n">{chipCount(chip)}</span>
-              </span>
-            ))}
+            {statusLabels.map((chip) => {
+              const active = chipActive(chip)
+              return (
+                <span
+                  key={chip.label}
+                  role="button"
+                  aria-pressed={active}
+                  aria-label={`${chip.label} ${chipCount(chip)}`}
+                  data-status-hue={chip.hue}
+                  style={schipStyle(active, chip.hue)}
+                  onClick={() => toggleChip(chip)}
+                >
+                  <span aria-hidden style={chipCheckStyle(active, chip.hue)}>
+                    {active && <CheckOutlined />}
+                  </span>
+                  {chip.label}
+                  <span aria-hidden style={{ fontFamily: 'monospace', fontSize: 13, paddingLeft: 1 }}>
+                    {chipCount(chip)}
+                  </span>
+                </span>
+              )
+            })}
             <div className="rail-search">
               <QuickSearchInput value={railSearch} onChange={(e) => setRailSearch(e.target.value)} />
               <Select
@@ -478,7 +777,6 @@ export default function UsReportPage() {
                 allowClear
                 placeholder="全部检查室"
                 className="room-sel"
-                size="small"
                 value={roomId ?? undefined}
                 onChange={(v) => setRoomId(v ?? null)}
                 options={rooms.map((room) => ({ value: room.id, label: room.name }))}
@@ -487,26 +785,33 @@ export default function UsReportPage() {
           </div>
           <div className="rail-cards">
             {rows.map((row) => (
-              <QueueOrderCard
-                key={row.orderId}
-                row={row}
-                genderItems={genderItems}
-                statusHue={statusHue}
-                statusChip={reportStatusChip}
-                actions={
-                  <ConsoleAction label="呼叫" icon="call" onClick={() => undefined} />
-                }
-                bandChip={row.orderId === orderIdNum ? <span className="band-chip">我 · 锁定</span> : undefined}
-                expanded={!!expandedItems[row.orderId]}
-                onToggleItems={() => setExpandedItems((prev) => ({ ...prev, [row.orderId]: !prev[row.orderId] }))}
-              />
+              <div key={row.orderId} data-ocard-cur={row.orderId === orderIdNum || undefined}>
+                <QueueOrderCard
+                  row={row}
+                  genderItems={genderItems}
+                  nameFontSize={18}
+                  statusHue={statusHue}
+                  statusChip={reportStatusChip}
+                  actions={
+                    <ConsoleAction label="呼叫" icon="call" onClick={() => undefined} />
+                  }
+                  bandChip={row.orderId === orderIdNum && instance?.status === 'IN_DIAGNOSIS' ? (
+                    // the lock mark (2026-12-08 ruling: icon next to the age,
+                    // no text — the tooltip carries the old band-chip wording)
+                    <Tooltip title="我 · 锁定">
+                      <span role="img" aria-label="我 · 锁定" style={{ display: 'inline-flex', flex: 'none', marginLeft: 4, fontSize: 14, color: token.colorWarning }}>
+                        <LockOutlined />
+                      </span>
+                    </Tooltip>
+                  ) : undefined}
+                  expanded={!!expandedItems[row.orderId]}
+                  onToggleItems={() => setExpandedItems((prev) => ({ ...prev, [row.orderId]: !prev[row.orderId] }))}
+                />
+              </div>
             ))}
             {!loading && rows.length === 0 && (
               <div style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无诊断单</div>
             )}
-          </div>
-          <div className="rail-foot" style={{ padding: '7px 10px', borderTop: `1px solid ${token.colorBorderSecondary}`, fontSize: 11.5, color: token.colorTextSecondary }}>
-            诊断队列
           </div>
         </aside>
 
@@ -522,13 +827,43 @@ export default function UsReportPage() {
               <button className="tile warn" aria-label="退出诊断" title="退出诊断，回列表" onClick={() => navigate('/us/worklist')}>
                 <LeftOutlined />退出
               </button>
+              {instance && (instance.status === 'COMPLETED' || instance.status === 'PRINTED') && (
+                // the EXPLICIT signed recall (2026-12-08): the 修改报告 verb — the
+                // flip is a deliberate action, never an enter side effect
+                <button
+                  className="tile"
+                  aria-label="修改报告"
+                  title="撤签重开：报告回到诊断中可修改（REOPEN 留痕）"
+                  onClick={() => {
+                    usReportApi.reopenReport(orderIdNum).then((view) => {
+                      setInstance(view)
+                      setContent(view.content)
+                      setReportImages(view.images ?? [])
+                      setRows((prev) => prev.map((row) => row.orderId === orderIdNum
+                        ? { ...row, status: 'IN_DIAGNOSIS' } : row))
+                      setStripOverride(null)
+                      messageApi.success('报告已重开，进入诊断中')
+                    }).catch((error) => {
+                      if (error instanceof ApiError) messageApi.error(error.msg)
+                      else messageApi.error('重开失败')
+                    })
+                  }}
+                >
+                  <FormOutlined />修改报告
+                </button>
+              )}
             </div>
             <div className="tilegrp">
-              <button className="tile" aria-label="保存草稿" title="暂存当前编辑" onClick={() => content && usReportApi.saveDraft(orderIdNum, content).then((result) => {
+              <button
+                className={editable ? 'tile' : 'tile off'}
+                aria-label="保存草稿"
+                title="暂存当前编辑"
+                disabled={!editable}
+                onClick={() => content && usReportApi.saveDraft(orderIdNum, content).then((result) => {
                 setOverRangeFlags(result.overRangeFlags ?? [])
                 setSavedAt(new Date())
               }).catch(() => undefined)}>
-                <SaveOutlined />保存草稿
+                <SaveOutlined />保存
               </button>
               <button
                 className="tile on-primary"
@@ -540,9 +875,24 @@ export default function UsReportPage() {
                   setContent(view.content)
                 }).catch(() => undefined)}
               >
-                <CheckOutlined />完成报告
+                <CheckOutlined />完成
               </button>
-              <button className="tile off" aria-label="打印" title="已诊断后可用（打印版式/机制归打印单独提案——本提案只保留入口）" disabled={instance?.status !== 'COMPLETED'}>
+              <button
+                className={signed ? 'tile' : 'tile off'}
+                aria-label="预览"
+                title="打开打印预览：解析模板+报告数据，无任何副作用"
+                disabled={!signed}
+                onClick={() => navigate(`/us/report/${orderIdNum}/print`)}
+              >
+                <EyeOutlined />预览
+              </button>
+              <button
+                className={signed ? 'tile' : 'tile off'}
+                aria-label="打印"
+                title="打开打印视图并调起打印（记录打印日志，首打印已诊断转已打印）"
+                disabled={!signed}
+                onClick={() => navigate(`/us/report/${orderIdNum}/print`, { state: { mode: 'print' } })}
+              >
                 <PrinterOutlined />打印
               </button>
               <button
@@ -570,14 +920,18 @@ export default function UsReportPage() {
               <button className="tile" aria-label="申请单" title="查看 HIS 申请单来源">
                 <FileTextOutlined />申请单
               </button>
-              <button className="tile" aria-label="存为模板" title="把当前节区存为个人模板">
-                <StarOutlined />存为模板
+              <button
+                className={editable ? 'tile' : 'tile off'}
+                aria-label="存为模板"
+                title="把当前节区存为个人模板"
+                disabled={!editable}
+              >
+                <StarOutlined />存模板
               </button>
             </div>
             {savedAt && (
               <span className="autosave" aria-label="已自动保存">
-                <span className="dot" />
-                编辑内容已自动保存
+                <span className="row1"><span className="dot" />内容已自动保存</span>
                 <span className="t">{savedAt.toLocaleTimeString('zh-CN', { hour12: false })}</span>
               </span>
             )}
@@ -587,31 +941,60 @@ export default function UsReportPage() {
             <div className="paper">
               {instance && content ? (
                 <>
-                  {/* the patient strip (the three-row anatomy; no title row) */}
+                  {/* the patient strip (the prototype's anatomy: the status chip
+                      + watermark pin the strip's corners, four fixed field rows;
+                      an absent value renders BLANK — never an em-dash filler) */}
                   <div className="pstrip">
+                    <div className="paper-watermark">US</div>
+                    <button
+                      className="pedit"
+                      aria-label="信息修改"
+                      title="信息修改（改后写回登记单）"
+                      style={{ display: editable ? undefined : 'none' }}
+                      onClick={() => {
+                        const snap = currentRow?.patientSnapshot
+                        editForm.setFieldsValue({
+                          name: snap?.name ?? '',
+                          gender: snap?.gender ?? undefined,
+                          age: snap?.age ?? '',
+                          patId: snap?.patId ?? '',
+                          cardNo: snap?.cardNo ?? '',
+                          admissionNumber: snap?.admissionNumber ?? '',
+                          bedNumber: snap?.bedNumber ?? '',
+                          note: currentRow?.note ?? '',
+                          applyDept: currentRow?.applyDept ?? '',
+                          applyDoctor: currentRow?.applyDoctor ?? '',
+                        })
+                        setEditOpen(true)
+                      }}
+                    >
+                      <EditOutlined />
+                    </button>
+                    <span
+                      className="paper-status"
+                      data-status-hue={statusHue(instance.status as UsOrderStatus) ?? undefined}
+                      style={{ background: hueChipColors(statusHue(instance.status as UsOrderStatus), token).background, color: hueChipColors(statusHue(instance.status as UsOrderStatus), token).color }}
+                    >
+                      ● {chipIndex.get(instance.status as UsOrderStatus)?.label ?? instance.status}
+                    </span>
                     {currentRow && (
                       <>
-                        <div className="paper-watermark">US</div>
-                        <span
-                          className="paper-status"
-                          data-status-hue={statusHue(instance.status as UsOrderStatus) ?? undefined}
-                          style={{ background: token.colorWarningBg, color: token.colorWarning }}
-                        >
-                          ● {chipIndex.get(instance.status as UsOrderStatus)?.label ?? instance.status}
-                        </span>
-                        <div className="pstrip-row">
+                        <div className="pstrip-row lead">
                           <span className="pf"><span className="k">姓名</span><span className="v strong">{currentRow.patientSnapshot?.name ?? '无名氏'}</span></span>
-                          {currentRow.patientSnapshot?.gender != null && (
-                            <span className="pf"><span className="k">性别 · 年龄</span><span className="v">{resolveDictLabel(genderItems, currentRow.patientSnapshot.gender)}{currentRow.patientSnapshot.age ? ` · ${currentRow.patientSnapshot.age}` : ''}</span></span>
-                          )}
+                          <span className="pf"><span className="k">性别 · 年龄</span><span className="v">{[currentRow.patientSnapshot?.gender != null ? resolveDictLabel(genderItems, currentRow.patientSnapshot.gender) : '', currentRow.patientSnapshot?.age ?? ''].filter(Boolean).join(' · ')}</span></span>
                           <span className="pf"><span className="k">影像号</span><span className="v mono">{currentRow.patientSnapshot?.patId}</span></span>
                           <span className="pf"><span className="k">检查号</span><span className="v mono">{currentRow.accessionNo}</span></span>
                         </div>
                         <div className="pstrip-row">
-                          <span className="pf"><span className="k">检查室 · 设备</span><span className="v">{currentRow.roomName ?? '—'}</span></span>
-                          <span className="pf"><span className="k">申请医生</span><span className="v">{currentRow.applyDoctor ?? '—'}</span></span>
-                          {currentRow.applyDept && <span className="pf"><span className="k">申请科室</span><span className="v">{currentRow.applyDept}</span></span>}
-                          {currentRow.note && <span className="pf"><span className="k">临床诊断</span><span className="v">{currentRow.note}</span></span>}
+                          <span className="pf"><span className="k">就诊卡号</span><span className="v mono">{currentRow.patientSnapshot?.cardNo}</span></span>
+                          <span className="pf"><span className="k">住院号</span><span className="v mono">{currentRow.patientSnapshot?.admissionNumber}</span></span>
+                          <span className="pf"><span className="k">床号</span><span className="v">{currentRow.patientSnapshot?.bedNumber}</span></span>
+                          <span className="pf"><span className="k">{currentRow.deviceName ? '检查室 · 设备' : '检查室'}</span><span className="v">{[currentRow.roomName, currentRow.deviceName].filter(Boolean).join(' · ')}</span></span>
+                          <span className="pf"><span className="k">申请科室</span><span className="v">{currentRow.applyDept}</span></span>
+                          <span className="pf"><span className="k">申请医生</span><span className="v">{currentRow.applyDoctor}</span></span>
+                        </div>
+                        <div className="pstrip-row">
+                          <span className="pf"><span className="k">临床诊断</span><span className="v">{currentRow.note}</span></span>
                         </div>
                         <div className="pstrip-row">
                           <span className="pf"><span className="k">检查项目</span><span className="v">{currentRow.examItems.map((item) => item.itemName).join('、')}</span></span>
@@ -620,19 +1003,53 @@ export default function UsReportPage() {
                     )}
                   </div>
 
-                  {/* block: 报告贴图 (the paper strip; drag-reorder) */}
-                  <div className="sec-cap">报告贴图<span className="cap-hint">拖拽重排编号 · 双击面板缩略图转贴图</span></div>
-                  <div className="pimgs">
-                    {(instance.images ?? []).map((image) => (
-                      <div key={image.id} className="pimg">
+                  {/* block: 报告贴图 (the paper strip IS the paste list — the side
+                      panel owns only the staging pool; drag-reorder + hover unpin) */}
+                  <div className="sec-cap">报告贴图</div>
+                  <div className="pimgs" onDragOver={(event) => event.preventDefault()}>
+                    {reportImages.map((image, index) => (
+                      <div
+                        key={image.id}
+                        className="pimg"
+                        data-image-id={image.id}
+                        draggable={editable}
+                        title={editable ? '拖动排序 · 单击放大' : '单击放大'}
+                        onDragStart={() => setDragIndex(index)}
+                        onDragEnd={() => setDragIndex(null)}
+                        onDrop={() => reorderImages(index)}
+                        onClick={() => setStripPreview({ open: true, index })}
+                      >
                         <img src={image.url} alt={`贴图 ${image.numberNo}`} />
                         <span className="no">{image.numberNo}</span>
+                        {editable && (
+                          <button
+                            type="button"
+                            className="unpin"
+                            aria-label="取消贴图"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              unpinImage(image)
+                            }}
+                          >
+                            ×
+                          </button>
+                        )}
                       </div>
                     ))}
-                    {!(instance.images ?? []).length && (
+                    {!reportImages.length && (
                       <div className="pimgs-empty">暂无贴图 — 右侧面板双击临时池缩略图转贴图</div>
                     )}
                   </div>
+                  {/* the strip's big-image browser (the pasted list, numberNo order) */}
+                  <Image.PreviewGroup
+                    items={reportImages.map((image) => image.url)}
+                    preview={{
+                      visible: stripPreview.open,
+                      current: stripPreview.index,
+                      onVisibleChange: (open) => setStripPreview((prev) => ({ ...prev, open })),
+                      onChange: (current) => setStripPreview((prev) => ({ ...prev, index: current })),
+                    }}
+                  />
 
                   {/* block: 节 — measure-section paragraphs */}
                   {content.sections.map((section, sectionIndex) => (
@@ -645,17 +1062,15 @@ export default function UsReportPage() {
                         return (
                           <div key={measure.code} className="m-row">
                             <span className="m-cell w-label">{measure.label}</span>
-                            <span className={flagged ? 'm-num-wrap over' : 'm-num-wrap'}>
-                              <InputNumber
-                                aria-label={measure.label}
-                                size="small"
-                                style={{ width: '100%', height: '100%', border: 'none', background: 'transparent', padding: 0 }}
-                                controls={false}
-                                value={measure.value === '' || measure.value == null ? null : Number(measure.value)}
-                                onChange={(next) => setMeasureValue(sectionIndex, measureIndex, next == null ? '' : String(next))}
-                              />
-                              <span className="m-num-unit">{measure.unit}</span>
-                            </span>
+                            <InputNumber
+                              aria-label={measure.label}
+                              disabled={!editable}
+                              className={flagged ? 'm-num over' : 'm-num'}
+                              style={{ flex: '1 1 0%', minWidth: 0 }}
+                              suffix={<span style={{ color: token.colorTextTertiary, fontSize: 12 }}>{measure.unit}</span>}
+                              value={measure.value === '' || measure.value == null ? null : Number(measure.value)}
+                              onChange={(next) => setMeasureValue(sectionIndex, measureIndex, next == null ? '' : String(next))}
+                            />
                           </div>
                         )
                       })}
@@ -663,11 +1078,12 @@ export default function UsReportPage() {
                   ))}
 
                   {/* block: 影像学所见 */}
-                  <div className="sec-cap">影像学所见<span className="cap-hint">测量节之外的文字所见 · 节由模板定义，书写面不增删</span></div>
+                  <div className="sec-cap">影像学所见{fontStepper}</div>
                   <div className="op-box big">
                     <textarea
                       aria-label="影像学所见"
-                      style={{ width: '100%', minHeight: 240, border: 'none', background: 'transparent', fontSize: 13, lineHeight: 1.9, outline: 'none', resize: 'vertical', color: token.colorText, fontFamily: 'inherit' }}
+                      readOnly={!editable}
+                      style={{ width: '100%', minHeight: 240, border: 'none', background: 'transparent', fontSize: editorFontSize, lineHeight: 1.9, outline: 'none', resize: 'vertical', color: token.colorText, fontFamily: 'inherit' }}
                       value={content.findingsText}
                       onChange={(e) => setContent((prev) => {
                         if (!prev) return prev
@@ -679,11 +1095,12 @@ export default function UsReportPage() {
                   </div>
 
                   {/* block: 影像学意见 */}
-                  <div className="sec-cap">影像学意见</div>
+                  <div className="sec-cap">影像学意见{fontStepper}</div>
                   <div className="op-box">
                     <textarea
                       aria-label="影像学意见"
-                      style={{ width: '100%', minHeight: 140, border: 'none', background: 'transparent', fontSize: 13, lineHeight: 1.9, outline: 'none', resize: 'vertical', color: token.colorText, fontFamily: 'inherit' }}
+                      readOnly={!editable}
+                      style={{ width: '100%', minHeight: 220, border: 'none', background: 'transparent', fontSize: editorFontSize, lineHeight: 1.9, outline: 'none', resize: 'vertical', color: token.colorText, fontFamily: 'inherit' }}
                       value={content.impression}
                       onChange={(e) => setContent((prev) => {
                         if (!prev) return prev
@@ -714,18 +1131,47 @@ export default function UsReportPage() {
             <div className="side-head">
               <span className="st">模板库</span>
             </div>
-            <TemplatePanel onApply={(next) => setContent(next)} />
+            <TemplatePanel
+              readOnly={!editable}
+              onApply={(next) => setContent(next)}
+              onAppend={(next) => setContent((prev) => prev
+                ? {
+                    // the append merge (user ruling 2026-12-07): the template's
+                    // skeleton/prose CONCAT onto the current document
+                    version: prev.version,
+                    sections: [...prev.sections, ...next.sections],
+                    findingsText: [prev.findingsText, next.findingsText].filter(Boolean).join('\n'),
+                    impression: [prev.impression, next.impression].filter(Boolean).join('\n'),
+                  }
+                : next)}
+            />
           </div>
           <div className="side-block img">
             <div className="side-head">
               <span className="st">影像</span>
               <span className="hs-btn">
-                <Button type="primary" size="small" aria-label="采集影像" onClick={() => setCaptureOpen(true)} icon={<CameraOutlined />}>
-                  采集
+                {/* the capture toggle (2026-12-08 ruling: the minimized hanging
+                    chip merged INTO this button — open→minimize, minimized→restore) */}
+                <Button
+                  type={captureMinimized ? 'default' : 'primary'}
+                  size="small"
+                  aria-label={captureMinimized ? '影像采集 · 已最小化' : '采集影像'}
+                  icon={<CameraOutlined />}
+                  onClick={() => {
+                    if (captureOpen) {
+                      setCaptureOpen(false)
+                      setCaptureMinimized(true)
+                    } else {
+                      setCaptureOpen(true)
+                      setCaptureMinimized(false)
+                    }
+                  }}
+                >
+                  {captureMinimized ? '已最小化' : '采集'}
                 </Button>
               </span>
             </div>
-            <ImagePanel orderId={orderIdNum} />
+            <ImagePanel captures={captures} pastedIds={pastedCaptureIds} readOnly={!editable} onPaste={pasteImage} />
           </div>
         </aside>
 
@@ -736,23 +1182,79 @@ export default function UsReportPage() {
           className="side-list wb-card"
         />
 
-        {/* the capture float window + the minimized hanging chip */}
+        {contextHolder}
+        {/* the 信息修改 dialog (the EIS ModifyInfoDialog shape): the snapshot patch +
+            the ext fields ride ONE amend call (the machine accepts the diagnosis
+            stage since 2026-12-08) */}
+        <Modal
+          title="信息修改"
+          open={editOpen}
+          onCancel={() => setEditOpen(false)}
+          onOk={async () => {
+            if (!currentRow) return
+            const values = await editForm.validateFields()
+            try {
+              const updated = await usOrdersApi.amendOrder(orderIdNum, {
+                examItems: currentRow.examItems,
+                roomId: currentRow.roomId as number,
+                bookingTime: currentRow.bookingTime,
+                emgFlag: currentRow.emgFlag ?? 0,
+                ext: {
+                  pregnancyStatus: currentRow.pregnancyStatus ?? null,
+                  gestationalWeeks: currentRow.gestationalWeeks ?? null,
+                  note: (values.note ?? '').trim() || null,
+                  applyDept: (values.applyDept ?? '').trim() || null,
+                  applyDoctor: (values.applyDoctor ?? '').trim() || null,
+                  applyTime: currentRow.applyTime ?? null,
+                },
+                patientSnapshot: {
+                  name: (values.name ?? '').trim() || null,
+                  gender: values.gender ?? null,
+                  age: (values.age ?? '').trim() || null,
+                  patId: (values.patId ?? '').trim() || null,
+                  cardNo: (values.cardNo ?? '').trim() || null,
+                  admissionNumber: (values.admissionNumber ?? '').trim() || null,
+                  bedNumber: (values.bedNumber ?? '').trim() || null,
+                },
+              })
+              setRows((prev) => prev.map((row) => row.orderId === orderIdNum ? updated : row))
+              setStripOverride(updated)
+              setEditOpen(false)
+              messageApi.success('信息已修改，写回登记单')
+            } catch (error) {
+              if (error instanceof ApiError) messageApi.error(error.msg)
+              else messageApi.error('保存失败')
+            }
+          }}
+          okText="保存"
+          cancelText="取消"
+          width={560}
+        >
+          <Form form={editForm} layout="vertical" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12, rowGap: 0 }}>
+            <Form.Item name="name" label="姓名"><Input /></Form.Item>
+            <Form.Item name="gender" label="性别">
+              <Select allowClear options={genderItems.map((item) => ({ value: item.code, label: item.value }))} />
+            </Form.Item>
+            <Form.Item name="age" label="年龄"><Input /></Form.Item>
+            <Form.Item name="patId" label="影像号"><Input /></Form.Item>
+            <Form.Item name="cardNo" label="门诊号"><Input /></Form.Item>
+            <Form.Item name="admissionNumber" label="住院号"><Input /></Form.Item>
+            <Form.Item name="bedNumber" label="床位号"><Input /></Form.Item>
+            <Form.Item name="note" label="临床诊断"><Input /></Form.Item>
+            <Form.Item name="applyDept" label="申请科室"><Input /></Form.Item>
+            <Form.Item name="applyDoctor" label="申请医生"><Input /></Form.Item>
+          </Form>
+        </Modal>
+
+        {/* the capture float window (the minimized state lives on the side
+            采集 button — the hanging chip retired, 2026-12-08 ruling) */}
         {captureOpen && (
           <CaptureFloatWindow
             orderId={orderIdNum}
             onClose={() => { setCaptureOpen(false); setCaptureMinimized(true) }}
             getMediaStream={captureTestStream}
+            onCaptured={refreshCaptures}
           />
-        )}
-        {!captureOpen && captureMinimized && (
-          <button
-            type="button"
-            aria-label="影像采集 · 已最小化"
-            style={{ position: 'fixed', right: 60, bottom: 24, zIndex: 1100, borderRadius: 8, border: `1px solid ${token.colorPrimaryBorder}`, background: token.colorBgContainer, padding: '8px 12px', color: token.colorPrimary, cursor: 'pointer' }}
-            onClick={() => { setCaptureOpen(true); setCaptureMinimized(false) }}
-          >
-            影像采集 · 已最小化
-          </button>
         )}
       </div>
     </div>

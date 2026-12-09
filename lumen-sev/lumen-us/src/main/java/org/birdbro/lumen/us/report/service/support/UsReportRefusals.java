@@ -48,6 +48,16 @@ public final class UsReportRefusals {
             String action) {
         Integer owner = instance.getLockOwnerUid();
         if (owner == null) {
+            // the pair may be RELEASED here (user ruling 2026-12-08: the submit
+            // releases the lock on the sign landing) - a signed report stays
+            // status-aware (review Minor-1): the refusal says 已签发 with the signer
+            // from the signed_by column (the pair no longer carries the identity)
+            if (isSigned(instance.getStatus())) {
+                Integer signer = instance.getSignedBy();
+                return new BusinessException(ExceptionEnum.ERROR_A0440,
+                        "报告已由操作员 " + (signer == null ? "?" : signer)
+                                + " 签发，不可重复操作（当前状态 " + instance.getStatus() + "）");
+            }
             return new BusinessException(ExceptionEnum.ERROR_A0440,
                     action + "失败：报告未被锁定且不在诊断中（当前状态 "
                             + instance.getStatus() + "）");
@@ -66,6 +76,17 @@ public final class UsReportRefusals {
         }
         return new BusinessException(ExceptionEnum.ERROR_A0440,
                 action + "失败：报告不在诊断中（当前状态 " + instance.getStatus() + "）");
+    }
+
+    /**
+     * The unsigned-report refusal for the PRINT family (report-print-template batch 3,
+     * spec scenario "Print on an unsigned report is refused"): the print action and
+     * the print view answer the A0400 validation shape when the instance is not signed
+     * (no log row, no status change - the caller's transaction never opens).
+     */
+    public static BusinessException notSigned(ReportInstance instance, String action) {
+        return new BusinessException(ExceptionEnum.ERROR_A0400,
+                action + "失败：报告尚未签发（当前状态 " + instance.getStatus() + "）");
     }
 
     /**

@@ -94,6 +94,17 @@ upload:
   home: ./upload
   capture: /profile/captures
 
+# PDF renderer sidecar (report-print-template design D2) - RUNTIME-OPTIONAL. The
+# archive pipeline POSTs the self-contained HTML here and stores the returned PDF
+# under upload.home print-pdf/yyyy/MM/dd/ (served back at /profile/**). UNSET or
+# unreachable = archive DEGRADES (the print log row records the failure state, the
+# print itself always succeeds). The committed default points at the not-yet-running
+# sidecar (the fail-fast fallback answers, never a boot bomb); real deployments
+# override via env var / the gitignored application-dev.yml (docker compose entry).
+pdf:
+  render:
+    url: ${PDF_RENDER_URL:http://localhost:8765}
+
 logging:
   level:
     org.birdbro: debug

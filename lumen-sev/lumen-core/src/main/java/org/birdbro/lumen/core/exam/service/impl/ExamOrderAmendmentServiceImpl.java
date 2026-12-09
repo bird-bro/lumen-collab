@@ -69,8 +69,13 @@ public class ExamOrderAmendmentServiceImpl implements ExamOrderAmendmentService 
         if (order == null || Integer.valueOf(1).equals(order.getDeleted())) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "检查单不存在: " + orderId);
         }
-        if (order.getStatus() != ExamOrderStatus.REGISTERED) {
-            throw new BusinessException(ExceptionEnum.ERROR_A0400, "仅已登记状态可修改");
+        if (order.getStatus() != ExamOrderStatus.REGISTERED
+                && order.getStatus() != ExamOrderStatus.IN_DIAGNOSIS) {
+            // the stage gate widened (user ruling 2026-12-08): the report workbench's
+            // 信息修改 writes back to the registration order FROM the diagnosis stage
+            // (the EIS ModifyInfoDialog shape) - IN_DIAGNOSIS is a live stage and the
+            // machine's recall edges keep it reachable from the signed states
+            throw new BusinessException(ExceptionEnum.ERROR_A0400, "仅已登记/诊断中状态可修改");
         }
         if (CollUtil.isEmpty(items)) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "检查项目不能为空");

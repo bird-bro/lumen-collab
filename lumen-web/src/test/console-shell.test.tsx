@@ -109,7 +109,7 @@ describe('console page chrome (web-foundation-auth-console 6.1-6.3 shared layer)
     expect(screen.getByRole('button', { name: '重置密码' })).toBeInTheDocument()
     await userEvent.hover(screen.getByRole('button', { name: '重置密码' }))
     const tooltip = await screen.findByText('重置密码')
-    expect(tooltip.closest('.ant-tooltip-inner')).toHaveStyle({ fontSize: '18px' })
+    expect(tooltip.closest('.ant-tooltip-inner')).toHaveStyle({ fontSize: '16px' })
     await waitFor(() => expect(tooltip.closest('.ant-tooltip-inner')).toBeInTheDocument())
   })
 

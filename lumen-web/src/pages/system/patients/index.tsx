@@ -324,8 +324,8 @@ export default function PatientArchivePage() {
       case 'patient': {
         // the RCP UserInfoColumn shape (the worklist patient grammar's mirror,
         // adapted per the 2026-12-03 ruling — the list is small so 性别 rides
-        // its own column): L1 = the name at the narrow card's name scale (20px /
-        // weight 500 / ellipsis + native title); L2 = the computed age segment
+        // its own column): L1 = the name at the page's default scale (weight 500 /
+        // ellipsis + native title); L2 = the computed age segment
         // ALONE (16px / weight 500, default ink — never gray), rendered only
         // when the birthDate exists — the no-data-no-display ruling 2026-12-03.
         const ageWord = row.birthDate ? `${dayjs().diff(dayjs(row.birthDate), 'year')}岁` : ''
@@ -333,7 +333,7 @@ export default function PatientArchivePage() {
           <>
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
               <span
-                style={{ fontSize: 20, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
                 title={row.name}
               >
                 {row.name}

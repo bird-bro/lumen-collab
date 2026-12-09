@@ -42,5 +42,14 @@ class UsApplicationFeignRegistrationTests {
         assertTrue(registered.contains(SettingRepTempApi.class),
                 "SettingRepTempApi is @Autowired by UsReportTemplateServiceImpl but not registered"
                         + " in @EnableFeignClients — production boot would fail");
+        // the print pipeline (report-print-template batch 3): the internal print-template
+        // reads + the renderer sidecar — BOTH new Feign consumers, the missed
+        // registration is a startup bomb per project memory
+        assertTrue(registered.contains(org.birdbro.lumen.feign.system.SettingPrintTemplateApi.class),
+                "SettingPrintTemplateApi is @Autowired by UsReportPrintServiceImpl but not"
+                        + " registered in @EnableFeignClients — production boot would fail");
+        assertTrue(registered.contains(org.birdbro.lumen.feign.render.RenderClient.class),
+                "RenderClient is @Autowired by UsReportPrintArchiveServiceImpl but not"
+                        + " registered in @EnableFeignClients — production boot would fail");
     }
 }

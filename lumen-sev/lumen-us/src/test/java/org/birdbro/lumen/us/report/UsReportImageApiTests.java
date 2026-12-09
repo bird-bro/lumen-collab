@@ -187,7 +187,9 @@ class UsReportImageApiTests extends UsApiTestBase {
             assertTrue(refused.path("msg").asText().contains("不在诊断中"),
                     "the refusal names the wrong stage: " + refused);
             Integer rows = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM us_report_image", Integer.class);
+                    "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
+                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                orderId);
             assertEquals(Integer.valueOf(0), rows, "nothing was pasted");
             String status = jdbcTemplate.queryForObject(
                     "SELECT status FROM us_report WHERE order_id = ?", String.class,
@@ -288,7 +290,9 @@ class UsReportImageApiTests extends UsApiTestBase {
         assertTrue(refused.path("msg").asText().contains("请先进入报告页"),
                 "the refusal points at the enter-first flow: " + refused);
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image", Integer.class);
+                "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
+                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                orderId);
         assertEquals(Integer.valueOf(0), rows, "nothing was pasted");
     }
 
@@ -307,7 +311,9 @@ class UsReportImageApiTests extends UsApiTestBase {
         assertTrue(refused.path("msg").asText().contains(String.valueOf(runUserId().intValue())),
                 "the refusal names the lock owner: " + refused);
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image", Integer.class);
+                "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
+                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                orderId);
         assertEquals(Integer.valueOf(0), rows, "the refused paste persisted NOTHING");
     }
 
@@ -329,7 +335,9 @@ class UsReportImageApiTests extends UsApiTestBase {
         assertTrue(refused.path("msg").asText().contains("不在诊断中"),
                 "the refusal names the wrong stage: " + refused);
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image", Integer.class);
+                "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
+                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                orderId);
         assertEquals(Integer.valueOf(0), rows, "nothing was pasted");
     }
 
@@ -357,7 +365,9 @@ class UsReportImageApiTests extends UsApiTestBase {
         assertTrue(foreign.path("msg").asText().contains("不属于该检查单"),
                 "the refusal names the cross-order mismatch: " + foreign);
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image", Integer.class);
+                "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
+                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                orderId);
         assertEquals(Integer.valueOf(0), rows, "neither refusal persisted a row");
     }
 
@@ -454,8 +464,10 @@ class UsReportImageApiTests extends UsApiTestBase {
                 "another report's image id refuses through THIS report's url: " + foreign);
 
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image", Integer.class);
-        assertEquals(Integer.valueOf(2), rows,
+                "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
+                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                orderId);
+        assertEquals(Integer.valueOf(1), rows,
                 "neither refusal removed a row (both images survive)");
         Integer i1No = jdbcTemplate.queryForObject(
                 "SELECT number_no FROM us_report_image WHERE id = ?", Integer.class, i1);
@@ -706,7 +718,9 @@ class UsReportImageApiTests extends UsApiTestBase {
                 "the reorder is gated us:report:order: " + deniedReorder);
 
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image", Integer.class);
+                "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
+                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                orderId);
         assertEquals(Integer.valueOf(0), rows, "the denied actions wrote nothing");
         Integer captureRows = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM us_capture_file WHERE id = ?", Integer.class,

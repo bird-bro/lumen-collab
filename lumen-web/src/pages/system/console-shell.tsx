@@ -2,11 +2,8 @@ import {
   ArrowRightOutlined,
   CloseCircleOutlined,
   DeleteOutlined,
-  DownloadOutlined,
   EditOutlined,
   EllipsisOutlined,
-  EyeOutlined,
-  FileTextOutlined,
   LockOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -16,6 +13,7 @@ import {
   SafetyCertificateOutlined,
   SearchOutlined,
   StarOutlined, PhoneOutlined } from '@ant-design/icons'
+import { ApplySheetIcon, DiagnoseReportIcon, ImageDownloadIcon, ImageViewIcon } from '@/components/ops-icons'
 import { Button, Pagination, Space, Spin, Tooltip, Typography, theme } from 'antd'
 import type { FormInstance } from 'antd'
 import { Children, type CSSProperties, type ReactNode } from 'react'
@@ -242,21 +240,24 @@ const ACTION_ICONS = {
    * + a More popover hosting the collapsed actions; user rulings 2026-12-02).
    * Every new verb declares its icon explicitly (the invariant - `enter` was
    * added the same way); ADDITIVE keys only, `enter` stays for its verbs. */
-  /** 诊断 - the report-document glyph: the RCP report-doc mirror (user ruling
-   * 2026-12-02 superseding the enter arrow for THIS verb; `enter` keeps its
-   * other navigation verbs). */
-  report: FileTextOutlined,
-  /** 影像 - the eye reads as "view" (the 影像调阅 hint verb until the 影像
-   * 集成 proposal lands). */
-  image: EyeOutlined,
+  /** ── the op-glyph family (user ruling 2026-12-07: the worklist ops row
+   * swaps to the RCP diagnose glyphs VERBATIM — the iconfont ports in
+   * ops-icons.tsx, sizes baked per the RCP op row: 24px base, 影像/申请单
+   * 26px; the antd report-doc mirror of 2026-12-02 retires). `more` keeps the
+   * antd ellipsis (RCP's own 更多 trigger is the element More dots). */
+  /** 诊断 - the RCP `report` glyph (病历板+听诊器). */
+  report: DiagnoseReportIcon,
+  /** 影像 - the RCP `chakanyingxiang` glyph (肺形影像框; the 影像调阅 hint
+   * verb until the 影像集成 proposal lands). */
+  image: ImageViewIcon,
   /** 更多 - the ellipsis trigger hosting the collapsed-actions popover (the
    * RCP More trigger's mirror). */
   more: EllipsisOutlined,
-  /** 申请单 - the same doc glyph as `report`: the tooltip disambiguates (RCP's
-   * own grammar reuses the family for its collapsed 查看申请单). */
-  applyForm: FileTextOutlined,
-  /** 下载影像 - the down-into-tray download glyph. */
-  download: DownloadOutlined,
+  /** 申请单 - the RCP `dayin` glyph (打印机+单据) — no longer shares 诊断's
+   * family, the tooltip stays for the icon-only chrome. */
+  applyForm: ApplySheetIcon,
+  /** 下载影像 - the RCP `xiazai` glyph (云+下箭头). */
+  download: ImageDownloadIcon,
   /** 呼叫 - the phone glyph (the 叫号占位 verb — us-report-workflow-web's queue
    * rail carries the 呼叫占位 action until the kernel 叫号域 lands; ADDITIVE per
    * the invariant). */
@@ -275,6 +276,7 @@ export function ConsoleAction({
   danger,
   neutral,
   disabled,
+  iconStyle,
   onClick,
 }: {
   label: string
@@ -288,6 +290,10 @@ export function ConsoleAction({
    * trigger-anchored popover, so the tooltip covers nothing. */
   neutral?: boolean
   disabled?: boolean
+  /** Passthrough icon-style overrides, merged over the verb ink (2026-12-07:
+   * the worklist 更多 trigger rides the row's uniform 22px — size only, the
+   * ink stays the shared verb-blue). */
+  iconStyle?: CSSProperties
   onClick: () => void
 }) {
   // The styled AntD Tooltip replaces the browser's unstyled (and small)
@@ -311,7 +317,7 @@ export function ConsoleAction({
       danger={danger}
       disabled={disabled}
       aria-label={label}
-      icon={<Icon style={neutral ? { color: token.colorTextTertiary } : danger ? undefined : { color: token.colorPrimary }} />}
+      icon={<Icon style={{ ...(neutral ? { color: token.colorTextTertiary } : danger ? {} : { color: token.colorPrimary }), ...iconStyle }} />}
       onClick={onClick}
     />
   )

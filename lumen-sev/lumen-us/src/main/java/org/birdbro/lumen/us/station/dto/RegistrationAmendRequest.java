@@ -45,4 +45,7 @@ public class RegistrationAmendRequest {
 
     @ApiModelProperty("US 扩展块（妊娠状态/孕周/备注/申请三元组，1:1 全量更新；缺省=不动 ext）")
     private UsRegistrationExt ext;
+
+    @ApiModelProperty("患者快照补丁（可空=不动快照；2026-12-08 信息修改写回——EIS ModifyInfoDialog 形态，字段级 NULL 忽略合并）")
+    private UsPatientSnapshotPatch patientSnapshot;
 }

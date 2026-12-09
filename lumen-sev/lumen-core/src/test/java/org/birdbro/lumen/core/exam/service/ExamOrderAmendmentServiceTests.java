@@ -266,8 +266,10 @@ class ExamOrderAmendmentServiceTests extends KernelIntegrationTestBase {
     @Transactional
     void nonRegisteredStatusesRefuseWithNothingPersisted() {
         List<ExamItemRef> newItems = Collections.singletonList(item(401, "心脏超声"));
+        // IN_DIAGNOSIS is AMENDABLE since 2026-12-08 (the report workbench's 信息修改
+        // 写回登记单 rides the diagnosis stage) - only the past stages refuse
         for (ExamOrderStatus locked : Arrays.asList(ExamOrderStatus.IN_EXAM,
-                ExamOrderStatus.IN_DIAGNOSIS, ExamOrderStatus.COMPLETED,
+                ExamOrderStatus.COMPLETED,
                 ExamOrderStatus.PRINTED, ExamOrderStatus.CANCELLED)) {
             ExamOrder seeded = seedRegistered(ExamRegistrationType.PRE_REGISTERED, at(9, 17),
                     Collections.singletonList(item(101, "胆囊超声")), 11, 1);
@@ -280,10 +282,25 @@ class ExamOrderAmendmentServiceTests extends KernelIntegrationTestBase {
                     () -> amendmentService.amend(seeded.getId(), newItems, 99, at(10, 30), 0),
                     () -> "the " + locked + " order must refuse the amendment");
             assertEquals("A0400", ex.getCode(), "the house business-refusal code");
-            assertTrue(ex.getMsg().contains("仅已登记状态可修改"),
+            assertTrue(ex.getMsg().contains("仅已登记/诊断中状态可修改"),
                     "the D5 status-gate token: " + ex.getMsg());
             assertAmendableFactsUnchanged(lockedRow, seeded.getId());
         }
+    }
+
+    @Test
+    @Transactional
+    void inDiagnosisAmendmentSucceedsForTheInfoCorrectionWriteBack() {
+        // user ruling 2026-12-08: the report workbench's 信息修改 writes back to the
+        // registration order FROM the diagnosis stage (the EIS ModifyInfoDialog shape)
+        ExamOrder seeded = seedRegistered(ExamRegistrationType.PRE_REGISTERED, at(9, 17),
+                Collections.singletonList(item(101, "胆囊超声")), 11, 1);
+        advanceTo(seeded.getId(), ExamOrderStatus.IN_DIAGNOSIS);
+
+        ExamOrder amended = amendmentService.amend(seeded.getId(),
+                Collections.singletonList(item(401, "心脏超声")), 99, at(10, 30), 0);
+        assertEquals(ExamOrderStatus.IN_DIAGNOSIS, amended.getStatus(),
+                "the amendment never moves the IN_DIAGNOSIS token");
     }
 
     @Test

@@ -35,4 +35,10 @@ public class RoomDetailDto {
 
     /** Enable flag (1 = enabled). */
     private Integer enable;
+
+    /** The room's CURRENTLY bound device id (null = unbound) - the snapshot source. */
+    private Integer devId;
+
+    /** The bound device's name snapshot source (null when the device row is gone). */
+    private String devName;
 }

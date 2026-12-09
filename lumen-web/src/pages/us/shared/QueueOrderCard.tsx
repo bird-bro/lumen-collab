@@ -30,6 +30,8 @@ export interface QueueOrderCardProps {
   /** the band's right-cluster badge BEFORE the status chip (我·锁定 — the
    * entered order's card carries it; the registration pass passes none) */
   bandChip?: ReactNode
+  /** the name span's px size (default 20; the registration list rides 18) */
+  nameFontSize?: number
   /** the multi-item chevron state for THIS row (the page owns the keyed map) */
   expanded: boolean
   onToggleItems: () => void
@@ -68,7 +70,7 @@ const sourceTag = (source: string | null | undefined, size: number | undefined, 
   )
 }
 
-export function QueueOrderCard({ row, genderItems, statusHue, statusChip, actions, bandChip, expanded, onToggleItems }: QueueOrderCardProps) {
+export function QueueOrderCard({ row, genderItems, statusHue, statusChip, actions, bandChip, nameFontSize, expanded, onToggleItems }: QueueOrderCardProps) {
   const { token } = theme.useToken()
   const line = token.colorBorderSecondary
   const snap = row.patientSnapshot
@@ -101,10 +103,11 @@ export function QueueOrderCard({ row, genderItems, statusHue, statusChip, action
       <span aria-hidden data-stripe style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, background: stripe }} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-          <span style={{ fontSize: 20, fontWeight: 500, ...ellipsis }} title={row.patientSnapshot?.name ?? '无名氏'}>
+          <span style={{ fontSize: nameFontSize ?? 20, fontWeight: 500, ...ellipsis }} title={row.patientSnapshot?.name ?? '无名氏'}>
             {row.patientSnapshot?.name ?? '无名氏'}
           </span>
           {genderAge && <span style={{ flex: 'none', marginLeft: 8, fontSize: 16, fontWeight: 500, color: token.colorText, whiteSpace: 'nowrap' }}>{genderAge}</span>}
+          {bandChip}
           {rowPregnancy(row) && <span style={{ flex: 'none', fontSize: 16, color: token.colorInfo }}> · {rowPregnancy(row)}</span>}
         </span>
         <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto', flex: 'none' }}>
@@ -174,7 +177,6 @@ export function QueueOrderCard({ row, genderItems, statusHue, statusChip, action
           </span>
         )}
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, flex: 'none' }}>
-          {bandChip}
           {statusChip(row)}
         </span>
       </div>

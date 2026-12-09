@@ -117,6 +117,10 @@ class UsSchemaMigrationTests extends UsIntegrationTestBase {
                 // V57 (us-order-exam-room-sev) appends the exam-room anchor last - the
                 // same ALTER-appends-last reality (kernel V4 vendored)
                 expected.add("room_id");
+                // V65 (the device snapshot, 2026-12-08) appends the write-time device
+                // pair - the same ALTER-appends-last reality (kernel V5 vendored)
+                expected.add("device_id");
+                expected.add("device_name");
             }
             assertEquals(expected, orderedColumns,
                     "us." + table + " must carry EXACTLY the canonical kernel columns "

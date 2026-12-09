@@ -4,6 +4,7 @@ import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -51,4 +52,13 @@ public class ReportContent {
 
     /** 全局结论 impression. */
     private String impression;
+
+    /**
+     * The applied writing-template id (report-print-template batch 3) - the DRAFT
+     * REQUEST's additive field, READ-ONLY on the JSON face: the request may carry it,
+     * but it never serializes back into the persisted content jsonb (the instance
+     * column {@code rep_temp_id} is its only store).
+     */
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    private Integer repTempId;
 }

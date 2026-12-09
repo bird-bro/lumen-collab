@@ -130,9 +130,10 @@ describe('患者档案修正页 (web-patient-archive)', () => {
     )
     // the list rides the station table grammar (patient-archive-page-sync, user
     // rulings 2026-12-03: the /us/worklist list style, 项目级统一) — the two-line
-    // patient cell: L1 name 20px/500, L2 性别·年龄 16px/500 default ink
+    // patient cell: L1 name at the DEFAULT scale (weight 500), L2 年龄 16px/500
+    // default ink
     const nameSpan = screen.getByText('张曼') as HTMLElement
-    expect(nameSpan.style.fontSize).toBe('20px')
+    expect(nameSpan.style.fontSize).toBe('')
     expect(nameSpan.style.fontWeight).toBe('500')
     // the patient cell's L2 carries the computed age ALONE (the 2026-12-03
     // ruling: the list is small — 性别 rides its own narrow column)

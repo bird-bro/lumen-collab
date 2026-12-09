@@ -1,0 +1,66 @@
+/* print-renderer.css - the single-source print pipeline stylesheet (design D1).
+   A4 portrait pages sized by @page margin 0 + fixed-height .pp-page blocks; the
+   three layers (header / flowing body / bottom pendant) ride every page. */
+
+@page { size: A4 portrait; margin: 0; }
+
+html, body { margin: 0; padding: 0; background: #fff; }
+body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", sans-serif;
+       color: #1d2129; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+* { box-sizing: border-box; }
+
+/* ===== the page: three layers, one fixed-size sheet ===== */
+.pp-page { position: relative; width: 210mm; height: 296.5mm; background: #fff;
+           page-break-after: always; break-after: page; overflow: hidden;
+           display: flex; flex-direction: column; }
+.pp-page:last-child { page-break-after: auto; break-after: auto; }
+
+/* ===== layer 1: repeating header ===== */
+.pp-head { display: flex; justify-content: space-between; align-items: center;
+           border-bottom: 2px solid #333; padding-bottom: 9px; flex-shrink: 0; }
+.pp-title { font-size: 20px; font-weight: 700; letter-spacing: 2px; }
+.pp-hosp { font-size: 11px; color: #666; margin-top: 2px; }
+.pp-qr { width: 46px; height: 46px; flex-shrink: 0; background: #f2f2f2;
+         border: 1px dashed #999; display: flex; align-items: center;
+         justify-content: center; font-size: 8px; color: #999; text-align: center; }
+
+/* condensed continuation header (pages 2..N) */
+.pp-cond-head { border-bottom: 1px solid #ddd; padding-bottom: 6px; flex-shrink: 0; }
+.pp-cond-title { font-size: 14px; font-weight: 700; letter-spacing: 2px; }
+.pp-cond-line { margin-top: 5px; background: #f7f7f7; border: 1px solid #e5e5e5;
+                border-radius: 2px; padding: 4px 8px; font-size: 11.5px; }
+
+/* ===== layer 2: flowing body ===== */
+.pp-body { flex: 1 1 auto; overflow: hidden; min-height: 0; }
+.pp-strip { border: 1px solid #ddd; background: #fafafa; padding: 7px 11px;
+            margin-top: 12px; border-radius: 3px; }
+.pp-strip-row { margin-top: 1px; }
+.pp-sec { margin-top: 12px; }
+.pp-seccap { border-left: 3px solid #2f6fb3; font-weight: 600; margin: 0 0 4px;
+             font-size: 12.5px; }
+.pp-tb { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.pp-tb th { background: #f0f4f8; border: 1px solid #ccc; padding: 2.5px 5px;
+            font-weight: 500; }
+.pp-tb td { border: 1px solid #ccc; padding: 2.5px 5px; }
+.pp-red { color: #cb2634; }
+.pp-imgs { display: flex; gap: 7px; margin-top: 5px; }
+.pp-img { position: relative; aspect-ratio: 4 / 3; background: #f2f2f2;
+          border: 1px solid #ccc; overflow: hidden; }
+.pp-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pp-img .no { position: absolute; top: 2px; left: 4px; font-size: 9px; color: #666;
+              background: rgba(255, 255, 255, .75); padding: 0 3px;
+              border-radius: 2px; z-index: 1; }
+.pp-body-txt { margin-top: 4px; line-height: 1.7; }
+.pp-crit { margin-top: 9px; font-size: 11px; color: #cb2634; border: 1px solid #efc1c1;
+           background: #fbeaea; border-radius: 3px; padding: 4px 10px; }
+
+/* ===== layer 3: bottom pendant (signature strip + footer) ===== */
+.pp-pendant { flex-shrink: 0; margin-top: 5px; }
+.pp-sign { display: flex; justify-content: space-between; border-top: 1px solid #ccc;
+           padding-top: 5px; font-size: 11.5px; }
+.pp-foot { display: flex; justify-content: space-between; font-size: 10px;
+           color: #888; border-top: 1px solid #eee; margin-top: 5px; padding-top: 3px; }
+.pp-foot .l, .pp-foot .c, .pp-foot .r { flex: 1; }
+.pp-foot .c { text-align: center; }
+.pp-foot .r { text-align: right; }

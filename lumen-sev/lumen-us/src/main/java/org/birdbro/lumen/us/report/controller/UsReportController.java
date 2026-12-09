@@ -7,14 +7,18 @@ import io.swagger.annotations.ApiOperation;
 
 import org.birdbro.lumen.core.report.entity.ReportContent;
 
+import org.birdbro.lumen.us.report.dto.OrderOperationItem;
 import org.birdbro.lumen.us.report.dto.ReportDraftResult;
 import org.birdbro.lumen.us.report.dto.ReportHistoryDetail;
 import org.birdbro.lumen.us.report.dto.ReportHistoryItem;
 import org.birdbro.lumen.us.report.dto.ReportImagePasteRequest;
 import org.birdbro.lumen.us.report.dto.ReportInstanceView;
+import org.birdbro.lumen.us.report.dto.ReportPrintLogView;
+import org.birdbro.lumen.us.report.dto.ReportPrintView;
 import org.birdbro.lumen.us.report.service.UsReportHistoryService;
 import org.birdbro.lumen.us.report.service.UsReportImageService;
 import org.birdbro.lumen.us.report.service.UsReportLifecycleService;
+import org.birdbro.lumen.us.report.service.UsReportPrintService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -67,6 +71,14 @@ public class UsReportController {
      */
     @Autowired
     private UsReportHistoryService usReportHistoryService;
+
+    /**
+     * The print surface service (report-print-template batch 3, tasks 3.2/3.3) - the
+     * ADDITIVE-DI field form (the LogController precedent): the batch-2 constructor
+     * stays byte-identical.
+     */
+    @Autowired
+    private UsReportPrintService usReportPrintService;
 
     public UsReportController(UsReportLifecycleService usReportLifecycleService) {
         this.usReportLifecycleService = usReportLifecycleService;
@@ -136,6 +148,31 @@ public class UsReportController {
     @GetMapping("/{orderId}")
     public ReportInstanceView read(@PathVariable Integer orderId) {
         return usReportLifecycleService.readInstance(orderId);
+    }
+
+    /**
+     * THE OPERATION LOG (user ruling 2026-12-08): the order's full-lifecycle operation
+     * timeline (登记/修改/取消/进入/草稿/贴图/签署/重开/放弃/采集...), newest first -
+     * the 操作记录 modal's feed. Gated us:report:enter (the report page's own surface).
+     */
+    @ApiOperation("操作记录（订单全生命周期时间线，operate_time 降序）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping("/{orderId}/operations")
+    public java.util.List<OrderOperationItem> operations(@PathVariable Integer orderId) {
+        return usReportLifecycleService.listOperations(orderId);
+    }
+
+    /**
+     * THE EXPLICIT SIGNED RECALL (user ruling 2026-12-08): the 修改报告 verb - a
+     * COMPLETED/PRINTED report re-opens into IN_DIAGNOSIS for correction, the caller
+     * holds the lock, the REOPEN row lands on the operation log. Gated
+     * us:report:enter (the report page's own surface).
+     */
+    @ApiOperation("修改报告（显式撤签重开：已诊断/已打印 → 诊断中，REOPEN 留痕）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @PostMapping("/{orderId}/reopen")
+    public ReportInstanceView reopen(@PathVariable Integer orderId) {
+        return usReportLifecycleService.reopen(orderId);
     }
 
     /**
@@ -210,5 +247,48 @@ public class UsReportController {
     @GetMapping("/history/{reportId}")
     public ReportHistoryDetail historyDetail(@PathVariable Integer reportId) {
         return usReportHistoryService.readDetail(reportId);
+    }
+
+    /**
+     * The PRINT VIEW (report-print-template batch 3, task 3.2; specs/exam-report
+     * "Report Print Action and Archive"): the resolved template config + the full
+     * report print data (patient strip fields, content, over-range flags, images in
+     * numberNo sequence, signing fields) for a signed report - the renderer iframe's
+     * data handoff. NO log row, NO status change. Unsigned/missing reports refuse
+     * (the shared refusal family).
+     */
+    @ApiOperation("打印预览（解析模板配置+完整打印数据；无任何副作用）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping("/{orderId}/print-view")
+    public ReportPrintView printView(@PathVariable Integer orderId) {
+        return usReportPrintService.printView(orderId);
+    }
+
+    /**
+     * The PRINT ACTION (report-print-template batch 3, task 3.3): a signed report
+     * records its print-log row and flips COMPLETED → PRINTED through the kernel
+     * machine in ONE transaction (a PRINTED reprint appends its row, status
+     * unchanged); the PDF archive is queued after the commit and degrades to the log
+     * row's failure state - never a refusal.
+     */
+    @ApiOperation("打印（已签发报告：COMPLETED→PRINTED+打印日志一事务；PDF 归档事务后排队）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @PostMapping("/{orderId}/print")
+    public ReportPrintView print(@PathVariable Integer orderId) {
+        return usReportPrintService.print(orderId);
+    }
+
+    /**
+     * The LATEST PRINT LOG read (report-print-template batch 6, task 6.1; specs/
+     * exam-report "Report Print Action and Archive": the latest archive URL is
+     * readable with the log): the print view toolbar's download entry reads the
+     * newest row's pdf_url/archive face. No log row (or no instance) answers the
+     * NULL carrier - the toolbar hides the entry on the honest absence.
+     */
+    @ApiOperation("最新打印日志（归档 URL 随日志可读；无行/无报告返回 null 载体）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping("/{orderId}/print-log/latest")
+    public ReportPrintLogView latestPrintLog(@PathVariable Integer orderId) {
+        return usReportPrintService.latestLog(orderId);
     }
 }

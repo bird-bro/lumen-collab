@@ -41,6 +41,7 @@ const ExamItemPage = lazy(() => import('@/pages/setting/exam-item'))
 const ExamBodyPage = lazy(() => import('@/pages/setting/exam-body'))
 const ExamMethodPage = lazy(() => import('@/pages/setting/exam-method'))
 const RepTemplatePage = lazy(() => import('@/pages/setting/rep-template'))
+const PrintTemplatePage = lazy(() => import('@/pages/setting/print-template'))
 const ExamSlotPage = lazy(() => import('@/pages/setting/exam-slot'))
 const NumberRulePage = lazy(() => import('@/pages/system/number-rule'))
 const PatientArchivePage = lazy(() => import('@/pages/system/patients'))
@@ -50,6 +51,7 @@ const EndoscopyPage = lazy(() => import('@/pages/endoscopy'))
 const UsRegistrationPage = lazy(() => import('@/pages/us/registration'))
 const UsWorklistPage = lazy(() => import('@/pages/us/worklist'))
 const UsReportPage = lazy(() => import('@/pages/us/report'))
+const UsReportPrintPage = lazy(() => import('@/pages/us/report/print-view'))
 
 /**
  * The `/` index child: redirect to the first menu route the session's tree
@@ -88,6 +90,17 @@ export const appRoutes: RouteObject[] = [
     ),
   },
   {
+    // the print view rides the same fullscreen idiom (report-print-template
+    // batch 6): preview by default, the 打印 tile's print mode rides history
+    // state (the workbench-carry idiom)
+    path: '/us/report/:orderId/print',
+    element: (
+      <RequireAuth>
+        <UsReportPrintPage />
+      </RequireAuth>
+    ),
+  },
+  {
     path: '/',
     element: (
       <RequireAuth>
@@ -113,6 +126,7 @@ export const appRoutes: RouteObject[] = [
       { path: 'setting/exam-bodies', element: <ExamBodyPage /> },
       { path: 'setting/exam-methods', element: <ExamMethodPage /> },
       { path: 'setting/rep-templates', element: <RepTemplatePage /> },
+      { path: 'setting/print-templates', element: <PrintTemplatePage /> },
       { path: 'setting/exam-slots', element: <ExamSlotPage /> },
       { path: 'radiology', element: <RadiologyPage /> },
       { path: 'ultrasound', element: <UltrasoundPage /> },

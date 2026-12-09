@@ -5,6 +5,7 @@ TBD - created by archiving change us-report-workflow-sev. Update Purpose after a
 
 ## Requirements
 
+<!-- synced from: report-print-template 2026-12-09 -->
 ### Requirement: Report Instance Lifecycle
 
 The US report surface SHALL expose a per-order report instance lifecycle owned by the
@@ -19,8 +20,8 @@ stamping the signing fields (报告医师 = the submitting operator, 诊断时�
 moment); abandon RELEASES the lock and returns the order to its 待诊断 token. The lock is
 single-owner: a second enter on a locked order is refused with the lock owner identity.
 Every lifecycle transition SHALL run the same server-side validation as its preview twin
-in the coordination API contract; the print action stays OUT of this change (print tile
-entry only — print proposal deferred).
+in the coordination API contract. The print action extends the lifecycle per the Report
+Print Action and Archive requirement below.
 
 #### Scenario: Entering the report page acquires the lock and starts the exam
 
@@ -203,3 +204,67 @@ ruling lives in the RoleService family).
 - **WHEN** the perms seed migration applies twice
 - **THEN** the first application inserts the `us:report:*` family bound to the 诊断 menu
   with admin granted; the second is a no-op preserving any operator edits
+
+<!-- synced from: report-print-template 2026-12-09 -->
+### Requirement: Report Print Action and Archive
+
+The report surface SHALL expose the print action and archive read under
+`/api/v1/us/reports/{orderId}/print*`. The print action is allowed only on a signed
+report (instance status COMPLETED or PRINTED); it records a print log row (template
+resolved per the print-template binding rules, operator, time), transitions
+COMPLETED → PRINTED on the first print, and queues PDF archive generation through the
+print pipeline. Reprinting is allowed from PRINTED (status unchanged); each print
+appends its own log row. The print VIEW (resolved template + report data, no status
+change) is allowed on COMPLETED and PRINTED. Archived PDFs are referenced from the
+print log; the latest archive URL is readable with the log. The instance SHALL record
+the applied writing-template id (repTempId, additive column) whenever a template is
+applied on the writing surface — the input of the print-template resolution chain;
+reports written without an applied template leave it null and print resolution falls
+to the default template.
+
+#### Scenario: First print flips a signed report to PRINTED
+
+- **WHEN** `POST /api/v1/us/reports/{orderId}/print` is called for a COMPLETED report
+- **THEN** a print log row is created (resolved template id, operator, print time), the
+  instance status becomes PRINTED in the same transaction, and PDF archive generation
+  is queued
+
+#### Scenario: Print on an unsigned report is refused
+
+- **WHEN** the print action is called while the report is not signed (status
+  REGISTERED / IN_EXAM / IN_DIAGNOSIS or no instance)
+- **THEN** the response is a validation error, no log row is created, and the status is
+  unchanged
+
+#### Scenario: Reprint appends a log row without changing status
+
+- **WHEN** the print action is called for a PRINTED report
+- **THEN** a new print log row is appended (the archive may regenerate), and the
+  instance status remains PRINTED
+
+#### Scenario: Print view reads without side effects
+
+- **WHEN** `GET /api/v1/us/reports/{orderId}/print-view` is called for a COMPLETED or
+  PRINTED report
+- **THEN** the response carries the resolved template config and the full report print
+  data (patient strip fields, content, over-range flags, images in sequence, signing
+  fields), no log row is created, and the status is unchanged
+
+#### Scenario: Print log carries the archive reference
+
+- **WHEN** the print log is read after a print whose archive succeeded
+- **THEN** the newest row carries the archived PDF URL; rows for prints whose archive
+  failed carry the failure state instead
+
+#### Scenario: Applied template id is recorded for print resolution
+
+- **WHEN** the operator applies a writing template on the report page and the draft is
+  saved
+- **THEN** the instance stores that template's id (repTempId); applying a different
+  template later overwrites it with the latest one
+
+#### Scenario: Print resolution survives multi-item orders
+
+- **WHEN** an order carries several exam items (e.g. 心脏 + 腹部常规) and its single
+  report has a recorded repTempId
+- **THEN** print resolution uses that one template chain — no per-item ambiguity exists

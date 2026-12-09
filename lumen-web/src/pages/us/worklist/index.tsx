@@ -40,6 +40,7 @@ import {
 } from '@/api/search-filters'
 import type { SearchFilterView } from '@/api/search-filters'
 import { ConsoleAction, ConsolePage, ConsolePagination } from '@/pages/system/console-shell'
+import type { UsReportEnterState } from '@/pages/us/report'
 import {
   GENDER_DICT_ID,
   PATIENT_SOURCE_DICT_ID,
@@ -492,7 +493,8 @@ export default function UsWorklistPage() {
     return {
       display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px',
       borderRadius: 999, cursor: 'pointer', userSelect: 'none' as const,
-      fontSize: token.fontSize,
+      // 16px pill ink (2026-12-04 user ruling — the 18px token scale read large)
+      fontSize: 16,
       lineHeight: 1.2, whiteSpace: 'nowrap' as const,
       border: `1px solid ${active ? pair.color : token.colorBorder}`,
       background: active ? pair.background : token.colorBgContainer,
@@ -617,7 +619,7 @@ export default function UsWorklistPage() {
         style={{
           display: 'inline-block', padding: '6px 12px',
           lineHeight: 1, borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 400,
-          textAlign: 'center',
+          textAlign: 'center', fontSize: 16,
           border: `1px solid ${pair.color}`,
           background: pair.background,
           color: token.colorText,
@@ -780,7 +782,7 @@ export default function UsWorklistPage() {
     switch (key) {
       case 'patient': {
         // the RCP UserInfoColumn shape (the registration ruling, mirrored):
-        // line 1 = 姓名 ALONE at the narrow card's name scale (20px / weight 500 /
+        // line 1 = 姓名 ALONE at the name scale (18px / weight 500 / ellipsis —
         // ellipsis — the full name rides the title) with the 急 red mark after it
         // (16px / 500 — the BOTH-marks grammar); line 2 = 来源 tag + 性别·年龄
         // (16px / 500 default ink — never gray) + the pregnancy cyan suffix. A
@@ -796,7 +798,7 @@ export default function UsWorklistPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
               <span
                 style={{
-                  fontSize: 20, fontWeight: 500, ...(placeholder ? { color: token.colorTextTertiary } : {}),
+                  fontSize: 18, fontWeight: 500, ...(placeholder ? { color: token.colorTextTertiary } : {}),
                   overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                 }}
                 title={snap?.name ?? '无名氏'}
@@ -880,11 +882,11 @@ export default function UsWorklistPage() {
       // token renders as-is
       case 'examType':
         // the RCP `.modality-tag` mirror (user ruling 2026-12-03: 检查类型参照rcp
-        // 带样式): the primary hue at 30% alpha + weight 600 at 20px (user ruling
-        // 2026-12-03: 600 + 20px, the RCP tag weight at the name scale); the token renders as-is, blank when
+        // 带样式): the primary hue at 30% alpha + weight 600 at 26px (user ruling
+        // 2026-12-07: 检查类型字号加大); the token renders as-is, blank when
         // null (the no-filler grammar)
         return row.examType ? (
-          <span data-modality-tag style={{ fontSize: 20, fontWeight: 600, color: token.colorPrimary, opacity: 0.3 }}>
+          <span data-modality-tag style={{ fontSize: 26, fontWeight: 600, color: token.colorPrimary, opacity: 0.3 }}>
             {row.examType}
           </span>
         ) : ''
@@ -1555,7 +1557,7 @@ export default function UsWorklistPage() {
                     {col.label}
                   </th>
                 ))}
-                <th data-col="ops" style={{ ...thStyle, textAlign: 'center', ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, width: 120, minWidth: 120 }}>
+                <th data-col="ops" style={{ ...thStyle, textAlign: 'center', ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, width: 140, minWidth: 140 }}>
                   {/* the column settings (the registration's RCP TableHeader
                       isomorph's mirror — the 2026-12-02 user ask 诊断页缺少列设置):
                       the gear rides the label, the popover projects the two
@@ -1652,17 +1654,39 @@ export default function UsWorklistPage() {
                     ))}
                     <td data-col="ops" style={{ ...tdStyle, ...stickyBodyStyle, boxShadow: opsPinShadow }}>
                       {/* the RCP common-operator-wrap trio (us-worklist-ops-columns-web
-                          W2): 诊断 rides the report-doc glyph (the 2026-12-02 ruling
-                          superseding the enter arrow for THIS verb); 影像 hints (the
+                          W2): 诊断 rides the RCP `report` glyph (user ruling
+                          2026-12-07: the ops row swaps to the RCP iconfont glyphs
+                          verbatim; second-pass same day — uniform 22px, gap 10,
+                          ops 140; 更多 keeps the antd ellipsis like RCP's element
+                          More at the row's uniform ink — the third-pass ruling
+                          re-inked it from the standalone black);
+                          影像 hints (the
                           影像集成 proposal's honest placeholder); the 更多 popover
                           stacks 申请单 (the read-only fact-sheet modal) + 下载影像
                           (the hint) — the RCP order, 申请单 first. Every action
                           keeps its tooltip'd ConsoleAction chrome. */}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
                         <ConsoleAction
                           label="诊断"
                           icon="report"
-                          onClick={() => navigate('/us/report/' + row.orderId)}
+                          onClick={() => navigate('/us/report/' + row.orderId, {
+                            // the carry (user ruling 2026-12-07): the row + the
+                            // rail-expressible conditions ride history state —
+                            // the workbench renders the strip from the row and
+                            // re-opens the queue under the diagnostic list's
+                            // conditions, positioned to the entered card
+                            state: {
+                              row,
+                              query: {
+                                status: filters.status,
+                                roomId: filters.roomId,
+                                examStart: filters.applyTimeStart,
+                                examEnd: filters.applyTimeEnd,
+                                keyword: [filters.patientName, filters.accessionNo, filters.cardNo]
+                                  .find((v) => v.trim())?.trim() ?? '',
+                              },
+                            } satisfies UsReportEnterState,
+                          })}
                         />
                         <ConsoleAction
                           label="影像"
@@ -1670,7 +1694,7 @@ export default function UsWorklistPage() {
                           onClick={() => messageApi.info('影像调阅将在影像集成提案落地后开放')}
                         />
                         <Popover trigger="click" placement="bottomRight" content={
-                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
                             <ConsoleAction
                               label="申请单"
                               icon="applyForm"
@@ -1683,7 +1707,7 @@ export default function UsWorklistPage() {
                             />
                           </div>
                         }>
-                          <ConsoleAction label="更多" icon="more" onClick={() => {}} />
+                          <ConsoleAction label="更多" icon="more" iconStyle={{ fontSize: 22 }} onClick={() => {}} />
                         </Popover>
                       </div>
                     </td>

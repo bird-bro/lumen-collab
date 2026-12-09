@@ -114,7 +114,9 @@ Three-layer verification for an OpenSpec change. Confirms the implementation act
    ```bash
    cd "<stack-dir>" && <test-cmd> > <changeRoot>/logs/test-<stack-id>.log 2>&1; echo "exit=$?"
    ```
-   - Prefer the smallest affected test set during task-level apply; this verify step may run the configured suite.
+   - Verify owns the configured suite/build for this commit; task-level apply uses the smallest affected tests only.
+   - Evidence reuse: if re-running verify after no source change, cite the fresh existing verify/log evidence instead of rerunning the same command.
+   - If a manual smoke gate was declared, report one-line PASS or quote only the key error; include it only when it proves a risk not covered by automated verification.
    - On PASS, report pass/fail counts (if available), exit code, and log path.
    - On FAIL, inspect with `tail -n 50` / `grep -iE 'FAIL|ERROR|AssertionError|failed'`; name only failing tests and quote key error lines.
    - Stacks with `test: null` record `L3 = SKIP` (e.g., "only stack-a has Vitest; other stacks report SKIP").

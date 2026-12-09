@@ -58,6 +58,7 @@ import org.birdbro.lumen.us.station.dto.RegistrationCreateResult;
 import org.birdbro.lumen.us.station.dto.RegistrationOrderPageQuery;
 import org.birdbro.lumen.us.station.dto.RegistrationOrderView;
 import org.birdbro.lumen.us.station.dto.SlotOptionsView;
+import org.birdbro.lumen.us.station.dto.UsPatientSnapshotPatch;
 import org.birdbro.lumen.us.station.dto.SlotOptionsView.SlotOption;
 import org.birdbro.lumen.us.station.entity.UsRegistrationExt;
 import org.birdbro.lumen.us.station.hook.UsRegistrationExtHolder;
@@ -110,6 +111,14 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     private final ExamOrderMapper examOrderMapper;
     private final UsRegistrationExtMapper usRegistrationExtMapper;
     private final PreRegistrationPolicy preRegistrationPolicy;
+
+    /**
+     * The order operation-log writer (user ruling 2026-12-08: 登记/登记单修改/取消
+     * all leave rows on the order's full-lifecycle log). Additive DI (the house
+     * never-modify rule) - the documented LogController precedent.
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper orderOperationLogMapper;
     private final ExamSlotCapacityService examSlotCapacityService;
     private final ExamSlotConfigMapper examSlotConfigMapper;
     private final TransactionTemplate transactionTemplate;
@@ -184,8 +193,9 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         // room persists NOTHING anywhere (not even a patient archive). The validation
         // read is a REMOTE call and stays OUTSIDE any transaction (kernel design D8);
         // its Sentinel fallback fails CLOSED (throws - a roomless/unverifiable create
-        // is refused, never stamped unverifiable).
-        requireValidRoom(request.getRoomId());
+        // is refused, never stamped unverifiable). The validated detail rides on (the
+        // device snapshot source, user ruling 2026-12-08).
+        RoomDetailDto room = requireValidRoom(request.getRoomId());
 
         // (1) the port resolve-or-register - the ONLY identity source; the adapter
         // refuses incomplete results before any order row is written. It stays OUTSIDE
@@ -217,7 +227,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 // is touched (an unconfigured modality never blocks a walk-in). The
                 // category stamp is SERVER-OWNED - the request DTO carries no
                 // registrationType property, so the body can never set it.
-                ExamOrder order = newOrder(request, identity);
+                ExamOrder order = newOrder(request, identity, room);
                 order.setStatus(ExamOrderStatus.REGISTERED);
                 order.setRegistrationType(ExamRegistrationType.WALK_IN);
                 // us-walkin-exam-anchor (user ruling 2026-12-01): booking_time is the
@@ -227,6 +237,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 order.setBookingTime(new Date());
                 Integer orderId = examOrderRegistrationService.registerOrder(
                         identity, order, new ExamExecution(), new ExamReport());
+                logOperation(orderId, null, "REGISTER", "WALK_IN");
                 return toResult(order, orderId);
             }
             // (3b) the PRE-REGISTRATION path (us-registration-redesign-api design
@@ -234,7 +245,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
             // transaction - the kernel validate's FOR UPDATE config-row lock (D7)
             // serializes same-slot creates and any refusal rolls everything back
             return transactionTemplate.execute(tx ->
-                    registerPreRegistration(request, identity));
+                    registerPreRegistration(request, identity, room));
         } finally {
             UsRegistrationExtHolder.clear();
         }
@@ -252,7 +263,8 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     }
 
     /** Builds the order document from the body (the entry state set by the caller path). */
-    private ExamOrder newOrder(RegistrationCreateRequest request, PatientIdentity identity) {
+    private ExamOrder newOrder(RegistrationCreateRequest request, PatientIdentity identity,
+            RoomDetailDto room) {
         ExamOrder order = new ExamOrder();
         order.setExamItems(request.getExamItems());
         order.setEmgFlag(request.getEmgFlag());
@@ -261,6 +273,10 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         // the room anchor (us-order-exam-room): ONE stamp point for BOTH entry branches
         // (the validation already ran at the create() head - this trusts the gate)
         order.setRoomId(request.getRoomId());
+        // the device snapshot (user ruling 2026-12-08): the room's CURRENT binding
+        // frozen onto the order - a later rebind must never rewrite history
+        order.setDeviceId(room.getDevId());
+        order.setDeviceName(room.getDevName());
         return order;
     }
 
@@ -272,8 +288,8 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
      * then stamp REGISTERED/PRE_REGISTERED and register INSIDE the same transaction.
      */
     private RegistrationCreateResult registerPreRegistration(RegistrationCreateRequest request,
-            PatientIdentity identity) {
-        ExamOrder order = newOrder(request, identity);
+            PatientIdentity identity, RoomDetailDto room) {
+        ExamOrder order = newOrder(request, identity, room);
         Date dbNow = examSlotConfigMapper.selectDbNow();
         preRegistrationPolicy.requireFutureBooking(request.getBookingTime(), dbNow);
         String modality = firstExamItemModality(request.getExamItems());
@@ -305,6 +321,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         order.setRegistrationType(ExamRegistrationType.PRE_REGISTERED);
         Integer orderId = examOrderRegistrationService.registerOrder(
                 identity, order, new ExamExecution(), new ExamReport());
+        logOperation(orderId, null, "REGISTER", "PRE_REGISTERED");
         return toResult(order, orderId);
     }
 
@@ -789,8 +806,10 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     public ExamOrderStatus cancel(Integer orderId, String reason) {
         // the six-state machine has ONE cancel landing (user ruling 2026-11-26) - the
         // kernel refuses the illegal shapes verbatim, the stored status stays unchanged
-        return examOrderStateMachineService.transition(orderId, ExamOrderStatus.CANCELLED,
-                reason);
+        ExamOrderStatus cancelled = examOrderStateMachineService.transition(orderId,
+                ExamOrderStatus.CANCELLED, reason);
+        logOperation(orderId, null, "CANCEL", reason);
+        return cancelled;
     }
 
     @Override
@@ -800,8 +819,9 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         // department, refusals 检查室不能为空 / 检查室不存在或未启用 with NOTHING
         // persisted. The validation read is a REMOTE call and stays OUTSIDE any
         // transaction (kernel design D8); its Sentinel fallback fails CLOSED (throws -
-        // an unverifiable room refuses, never stamps unverifiable).
-        requireValidRoom(request.getRoomId());
+        // an unverifiable room refuses, never stamps unverifiable). The validated
+        // detail rides on (the device snapshot's re-stamp source).
+        RoomDetailDto room = requireValidRoom(request.getRoomId());
 
         // (1) ONE host transaction: the fixed-anchor shapes (us-walkin-exam-anchor,
         // 2026-12-01) - a NULL request is the 清约 (re-anchor to create_time, NO dance -
@@ -827,7 +847,53 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
             ExamOrder amendedOrder = examOrderAmendmentService.amend(orderId,
                     request.getExamItems(), request.getRoomId(), finalAnchor,
                     request.getEmgFlag());
+            // the device snapshot re-stamp (user ruling 2026-12-08): the amend re-points
+            // the room, the device follows the room's CURRENT binding - an explicit-set
+            // UPDATE (updateById drops nulls) so an unbound room CLEARS the snapshot
+            examOrderMapper.update(null, new LambdaUpdateWrapper<ExamOrder>()
+                    .eq(ExamOrder::getId, orderId)
+                    .set(ExamOrder::getDeviceId, room.getDevId())
+                    .set(ExamOrder::getDeviceName, room.getDevName()));
+            // the patient-snapshot patch (user ruling 2026-12-08: the report page's
+            // 信息修改写回 - the EIS ModifyInfoDialog shape): a field-level merge INTO
+            // the stored jsonb (NULL fields ignored), the same transaction as the amend
+            UsPatientSnapshotPatch snapshotPatch = request.getPatientSnapshot();
+            if (snapshotPatch != null) {
+                PatientSnapshot snapshot = examOrderMapper.selectById(orderId).getPatientSnapshot();
+                if (snapshot == null) {
+                    snapshot = new PatientSnapshot();
+                }
+                if (snapshotPatch.getName() != null) {
+                    snapshot.setName(snapshotPatch.getName());
+                }
+                if (snapshotPatch.getGender() != null) {
+                    snapshot.setGender(snapshotPatch.getGender());
+                }
+                if (snapshotPatch.getAge() != null) {
+                    snapshot.setAge(snapshotPatch.getAge());
+                }
+                if (snapshotPatch.getPatId() != null) {
+                    snapshot.setPatId(snapshotPatch.getPatId());
+                }
+                if (snapshotPatch.getCardNo() != null) {
+                    snapshot.setCardNo(snapshotPatch.getCardNo());
+                }
+                if (snapshotPatch.getAdmissionNumber() != null) {
+                    snapshot.setAdmissionNumber(snapshotPatch.getAdmissionNumber());
+                }
+                if (snapshotPatch.getBedNumber() != null) {
+                    snapshot.setBedNumber(snapshotPatch.getBedNumber());
+                }
+                if (snapshotPatch.getPhone() != null) {
+                    snapshot.setPhone(snapshotPatch.getPhone());
+                }
+                ExamOrder snapshotWrite = new ExamOrder();
+                snapshotWrite.setId(orderId);
+                snapshotWrite.setPatientSnapshot(snapshot);
+                examOrderMapper.updateById(snapshotWrite);
+            }
             upsertExt(orderId, request.getExt());
+            logOperation(orderId, null, "AMEND", null);
             return amendedOrder;
         });
 
@@ -1022,6 +1088,8 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 .registrationType(order.getRegistrationType())
                 .bookingTime(order.getBookingTime())
                 .roomId(order.getRoomId())
+                .deviceId(order.getDeviceId())
+                .deviceName(order.getDeviceName())
                 .build();
         if (ext != null) {
             view.setPregnancyStatus(ext.getPregnancyStatus());
@@ -1042,8 +1110,21 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
      * against {@code lumen.us.station-dept-id}) - the refusals surface verbatim with
      * NOTHING persisted. The read rides the Feign detail endpoint whose Sentinel
      * fallback THROWS (fail closed) - an unreachable room service refuses the create.
+     * Returns the validated detail (the device snapshot's source, 2026-12-08 ruling).
      */
-    private void requireValidRoom(Integer roomId) {
+    /** The operation-log writer (the full-lifecycle ruling, 2026-12-08): append-only,
+     * the insert joins the caller transaction - a refusal never leaves a row. */
+    private void logOperation(Integer orderId, Integer reportId, String action, String detail) {
+        orderOperationLogMapper.insert(org.birdbro.lumen.core.exam.entity.OrderOperationLog.builder()
+                .orderId(orderId)
+                .reportId(reportId)
+                .action(action)
+                .detail(detail)
+                .operateTime(new java.util.Date())
+                .build());
+    }
+
+    private RoomDetailDto requireValidRoom(Integer roomId) {
         if (roomId == null) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "检查室不能为空");
         }
@@ -1055,6 +1136,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 || deptId.intValue() != room.getDid()) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "检查室不存在或未启用");
         }
+        return room;
     }
 
     /**

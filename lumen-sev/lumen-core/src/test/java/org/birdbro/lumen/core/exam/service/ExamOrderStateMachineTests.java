@@ -182,14 +182,40 @@ class ExamOrderStateMachineTests extends KernelIntegrationTestBase {
         assertEquals(ExamOrderStatus.IN_EXAM, storedStatus(orderId),
                 "the refused transition leaves the stored status unchanged");
 
-        // advance to PRINTED (terminal): any move out is refused
+        // advance to PRINTED: only CANCELLED is refused out of it (the signed recall
+        // edge IN_DIAGNOSIS stays legal - 2026-12-08)
         stateMachineService.transition(orderId, ExamOrderStatus.IN_DIAGNOSIS, null);
         stateMachineService.transition(orderId, ExamOrderStatus.COMPLETED, null);
         stateMachineService.transition(orderId, ExamOrderStatus.PRINTED, null);
         assertThrows(BusinessException.class,
                 () -> stateMachineService.transition(orderId, ExamOrderStatus.CANCELLED, null),
-                "PRINTED is terminal - no move out is accepted");
+                "a signed order cannot be cancelled out of PRINTED");
         assertEquals(ExamOrderStatus.PRINTED, storedStatus(orderId),
-                "the terminal state holds");
+                "the refused cancel leaves the stored status unchanged");
+    }
+
+    @Test
+    @Transactional
+    void signedRecallEdgesReOpenForReEditing() {
+        // user ruling 2026-12-08: 已诊断/已打印 re-open into IN_DIAGNOSIS for
+        // re-editing (the enter path); CANCELLED never re-opens
+        Integer completedId = registeredOrder(990212);
+        stateMachineService.transition(completedId, ExamOrderStatus.COMPLETED, null);
+        assertEquals(ExamOrderStatus.IN_DIAGNOSIS,
+                stateMachineService.transition(completedId, ExamOrderStatus.IN_DIAGNOSIS, null),
+                "COMPLETED re-opens into IN_DIAGNOSIS (enter path)");
+
+        Integer printedId = registeredOrder(990213);
+        stateMachineService.transition(printedId, ExamOrderStatus.COMPLETED, null);
+        stateMachineService.transition(printedId, ExamOrderStatus.PRINTED, null);
+        assertEquals(ExamOrderStatus.IN_DIAGNOSIS,
+                stateMachineService.transition(printedId, ExamOrderStatus.IN_DIAGNOSIS, null),
+                "PRINTED re-opens into IN_DIAGNOSIS (enter path)");
+
+        Integer cancelledId = registeredOrder(990214);
+        stateMachineService.transition(cancelledId, ExamOrderStatus.CANCELLED, "改期");
+        assertThrows(BusinessException.class,
+                () -> stateMachineService.transition(cancelledId, ExamOrderStatus.IN_DIAGNOSIS, null),
+                "CANCELLED stays terminal - no recall");
     }
 }

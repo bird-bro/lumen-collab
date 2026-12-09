@@ -77,4 +77,12 @@ public class ReportInstance extends EntityBase {
 
     /** 诊断时间 (the submit moment). */
     private Date signedAt;
+
+    /**
+     * The applied writing-template id (report-print-template batch 3, design D4 - the
+     * print-resolution chain's input: repTempId → writing template → directory → bound
+     * template; free-written reports leave it NULL and resolve the default template).
+     * Recorded ADDITIVELY on the draft save; re-applying a template overwrites it.
+     */
+    private Integer repTempId;
 }

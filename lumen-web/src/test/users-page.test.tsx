@@ -215,7 +215,7 @@ describe('users page - profile list (spec: Paged user list / List columns / Role
     const enableCell = within(wangRow).getByRole('switch').closest('td')
     expect(enableCell?.style.textAlign).toBe('center')
     const roleTag = wangRow.querySelector<HTMLElement>('.ant-tag')
-    expect(roleTag?.style.fontSize).toBe('18px')
+    expect(roleTag?.style.fontSize).toBe('16px')
     // The creator name resolves from the same authoritative user list.
     expect(within(wangRow).getAllByText('系统管理员').length).toBe(2)
     expect(within(wangRow).getByText('2026-11-04 09:00:00')).toBeInTheDocument()
@@ -239,7 +239,7 @@ describe('users page - profile list (spec: Paged user list / List columns / Role
     expect(actionNames).toEqual(['重置密码', '修改', '删除'])
     await userEvent.setup().hover(within(rowOf('wangq')).getByRole('button', { name: '重置密码' }))
     const tooltip = await screen.findByText('重置密码')
-    expect(tooltip.closest('.ant-tooltip-inner')).toHaveStyle({ fontSize: '18px' })
+    expect(tooltip.closest('.ant-tooltip-inner')).toHaveStyle({ fontSize: '16px' })
   })
 
   it('renders dict labels for the title code and falls back to the raw code', async () => {

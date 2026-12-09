@@ -61,6 +61,8 @@ function orderView(partial: Partial<UsOrderView> & { orderId: number }): UsOrder
     // the exam-room pair (us-order-exam-room-web): null band by default - the
     // room-display tests override per-fixture
     roomId: null,
+    deviceId: null,
+    deviceName: null,
     roomName: null,
     pregnancyStatus: null,
     gestationalWeeks: null,
@@ -2299,7 +2301,7 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
   it('the patient cell reads the RCP two lines — 姓名, then 来源·性别·年龄 (no cardNo/patId)', async () => {
     await openWide()
     // 2026-12-01 RCP ruling: line 1 = 姓名 ONLY at the narrow card's name scale
-    // (20px / weight 500) — NO gender·age, NO source, NO patId, NO cardNo
+    // (18px / weight 500) — NO gender·age, NO source, NO patId, NO cardNo
     const cell = screen.getByText('张三').closest('td') as HTMLElement
     const lines = Array.from(cell.querySelectorAll(':scope > div'))
     expect(lines).toHaveLength(2)
@@ -2317,7 +2319,7 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     expect(cell.textContent).not.toContain('M0001120001')
     expect(cell.textContent).not.toContain('P00000100')
     const name = screen.getByText('张三') as HTMLElement
-    expect(name.style.fontSize).toBe('20px')
+    expect(name.style.fontSize).toBe('18px')
     expect(name.style.fontWeight).toBe('500')
     // user ruling 2026-12-02 (the RCP UserInfoColumn look): the line-2 gender·age
     // reads the DEFAULT ink at the identity-line weight — never the gray tertiary
@@ -2471,16 +2473,16 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     expect(preRow.children[colIndex('申请医生/科室')].querySelectorAll('div')).toHaveLength(0)
   })
 
-  it('the wide status chip rides the RCP status-tag grammar (weight 400, roomy pill, size untouched)', async () => {
+  it('the wide status chip rides the RCP status-tag grammar (weight 400, roomy pill, 16px ink)', async () => {
     await openWide()
     // the RCP StatusWrap port (user pick 2026-12-01): weight 400 / line-height 1 —
     // the padding rides the RCP verbatim 6px 12px (user ruling 2026-12-02 round 2:
-    // 3px 10px read too tight under the solid fill); the FONT SIZE stays the
-    // cell's own (user follow-up same day: no fontSize override)
+    // 3px 10px read too tight under the solid fill); the pill ink sits at 16px
+    // (2026-12-04 user ruling — the 18px token scale read large, all pills unified)
     const chip = screen.getByText('张三').closest('tr')!.querySelector('td[data-col="status"] [data-status-hue]') as HTMLElement
     expect(chip).toBeTruthy()
     expect(chip.getAttribute('data-status-hue')).toBe('blue')
-    expect(chip.style.fontSize).toBe('')
+    expect(chip.style.fontSize).toBe('16px')
     expect(chip.style.fontWeight).toBe('400')
     expect(chip.style.padding).toBe('6px 12px')
     expect(chip.style.lineHeight).toBe('1')

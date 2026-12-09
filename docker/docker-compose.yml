@@ -1,0 +1,11 @@
+services:
+  pdf-renderer:
+    build: ./pdf-renderer
+    image: lumen-pdf-renderer
+    container_name: lumen-pdf-renderer
+    ports:
+      - "8765:8765"
+    environment:
+      - RENDER_TIMEOUT_MS=${RENDER_TIMEOUT_MS:-120000}
+    restart: unless-stopped
+    mem_limit: 1g

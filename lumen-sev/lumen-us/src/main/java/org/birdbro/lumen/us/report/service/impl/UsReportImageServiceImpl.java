@@ -54,6 +54,14 @@ public class UsReportImageServiceImpl implements UsReportImageService {
     private final ReportImageMapper reportImageMapper;
     private final CaptureFileMapper captureFileMapper;
 
+    /**
+     * The order operation-log writer (user ruling 2026-12-08: the full-lifecycle
+     * log). Additive DI (the house never-modify rule) - the documented
+     * LogController precedent.
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper orderOperationLogMapper;
+
     public UsReportImageServiceImpl(ReportInstanceMapper reportInstanceMapper,
             ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper) {
         this.reportInstanceMapper = reportInstanceMapper;
@@ -95,6 +103,7 @@ public class UsReportImageServiceImpl implements UsReportImageService {
                     .build();
             reportImageMapper.insert(image);
         }
+        logOperation(orderId, instance.getId(), "PASTE", String.valueOf(captureFileId));
         return viewOf(instance);
     }
 
@@ -113,6 +122,7 @@ public class UsReportImageServiceImpl implements UsReportImageService {
         // ONLY the image row - the staged source file stays in the pool
         reportImageMapper.hardDeleteById(imageId);
         UsReportImageNumbering.renumberCompacted(reportImageMapper, instance.getId());
+        logOperation(orderId, instance.getId(), "UNPIN", String.valueOf(imageId));
         return viewOf(instance);
     }
 
@@ -151,10 +161,24 @@ public class UsReportImageServiceImpl implements UsReportImageService {
                 reportImageMapper.updateById(patch);
             }
         }
+        logOperation(orderId, instance.getId(), "REORDER", null);
         return viewOf(instance);
     }
 
     // ------------------------------------------------------------------ internals
+
+    /** The operation-log writer (the full-lifecycle ruling, 2026-12-08): append-only,
+     * the insert joins the caller transaction - a refusal never leaves a row. */
+    private void logOperation(Integer orderId, Integer reportId, String action, String detail) {
+        orderOperationLogMapper.insert(org.birdbro.lumen.core.exam.entity.OrderOperationLog.builder()
+                .orderId(orderId)
+                .reportId(reportId)
+                .action(action)
+                .detail(detail)
+                .operateTime(new java.util.Date())
+                .build());
+    }
+
 
     /**
      * The report-write guard: the instance must exist and the caller must hold the

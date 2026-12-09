@@ -189,6 +189,50 @@ class UsRegistrationRoomTests extends UsApiTestBase {
     }
 
     @Test
+    void deviceSnapshotStampsCreateAndRidesTheViewRow() throws Exception {
+        // the room's CURRENT binding snapshots onto the order at WRITE time (user
+        // ruling 2026-12-08) - a later rebind must never rewrite history, hence
+        // never a read-time room→device join
+        when(systemRoomApi.getInternalRoom(ROOM_ID)).thenReturn(R.ofSuccess(
+                RoomDetailDto.builder().id(ROOM_ID).oid(885000).did(307).name(ROOM_NAME)
+                        .enable(1).devId(880001).devName("US-1 号机").build()));
+        int stubUid = STUB_UID_BASE + 408;
+        stubIdentity(stubUid);
+        stubNumber();
+        JsonNode created = parse(exchangeJson(HttpMethod.POST, ORDERS_URL,
+                walkInBody(stamp(), ROOM_ID), fullPermToken()));
+        assertEquals("200", created.path("code").asText(), "the create must succeed: "
+                + created);
+        int orderId = created.path("data").path("orderId").asInt(-1);
+        UsRegistrationFixtures.registerOrder(orderId);
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+                "SELECT device_id, device_name FROM exam_order WHERE id = ?", orderId);
+        assertEquals(880001, ((Number) row.get("device_id")).intValue(),
+                "the create stamps the room's current device id");
+        assertEquals("US-1 号机", row.get("device_name"),
+                "the create snapshots the device name verbatim");
+
+        // the registration rides the full-lifecycle log (user ruling 2026-12-08)
+        Map<String, Object> logRow = jdbcTemplate.queryForMap(
+                "SELECT action, detail FROM us_order_operation_log WHERE order_id = ?",
+                orderId);
+        assertEquals("REGISTER", logRow.get("action"), "the create logs REGISTER");
+        assertEquals("WALK_IN", logRow.get("detail"), "the detail carries the entry branch");
+
+        // the snapshot rides the station read to the view row
+        when(systemRoomApi.listInternal(307)).thenReturn(R.ofSuccess(Collections.singletonList(
+                RoomSummaryDto.builder().id(ROOM_ID).name(ROOM_NAME).build())));
+        JsonNode page = parse(exchangeJson(HttpMethod.GET,
+                ORDERS_URL + "?pageNum=1&pageSize=20", null, fullPermToken()));
+        assertEquals("200", page.path("code").asText(), "the page must succeed: " + page);
+        JsonNode viewRow = findRowByUid(page, stubUid);
+        assertEquals(880001, viewRow.path("deviceId").asInt(-1),
+                "the view row carries the device snapshot");
+        assertEquals("US-1 号机", viewRow.path("deviceName").asText(null),
+                "the view row carries the device name");
+    }
+
+    @Test
     void viewRowsCarryTheRoomPairWithTheReadTimeNameJoin() throws Exception {
         int stubUid = STUB_UID_BASE + 407;
         stubIdentity(stubUid);

@@ -35,7 +35,9 @@ class UsReportSchemaTests extends UsIntegrationTestBase {
     private static final List<String> AUDIT_COLUMNS = Arrays.asList(
             "deleted", "create_by", "create_time", "update_by", "update_time");
 
-    /** The per-table business columns beyond id + the audit block, in physical order. */
+    /** The per-table business columns beyond id + the audit block, in physical order.
+     *  rep_temp_id rides APPENDED LAST - the V65 device-pair precedent (the ALTER
+     *  ADD COLUMN appends, never a table rebuild). */
     private static final List<String> US_REPORT_COLUMNS = Arrays.asList(
             "order_id", "content", "status", "lock_owner_uid", "lock_at",
             "signed_by", "signed_at");
@@ -62,7 +64,9 @@ class UsReportSchemaTests extends UsIntegrationTestBase {
 
     @Test
     void everyTableCarriesBusinessColumnsAndAuditBlockExactly() {
-        assertColumns("us_report", US_REPORT_COLUMNS);
+        assertColumns("us_report", US_REPORT_COLUMNS,
+                // the print-resolution anchor rides APPENDED LAST (the ALTER shape)
+                "rep_temp_id");
         assertColumns("us_report_image", US_REPORT_IMAGE_COLUMNS);
         assertColumns("us_capture_file", US_CAPTURE_FILE_COLUMNS);
     }
@@ -128,8 +132,10 @@ class UsReportSchemaTests extends UsIntegrationTestBase {
 
     // ===================== helpers =====================
 
-    /** The exact physical column order: id, then the business columns, then the audit block. */
-    private void assertColumns(String table, List<String> businessColumns) {
+    /** The exact physical column order: id, then the business columns, then the audit
+     *  block, then any ALTER-appended tails (the V65 device-pair shape). */
+    private void assertColumns(String table, List<String> businessColumns,
+            String... appendedTail) {
         List<String> orderedColumns = jdbcTemplate.queryForList(
                 "SELECT column_name FROM information_schema.columns "
                 + "WHERE table_schema = 'us' AND table_name = ? "
@@ -138,6 +144,9 @@ class UsReportSchemaTests extends UsIntegrationTestBase {
         expected.add("id");
         expected.addAll(businessColumns);
         expected.addAll(AUDIT_COLUMNS);
+        for (String column : appendedTail) {
+            expected.add(column);
+        }
         assertEquals(expected, orderedColumns,
                 "us." + table + " must carry exactly id + the business columns + the "
                 + "EntityBase audit block in order");

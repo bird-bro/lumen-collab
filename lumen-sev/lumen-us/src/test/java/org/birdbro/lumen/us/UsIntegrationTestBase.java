@@ -72,6 +72,16 @@ public abstract class UsIntegrationTestBase {
             new java.util.concurrent.atomic.AtomicInteger(0);
 
     /**
+     * The minimal renderer shell stub (report-print-template batch 3): carries the
+     * SAME payload seam the real print-shell.html does - the archive injects the
+     * {@code window.__PRINT_DATA__} literal into this line.
+     */
+    public static final String PRINT_SHELL_STUB = "<!DOCTYPE html><html><head>"
+            + "<meta charset=\"UTF-8\"></head><body><div id=\"print-root\"></div>"
+            + "<script>window.__PRINT_DATA__ = window.__PRINT_DATA__ || null;</script>"
+            + "</body></html>";
+
+    /**
      * The capture staging pool's test storage root (us-report-workflow-sev batch 3): a
      * per-JVM temp dir injected as {@code upload.home} so the capture uploads land
      * outside the module tree (the OrgLogoUploadTests storage precedent, shared HERE so
@@ -127,6 +137,26 @@ public abstract class UsIntegrationTestBase {
      */
     @org.springframework.boot.test.mock.mockito.MockBean
     protected org.birdbro.lumen.feign.system.SettingRepTempApi settingRepTempApi;
+
+    /**
+     * The print-template internal seam (report-print-template batch 3): the print
+     * surface's resolve + renderer-shell reads join the ONE-context seam family (the
+     * same FeignAutoConfiguration classpath trap). The default stub answers the
+     * HONEST DEFAULT-TEMPLATE resolution (the seeded default shape the print log
+     * records) and a MINIMAL renderer shell carrying the payload seam.
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SettingPrintTemplateApi settingPrintTemplateApi;
+
+    /**
+     * The renderer-sidecar seam (report-print-template batch 3, design D2): the PDF
+     * archive's render call joins the ONE-context seam family. The default stub
+     * answers NULL = ARCHIVE-UNAVAILABLE (the honest fallback shape - the sidecar is
+     * runtime-optional and the suites assert the FAILED degrade); success-path suites
+     * override with real bytes in their own {@code @BeforeEach}.
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.render.RenderClient renderClient;
 
     @org.junit.jupiter.api.BeforeEach
     void stubFeignCounterparties() {
@@ -190,6 +220,38 @@ public abstract class UsIntegrationTestBase {
         org.mockito.Mockito.when(settingRepTempApi.getInternalContent(
                         org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(null));
+        // the print-template seam defaults (report-print-template batch 3): the
+        // honest DEFAULT-template resolution (the seeded shape the print log's
+        // template_id records) + a minimal shell carrying the payload seam the
+        // archive injects into
+        org.mockito.Mockito.when(settingPrintTemplateApi.resolveInternal(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        org.birdbro.lumen.feign.system.PrintTemplateResolved.builder()
+                                .id(1).name("标准版式").title("超声检查报告单")
+                                .isDefault(1).enable(1)
+                                .config(printTemplateConfigStub())
+                                .build()));
+        org.mockito.Mockito.when(settingPrintTemplateApi.getRendererShell())
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(PRINT_SHELL_STUB));
+        // the renderer-sidecar seam default (report-print-template batch 3): NULL =
+        // ARCHIVE-UNAVAILABLE - the honest fallback shape the FAILED-degrade suites
+        // assert; success suites override with real bytes per-case
+        org.mockito.Mockito.when(renderClient.render(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> null);
+    }
+
+    /** The stub print-template config (the renderer's knob object, verbatim map). */
+    private static java.util.Map<String, Object> printTemplateConfigStub() {
+        java.util.Map<String, Object> config = new java.util.LinkedHashMap<>();
+        config.put("version", 1);
+        return config;
+    }
+
+    /** The test upload root (the capture storage + the print-pdf archive tree). */
+    public static java.nio.file.Path uploadTestHome() {
+        return UPLOAD_TEST_HOME;
     }
 
     /**

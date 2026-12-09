@@ -1,6 +1,5 @@
-import { HistoryOutlined, MoreOutlined, SwapOutlined, TeamOutlined } from '@ant-design/icons'
 import { Badge, Button, Checkbox, Drawer, Empty, Modal, Popover, theme } from 'antd'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type SVGProps } from 'react'
 import * as reportApi from '@/api/us-report'
 import type { ReportHistoryDetail, ReportHistoryItem } from '@/api/us-report'
 
@@ -10,7 +9,56 @@ import type { ReportHistoryDetail, ReportHistoryItem } from '@/api/us-report'
  * The two history entries open a leftward popover whose row checks drive
  * the compare drawer (read-only content + images, lock-free).
  */
-export function HistorySideRail({ patientUid, patientName }: { patientUid?: number; patientName?: string }) {
+/** The prototype `us-diagnosis-workbench.html` side-rail glyphs, verbatim (thin-stroke line icons — antd icons read too heavy here). */
+function RailSvg(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" aria-hidden focusable="false" {...props} />
+  )
+}
+
+function RailHistoryIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <RailSvg {...props}>
+      <path d="M13.4 8A5.4 5.4 0 1 1 8 2.6c2 0 3.8 1.1 4.8 2.7" />
+      <path d="M13.3 2.3v3.1h-3.1" />
+      <path d="M8 5.1V8l2.3 1.6" />
+    </RailSvg>
+  )
+}
+
+function RailSameNameIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <RailSvg {...props}>
+      <circle cx="6.2" cy="5.6" r="2.3" />
+      <path d="M2.6 13.2c0-2.4 1.6-4 3.6-4s3.6 1.6 3.6 4" />
+      <circle cx="11.6" cy="6.4" r="1.7" />
+      <path d="M10.4 13.2c.1-1.8 1.2-3 2.6-3 1.2 0 2.2.9 2.4 2.3" />
+    </RailSvg>
+  )
+}
+
+function RailCompareIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <RailSvg {...props}>
+      <rect x="1.8" y="3.6" width="5.2" height="8.8" rx="1" />
+      <rect x="9" y="3.6" width="5.2" height="8.8" rx="1" />
+      <path d="M8 2.2v11.6" strokeDasharray="1.7 1.5" />
+    </RailSvg>
+  )
+}
+
+function RailLogIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <RailSvg {...props}>
+      <path d="M5.4 3.4h8.4M5.4 8h8.4M5.4 12.6h8.4" />
+      <circle cx="2.6" cy="3.4" r="1" />
+      <circle cx="2.6" cy="8" r="1" />
+      <circle cx="2.6" cy="12.6" r="1" />
+    </RailSvg>
+  )
+}
+
+export function HistorySideRail({ patientUid, patientName, className }: { patientUid?: number; patientName?: string; className?: string }) {
   const { token } = theme.useToken()
   const [open, setOpen] = useState<'history' | 'sameName' | null>(null)
   const [history, setHistory] = useState<ReportHistoryItem[]>([])
@@ -77,16 +125,7 @@ export function HistorySideRail({ patientUid, patientName }: { patientUid?: numb
   }
 
   const railButton = (label: string, icon: React.ReactNode, badge?: number, onClick?: () => void) => (
-    <span
-      role="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      style={{
-        width: 32, height: 32, borderRadius: 8, display: 'inline-flex', alignItems: 'center',
-        justifyContent: 'center', color: token.colorTextTertiary, cursor: 'pointer', fontSize: 16,
-      }}
-    >
+    <span role="button" aria-label={label} title={label} className="side-item" onClick={onClick}>
       <Badge count={badge} size="small" offset={[2, -2]}>
         {icon}
       </Badge>
@@ -129,9 +168,10 @@ export function HistorySideRail({ patientUid, patientName }: { patientUid?: numb
     <>
       <nav
         aria-label="报告侧栏"
+        className={className}
         style={{
-          flex: '0 0 44px', width: 44, display: 'flex', flexDirection: 'column', alignItems: 'center',
-          gap: 8, padding: '10px 0', background: token.colorBgContainer,
+          flex: '0 0 52px', width: 52, display: 'flex', flexDirection: 'column', alignItems: 'center',
+          gap: 10, padding: '10px 0', background: token.colorBgContainer,
           border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8,
         }}
       >
@@ -143,17 +183,9 @@ export function HistorySideRail({ patientUid, patientName }: { patientUid?: numb
           content={popoverContent}
           trigger="click"
         >
-          <span
-            role="button"
-            aria-label="历史检查"
-            title="历史检查"
-            style={{
-              width: 32, height: 32, borderRadius: 8, display: 'inline-flex', alignItems: 'center',
-              justifyContent: 'center', color: token.colorTextTertiary, cursor: 'pointer', fontSize: 16,
-            }}
-          >
+          <span role="button" aria-label="历史检查" title="历史检查" className={open === 'history' ? 'side-item on' : 'side-item'}>
             <Badge count={history.length || undefined} size="small" offset={[2, -2]}>
-              <HistoryOutlined />
+              <RailHistoryIcon />
             </Badge>
           </span>
         </Popover>
@@ -165,22 +197,14 @@ export function HistorySideRail({ patientUid, patientName }: { patientUid?: numb
           content={popoverContent}
           trigger="click"
         >
-          <span
-            role="button"
-            aria-label="同名检查"
-            title="同名检查"
-            style={{
-              width: 32, height: 32, borderRadius: 8, display: 'inline-flex', alignItems: 'center',
-              justifyContent: 'center', color: token.colorTextTertiary, cursor: 'pointer', fontSize: 16,
-            }}
-          >
+          <span role="button" aria-label="同名检查" title="同名检查" className={open === 'sameName' ? 'side-item on' : 'side-item'}>
             <Badge count={sameName.length || undefined} size="small" offset={[2, -2]}>
-              <TeamOutlined />
+              <RailSameNameIcon />
             </Badge>
           </span>
         </Popover>
-        {railButton('多人对比', <SwapOutlined />, undefined, () => undefined)}
-        {railButton('操作记录', <MoreOutlined />, undefined, () => setLogOpen(true))}
+        {railButton('多人对比', <RailCompareIcon />, undefined, () => undefined)}
+        {railButton('操作记录', <RailLogIcon />, undefined, () => setLogOpen(true))}
       </nav>
 
       <Drawer

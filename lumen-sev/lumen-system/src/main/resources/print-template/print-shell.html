@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>打印渲染器 — lumenCollab</title>
+<style>
+/*__PRINT_RENDERER_CSS__*/
+</style>
+</head>
+<body>
+<div id="print-root"></div>
+<script>
+/* The data payload seam (design D1): outlets feed this in two ways - the PDF
+   assembly injects the object literal HERE before serving the document (no
+   fetch, no auth); the iframe outlets postMessage {type:'lumen:print-data'}.
+   Shape: {config: <rep_print_template.config>, report: {
+     patientStrip: {name, gender, age, imgno, accno, room, device, applydoc,
+                    diag, examitem},
+     content: {sections: [{name, measures: [{name, value, normal, unit, overRange}]}],
+               findings, impression},
+     images: [{url | dataUri}] (ordered by number_no),
+     signing: {reportDoctor, recordDoctor, reportTime},
+     critical, printTime }} */
+window.__PRINT_DATA__ = window.__PRINT_DATA__ || null;
+</script>
+<script>
+/*__PRINT_RENDERER_JS__*/
+</script>
+</body>
+</html>

@@ -2,6 +2,7 @@ package org.birdbro.lumen.us.report.service.impl;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -17,8 +18,10 @@ import org.birdbro.common.utils.SecurityUtils;
 import org.birdbro.lumen.core.exam.entity.ExamOrder;
 import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
 import org.birdbro.lumen.core.exam.entity.ExamExecution;
+import org.birdbro.lumen.core.exam.entity.OrderOperationLog;
 import org.birdbro.lumen.core.exam.mapper.ExamExecutionMapper;
 import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
+import org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper;
 import org.birdbro.lumen.core.report.entity.ReportContent;
 import org.birdbro.lumen.core.report.entity.ReportInstance;
 import org.birdbro.lumen.core.report.entity.ReportMeasure;
@@ -29,6 +32,7 @@ import org.birdbro.lumen.core.report.mapper.ReportInstanceMapper;
 import org.birdbro.lumen.core.report.service.ReportContentValidator;
 import org.birdbro.lumen.core.exam.service.ExamOrderStateMachineService;
 
+import org.birdbro.lumen.us.report.dto.OrderOperationItem;
 import org.birdbro.lumen.us.report.dto.ReportDraftResult;
 import org.birdbro.lumen.us.report.dto.ReportInstanceView;
 import org.birdbro.lumen.us.report.service.UsReportLifecycleService;
@@ -67,6 +71,19 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
     private final ReportContentValidator reportContentValidator;
     private final ObjectMapper objectMapper;
 
+    /**
+     * The order operation-log writer (user ruling 2026-12-08: the full-lifecycle
+     * log - 登记/进报告/草稿/签署/放弃 all leave rows). Additive DI (the house
+     * never-modify rule): the create-path constructor stays byte-identical, so this
+     * dependency rides an {@code @Autowired} field (the documented LogController
+     * precedent), and the name-resolution client rides beside it.
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    private OrderOperationLogMapper orderOperationLogMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
+
     public UsReportLifecycleServiceImpl(ReportInstanceMapper reportInstanceMapper,
             ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper,
             ExamOrderMapper examOrderMapper, ExamExecutionMapper examExecutionMapper,
@@ -87,6 +104,20 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
     @Transactional
     public ReportInstanceView enter(Integer orderId) {
         Integer operatorUid = currentUid();
+        // the signed pre-read (user ruling 2026-12-08: entering a COMPLETED/PRINTED
+        // report is a VIEW - the status never moves, the lock pair never grabs; the
+        // explicit 修改报告 reopen verb owns the recall)
+        ExamOrder preRead = examOrderMapper.selectById(orderId);
+        if (preRead == null || Integer.valueOf(1).equals(preRead.getDeleted())) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "检查单不存在: " + orderId);
+        }
+        if (preRead.getStatus() == ExamOrderStatus.COMPLETED
+                || preRead.getStatus() == ExamOrderStatus.PRINTED) {
+            ReportInstance signed = readInstanceOrNull(orderId);
+            logOperation(orderId, signed == null ? null : signed.getId(), "ENTER", null);
+            return buildView(orderId);
+        }
         int acquired = reportInstanceMapper.acquireEnterLock(orderId, operatorUid,
                 serialize(emptySkeleton()));
         if (acquired == 0) {
@@ -108,6 +139,43 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
                     null);
             stampExamStartIfAbsent(orderId);
         }
+        // the operation log (user ruling 2026-12-08): every entry leaves a row
+        ReportInstance instance = readInstanceOrNull(orderId);
+        logOperation(orderId, instance == null ? null : instance.getId(), "ENTER", null);
+        return buildView(orderId);
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView reopen(Integer orderId) {
+        Integer operatorUid = currentUid();
+        // the EXPLICIT signed recall (user ruling 2026-12-08: 已诊断/已打印可重开修改,
+        // doctors fix typos - but the flip is a deliberate verb, never an enter side
+        // effect): the machine's recall edge flips the token, the grab pins the
+        // caller's lock, the REOPEN row carries the previous signed status
+        ExamOrder order = examOrderMapper.selectById(orderId);
+        if (order == null || Integer.valueOf(1).equals(order.getDeleted())) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "检查单不存在: " + orderId);
+        }
+        ExamOrderStatus prevStatus = order.getStatus();
+        if (prevStatus != ExamOrderStatus.COMPLETED
+                && prevStatus != ExamOrderStatus.PRINTED) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "仅已诊断/已打印的报告可重开修改");
+        }
+        examOrderStateMachineService.transition(orderId, ExamOrderStatus.IN_DIAGNOSIS, null);
+        // the grab rides the SIGNED-row shape (the enter's own grab refuses signed
+        // rows - only this verb may grab them; the machine flip landed above, so the
+        // instance mirror follows HERE)
+        int grabbed = reportInstanceMapper.grabOnReopen(orderId, operatorUid);
+        if (grabbed == 0) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "报告实例不存在或状态已变化: " + orderId);
+        }
+        ReportInstance instance = readInstanceOrNull(orderId);
+        logOperation(orderId, instance == null ? null : instance.getId(), "REOPEN",
+                prevStatus.name());
         return buildView(orderId);
     }
 
@@ -138,6 +206,16 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
         if (saved == 0) {
             throw lockConflict(orderId, operatorUid, "保存草稿");
         }
+        // the applied-writing-template anchor (report-print-template batch 3, spec
+        // scenario "Applied template id is recorded for print resolution"): the
+        // request's optional field rides the draft's owner+stage predicate - null-safe
+        // omission (a save without an applied template never touches the column),
+        // re-applying overwrites with the latest id
+        if (content.getRepTempId() != null) {
+            reportInstanceMapper.recordAppliedTemplate(orderId, operatorUid,
+                    content.getRepTempId());
+        }
+        logOperation(orderId, prior == null ? null : prior.getId(), "SAVE_DRAFT", null);
         ReportInstanceView view = buildView(orderId);
         return ReportDraftResult.builder()
                 .report(view)
@@ -155,6 +233,13 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
             throw lockConflict(orderId, operatorUid, "提交报告");
         }
         examOrderStateMachineService.transition(orderId, ExamOrderStatus.COMPLETED, null);
+        // the lock release on the sign landing (user ruling 2026-12-08, the RCP-aligned
+        // status-keyed lock): a signed report is nobody's write surface - the pair
+        // must not block another doctor's enter (the recall edge re-opens freely)
+        reportInstanceMapper.releaseOnSubmit(orderId, operatorUid);
+        ReportInstance signedInstance = readInstanceOrNull(orderId);
+        logOperation(orderId, signedInstance == null ? null : signedInstance.getId(),
+                "SUBMIT", null);
         return buildView(orderId);
     }
 
@@ -181,10 +266,64 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
         patch.setStatus(ExamOrderStatus.REGISTERED);
         // null-ignoring update touches ONLY the status (the machine's own shape)
         examOrderMapper.updateById(patch);
+        ReportInstance abandoned = readInstanceOrNull(orderId);
+        logOperation(orderId, abandoned == null ? null : abandoned.getId(), "ABANDON", null);
         return buildView(orderId);
     }
 
     // ------------------------------------------------------------------ internals
+
+    /** The operation-log writer (the full-lifecycle ruling, 2026-12-08): append-only,
+     * the insert joins the caller's transaction (a refusal rolls the row back - a
+     * refused operation never leaves a log line). */
+    private void logOperation(Integer orderId, Integer reportId, String action, String detail) {
+        orderOperationLogMapper.insert(OrderOperationLog.builder()
+                .orderId(orderId)
+                .reportId(reportId)
+                .action(action)
+                .detail(detail)
+                .operateTime(new Date())
+                .build());
+    }
+
+    @Override
+    public List<OrderOperationItem> listOperations(Integer orderId) {
+        List<OrderOperationLog> logs = orderOperationLogMapper.selectList(
+                new LambdaQueryWrapper<OrderOperationLog>()
+                        .eq(OrderOperationLog::getOrderId, orderId)
+                        .orderByDesc(OrderOperationLog::getOperateTime)
+                        .orderByDesc(OrderOperationLog::getId));
+        // the operator display names resolve through the system user directory - ONE
+        // batched call for the row set's DISTINCT uid set (the registrar-name join
+        // precedent); the degraded bands leave the names null, never a guess
+        List<Integer> uids = logs.stream()
+                .map(OrderOperationLog::getCreateBy)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .collect(java.util.stream.Collectors.toList());
+        Map<Integer, String> nameByUid = java.util.Collections.emptyMap();
+        if (!uids.isEmpty()) {
+            org.birdbro.common.core.R<List<org.birdbro.lumen.feign.system.UserInternalSummary>> answer =
+                    systemUserApi.listInternalByIds(uids);
+            if (answer != null && answer.getData() != null) {
+                nameByUid = answer.getData().stream().collect(java.util.stream.Collectors.toMap(
+                        org.birdbro.lumen.feign.system.UserInternalSummary::getId,
+                        org.birdbro.lumen.feign.system.UserInternalSummary::getName,
+                        (first, second) -> first));
+            }
+        }
+        Map<Integer, String> names = nameByUid;
+        return logs.stream()
+                .map((log) -> OrderOperationItem.builder()
+                        .id(log.getId())
+                        .action(log.getAction())
+                        .detail(log.getDetail())
+                        .operatorName(log.getCreateBy() == null
+                                ? null : names.get(log.getCreateBy()))
+                        .operateTime(log.getOperateTime())
+                        .build())
+                .collect(java.util.stream.Collectors.toList());
+    }
 
     /**
      * The flag-source anchor (us-report-workflow-sev batch 4, task 4.1 - the batch-2

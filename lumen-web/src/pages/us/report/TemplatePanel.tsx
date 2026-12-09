@@ -1,5 +1,6 @@
-import { FolderOutlined, FileTextOutlined, SearchOutlined } from '@ant-design/icons'
-import { Empty, Input, Modal, Tree, theme } from 'antd'
+import { FileOutlined, FolderOutlined, FileTextOutlined, SearchOutlined } from '@ant-design/icons'
+import { TemplateAppendIcon, TemplateReplaceIcon } from '@/components/ops-icons'
+import { Empty, Input, Tree, theme } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import { useEffect, useMemo, useState } from 'react'
 import * as templateApi from '@/api/us-report-template'
@@ -9,19 +10,20 @@ import type { ReportContent } from '@/api/us-report'
 /**
  * The template tree + apply surface (us-report-workflow-web task 4.3 —
  * the client-driven apply per ruling #9: the server only exposes the
- * content skeleton, the writing surface owns the confirm-before-overwrite
- * dialog and the local content replacement).
- *
- * The apply verb rides a plain text op (the prototype's `.op` span), NOT
- * a Button inside a Tree node — rc-tree's row container swallows nested
- * button clicks. The confirm is the imperative Modal.confirm (the
- * patients-page precedent), avoiding a nested controlled Modal.
+ * content skeleton, the writing surface owns the local content replacement).
  */
 export interface TemplatePanelProps {
+  /** 替换: the picked content REBUILDS the writing surface. */
   onApply: (content: ReportContent) => void
+  /** 追加: the picked content MERGES into the current document
+   * (the page owns the current content, so the concat is its seam). */
+  onAppend: (content: ReportContent) => void
+  /** the signed-report view (2026-12-08): the verbs hide — a signed document takes
+   * no template writes until the explicit 修改报告 re-open. */
+  readOnly?: boolean
 }
 
-export function TemplatePanel({ onApply }: TemplatePanelProps) {
+export function TemplatePanel({ onApply, onAppend, readOnly }: TemplatePanelProps) {
   const { token } = theme.useToken()
   const [tree, setTree] = useState<ReportTemplateNode[]>([])
   const [keyword, setKeyword] = useState('')
@@ -64,18 +66,17 @@ export function TemplatePanel({ onApply }: TemplatePanelProps) {
     return walk(tree)
   }, [tree, keyword])
 
-  const askApply = (node: ReportTemplateNode) => {
-    Modal.confirm({
-      title: '套用模板',
-      content: `套用「${node.name}」将按模板骨架重建节区并回填固定所见/意见，当前未保存的书写内容会被覆盖。确认继续？`,
-      okText: '确认套用',
-      cancelText: '取消',
-      onOk: () =>
-        templateApi
-          .applyReportTemplate(node.id)
-          .then((content) => onApply(content))
-          .catch(() => undefined),
-    })
+  // the apply verbs ride plain text ops (the prototype's `.op` span), NOT
+  // Buttons inside Tree nodes — rc-tree's row container swallows nested
+  // button clicks. The click applies DIRECTLY (user ruling 2026-12-07: the
+  // overwrite-confirm modal retires — the writing surface owns the result).
+  const applyNow = (node: ReportTemplateNode, mode: 'replace' | 'append') => {
+    // the signed view takes no template writes (the 2026-12-08 read-only gate)
+    if (readOnly) return
+    void templateApi
+      .applyReportTemplate(node.id)
+      .then((content) => (mode === 'replace' ? onApply(content) : onAppend(content)))
+      .catch(() => undefined)
   }
 
   const toTreeData = (nodes: ReportTemplateNode[]): DataNode[] =>
@@ -83,32 +84,60 @@ export function TemplatePanel({ onApply }: TemplatePanelProps) {
       key: node.id,
       title: (
         <span
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}
-          onDoubleClick={() => node.flag === 1 && askApply(node)}
+          // the title shrinks inside the wrapper's flex row — the verb icons
+          // pin the RIGHT edge so unequal name lengths never shift them
+          style={{ display: 'flex', flex: 1, minWidth: 0, alignItems: 'center', gap: 6 }}
+          onDoubleClick={() => node.flag === 1 && applyNow(node, 'replace')}
         >
           <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{node.name}</span>
-          {node.flag === 1 && (
-            <span
-              role="button"
-              aria-label={`套用 ${node.name}`}
-              onClick={(event) => {
-                event.stopPropagation()
-                askApply(node)
-              }}
-              style={{
-                flex: 'none', fontSize: 12, color: token.colorPrimary, cursor: 'pointer',
-                padding: '0 6px', borderRadius: 4,
-              }}
-            >
-              套用
-            </span>
-          )}
-          {node.sectionCount != null && (
-            <span style={{ flex: 'none', fontSize: 11, color: token.colorTextTertiary }}>{node.sectionCount}节</span>
+          {node.flag === 1 && !readOnly && (
+            // the verb pair (user ruling 2026-12-07): 替换 rebuilds, 追加 merges
+            // in — the glyphs port the EIS TemplateTree's own op icons verbatim.
+            // Still role=button spans, NOT nested <button>s — rc-tree's row
+            // container swallows those.
+            <>
+              <span
+                role="button"
+                aria-label={`替换 ${node.name}`}
+                title="替换"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  applyNow(node, 'replace')
+                }}
+                style={{
+                  flex: 'none', fontSize: 16, color: token.colorPrimary, cursor: 'pointer',
+                  padding: '0 4px', borderRadius: 4, display: 'inline-flex', alignItems: 'center',
+                }}
+              >
+                <TemplateReplaceIcon />
+              </span>
+              <span
+                role="button"
+                aria-label={`追加 ${node.name}`}
+                title="追加"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  applyNow(node, 'append')
+                }}
+                style={{
+                  flex: 'none', fontSize: 16, color: token.colorPrimary, cursor: 'pointer',
+                  padding: '0 4px', borderRadius: 4, display: 'inline-flex', alignItems: 'center',
+                }}
+              >
+                <TemplateAppendIcon />
+              </span>
+            </>
           )}
         </span>
       ),
-      icon: node.flag === 0 ? <FolderOutlined /> : <FileTextOutlined />,
+      // the leaf kinds ride DISTINCT icons (user ruling 2026-12-07): the
+      // sectioned template = the text document, the prose 普通模板 = the
+      // plain file; folders keep the folder glyph
+      icon: node.flag === 0
+        ? <FolderOutlined />
+        : node.sectionCount != null
+          ? <FileTextOutlined />
+          : <FileOutlined />,
       children: node.children ? toTreeData(node.children) : undefined,
     }))
 
@@ -124,14 +153,23 @@ export function TemplatePanel({ onApply }: TemplatePanelProps) {
         onChange={(event) => setKeyword(event.target.value)}
       />
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        {/* the tree rows stay ONE line (user ruling 2026-12-07): with showIcon
+            rc-tree renders the node icon INSIDE the content-wrapper as an
+            inline-block, and a block-level title would always start on the
+            NEXT line — so the wrapper itself becomes the flex row: iconEle is
+            a fixed item, the title shrinks (min-width: 0) and the name
+            ellipsizes inside */}
+        <style>{`
+          .tpl-tree .ant-tree-treenode { flex-wrap: nowrap !important; align-items: center; }
+          .tpl-tree .ant-tree-node-content-wrapper { display: flex !important; align-items: center; flex: 1 1 0 !important; min-width: 0; overflow: hidden; white-space: nowrap; }
+          .tpl-tree .ant-tree-iconEle { flex: none; }
+          .tpl-tree .ant-tree-title { flex: 1 1 0 !important; min-width: 0; overflow: hidden; white-space: nowrap; }
+        `}</style>
         {filteredTree.length === 0 && !loading ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无模板" style={{ margin: '12px 0' }} />
         ) : (
-          <Tree showIcon blockNode selectable={false} treeData={toTreeData(filteredTree)} defaultExpandAll />
+          <Tree className="tpl-tree" showIcon blockNode selectable={false} treeData={toTreeData(filteredTree)} defaultExpandAll style={{ fontSize: 16 }} />
         )}
-      </div>
-      <div style={{ fontSize: 11, color: token.colorTextTertiary, lineHeight: 1.5 }}>
-        套用 = 按模板重建节区（覆盖前确认）
       </div>
     </div>
   )

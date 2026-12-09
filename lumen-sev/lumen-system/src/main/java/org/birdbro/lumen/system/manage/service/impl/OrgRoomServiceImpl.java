@@ -99,7 +99,10 @@ public class OrgRoomServiceImpl implements OrgRoomService {
         }
         return RoomInternalDetail.builder()
                 .id(room.getId()).oid(room.getOid()).did(room.getDid())
-                .name(room.getName()).enable(room.getEnable()).build();
+                .name(room.getName()).enable(room.getEnable())
+                .devId(room.getDevId())
+                .devName(resolveDeviceName(room.getDevId()))
+                .build();
     }
 
     @Override
@@ -210,6 +213,15 @@ public class OrgRoomServiceImpl implements OrgRoomService {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "did must reference a live department of the same org");
         }
+    }
+
+    /** The bound device's display name (a logically-deleted device reads null). */
+    private String resolveDeviceName(Integer devId) {
+        if (devId == null) {
+            return null;
+        }
+        OrgDevice device = orgDeviceMapper.selectById(devId);
+        return device == null ? null : device.getName();
     }
 
     private void requireLiveDeviceOfOrg(Integer devId, Integer oid) {

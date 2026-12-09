@@ -145,24 +145,27 @@ export interface ReportImagePasteBody {
 
 /** Pastes a staging file into the report (idempotent per staging file —
  * the server's pair unique index + the FOR UPDATE row lock make repeated
- * double-clicks one row). */
-export function pasteImage(orderId: number, captureFileId: number): Promise<ReportImageItem> {
-  return apiRequest<ReportImageItem>(`/us/reports/${orderId}/images`, {
+ * double-clicks one row). Returns the whole instance view (the image list
+ * renumbers hole-free server-side). */
+export function pasteImage(orderId: number, captureFileId: number): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/images`, {
     method: 'POST',
     body: { captureFileId },
   })
 }
 
 /** Unpins a report image; the staging file stays available for re-paste
- * (cascade deletes only happen when the staging file itself is removed). */
-export function unpinImage(orderId: number, imageId: number): Promise<void> {
-  return apiRequest<void>(`/us/reports/${orderId}/images/${imageId}`, { method: 'DELETE' })
+ * (cascade deletes only happen when the staging file itself is removed).
+ * Returns the whole instance view. */
+export function unpinImage(orderId: number, imageId: number): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/images/${imageId}`, { method: 'DELETE' })
 }
 
 /** Persists the drag-reordered image sequence (the paper strip and the
- * panel share this one list — numberNo recomputes 1..N server-side). */
-export function reorderImages(orderId: number, imageIds: number[]): Promise<void> {
-  return apiRequest<void>(`/us/reports/${orderId}/images/order`, {
+ * panel share this one list — numberNo recomputes 1..N server-side).
+ * Returns the whole instance view. */
+export function reorderImages(orderId: number, imageIds: number[]): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/images/order`, {
     method: 'PUT',
     body: imageIds,
   })
@@ -177,4 +180,104 @@ export function listReportHistory(query: { patUid?: number; name?: string }): Pr
 /** The picked history report's detail (content + images, lock-free). */
 export function readReportHistoryDetail(reportId: number): Promise<ReportHistoryDetail> {
   return apiRequest<ReportHistoryDetail>(`/us/reports/history/${reportId}`, { method: 'GET' });
+}
+
+/** One row on the order's full-lifecycle operation timeline (user ruling 2026-12-08:
+ * the 操作记录 modal - 登记/修改/取消/进入/草稿/贴图/签署/重开/放弃/采集 all leave
+ * rows; the operator display name resolves server-side). */
+export interface OrderOperationItem {
+  id: number;
+  action: string;
+  detail: string | null;
+  operatorName: string | null;
+  operateTime: string;
+}
+
+/** Reads the order's operation timeline (operate_time desc - the log is append-only). */
+export function listReportOperations(orderId: number): Promise<OrderOperationItem[]> {
+  return apiRequest<OrderOperationItem[]>(`/us/reports/${orderId}/operations`, { method: 'GET' });
+}
+
+/** The EXPLICIT signed recall (user ruling 2026-12-08: the 修改报告 verb - a
+ * COMPLETED/PRINTED report re-opens into IN_DIAGNOSIS for correction, the caller
+ * holds the lock, the REOPEN row lands on the operation log). Refuses on any other
+ * stage with the verbatim message. */
+export function reopenReport(orderId: number): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/reopen`, { method: 'POST' });
+}
+
+/**
+ * The print surface (report-print-template batch 6 task 6.1; contract mirror
+ * `UsReportController` print routes + `ReportPrintView`/`ReportPrintReport`).
+ * The print view reads the resolved template + the full report data with NO
+ * side effects; the print action records the log row and flips COMPLETED →
+ * PRINTED (a reprint appends its row, status unchanged). The payload shapes are
+ * the RENDERER's own contract verbatim - the page forwards them untouched.
+ */
+
+/** The resolved print template on the wire (mirrors `PrintTemplateResolved`;
+ * config rides verbatim - the renderer consumes an opaque knob object). */
+export interface ReportPrintTemplateResolved {
+  id: number;
+  name: string;
+  title: string | null;
+  isDefault: number;
+  enable: number;
+  config: Record<string, unknown> | null;
+}
+
+/** One measure row of the renderer's fixed four-column group. */
+export interface ReportPrintMeasure {
+  name: string;
+  value: string | null;
+  normal: string | null;
+  unit: string | null;
+  overRange: boolean;
+}
+
+/** The renderer's report payload (backend `ReportPrintReport` - field KEYS are
+ * the renderer's own contract: findings/imgno/..., never the entity names). */
+export interface ReportPrintPayload {
+  patientStrip: Record<string, unknown> | null;
+  content: {
+    sections: { name: string; measures: ReportPrintMeasure[] }[];
+    findings: string | null;
+    impression: string | null;
+  };
+  images: { numberNo: number; captureFileId: number | null; url: string | null; dataUri: string | null }[];
+  signing: Record<string, unknown> | null;
+  critical: string | null;
+  printTime: string | null;
+}
+
+export interface ReportPrintView {
+  orderId: number;
+  reportId: number;
+  /** The (post-action) instance status - COMPLETED/PRINTED. */
+  status: string;
+  repTempId: number | null;
+  template: ReportPrintTemplateResolved | null;
+  report: ReportPrintPayload;
+}
+
+/** The newest print-log row's archive face (the toolbar download's read). */
+export interface ReportPrintLogLatest {
+  pdfUrl: string | null;
+  archiveStatus: string | null;
+  printTime: string | null;
+}
+
+/** The print view read (no log row, no status change). */
+export function printView(orderId: number): Promise<ReportPrintView> {
+  return apiRequest<ReportPrintView>(`/us/reports/${orderId}/print-view`, { method: 'GET' });
+}
+
+/** The print action (signed reports only: first print flips COMPLETED → PRINTED). */
+export function print(orderId: number): Promise<ReportPrintView> {
+  return apiRequest<ReportPrintView>(`/us/reports/${orderId}/print`, { method: 'POST' });
+}
+
+/** The newest print-log row (null = nothing archived yet - the download hides). */
+export function latestPrintLog(orderId: number): Promise<ReportPrintLogLatest | null> {
+  return apiRequest<ReportPrintLogLatest | null>(`/us/reports/${orderId}/print-log/latest`, { method: 'GET' });
 }

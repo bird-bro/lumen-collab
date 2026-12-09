@@ -64,6 +64,8 @@ function orderView(partial: Partial<UsOrderView> & { orderId: number }): UsOrder
     registrationType: null,
     bookingTime: null,
     roomId: null,
+    deviceId: null,
+    deviceName: null,
     roomName: null,
     pregnancyStatus: null,
     gestationalWeeks: null,
@@ -240,13 +242,12 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     // the tokens)
     expect(row.querySelector('td[data-col="examType"]')!.textContent).toBe('US')
     expect((row.querySelector('td[data-col="examType"]') as HTMLElement).style.textAlign).toBe('center')
-    // the RCP .modality-tag mirror (user ruling 2026-12-03): the token renders as
-    // the tagged span — primary hue at 30% alpha + weight 600, the size stays the
-    // cell's own
+    // the RCP .modality-tag mirror (user ruling 2026-12-03, size 26px 2026-12-07):
+    // the token renders as the tagged span — primary hue at 30% alpha + weight 600
     const modalityTag = row.querySelector('td[data-col="examType"] [data-modality-tag]') as HTMLElement | null
     expect(modalityTag).not.toBeNull()
     expect(modalityTag!.style.fontWeight).toBe('600')
-    expect(modalityTag!.style.fontSize).toBe('20px')
+    expect(modalityTag!.style.fontSize).toBe('26px')
     // the app theme's primary (the suite renders the ConfigProvider themeConfig —
     // themeTokens IS the page's token source); the inline style serializes hex to
     // the browser's rgb() form, so the expectation converts
@@ -374,12 +375,25 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     // one icon-only action per row (the ConsoleAction chrome: glyph + Tooltip)
     const diagButtons = screen.getAllByLabelText('诊断')
     expect(diagButtons).toHaveLength(2)
-    // us-worklist-ops-columns-web W2: 诊断 rides the report-document glyph
-    // (`anticon-file-text`) — the RCP report-doc mirror (user ruling
-    // 2026-12-02 superseding the enter arrow for THIS verb)
-    expect(diagButtons[0].querySelector('.anticon-file-text')).toBeTruthy()
+    // us-worklist-ops-columns-web W2 + user ruling 2026-12-07: 诊断 rides the
+    // RCP `report` glyph (the verbatim iconfont port in ops-icons.tsx)
+    expect(diagButtons[0].querySelector('.rcp-glyph-report')).toBeTruthy()
     fireEvent.click(diagButtons[0])
-    expect(navigateFn).toHaveBeenCalledWith('/us/report/11')
+    // the carry (user ruling 2026-12-07): the row + the rail-expressible
+    // conditions ride the history state — the workbench renders the strip from
+    // the row and re-enters the queue under the diagnostic list's conditions
+    expect(navigateFn).toHaveBeenCalledWith('/us/report/11', expect.objectContaining({
+      state: expect.objectContaining({
+        row: expect.objectContaining({ orderId: 11 }),
+        query: expect.objectContaining({
+          keyword: '',
+          examStart: dayjs().format('YYYY-MM-DD 00:00:00'),
+          examEnd: dayjs().format('YYYY-MM-DD 23:59:59'),
+          status: expect.arrayContaining(['REGISTERED']),
+          roomId: [],
+        }),
+      }),
+    }))
     // no refetch, no lock side effect — pure navigation
     expect(vi.mocked(usOrdersApi.pageOrders).mock.calls.length).toBe(1)
   })
@@ -388,7 +402,7 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
   // common-operator-wrap): each row carries the TWO visible icon actions
   // (诊断/影像) + the 更多 popover trigger, and the popover lists the collapsed
   // 申请单 + 下载影像 pair in the RCP order (申请单 first). The ops th widens
-  // 76 → 120 (BOTH width and minWidth).
+  // 76 → 120 → 140 (the 2026-12-07 second pass: uniform 22px icons + gap 10).
   it('the ops trio mirrors the RCP grammar: 诊断/影像 + the 更多 popover (申请单 first)', async () => {
     renderPage()
     await screen.findByText('张三')
@@ -396,15 +410,15 @@ describe('US worklist page (spec: web-us-station § Worklist Page)', () => {
     expect(screen.getAllByLabelText('诊断')).toHaveLength(2)
     expect(screen.getAllByLabelText('影像')).toHaveLength(2)
     expect(screen.getAllByLabelText('更多')).toHaveLength(2)
-    // 诊断 rides the report-document glyph, NOT the enter arrow
+    // 诊断 rides the RCP `report` glyph, NOT the enter arrow
     const row = screen.getByText('张三').closest('tr') as HTMLElement
     const diagBtn = within(row).getByLabelText('诊断')
-    expect(diagBtn.querySelector('.anticon-file-text')).toBeTruthy()
+    expect(diagBtn.querySelector('.rcp-glyph-report')).toBeTruthy()
     expect(diagBtn.querySelector('.anticon-arrow-right')).toBeNull()
     // the ops th width doubles (the trio's room — BOTH pins)
     const opsTh = document.querySelector('thead th[data-col="ops"]') as HTMLElement
-    expect(opsTh.style.width).toBe('120px')
-    expect(opsTh.style.minWidth).toBe('120px')
+    expect(opsTh.style.width).toBe('140px')
+    expect(opsTh.style.minWidth).toBe('140px')
     // the popover content mounts ON click (the jsdom overlay gotcha: never
     // assert before mount)
     fireEvent.click(within(row).getByLabelText('更多'))

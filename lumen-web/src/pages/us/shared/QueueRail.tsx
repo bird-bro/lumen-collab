@@ -10,6 +10,14 @@ import type { ChangeEventHandler, ReactNode } from 'react'
  * the hosts differ there; these three pieces are identical on every host.
  */
 
+/** The rail width scale (us-rail-chip-bounded-width): FLOOR = 3 chips/row × 2
+ *  rows, CEILING on ≥1920px viewports = six chips one line, narrower viewports
+ *  keep the legacy 480 cap. The report workbench consumes the same token. */
+export const RAIL_MIN_WIDTH = 400
+export const RAIL_MAX_WIDTH_WIDE = 780
+export const RAIL_MAX_WIDTH_DEFAULT = 480
+export const RAIL_WIDE_MEDIA_QUERY = '(min-width: 1920px)'
+
 /** The quick-search box (aria-label 快速查询 — the OR seam for 姓名/检查号/影像号). */
 export function QuickSearchInput({ value, onChange, style }: {
   value: string

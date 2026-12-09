@@ -77,6 +77,12 @@ public class RegistrationOrderView {
     @ApiModelProperty("检查室锚点（存量行/历史单可空）")
     private Integer roomId;
 
+    @ApiModelProperty("设备快照 id（登记/改单时检查室当时绑定的设备；2026-12-08 用户裁决——写时快照，绝不读时反查）")
+    private Integer deviceId;
+
+    @ApiModelProperty("设备快照名称（同上；房间未绑设备/存量行为 null）")
+    private String deviceName;
+
     @ApiModelProperty("检查室名称（读取时按站内目录 join；目录缺失/房间已删回 null）")
     private String roomName;
 

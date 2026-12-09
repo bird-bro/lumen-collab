@@ -8,13 +8,16 @@ import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
  * goes through {@link #transition}: legal edges advance, branches split by stage, and
  * anything else is refused with the stored status UNCHANGED.
  *
- * <p>Legal edges (the six-state machine, user ruling 2026-11-26): REGISTERED &rarr;
+ * <p>Legal edges (the six-state machine, user ruling 2026-11-26; the signed recall
+ * edges added by user ruling 2026-12-08): REGISTERED &rarr;
  * IN_EXAM (检查开始 = MPPS IN PROGRESS) &rarr; IN_DIAGNOSIS (进报告页抢占) &rarr;
  * COMPLETED (完成报告) &rarr; PRINTED (打印), each later stage also firing from each
  * earlier live state (forward-permissive), and CANCELLED from REGISTERED / IN_EXAM /
- * IN_DIAGNOSIS. Entry states (REGISTERED from booking 预约=预登记, walk-in, or HIS
- * confirm) are set by the creation entries through the aggregate service, not by
- * transitions.</p>
+ * IN_DIAGNOSIS. The recall edges COMPLETED &rarr; IN_DIAGNOSIS and PRINTED &rarr;
+ * IN_DIAGNOSIS let the enter path re-open a signed report for re-editing (the re-sign
+ * overwrites the signed fields). Entry states (REGISTERED from booking 预约=预登记,
+ * walk-in, or HIS confirm) are set by the creation entries through the aggregate
+ * service, not by transitions.</p>
  *
  * @author birdbro
  */

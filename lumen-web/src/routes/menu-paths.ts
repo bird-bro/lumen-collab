@@ -36,6 +36,8 @@ const CONSOLE_ROUTE_BY_COMPONENT: Record<string, string> = {
   'setting/exam-body/index': '/setting/exam-bodies',
   'setting/exam-method/index': '/setting/exam-methods',
   'setting/rep-template/index': '/setting/rep-templates',
+  // 打印模板 (report-print-template batch 5 - component key verbatim from the V64 seed).
+  'setting/print-template/index': '/setting/print-templates',
   // 预约设置 (us-registration-redesign 拍板 06-A - component key verbatim from the V51 seed).
   'setting/exam-slot/index': '/setting/exam-slots',
   // 患者配置 (patient-domain task 5.1 - component key verbatim from the V2 seed).

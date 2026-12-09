@@ -38,7 +38,7 @@ import static org.mockito.Mockito.when;
  * modality tokens, the room anchor validated like creation, the slot anchor with the
  * create's capacity dance and the occupancy count EXCLUDING the amended order itself,
  * the emergency flag, the US ext block updated 1:1 inside the same transaction) and the
- * refreshed view row back. The kernel's own refusals (仅已登记状态可修改 /
+ * refreshed view row back. The kernel's own refusals (仅已登记/诊断中状态可修改 /
  * 检查项目不能为空 / the slot family) surface VERBATIM with nothing persisted; the
  * body carries NO identity fields - posted identity keys change nothing; the perm gate
  * is {@code us:order:update} (the retired 登记 F-node, seeded - no menu migration).
@@ -183,6 +183,81 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
     }
 
     @Test
+    void amendMergesThePatientSnapshotPatchFieldByField() throws Exception {
+        // user ruling 2026-12-08: the report workbench's 信息修改 writes back to the
+        // registration order - a field-level snapshot patch (NULL fields ignored),
+        // inside the amend transaction
+        String patientName = "us3快照补丁" + stamp();
+        int orderId = createOrder(patientName);
+
+        JsonNode response = parse(exchangeJson(HttpMethod.PUT, ORDERS_URL + "/" + orderId,
+                new AmendBodyBuilder().roomId(ROOM_ID)
+                        .items(new String[]{"{\"itemId\":1024,\"itemName\":\"改单项目\"}"})
+                        .patientSnapshot("{\"name\":\"张建邦\",\"bedNumber\":\"7床\"}")
+                        .build(),
+                fullPermToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the amend with the snapshot patch succeeds: " + response);
+        Map<String, Object> patch = jdbcTemplate.queryForMap(
+                "SELECT patient_snapshot->>'name' AS name, patient_snapshot->>'bedNumber'"
+                        + " AS bed, patient_snapshot->>'gender' AS gender, "
+                        + "patient_snapshot->>'admissionNumber' AS adm "
+                        + "FROM exam_order WHERE id = ?", orderId);
+        assertEquals("张建邦", patch.get("name"), "the patched name lands");
+        assertEquals("7床", patch.get("bed"), "the patched bedNumber lands");
+        assertEquals("1", patch.get("gender"),
+                "the unpatched gender survives the merge");
+        assertNull(patch.get("adm"), "the unpatched admissionNumber stays absent (NULL ignored)");
+    }
+
+    @Test
+    void amendReStampsTheDeviceSnapshotFromTheRoomsCurrentBinding() throws Exception {
+        String modality = uniqueModality();
+        seedSlotConfig(modality, 4);
+        int orderId = createPreRegisteredOrder("us3设备重盖", modality, tomorrowAt(9, 27));
+
+        // the OTHER room's binding carries ITS device (the stub answers per-room)
+        when(systemRoomApi.getInternalRoom(OTHER_ROOM_ID)).thenReturn(R.ofSuccess(
+                RoomDetailDto.builder().id(OTHER_ROOM_ID).oid(885000).did(307)
+                        .name(OTHER_ROOM_NAME).enable(1).devId(880002).devName("US-2 号机")
+                        .build()));
+        // the anchor-unchanged amend (no slot dance) - the room re-point alone re-stamps
+        String body = new AmendBodyBuilder()
+                .items(new String[]{"{\"itemId\":2048,\"itemName\":\"超声复查\","
+                        + "\"modality\":\"" + modality + "\"}"})
+                .roomId(OTHER_ROOM_ID)
+                .bookingTime(tomorrowAt(9, 27))
+                .build();
+        JsonNode response = parse(exchangeJson(HttpMethod.PUT,
+                ORDERS_URL + "/" + orderId, body, fullPermToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the amend must succeed through the real chain: " + response);
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+                "SELECT device_id, device_name FROM exam_order WHERE id = ?", orderId);
+        assertEquals(880002, ((Number) row.get("device_id")).intValue(),
+                "the amend re-stamps the device from the room's CURRENT binding");
+        assertEquals("US-2 号机", row.get("device_name"), "the device name follows the rebind");
+        // the amend rides the full-lifecycle log (user ruling 2026-12-08)
+        Integer amendRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                        + "AND action = 'AMEND'", Integer.class, orderId);
+        assertEquals(Integer.valueOf(1), amendRows, "the amend logs AMEND");
+
+        // an UNBOUND room CLEARS the snapshot (the explicit-set UPDATE, never updateById)
+        when(systemRoomApi.getInternalRoom(OTHER_ROOM_ID)).thenReturn(R.ofSuccess(
+                RoomDetailDto.builder().id(OTHER_ROOM_ID).oid(885000).did(307)
+                        .name(OTHER_ROOM_NAME).enable(1).build()));
+        JsonNode second = parse(exchangeJson(HttpMethod.PUT,
+                ORDERS_URL + "/" + orderId, body, fullPermToken()));
+        assertEquals("200", second.path("code").asText(), "the second amend must succeed: "
+                + second);
+        Map<String, Object> cleared = jdbcTemplate.queryForMap(
+                "SELECT device_id, device_name FROM exam_order WHERE id = ?", orderId);
+        assertNull(cleared.get("device_id"), "an unbound room clears the device snapshot");
+        assertNull(cleared.get("device_name"), "an unbound room clears the device name");
+    }
+
+    @Test
     void amendInsertsTheExtRowWhenTheOrderHasNone() throws Exception {
         // a walk-in order carries NO us_registration_ext row - the desk fills the ext
         // block on the edit drawer and saves: the 1:1 row is CREATED with the path id
@@ -220,7 +295,7 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
     void nonRegisteredStatusAndEmptyItemsRefuseVerbatimWithNothingPersisted()
             throws Exception {
         // (a) an IN_EXAM order (a non-REGISTERED live state, seeded raw) - the kernel
-        // status gate refuses 仅已登记状态可修改
+        // status gate refuses 仅已登记/诊断中状态可修改
         int examId = seedInExamOrder("us3改单检查中" + stamp());
         Map<String, Object> before = orderRow(examId);
 
@@ -231,7 +306,7 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
                 fullPermToken()));
         assertEquals("A0400", refused.path("code").asText(),
                 "a non-REGISTERED order refuses the amendment: " + refused);
-        assertTrue(refused.path("msg").asText().contains("仅已登记状态可修改"),
+        assertTrue(refused.path("msg").asText().contains("仅已登记/诊断中状态可修改"),
                 "the kernel status-gate token surfaces verbatim: " + refused);
         assertEquals(before, orderRow(examId), "nothing persists on the refusal");
 
@@ -559,32 +634,30 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
     // --------------- Scenario: patient identity is not writable
 
     @Test
-    void identityBearingPayloadKeysChangeNothing() throws Exception {
-        // the DTO carries NO identity fields - the missing fields ARE the contract:
-        // any identity-bearing keys are dropped at the binding boundary and the stored
-        // patient reference / snapshot are unreachable (coordination ruling 4)
+    void identityKeysStayUnbindableAndTheSnapshotPatchIsSanctioned() throws Exception {
+        // the anti-tamper boundary (coordination ruling 4) still drops the TOP-LEVEL
+        // identity keys (patientUid / idNo - the stored patient reference stays
+        // unreachable), but the TYPED patientSnapshot patch is now the SANCTIONED
+        // correction channel (user ruling 2026-12-08: 信息修改写回, the EIS dialog
+        // edits 姓名/影像号 - the field-level patch rides the audited AMEND log row)
         int orderId = createOrderWithArchivedName("us3改单身份不变" + stamp());
         Map<String, Object> before = orderRow(orderId);
 
-        String body = "{\"patientUid\":999999,\"name\":\"改名未遂\","
+        String body = "{\"patientUid\":999999,\"idNo\":\"US3FORGEID-" + stamp() + "\","
                 + "\"patientSnapshot\":{\"patId\":\"US3-FORGE\",\"name\":\"改名未遂\"},"
-                + "\"idNo\":\"US3FORGEID-" + stamp() + "\",\"cardNo\":\"US3FORGECARD\","
                 + "\"examItems\":[{\"itemId\":1024,\"itemName\":\"改单项目\"}],"
                 + "\"roomId\":" + ROOM_ID + ",\"emgFlag\":1}";
         JsonNode response = parse(exchangeJson(HttpMethod.PUT, ORDERS_URL + "/" + orderId,
                 body, fullPermToken()));
         assertEquals("200", response.path("code").asText(),
                 "the amend succeeds - the identity keys are simply unbindable: " + response);
-        assertEquals(before.get("snap_name"), response.path("data").path("patientSnapshot")
-                        .path("name").asText(),
-                "the view carries the STORED snapshot, never the body's");
         Map<String, Object> after = orderRow(orderId);
         assertEquals(before.get("patient_uid"), after.get("patient_uid"),
                 "the stored patient_uid is untouched");
-        assertEquals(before.get("snap_name"), after.get("snap_name"),
-                "the stored snapshot name is untouched");
-        assertEquals(before.get("snap_pat_id"), after.get("snap_pat_id"),
-                "the stored snapshot patId is untouched");
+        assertEquals("改名未遂", after.get("snap_name"),
+                "the typed patch IS the sanctioned correction channel");
+        assertEquals("US3-FORGE", after.get("snap_pat_id"),
+                "the typed patch reaches the snapshot fields");
         assertEquals(before.get("accession_no"), after.get("accession_no"),
                 "the accession is untouched");
     }
@@ -652,6 +725,11 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
 
         AmendBodyBuilder ext(String extJson) {
             parts.add("\"ext\":" + extJson);
+            return this;
+        }
+
+        AmendBodyBuilder patientSnapshot(String snapshotJson) {
+            parts.add("\"patientSnapshot\":" + snapshotJson);
             return this;
         }
 

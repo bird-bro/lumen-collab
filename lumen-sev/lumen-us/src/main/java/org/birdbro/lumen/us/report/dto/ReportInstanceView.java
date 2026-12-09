@@ -54,6 +54,10 @@ public class ReportInstanceView {
     /** 诊断时间 (the submit moment). */
     private Date signedAt;
 
+    /** The applied writing-template id (the print-resolution chain's input; null =
+     *  free-written - the print resolution falls to the default template). */
+    private Integer repTempId;
+
     /** The pasted-image list, numberNo ascending (the print layout's sequence). */
     private List<ReportImageItem> images;
 

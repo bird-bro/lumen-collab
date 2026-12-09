@@ -55,6 +55,8 @@ final class UsReportFixtures {
                 Integer.class).forEach(orderIds::add);
         for (Integer id : orderIds) {
             // report-domain children before the kernel members before the order row
+            jdbcTemplate.update("DELETE FROM us_report_print_log WHERE report_id IN "
+                    + "(SELECT id FROM us_report WHERE order_id = ?)", id);
             jdbcTemplate.update("DELETE FROM us_report_image WHERE report_id IN "
                     + "(SELECT id FROM us_report WHERE order_id = ?)", id);
             jdbcTemplate.update("DELETE FROM us_capture_file WHERE order_id = ?", id);
@@ -84,7 +86,8 @@ final class UsReportFixtures {
                 + " exam_items, registration_type)"
                 + " VALUES (?, ?, ?, ?::jsonb, ?::jsonb, 'WALK_IN')",
                 accession, status, uid,
-                "{\"patId\":\"USRPT\",\"name\":\"USRPT患者" + marker + "\"}",
+                "{\"patId\":\"USRPT\",\"name\":\"USRPT患者" + marker
+                        + "\",\"gender\":1,\"age\":\"34岁\"}",
                 "[{\"itemId\":1024,\"itemName\":\"USRPT项目\",\"modality\":\"US\"}]");
         Integer orderId = jdbcTemplate.queryForObject(
                 "SELECT id FROM exam_order WHERE accession_no = ?", Integer.class, accession);

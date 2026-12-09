@@ -1,12 +1,13 @@
-import { CameraOutlined, MinusOutlined } from '@ant-design/icons'
-import { Button, theme } from 'antd'
+import { CameraOutlined, CompressOutlined, ExpandOutlined, MinusOutlined, SettingOutlined } from '@ant-design/icons'
+import { Button, Popover, Tooltip, theme } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import * as captureApi from '@/api/us-capture'
 
 /**
  * The capture floating window (us-report-workflow-web task 4.1 — the EIS
  * YmCamera equivalent: draggable, maximizable to 600×480, the window-settings
- * persisted to localStorage, minimized into a hanging chip). The capture
+ * persisted to localStorage, minimized back to the page's 采集 button (the
+ * merged restore affordance, 2026-12-08 ruling). The capture
  * action = the 采集影像 button + the configurable F7 shortcut (document-level,
  * debounced, canvas-grab into a PNG upload — the staging pool is the only
  * destination; the report images arrive through paste, never direct upload).
@@ -19,6 +20,8 @@ export interface CaptureFloatWindowProps {
   getMediaStream?: () => Promise<MediaStream>
   /** the shortcut key (default F7, the YmCamera contract) */
   shortcutKey?: string
+  /** fired after each frame upload resolves — the page refreshes the pool */
+  onCaptured?: () => void
 }
 
 const WINDOW_STORAGE_KEY = 'us-capture.window'
@@ -29,6 +32,7 @@ export function CaptureFloatWindow({
   onClose,
   getMediaStream,
   shortcutKey: shortcutKeyProp,
+  onCaptured,
 }: CaptureFloatWindowProps) {
   const { token } = theme.useToken()
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -116,6 +120,7 @@ export function CaptureFloatWindow({
           const file = new File([blob], `capture-${Date.now()}.png`, { type: 'image/png' })
           captureApi
             .uploadCapture(orderId, file)
+            .then(() => onCaptured?.())
             .catch(() => undefined)
             .finally(() => setGrabbing(false))
         },
@@ -137,22 +142,35 @@ export function CaptureFloatWindow({
     // grabFrame identity changes per render — the effect re-binds intentionally
   })
 
-  // the drag handler (pointer events — the EIS floating-window idiom)
-  const dragState = useRef<{ startX: number; startY: number; originLeft: number; originTop: number } | null>(null)
-  const onPointerDown = (event: React.PointerEvent) => {
-    dragState.current = { startX: event.clientX, startY: event.clientY, originLeft: windowBox.left, originTop: windowBox.top }
-    ;try { (event.target as HTMLElement).setPointerCapture?.(event.pointerId) } catch { /* jsdom lacks pointer capture */ }
+  // the drag handler (pointer events — the EIS floating-window idiom). Capture
+  // rides the header itself (currentTarget survives re-renders; event.target
+  // does not); dragging a maximized window restores it and follows the pointer
+  // (2026-12-08 ruling — the maximized pin made the drag feel dead).
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; originLeft: number; originTop: number; fromMaximized: boolean } | null>(null)
+  const onDragPointerDown = (event: React.PointerEvent) => {
+    if ((event.target as HTMLElement).closest('button')) return
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX, startY: event.clientY,
+      originLeft: maximized ? 0 : windowBox.left,
+      originTop: maximized ? 0 : windowBox.top,
+      fromMaximized: maximized,
+    }
+    try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* jsdom lacks pointer capture */ }
   }
-  const onPointerMove = (event: React.PointerEvent) => {
-    if (!dragState.current) return
-    setWindowBox((prev) => ({
-      ...prev,
-      left: dragState.current!.originLeft + (event.clientX - dragState.current!.startX),
-      top: dragState.current!.originTop + (event.clientY - dragState.current!.startY),
-    }))
+  const onDragPointerMove = (event: React.PointerEvent) => {
+    const drag = dragRef.current
+    if (!drag || event.pointerId !== drag.pointerId) return
+    if (drag.fromMaximized) {
+      drag.fromMaximized = false
+      setMaximized(false)
+    }
+    const left = drag.originLeft + (event.clientX - drag.startX)
+    const top = drag.originTop + (event.clientY - drag.startY)
+    setWindowBox((prev) => ({ ...prev, left, top }))
   }
-  const onPointerUp = () => {
-    dragState.current = null
+  const onDragPointerEnd = (event: React.PointerEvent) => {
+    if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null
   }
 
   const box = maximized
@@ -173,16 +191,34 @@ export function CaptureFloatWindow({
       }}
     >
       <div
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
+        onPointerDown={onDragPointerDown}
+        onPointerMove={onDragPointerMove}
+        onPointerUp={onDragPointerEnd}
+        onPointerCancel={onDragPointerEnd}
         style={{
           display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px',
-          background: token.colorPrimary, color: token.colorTextLightSolid, cursor: 'move', userSelect: 'none',
+          background: token.colorPrimary, color: token.colorTextLightSolid, cursor: 'move', userSelect: 'none', touchAction: 'none',
         }}
       >
         <CameraOutlined />
-        <span style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>影像采集</span>
+        <span style={{ flex: 1, fontSize: 16, fontWeight: 600 }}>影像采集</span>
+        <Popover
+          zIndex={1300}
+          trigger="click"
+          content={
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', fontSize: 13 }}>
+              <span style={{ color: token.colorTextSecondary }}>快捷键设置</span>
+              <input
+                aria-label="快捷键配置"
+                style={{ width: 64 }}
+                value={shortcutKey}
+                onChange={(e) => setShortcutKey(e.target.value.toUpperCase())}
+              />
+            </div>
+          }
+        >
+          <Button size="small" type="text" aria-label="快捷键设置" icon={<SettingOutlined style={{ color: token.colorTextLightSolid }} />} />
+        </Popover>
         <Button
           size="small"
           type="text"
@@ -190,30 +226,25 @@ export function CaptureFloatWindow({
           icon={<MinusOutlined style={{ color: token.colorTextLightSolid }} />}
           onClick={() => onClose?.()}
         />
-        <Button
-          size="small"
-          type="text"
-          aria-label="最大化"
-          onClick={() => setMaximized((prev) => !prev)}
-          style={{ color: token.colorTextLightSolid }}
-        >
-          {maximized ? '还原' : '最大化'}
-        </Button>
+        <Tooltip title={maximized ? '还原' : '最大化'} zIndex={1300}>
+          <Button
+            size="small"
+            type="text"
+            aria-label={maximized ? '还原' : '最大化'}
+            icon={maximized
+              ? <CompressOutlined style={{ color: token.colorTextLightSolid }} />
+              : <ExpandOutlined style={{ color: token.colorTextLightSolid }} />}
+            onClick={() => setMaximized((prev) => !prev)}
+          />
+        </Tooltip>
       </div>
       <div style={{ flex: 1, minHeight: 0, background: token.colorBgSpotlight, display: 'flex' }}>
         <video ref={videoRef} muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderTop: `1px solid ${token.colorBorderSecondary}` }}>
-        <Button type="primary" aria-label="采集影像" loading={grabbing} onClick={grabFrame}>
-          采集影像
+        <Button type="primary" size="small" aria-label="采集影像" loading={grabbing} onClick={grabFrame} style={{ fontSize: 12 }}>
+          采集影像（{shortcutKey}）
         </Button>
-        <span style={{ fontSize: 12, color: token.colorTextTertiary }}>快捷键 {shortcutKey}</span>
-        <input
-          aria-label="快捷键配置"
-          style={{ width: 64, marginLeft: 'auto' }}
-          value={shortcutKey}
-          onChange={(e) => setShortcutKey(e.target.value.toUpperCase())}
-        />
       </div>
     </div>
   )

@@ -107,6 +107,20 @@ public abstract class SettingIntegrationTestBase {
     public static final String[] REP_TEMP_NAME_PREFIXES = { "ut模板目录_", "ut模板_" };
 
     /**
+     * Fixture print-template names (report-print-template batch 1 suites; the
+     * bindings table carries no name - swept through their owning template).
+     */
+    public static final String[] PRINT_TEMPLATE_NAME_PREFIXES = { "ut打印模板_" };
+
+    /**
+     * Fixture user_pref rows sweep by the SYNTHETIC uid band (report-print-template
+     * task 2.1 suites; the pref table carries no name/code column and its keys are
+     * registry-validated, so the uid floor is the family discriminator - real users
+     * never reach 990000+, the {@link #RUN_UID} band).
+     */
+    public static final int USER_PREF_FIXTURE_UID_FLOOR = 990000;
+
+    /**
      * Per-class entry: idempotently ensures the ONE external dependency this domain
      * reads - the dict 1024 modality vocabulary (「设备类型」, the SINGLE modality
      * catalog since the V27 unification) - exists exactly as V27 seeded it. The
@@ -316,11 +330,26 @@ public abstract class SettingIntegrationTestBase {
                 int tempRows = statement.executeUpdate(
                         "DELETE FROM system.rep_temp WHERE ("
                                 + prefixLike("name", REP_TEMP_NAME_PREFIXES) + ")");
+                // print templates before their rep_temp anchors (no physical FK, but
+                // bindings reference the directory rows the sweep removes next)
+                int printBindRows = statement.executeUpdate(
+                        "DELETE FROM system.rep_print_template_type WHERE template_id IN ("
+                                + "SELECT id FROM system.rep_print_template WHERE ("
+                                + prefixLike("name", PRINT_TEMPLATE_NAME_PREFIXES) + "))");
+                int printRows = statement.executeUpdate(
+                        "DELETE FROM system.rep_print_template WHERE ("
+                                + prefixLike("name", PRINT_TEMPLATE_NAME_PREFIXES) + ")");
+                // the per-user pref family keys on the synthetic uid band (no name column)
+                int prefRows = statement.executeUpdate("DELETE FROM system.user_pref "
+                        + "WHERE user_id >= " + USER_PREF_FIXTURE_UID_FLOOR);
                 connection.commit();
                 System.out.println("[setting-test-hook] hard-swept run residue - "
                         + "item_method=" + itemMethodRows + " item=" + itemRows
                         + " body=" + bodyRows + " body_group=" + groupRows
-                        + " method=" + methodRows + " rep_temp=" + tempRows);
+                        + " method=" + methodRows + " rep_temp=" + tempRows
+                        + " print_template_bind=" + printBindRows
+                        + " print_template=" + printRows
+                        + " user_pref=" + prefRows);
             } catch (SQLException e) {
                 connection.rollback();
                 throw e;

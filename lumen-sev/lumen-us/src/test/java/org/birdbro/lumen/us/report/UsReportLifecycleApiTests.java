@@ -7,6 +7,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -37,6 +38,7 @@ import org.birdbro.lumen.us.UsTestEnv;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -164,8 +166,73 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
     // ----------------------------- 2.1 enter (acquire lock, start exam, skeleton)
 
     @Test
-    void enterAcquiresLockStartsExamAndInitializesTheSkeleton() throws Exception {
+    void everyOperationLeavesALogRowAndTheTimelineReadsBack() throws Exception {
+        // the full-lifecycle log (user ruling 2026-12-08): ENTER/SAVE_DRAFT/SUBMIT/
+        // REOPEN all leave rows on the order timeline - the GET reads them newest
+        // first with the operator display name (the degraded directory read in this
+        // suite answers null names, never a guess)
         int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter", null,
+                operatorAToken()));
+        parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
+                DRAFT_JSON, operatorAToken()));
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/submit", null,
+                operatorAToken()));
+        // the sign landing RELEASES the lock pair (user ruling 2026-12-08, the
+        // RCP-aligned status-keyed lock: a signed report is nobody's write surface)
+        Map<String, Object> lockRow = jdbcTemplate.queryForMap(
+                "SELECT lock_owner_uid FROM us_report WHERE order_id = ?", orderId);
+        assertNull(lockRow.get("lock_owner_uid"),
+                "the completed report carries no enter lock");
+        // re-entering the signed report is a VIEW (2026-12-08): the status never
+        // moves, the pair never re-grabs, the row logs a plain ENTER
+        JsonNode secondEnter = parse(exchangeJson(HttpMethod.POST,
+                REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
+        assertEquals("200", secondEnter.path("code").asText(), "the view enter must succeed: "
+                + secondEnter);
+        assertEquals("COMPLETED", secondEnter.path("data").path("status").asText(),
+                "the view enter keeps the signed status");
+        // the EXPLICIT 修改报告 verb owns the recall (2026-12-08)
+        JsonNode reopened = parse(exchangeJson(HttpMethod.POST,
+                REPORTS_URL + "/" + orderId + "/reopen", null, operatorAToken()));
+        assertEquals("200", reopened.path("code").asText(), "the reopen must succeed: "
+                + reopened);
+        assertEquals("IN_DIAGNOSIS", reopened.path("data").path("status").asText(),
+                "the reopen flips the report back to IN_DIAGNOSIS");
+
+        Map<String, Object> status = jdbcTemplate.queryForMap(
+                "SELECT status FROM exam_order WHERE id = ?", orderId);
+        assertEquals("IN_DIAGNOSIS", status.get("status"),
+                "the explicit reopen re-opens the report for re-editing");
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT action, detail, report_id FROM us_order_operation_log "
+                + "WHERE order_id = ? ORDER BY id", orderId);
+        assertEquals(5, rows.size(), "the five operations each leave exactly one row");
+        assertEquals("ENTER", rows.get(0).get("action"), "the first enter logs ENTER");
+        assertEquals("SAVE_DRAFT", rows.get(1).get("action"), "the draft logs SAVE_DRAFT");
+        assertEquals("SUBMIT", rows.get(2).get("action"), "the sign logs SUBMIT");
+        assertEquals("ENTER", rows.get(3).get("action"),
+                "the view enter logs a plain ENTER (the signed status never moves)");
+        assertEquals("REOPEN", rows.get(4).get("action"), "the explicit recall logs REOPEN");
+        assertEquals("COMPLETED", rows.get(4).get("detail"),
+                "the REOPEN detail carries the previous signed status");
+        assertNotNull(rows.get(1).get("report_id"), "the report rows carry the instance id");
+
+        JsonNode timeline = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + orderId + "/operations", null, operatorAToken()));
+        assertEquals("200", timeline.path("code").asText(), "the timeline read must succeed: "
+                + timeline);
+        JsonNode items = timeline.path("data");
+        assertEquals(5, items.size(), "the timeline answers the five rows");
+        assertEquals("REOPEN", items.get(0).path("action").asText(),
+                "the timeline rides operate_time DESC (newest first)");
+        assertTrue(items.get(0).path("operatorName").isNull()
+                        || items.get(0).path("operatorName").isMissingNode(),
+                "the degraded directory read answers a null name, never a guess");
+    }
+
+    @Test
+    void enterAcquiresLockStartsExamAndInitializesTheSkeleton() throws Exception {        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
 
         JsonNode response = parse(exchangeJson(HttpMethod.POST,
                 REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
@@ -279,23 +346,36 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
     // -------------------------------- 2.1b the post-grab order re-check (review Minor-3)
 
     @Test
-    void enterRefusesACompletedOrderAndPersistsNothing() throws Exception {
-        // the order fact reads AFTER the lock grab hardens: a moved-past order refuses
-        // through the machine VERBATIM and the grab rolls back - no instance row for a
-        // terminal order
+    void enterOnACompletedOrderIsAViewAndNeverMovesTheStatus() throws Exception {
+        // user ruling 2026-12-08 (the view enter): entering a COMPLETED order - by
+        // ANY account - leaves the signed status and the lock pair untouched; the
+        // row logs a plain ENTER (the explicit 修改报告 verb owns the recall)
         int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "COMPLETED", null, stamp());
+        // a signed order always carries its instance (the real submit shape)
+        jdbcTemplate.update("INSERT INTO us_report (order_id, content, status,"
+                + " signed_by, signed_at) VALUES (?, '{}', 'COMPLETED', 999, NOW())",
+                orderId);
 
         JsonNode response = parse(exchangeJson(HttpMethod.POST,
                 REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
-        assertEquals("A0400", response.path("code").asText(),
-                "the enter on a COMPLETED order refuses through the machine: " + response);
-        assertTrue(response.path("msg").asText()
-                        .contains("非法状态迁移: COMPLETED → IN_DIAGNOSIS"),
-                "the refusal is the machine's own verbatim message: " + response);
-        Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report WHERE order_id = ?", Integer.class, orderId);
-        assertEquals(Integer.valueOf(0), rows,
-                "the grab rolled back - no instance row for a terminal order");
+        assertEquals("200", response.path("code").asText(),
+                "the enter on a COMPLETED order is a view: " + response);
+        assertEquals("COMPLETED", response.path("data").path("status").asText(),
+                "the view keeps the signed status");
+        String orderStatus = jdbcTemplate.queryForObject(
+                "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
+        assertEquals("COMPLETED", orderStatus,
+                "the order token NEVER moves on a view enter");
+        Map<String, Object> instanceRow = jdbcTemplate.queryForMap(
+                "SELECT status, lock_owner_uid FROM us_report WHERE order_id = ?", orderId);
+        assertEquals("COMPLETED", instanceRow.get("status"),
+                "the instance token stays signed (the grab never fires)");
+        assertNull(instanceRow.get("lock_owner_uid"),
+                "the view never grabs the pair");
+        Map<String, Object> logRow = jdbcTemplate.queryForMap(
+                "SELECT action FROM us_order_operation_log WHERE order_id = ? "
+                        + "ORDER BY id DESC LIMIT 1", orderId);
+        assertEquals("ENTER", logRow.get("action"), "the view logs a plain ENTER");
     }
 
     @Test
@@ -342,30 +422,35 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
                             REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
             awaitBlockedEnter();
 
-            // the concurrent submit's order-token write commits while the re-enter waits
+            // the concurrent submit commits while the re-enter waits - the holder
+            // mirrors a REAL submit shape (the order token + the instance's sign
+            // landing + the lock-pair release)
             holder.createStatement().executeUpdate(
                     "UPDATE exam_order SET status = 'COMPLETED' WHERE id = " + orderId);
+            holder.createStatement().executeUpdate(
+                    "UPDATE us_report SET status = 'COMPLETED', lock_owner_uid = NULL,"
+                    + " lock_at = NULL, signed_by = " + runUserIdA().intValue()
+                    + ", signed_at = NOW() WHERE order_id = " + orderId);
             holder.commit();
 
-            // the grab proceeds (the =me arm holds), then the post-grab re-read sees
-            // COMPLETED and refuses through the machine verbatim - the whole enter
-            // (grab included) rolls back
+            // the grab's stage predicate (2026-12-08: a SIGNED row is never grabbed)
+            // sees the row no longer IN_DIAGNOSIS -> 0 rows -> the lock-conflict
+            // refusal names the signature (the view/reopen verbs take it from here)
             ResponseEntity<String> entity = pending.get(30, java.util.concurrent.TimeUnit.SECONDS);
             JsonNode refused = parse(entity);
-            assertEquals("A0400", refused.path("code").asText(),
-                    "the re-enter after a concurrent completion refuses (never a 200 "
-                            + "re-enter on the stale pre-grab state): " + refused);
-            assertTrue(refused.path("msg").asText()
-                            .contains("非法状态迁移: COMPLETED → IN_DIAGNOSIS"),
-                    "the refusal is the machine's own verbatim message: " + refused);
+            assertEquals("A0440", refused.path("code").asText(),
+                    "the re-enter after a concurrent completion refuses (the grab's "
+                            + "stage predicate never flips a signed row): " + refused);
+            assertTrue(refused.path("msg").asText().contains("签发"),
+                    "the refusal is status-aware (the signed shape): " + refused);
             String orderStatus = jdbcTemplate.queryForObject(
                     "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
             assertEquals("COMPLETED", orderStatus, "the order token stays COMPLETED");
-            Integer lockOwner = jdbcTemplate.queryForObject(
-                    "SELECT lock_owner_uid FROM us_report WHERE order_id = ?",
-                    Integer.class, orderId);
-            assertEquals(runUserIdA().intValue(), lockOwner.intValue(),
-                    "the grab rolled back - the committed lock pair is untouched");
+            Integer enterRows = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                            + "AND action = 'ENTER'", Integer.class, orderId);
+            assertEquals(Integer.valueOf(1), enterRows,
+                    "the refused re-enter leaves no log row (rolled back)");
         } finally {
             pool.shutdownNow();
             holder.close();

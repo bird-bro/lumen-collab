@@ -1,7 +1,10 @@
 package org.birdbro.lumen.us.report.service;
 
+import java.util.List;
+
 import org.birdbro.lumen.core.report.entity.ReportContent;
 
+import org.birdbro.lumen.us.report.dto.OrderOperationItem;
 import org.birdbro.lumen.us.report.dto.ReportDraftResult;
 import org.birdbro.lumen.us.report.dto.ReportInstanceView;
 
@@ -106,6 +109,32 @@ public interface UsReportLifecycleService {
      * @return the released instance view (REGISTERED, lock pair cleared)
      */
     ReportInstanceView abandon(Integer orderId);
+
+    /**
+     * THE EXPLICIT SIGNED RECALL (user ruling 2026-12-08: 已诊断/已打印可重开修改 -
+     * doctors fix typos; the flip is a deliberate verb, never an enter side effect):
+     * the machine's recall edge flips COMPLETED/PRINTED back to IN_DIAGNOSIS, the
+     * caller grabs the enter lock, and the REOPEN row lands on the operation log with
+     * the previous signed status. Refuses on any other stage (仅已诊断/已打印的报告可
+     * 重开修改). Gated us:report:enter (the report page's own surface).
+     *
+     * @param orderId the order id whose signed report is being re-opened
+     * @return the re-opened instance view (IN_DIAGNOSIS, the caller's lock)
+     */
+    ReportInstanceView reopen(Integer orderId);
+
+    /**
+     * THE OPERATION LOG (user ruling 2026-12-08): the order's full-lifecycle
+     * operation timeline - 登记/修改/取消 from the registration family, 进入报告/
+     * 草稿/签署/放弃 from the lifecycle, the image family and the capture family -
+     * newest first, the operator display names resolved through the system user
+     * directory (a degraded read answers null names, never a guess). Read-only at
+     * any status; gated us:report:enter (the report page's own surface).
+     *
+     * @param orderId the order id whose timeline is being read
+     * @return the log rows, operate_time desc (the id desc breaks ties)
+     */
+    List<OrderOperationItem> listOperations(Integer orderId);
 
     /**
      * READ (us-report-workflow-sev batch 3, task 3.1b - the coordination contract's

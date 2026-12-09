@@ -36,7 +36,7 @@ export const themeTokens: ThemeToken = {
   colorPrimary: '#3178fc',
   colorInfo: '#3178fc',
   colorLink: '#3178fc',
-  fontSize: 18,
+  fontSize: 16,
   fontFamily: "'MiSans', 'PingFang SC', 'Microsoft YaHei', sans-serif",
   colorText: '#333',
   colorTextSecondary: '#666',

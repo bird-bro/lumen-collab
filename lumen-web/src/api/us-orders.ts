@@ -151,6 +151,10 @@ export interface UsOrderView {
    * name join - a legacy row or a dangling id renders the name null (the UI '—'). */
   roomId: number | null;
   roomName: string | null;
+  /** The device snapshot (user ruling 2026-12-08): the room's CURRENT binding
+   * frozen onto the order at registration/amend - never a read-time join. */
+  deviceId: number | null;
+  deviceName: string | null;
   pregnancyStatus: string | null;
   gestationalWeeks: number | null;
   note: string | null;
@@ -380,11 +384,14 @@ export interface UsOrderAmendBody {
   bookingTime?: string | null;
   emgFlag: number;
   ext?: UsRegistrationExtBody | null;
+  /** The patient-snapshot PATCH (2026-12-08: the report workbench's 信息修改写回 —
+   * the EIS ModifyInfoDialog shape; field-level, NULL fields ignored server-side). */
+  patientSnapshot?: Partial<UsPatientSnapshot> | null;
 }
 
 /** PUT /us/orders/{id} (us-order-edit-sev, perm `us:order:update`): returns the
  * refreshed view row — the re-derived `registrationType` and current facts all
- * current. Backend refusals (仅已登记状态可修改 / the slot family / 检查室…) surface
+ * current. Backend refusals (仅已登记/诊断中状态可修改 / the slot family / 检查室…) surface
  * as `ApiError` with the verbatim Chinese message. */
 export function amendOrder(id: number, body: UsOrderAmendBody): Promise<UsOrderView> {
   return apiRequest<UsOrderView>(`/us/orders/${id}`, { method: 'PUT', body });

@@ -39,3 +39,6 @@ lumen-sev/*/upload/
 
 # local env backups (remote-target config snapshots - never commit)
 *.remote.bak
+
+# Superpowers brainstorm companion (mockups persist for reference, never commit)
+.superpowers/

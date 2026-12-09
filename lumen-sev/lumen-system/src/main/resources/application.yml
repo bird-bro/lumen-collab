@@ -95,6 +95,13 @@ security:
     # gated).
     - /api/v1/setting/internal/rep-temps/tree
     - /api/v1/setting/internal/rep-temps/*/content
+    # The INTERNAL print-template reads (report-print-template batch 3): the print
+    # pipeline's resolve + renderer-shell aggregation (the US print view + the PDF
+    # archive) - exempt from user-token auth, guarded by the X-Internal-Key
+    # interceptor (the rep-temps family precedent; the console print-template
+    # endpoints stay JWT + setting:printTemp:* gated).
+    - /api/v1/setting/print-templates/internal/resolve
+    - /api/v1/setting/print-templates/internal/renderer
     # The SM2 public-key distribution for password transport encryption (coordinate D3):
     # the login page must fetch the key BEFORE it can produce a login body, so the key
     # endpoint is anonymous like /login itself.

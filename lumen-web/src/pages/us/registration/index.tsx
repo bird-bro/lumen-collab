@@ -1505,9 +1505,8 @@ export default function UsRegistrationPage() {
     return {
     display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px',
     borderRadius: 999, cursor: 'pointer', userSelect: 'none' as const,
-    // 18px = token.fontSize (user ruling 2026-11-30): the chip labels sit on the
-    // same ink scale as the query labels and the table headers
-    fontSize: token.fontSize,
+    // 16px pill ink (2026-12-04 user ruling — the 18px token scale read large)
+    fontSize: 16,
     lineHeight: 1.2, whiteSpace: 'nowrap' as const,
     border: `1px solid ${active ? pair.color : token.colorBorder}`,
     background: active ? pair.background : token.colorBgContainer,
@@ -1529,14 +1528,13 @@ export default function UsRegistrationPage() {
   const inputStyle: React.CSSProperties = {}
   // the wide query band's field chrome (D2): the label span + the nowrap
   // label+control wrapper (the prototype's .lb/.qf). User ruling 2026-11-30:
-  // the prototype's 12.5px read too small, 16px still read small next to the
-  // table header — labels ride token.fontSize (18, the console antd-Table
-  // header scale) and the wide th pins the SAME token so they match exactly
+  // a fixed label size drifts from the table header — labels ride
+  // token.fontSize and the wide th pins the SAME token so they match exactly
   // (the raw <th> otherwise inherits the browser's default, which drifts
   // with the user's browser font settings)
   // the wide band's uniform-grid chrome (user ask 2026-12-01): the label pinned at
-  // a 4-char width (4em — em tracks token.fontSize, the 18px theme token: a 56px
-  // pin squeezed the 4-char labels) so every control starts at the same offset;
+  // a 4-char width (4em — em tracks token.fontSize: a fixed px pin squeezed
+  // the 4-char labels) so every control starts at the same offset;
   // each field span is a grid item of the auto-fill band grid — a viewport-driven
   // wrap snaps to column edges (never the ragged flex flow)
   const qLabelStyle: React.CSSProperties = { flex: 'none', width: '4em', fontSize: token.fontSize, color: token.colorTextSecondary, whiteSpace: 'nowrap' }
@@ -1578,7 +1576,7 @@ export default function UsRegistrationPage() {
         data-status-hue={statusHue(row.status)}
         style={{
           display: 'inline-flex', alignItems: 'center', padding: '6px 12px', lineHeight: 1,
-          borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 500,
+          borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 500, fontSize: 16,
           border: `1px solid ${pair.color}`,
           background: pair.background,
           // user ruling 2026-12-02 (the RCP status-tag grammar): the hue rides the
@@ -1609,7 +1607,7 @@ export default function UsRegistrationPage() {
         style={{
           display: 'inline-block', padding: '6px 12px',
           lineHeight: 1, borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 400,
-          textAlign: 'center',
+          textAlign: 'center', fontSize: 16,
           border: `1px solid ${pair.color}`,
           background: pair.background,
           color: token.colorText,
@@ -1767,7 +1765,7 @@ export default function UsRegistrationPage() {
     switch (key) {
       case 'patient': {
         // the RCP UserInfoColumn shape (user ruling 2026-12-01): line 1 = 姓名
-        // ALONE at the narrow card's name scale (20px / weight 500 / ellipsis —
+        // ALONE at the narrow card's name scale (18px / weight 500 / ellipsis —
         // the full name rides the title); line 2 = 来源 tag + 性别·年龄 at the
         // card's 16px identity scale, THEN the pregnancy suffix after the age
         // (follow-up same day: 孕期 belongs to the identity line — the card
@@ -1790,7 +1788,7 @@ export default function UsRegistrationPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
               <span
                 style={{
-                  fontSize: 20, fontWeight: 500, ...ellipsis,
+                  fontSize: 18, fontWeight: 500, ...ellipsis,
                   // the 占位 snapshot dims the 无名氏 fallback (the landed ruling)
                   ...(placeholder ? { color: token.colorTextTertiary } : {}),
                 }}
@@ -2038,7 +2036,8 @@ export default function UsRegistrationPage() {
   return (
     <ConsolePage>
       {contextHolder}
-      <div style={{ display: 'flex', gap: 8, alignItems: 'stretch', flex: 1, minHeight: 0 }}>
+      {/* the rail↔bench seam rides the user ask 2026-12-07: tighter than the 8px row rhythm */}
+      <div style={{ display: 'flex', gap: 4, alignItems: 'stretch', flex: 1, minHeight: 0 }}>
         {/* ── the rail card: BOTH states live here (compact grid / expanded xtable) ── */}
         <div
           data-rail-card
@@ -2400,7 +2399,7 @@ export default function UsRegistrationPage() {
               us-rail-card-v2 prototype, approved 2026-11-26): the rail's narrow band
               cannot hold columns without shrinking fonts or scrolling sideways, so
               each order is ONE panel stacking the facts vertically —
-              line 1 = 身份 ‖ 取消 (name 20px + gender·age 16px; the tail is the
+              line 1 = 身份 ‖ 取消 (name 18px + gender·age 16px; the tail is the
               cancel action ONLY);
               hairline separator;
               time band = the single 检查时间 anchor (slot datetime for 预约单 /
@@ -2423,6 +2422,7 @@ export default function UsRegistrationPage() {
                   genderItems={genderItems}
                   statusHue={statusHue}
                   statusChip={statusChip}
+                  nameFontSize={18}
                   actions={railRowActions(row, openEdit)}
                   expanded={!!expandedItems[row.orderId]}
                   onToggleItems={() => setExpandedItems((prev) => ({ ...prev, [row.orderId]: !prev[row.orderId] }))}

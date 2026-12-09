@@ -29,10 +29,14 @@ import org.springframework.transaction.annotation.Transactional;
  *       IN_PROGRESS split into IN_EXAM/IN_DIAGNOSIS, PRINTED added):
  *       REGISTERED &rarr; {IN_EXAM, IN_DIAGNOSIS, COMPLETED, CANCELLED};
  *       IN_EXAM &rarr; {IN_DIAGNOSIS, COMPLETED, CANCELLED};
- *       IN_DIAGNOSIS &rarr; {COMPLETED, CANCELLED}; COMPLETED &rarr; {PRINTED}.
- *       PRINTED and CANCELLED are terminal. Forward edges stay permissive (every later
+ *       IN_DIAGNOSIS &rarr; {COMPLETED, CANCELLED}; COMPLETED &rarr; {PRINTED,
+ *       IN_DIAGNOSIS}; PRINTED &rarr; {IN_DIAGNOSIS}.
+ *       CANCELLED is terminal. Forward edges stay permissive (every later
  *       stage fires from each earlier live state - orders cannot strand while a stage
- *       caller is absent); backward moves and terminal exits do not exist.</li>
+ *       caller is absent). The signed recall edges (COMPLETED/PRINTED &rarr;
+ *       IN_DIAGNOSIS, user ruling 2026-12-08 已诊断/已打印可重开修改) are the ONE
+ *       backward family: the enter path re-opens a signed report for re-editing - the
+ *       re-sign overwrites the signed fields. CANCELLED exits do not exist.</li>
  *   <li>This service is the status column's SINGLE writer (interface contract): the
  *       update patches the status (and the cancel reason on the cancel branch) with a
  *       null-ignoring {@code updateById}, refusing BEFORE any write when the edge is
@@ -63,8 +67,11 @@ public class ExamOrderStateMachineServiceImpl implements ExamOrderStateMachineSe
                         ExamOrderStatus.CANCELLED));
         edges.put(ExamOrderStatus.IN_DIAGNOSIS,
                 Set.of(ExamOrderStatus.COMPLETED, ExamOrderStatus.CANCELLED));
-        edges.put(ExamOrderStatus.COMPLETED, Set.of(ExamOrderStatus.PRINTED));
-        // PRINTED / CANCELLED are terminal - absent from the map
+        edges.put(ExamOrderStatus.COMPLETED, Set.of(ExamOrderStatus.PRINTED,
+                ExamOrderStatus.IN_DIAGNOSIS));
+        // the signed recall edges (2026-12-08): enter re-opens a signed report for
+        // re-editing; only CANCELLED stays terminal - absent from the map
+        edges.put(ExamOrderStatus.PRINTED, Set.of(ExamOrderStatus.IN_DIAGNOSIS));
         EDGES = edges;
     }
 

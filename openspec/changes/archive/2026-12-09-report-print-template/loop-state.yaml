@@ -1,0 +1,17 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+# report-print-template: QUEUED behind audit-log-unify-api (global slot occupied
+# 2026-12-08) - propose-time artifacts_hash refresh deferred to slot handover.
+phase: archived
+change: report-print-template
+current_task: null
+tasks_total: 24
+tasks_done: 24
+retry_count: 0
+debt_count: 0
+debug_attempts: 0
+workflow_mode: full
+artifacts_hash: d342203e0639c3c0a3b53fbb5dff2ea24adb1aa4853053ad91faf3512dc41a92
+contract_hash: null
+execution_mode: SDD
+batches_completed: 6
+last_updated: 2026-12-09

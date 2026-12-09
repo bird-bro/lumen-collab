@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ApiError } from '@/api/client'
 import { ConfigProvider } from 'antd'
@@ -8,11 +8,12 @@ import * as usReportApi from '@/api/us-report'
 import * as usOrdersApi from '@/api/us-orders'
 import * as usCaptureApi from '@/api/us-capture'
 import * as usReportTemplateApi from '@/api/us-report-template'
+import * as userPrefApi from '@/api/user-pref'
 import type { UsOrderView } from '@/api/us-orders'
 import * as dictsApi from '@/api/dicts'
 import { invalidateDictItemsCache } from '@/utils/dict-items'
 import { useAuthStore } from '@/stores/auth'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { themeConfig } from '@/theme'
 
 /**
@@ -29,11 +30,13 @@ vi.mock('@/api/us-report')
 vi.mock('@/api/us-orders')
 vi.mock('@/api/us-capture')
 vi.mock('@/api/us-report-template')
+vi.mock('@/api/user-pref')
 vi.mock('@/api/dicts')
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
   useNavigate: vi.fn(),
   useParams: vi.fn(),
+  useLocation: vi.fn(),
 }))
 
 const REPORT_PERMS = [
@@ -48,9 +51,11 @@ function orderView(partial: Partial<UsOrderView> & { orderId: number }): UsOrder
     accessionNo: 'US26000001',
     status: 'REGISTERED',
     patientUid: 101,
-    patientSnapshot: { name: '张三', patId: 'P00000100', gender: 1, phone: '13800000001' },
+    patientSnapshot: { name: '张三', patId: 'P00000100', gender: 1, phone: '13800000001', cardNo: 'C1001', admissionNumber: 'ZY2026001', bedNumber: '3床' },
     examItems: [{ itemId: 1, itemName: '腹部彩超' }],
     emgFlag: 0,
+    deviceId: 880002,
+    deviceName: 'US-2 号机',
     cancelReason: null,
     createTime: '2026-11-20 15:00:00',
     createBy: null,
@@ -82,6 +87,11 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     vi.clearAllMocks()
     vi.mocked(useNavigate).mockReturnValue(navigateFn)
     vi.mocked(useParams).mockReturnValue({ orderId: '33' })
+    // the editors' font preference: no stored row -> the 14 default applies
+    vi.mocked(userPrefApi.getUserPref).mockResolvedValue({ key: 'us.report.editorFontSize', value: null })
+    vi.mocked(userPrefApi.putUserPref).mockResolvedValue({ key: 'us.report.editorFontSize', value: null })
+    // the deep-link default: no carry state (the worklist 诊断 action supplies it)
+    vi.mocked(useLocation).mockReturnValue({ pathname: '/us/report/33', search: '', hash: '', state: null, key: 'test' } as never)
     invalidateDictItemsCache()
     useAuthStore.getState().setSession({ perms: REPORT_PERMS })
     vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
@@ -105,6 +115,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     vi.mocked(usReportTemplateApi.listReportTemplates).mockResolvedValue([
       {
         id: 501, name: '心脏超声（成人常规）', flag: 1, upId: null, sectionCount: 2, children: null,
+      },
+      {
+        id: 502, name: '乳腺常规（文字模板）', flag: 1, upId: null, sectionCount: null, children: null,
       },
     ])
     vi.mocked(usReportApi.listReportHistory).mockResolvedValue([
@@ -134,11 +147,29 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       content: { version: 1, sections: [], findingsText: '', impression: '' },
       images: [], captures: [],
     } as never)
+    // the paste/unpin/reorder responses ARE the instance view (the server
+    // renumbers) — the page re-syncs the strip from view.images
     vi.mocked(usReportApi.pasteImage).mockResolvedValue({
-      id: 301, captureFileId: 201, url: '/profile/c201.png', numberNo: 1,
-    })
-    vi.mocked(usReportApi.unpinImage).mockResolvedValue(undefined)
-    vi.mocked(usReportApi.reorderImages).mockResolvedValue(undefined)
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: { version: 1, sections: [], findingsText: '', impression: '' },
+      images: [{ id: 301, captureFileId: 201, url: '/profile/c201.png', numberNo: 1 }],
+      captures: [],
+    } as never)
+    vi.mocked(usReportApi.unpinImage).mockResolvedValue({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: { version: 1, sections: [], findingsText: '', impression: '' },
+      images: [],
+      captures: [],
+    } as never)
+    vi.mocked(usReportApi.reorderImages).mockResolvedValue({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: { version: 1, sections: [], findingsText: '', impression: '' },
+      images: [],
+      captures: [],
+    } as never)
     vi.mocked(usOrdersApi.listStationRooms).mockResolvedValue([
       { id: 1, name: '1 号诊室' },
     ])
@@ -202,6 +233,8 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(screen.getByLabelText('日期导航')).toBeInTheDocument()
     // the lock is OURS on enter (the enter call carries the order)
     expect(usReportApi.enterReport).toHaveBeenCalled()
+    // the device snapshot rides the strip (检查室 · 设备, 2026-12-08 ruling)
+    expect(await screen.findByText('超声 2 室 · US-2 号机')).toBeInTheDocument()
   })
 
   it('renders the frosted lock-conflict mask with the owner identity and the exit-only control', async () => {
@@ -224,6 +257,74 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const exit = screen.getByRole('button', { name: '退出诊断' })
     await userEvent.click(exit)
     expect(navigateFn).toHaveBeenCalledWith('/us/worklist')
+  })
+
+  it('renders the signed report read-only with the 修改报告 recall verb', async () => {
+    vi.mocked(usReportApi.enterReport).mockResolvedValueOnce({
+      id: 90, orderId: 33, status: 'COMPLETED', lockOwnerUid: null, lockAt: null,
+      signedBy: 5, signedAt: '2026-12-08 10:00:00',
+      content: { version: 1, sections: [], findingsText: '已签所见', impression: '' },
+      images: [], captures: [],
+    } as never)
+    vi.mocked(usReportApi.reopenReport).mockResolvedValueOnce({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: { version: 1, sections: [], findingsText: '已签所见', impression: '' },
+      images: [], captures: [],
+    } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('已签所见')
+    // the editing surface is gated on a signed report (2026-12-08 view enter)
+    expect(screen.getByLabelText('影像学所见')).toHaveAttribute('readOnly')
+    expect(screen.getByRole('button', { name: '保存草稿' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '修改报告' })).toBeInTheDocument()
+    // the EXPLICIT recall verb re-opens the report for editing
+    await userEvent.click(screen.getByRole('button', { name: '修改报告' }))
+    await waitFor(() => expect(usReportApi.reopenReport).toHaveBeenCalledWith(33))
+  })
+
+  it('edits the patient info via the pedit dialog and writes back through the amend', async () => {
+    vi.mocked(usOrdersApi.amendOrder).mockResolvedValueOnce(orderView({
+      orderId: 33,
+      status: 'IN_DIAGNOSIS',
+      roomName: '超声 2 室',
+    }) as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    // the prototype's .pedit affordance opens the EIS ModifyInfoDialog-shaped modal
+    await userEvent.click(screen.getByRole('button', { name: '信息修改' }))
+    const nameInput = await screen.findByLabelText('姓名') as HTMLInputElement
+    expect(nameInput.value).toBe('张三')
+    await userEvent.clear(nameInput)
+    await userEvent.type(nameInput, '张建邦')
+    await userEvent.click(screen.getByRole('button', { name: /^保\s*存$/ }))
+    await waitFor(() => expect(usOrdersApi.amendOrder).toHaveBeenCalledWith(33, expect.objectContaining({
+      examItems: [{ itemId: 1, itemName: '腹部彩超' }],
+      patientSnapshot: expect.objectContaining({ name: '张建邦' }),
+    })))
+  })
+
+  it('surfaces non-lock enter refusals in the banner (a signed report never hangs the page)', async () => {
+    vi.mocked(usReportApi.enterReport).mockRejectedValueOnce(
+      new ApiError('A0400', '检查单状态流转失败：COMPLETED 不能转回 IN_DIAGNOSIS'),
+    )
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    // the refusal rides the same banner (2026-12-08: the silent swallow pinned
+    // the page at the 进入报告中 placeholder forever)
+    expect(await screen.findByText(/COMPLETED 不能转回/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '退出诊断' })).toBeInTheDocument()
   })
 
   it('renders the three-block writing surface: bare section leads + the large findings/impression areas', async () => {
@@ -312,9 +413,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     // wait for the enter view's flags to paint the red control (the async
     // enter promise resolves after the shell mounts)
     const input = await screen.findByRole('spinbutton', { name: '左房内径（LA）' })
-    // the over-range state rides the .m-num-wrap wrapper's `over` class
-    // (the prototype's .m-num anatomy — the red border/value via the page CSS)
-    const wrap = input.closest('.m-num-wrap') as HTMLElement
+    // the over-range state rides the .m-num control's `over` class
+    // (the red border/value via the page CSS)
+    const wrap = input.closest('.m-num') as HTMLElement
     expect(wrap).not.toBeNull()
     expect(wrap.className).toContain('over')
   })
@@ -331,14 +432,21 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     // row 1: identity (name · 性别·年龄 · 影像号 · 检查号) — the name leads
     expect(strip.textContent).toContain('张三')
     expect(strip.textContent).toContain('P00000100')
-    // row 2: 检查室·设备 + 申请医生 + 临床诊断 on the same row
+    // row 2: 就诊卡号/住院号/床号 + 检查室·设备 + 申请科室/申请医生 (split — the
+    // dept gets its own field)
+    expect(strip.textContent).toContain('C1001')
+    expect(strip.textContent).toContain('ZY2026001')
+    expect(strip.textContent).toContain('3床')
     expect(strip.textContent).toContain('超声 2 室')
+    expect(strip.textContent).toContain('心血管内科')
     expect(strip.textContent).toContain('吴一鸣')
+    // row 3: 临床诊断 alone on its OWN line (always-present slot, blank when absent)
     expect(strip.textContent).toContain('高血压 2 级')
-    // row 3: 检查项目 alone on the LAST strip row
+    // row 4: 检查项目 alone on the LAST strip row
     const rows = strip.querySelectorAll('.pstrip-row')
-    expect(rows).toHaveLength(3)
-    expect(rows[2].textContent).toContain('腹部彩超')
+    expect(rows).toHaveLength(4)
+    expect(rows[2].textContent).toContain('高血压 2 级')
+    expect(rows[3].textContent).toContain('腹部彩超')
     // the status chip rides the strip's row 1 (top-right; no title row); the
     // chip's data-status-hue arrives with the async dict labels (the fallback
     // seed carries hue: null) — waitFor covers the re-render
@@ -428,9 +536,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       // polls until the red wrapper renders regardless of microtask timing
       vi.useRealTimers()
       await waitFor(() => {
-        // the red state rides the .m-num-wrap.over wrapper (the prototype's
-        // .m-num anatomy — the red border/value via the page CSS)
-        expect(document.querySelector('.m-num-wrap.over')).not.toBeNull()
+        // the red state rides the .m-num.over control (the red border/value
+        // via the page CSS)
+        expect(document.querySelector('.m-num.over')).not.toBeNull()
       })
     } finally {
       vi.useRealTimers()
@@ -466,7 +574,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await waitFor(() => expect(usCaptureApi.uploadCapture).toHaveBeenCalled(), { timeout: 2000 })
   })
 
-  it('minimizes the capture window into the hanging chip and restores it', async () => {
+  it('minimizes the capture window into the side 采集 button and restores it', async () => {
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
@@ -477,11 +585,37 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const win = await screen.findByRole('dialog', { name: '影像采集浮窗' })
     const minimize = screen.getByRole('button', { name: '最小化' })
     await userEvent.click(minimize)
-    // the window minimizes into the hanging chip (the 预采 carrier)
-    const hanging = await screen.findByRole('button', { name: '影像采集 · 已最小化' })
+    // the window minimizes INTO the side 采集 button (the merged restore
+    // affordance — the hanging chip retired, 2026-12-08 ruling)
     expect(win).not.toBeInTheDocument()
-    await userEvent.click(hanging)
+    const restore = await screen.findByRole('button', { name: '影像采集 · 已最小化' })
+    expect(restore.textContent).toContain('已最小化')
+    await userEvent.click(restore)
     expect(await screen.findByRole('dialog', { name: '影像采集浮窗' })).toBeInTheDocument()
+  })
+
+  it('drags the capture window by its title bar (capture on the header, buttons excluded)', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(await screen.findByRole('button', { name: '采集影像' }))
+    const win = await screen.findByRole('dialog', { name: '影像采集浮窗' })
+    const header = win.firstElementChild as HTMLElement
+    const left0 = parseFloat(win.style.left)
+    const top0 = parseFloat(win.style.top)
+    fireEvent.pointerDown(header, { pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(header, { pointerId: 1, clientX: 160, clientY: 140 })
+    fireEvent.pointerUp(header, { pointerId: 1 })
+    expect(parseFloat(win.style.left)).toBeCloseTo(left0 + 60)
+    expect(parseFloat(win.style.top)).toBeCloseTo(top0 + 40)
+    // a pointerdown on the header's buttons never starts a drag
+    const maximize = screen.getByRole('button', { name: '最大化' })
+    fireEvent.pointerDown(maximize, { pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(header, { pointerId: 1, clientX: 260, clientY: 340 })
+    expect(parseFloat(win.style.left)).toBeCloseTo(left0 + 60)
   })
 
   it('renders the two-stage image panel: staging pool and the paste list', async () => {
@@ -491,10 +625,12 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-        expect((await screen.findAllByText('采图临时池')).length).toBeGreaterThan(0)
+    // the side panel carries ONLY the staging pool (no heading chrome, no
+    // paste-list duplication) — bare pastable thumbs (the title hints the verb)
+    await waitFor(() => expect(document.querySelectorAll('[data-capture-id]')).toHaveLength(2))
     expect(screen.getAllByText('报告贴图').length).toBeGreaterThanOrEqual(1)
-    // the two staging files render as pastable thumbnails
-    expect(screen.getAllByRole('button', { name: /转贴图/ })).toHaveLength(2)
+    // the checked badge renders ONLY on pasted tiles (2026-12-08 ruling)
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 
   it('pastes a staging file on double-click and unpins it back to the pool', async () => {
@@ -504,27 +640,70 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    const pasteButtons = await screen.findAllByRole('button', { name: /转贴图/ })
-    await userEvent.dblClick(pasteButtons[0].closest('[data-capture-id]') as HTMLElement)
+    await waitFor(() => expect(document.querySelectorAll('[data-capture-id]')).toHaveLength(2))
+    const tiles = document.querySelectorAll('[data-capture-id]')
+    await userEvent.dblClick(tiles[0] as HTMLElement)
     await waitFor(() => expect(usReportApi.pasteImage).toHaveBeenCalledWith(33, 201))
-    // the unpin action on the pasted image returns it to the pool
-    const unpin = await screen.findByRole('button', { name: '取消贴图' })
+    // the unpin action on the pasted image returns it to the pool — the
+    // affordance is HOVER-revealed (the prototype's .pimg .unpin grammar), so
+    // byRole's hidden-name computation sees display:none; query by the
+    // aria-label contract instead (visibility-agnostic)
+    const unpin = await screen.findByLabelText('取消贴图')
     await userEvent.click(unpin)
     await waitFor(() => expect(usReportApi.unpinImage).toHaveBeenCalledWith(33, 301))
   })
 
-  it('drag-reorders the paste list and persists the batch sequence', async () => {
-    vi.mocked(usReportApi.pasteImage).mockResolvedValueOnce({ id: 301, captureFileId: 201, url: '/profile/c201.png', numberNo: 1 } as never)
-    vi.mocked(usReportApi.pasteImage).mockResolvedValueOnce({ id: 302, captureFileId: 202, url: '/profile/c202.png', numberNo: 2 } as never)
+  it('keeps pasted captures in the pool with the checked state and blocks re-paste', async () => {
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    const pasteButtons = await screen.findAllByRole('button', { name: /转贴图/ })
-    await userEvent.dblClick(pasteButtons[0].closest('[data-capture-id]') as HTMLElement)
-    await userEvent.dblClick(pasteButtons[1].closest('[data-capture-id]') as HTMLElement)
+    await waitFor(() => expect(document.querySelectorAll('[data-capture-id]')).toHaveLength(2))
+    let tiles = document.querySelectorAll('[data-capture-id]')
+    await userEvent.dblClick(tiles[0] as HTMLElement)
+    await waitFor(() => expect(usReportApi.pasteImage).toHaveBeenCalledWith(33, 201))
+    // the pasted tile gains the green checked badge (unpasted tiles stay bare)
+    const checked = await screen.findByLabelText('已贴入报告 c201.png')
+    expect(checked).toHaveAttribute('aria-checked', 'true')
+    // the pool still shows BOTH staging files (pasted ones never disappear)
+    expect(document.querySelectorAll('[data-capture-id]')).toHaveLength(2)
+    // a double-click on the pasted tile re-fires nothing (one paste call total)
+    const calls = vi.mocked(usReportApi.pasteImage).mock.calls.length
+    fireEvent.dblClick(screen.getByLabelText('已贴入报告 c201.png').closest('[data-capture-id]') as HTMLElement)
+    expect(vi.mocked(usReportApi.pasteImage).mock.calls.length).toBe(calls)
+    // the bare second tile still pastes on double-click
+    tiles = document.querySelectorAll('[data-capture-id]')
+    await userEvent.dblClick(tiles[1] as HTMLElement)
+    await waitFor(() => expect(usReportApi.pasteImage).toHaveBeenCalledWith(33, 202))
+  })
+
+  it('drag-reorders the paste list and persists the batch sequence', async () => {
+    const pasteView = (images: { id: number; captureFileId: number; url: string; numberNo: number }[]) => ({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: { version: 1, sections: [], findingsText: '', impression: '' },
+      images,
+      captures: [],
+    })
+    vi.mocked(usReportApi.pasteImage).mockResolvedValueOnce(pasteView([
+      { id: 301, captureFileId: 201, url: '/profile/c201.png', numberNo: 1 },
+    ]) as never)
+    vi.mocked(usReportApi.pasteImage).mockResolvedValueOnce(pasteView([
+      { id: 301, captureFileId: 201, url: '/profile/c201.png', numberNo: 1 },
+      { id: 302, captureFileId: 202, url: '/profile/c202.png', numberNo: 2 },
+    ]) as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await waitFor(() => expect(document.querySelectorAll('[data-capture-id]')).toHaveLength(2))
+    const poolTiles = document.querySelectorAll('[data-capture-id]')
+    await userEvent.dblClick(poolTiles[0] as HTMLElement)
+    await userEvent.dblClick(poolTiles[1] as HTMLElement)
     const pinned = await screen.findAllByRole('img')
     expect(pinned.length).toBeGreaterThanOrEqual(2)
     // the HTML5 dnd pair (dragstart → drop) drives the batch reorder
@@ -538,7 +717,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(call[1]).toBeInstanceOf(Array)
   })
 
-  it('lists the template tree and applies a template after confirm', async () => {
+  it('lists the template tree and applies via the 替换/追加 verb pair directly on click (no confirm modal)', async () => {
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
@@ -548,21 +727,32 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     // the template leaf renders in the 模板库 panel
     const leaf = await screen.findByText('心脏超声（成人常规）')
     expect(leaf).toBeInTheDocument()
-    // the apply verb rides a text op span (rc-tree swallows nested
-    // buttons); the first click opens the imperative confirm
-    const applyBtn = screen.getByRole('button', { name: '套用 心脏超声（成人常规）' })
-    await userEvent.click(applyBtn)
-    const confirm = await screen.findByRole('dialog', { name: '套用模板' })
-    expect(confirm).toBeInTheDocument()
-    // no apply call before confirmation (the overwrite guard)
-    expect(usReportTemplateApi.applyReportTemplate).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: '确认套用' }))
+    // the N节 count retires; the two leaf kinds ride DISTINCT icons
+    // (分节模板 = file-text, 普通模板 = plain file — user ruling 2026-12-07)
+    expect(screen.queryByText('2节')).not.toBeInTheDocument()
+    expect(document.querySelector('.anticon-file-text')).not.toBeNull()
+    expect(document.querySelector('.anticon-file')).not.toBeNull()
+    // TWO verbs per leaf (user ruling 2026-12-07): 替换 rebuilds the content,
+    // 追加 merges INTO it — both ride the EIS TemplateTree glyph ports
+    expect(document.querySelector('.eis-glyph-replace')).not.toBeNull()
+    expect(document.querySelector('.eis-glyph-append')).not.toBeNull()
+    const replaceBtn = screen.getByRole('button', { name: '替换 心脏超声（成人常规）' })
+    const appendBtn = screen.getByRole('button', { name: '追加 心脏超声（成人常规）' })
+    expect(replaceBtn).toBeInTheDocument()
+    expect(appendBtn).toBeInTheDocument()
+    // 追加: the template content merges INTO the current document (client-side
+    // concat — the resolver is a pure GET content read)
+    await userEvent.click(appendBtn)
     await waitFor(() => expect(usReportTemplateApi.applyReportTemplate).toHaveBeenCalledWith(501))
-    // the skeleton rebuilds the sections and backfills the fixed prose
+    const findings = screen.getByLabelText('影像学所见') as HTMLTextAreaElement
+    await waitFor(() => expect(findings.value).toContain('模板所见回填'))
+    expect(findings.value).toContain('左房增大。')
+    // 替换: the content rebuilds from the skeleton (the append tail drops)
+    await userEvent.click(replaceBtn)
     expect(await screen.findByDisplayValue('模板所见回填')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('模板意见回填')).toBeInTheDocument()
-    // the apply-derived section renders (its measure label)
+    expect((screen.getByLabelText('影像学所见') as HTMLTextAreaElement).value).toBe('模板所见回填')
     expect(screen.getByText('左房内径（LA）')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: '套用模板' })).not.toBeInTheDocument()
   })
 
   it('opens the history popover and drives the compare drawer from row checks', async () => {
@@ -590,8 +780,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(popoverContent.textContent).toContain('US26000011')
     const row = popoverContent.querySelector('[data-history-id]') as HTMLElement
     expect(row).not.toBeNull()
-    // checking a row enables the compare action
-    const check = screen.getByRole('checkbox')
+    // checking a row enables the compare action (scoped to the history row —
+    // the staging pool's 转贴图 checkboxes share the role)
+    const check = within(row).getByRole('checkbox')
     await userEvent.click(check)
     const compareBtn = await screen.findByRole('button', { name: '对比（1）' })
     await userEvent.click(compareBtn)
@@ -692,6 +883,201 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     // the queue cards share the station anatomy with the report slots
     expect(await screen.findAllByText('张三')).toBeTruthy()
     expect(screen.getByLabelText('呼叫')).toBeInTheDocument()
-    expect(await screen.findByText('我 · 锁定')).toBeInTheDocument()
+    // the lock mark rides the name row as an icon (2026-12-08 ruling)
+    expect(await screen.findByLabelText('我 · 锁定')).toBeInTheDocument()
+  })
+
+  // The worklist→workbench carry (user ruling 2026-12-07): entering from the
+  // 诊断 action passes the row + the rail-expressible conditions in history
+  // state. The strip renders from the carried row DIRECTLY (the rail query may
+  // not hold the order — the pre-fix bug: report content/images showed while
+  // the patient strip stayed empty), the rail seeds the carried conditions and
+  // pins+highlights the entered card.
+  it('renders the carried row\'s strip directly, seeds the rail conditions and positions the entered card', async () => {
+    const carried = orderView({
+      orderId: 5402,
+      status: 'REGISTERED',
+      patientSnapshot: { name: '李四', patId: 'P00000200', gender: 2, phone: '13800000002' },
+      examItems: [{ itemId: 2, itemName: '甲状腺彩超' }],
+      roomName: '超声 5 室',
+      applyDoctor: '赵医生',
+      note: '甲状腺结节随访',
+      accessionNo: 'US26005402',
+    })
+    vi.mocked(useParams).mockReturnValue({ orderId: '5402' })
+    vi.mocked(useLocation).mockReturnValue({
+      pathname: '/us/report/5402', search: '', hash: '', key: 'carry',
+      state: {
+        row: carried,
+        query: {
+          // the worklist state is always a union of WHOLE chip token-sets
+          // (待诊断 = REGISTERED+IN_EXAM, 诊断中 = IN_DIAGNOSIS)
+          status: ['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS'],
+          roomId: [7],
+          examStart: '2026-12-01 00:00:00',
+          examEnd: '2026-12-01 23:59:59',
+          keyword: '李四',
+        },
+      },
+    } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    // the strip renders from the carried row (the mocked rail page holds
+    // order 33 only — the rail query misses 5402, the pre-fix bug shape)
+    await screen.findByText('心腔')
+    const strip = document.querySelector('.pstrip') as HTMLElement
+    expect(strip.textContent).toContain('李四')
+    expect(strip.textContent).toContain('US26005402')
+    expect(strip.textContent).toContain('超声 5 室')
+    expect(strip.textContent).toContain('赵医生')
+    expect(strip.textContent).toContain('甲状腺结节随访')
+    expect(strip.textContent).toContain('甲状腺彩超')
+    // the rail query seeds the carried conditions verbatim
+    const pageCall = vi.mocked(usOrdersApi.pageOrders).mock.calls.at(-1)?.[0]
+    expect(pageCall).toMatchObject({
+      status: ['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS'],
+      roomId: [7],
+      keyword: '李四',
+      applyTimeStart: '2026-12-01 00:00:00',
+      applyTimeEnd: '2026-12-01 23:59:59',
+    })
+    // the quick search box echoes the carried keyword
+    expect((screen.getByLabelText('快速查询') as HTMLInputElement).value).toBe('李四')
+    // the chips mirror the carried token union (待诊断 on, 已诊断 off)
+    expect(screen.getByRole('button', { name: /^待诊断/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^已诊断/ })).toHaveAttribute('aria-pressed', 'false')
+    // the meter stays per-status (the worklist idiom — no status filter)
+    expect(vi.mocked(usOrdersApi.statusCounts).mock.calls.at(-1)?.[0]).not.toHaveProperty('status')
+    // the entered card rides the queue even when the fetched page misses it,
+    // marked 我·锁定 + the cur position anchor
+    expect(await screen.findByLabelText('我 · 锁定')).toBeInTheDocument()
+    expect(document.querySelector('.usrp [data-ocard-cur] .us-ocard')).not.toBeNull()
+  })
+
+  // ── batch 6 (report-print-template): the print tiles wire to the print view
+  // route; both stay disabled before signing (the spec's third scenario) ──
+  it('keeps both print tiles disabled while the report is unsigned', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    expect(screen.getByRole('button', { name: '预览' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /^打印/ })).toBeDisabled()
+  })
+
+  it('a signed report enables the tiles: 预览 opens the route bare, 打印 carries the print mode', async () => {
+    vi.mocked(usReportApi.enterReport).mockResolvedValueOnce({
+      id: 90, orderId: 33, status: 'COMPLETED', lockOwnerUid: null, lockAt: null,
+      signedBy: 5, signedAt: '2026-12-08 10:00:00',
+      content: { version: 1, sections: [], findingsText: '已签所见', impression: '' },
+      images: [], captures: [],
+    } as never)
+    const firstRender = render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('已签所见')
+    const preview = screen.getByRole('button', { name: '预览' })
+    const print = screen.getByRole('button', { name: /^打印/ })
+    expect(preview).not.toBeDisabled()
+    expect(print).not.toBeDisabled()
+    // 预览 = the print view WITHOUT side effects (no mode in the carry)
+    await userEvent.click(preview)
+    expect(navigateFn).toHaveBeenCalledWith('/us/report/33/print')
+    // 打印 = the SAME route in print mode (the history-state carry)
+    await userEvent.click(print)
+    expect(navigateFn).toHaveBeenCalledWith('/us/report/33/print', { state: { mode: 'print' } })
+    // the PRINTED reprint reuses the same tiles (the enablement gate covers both
+    // signed tokens; the chip renders via the page's own dict vocabulary)
+    firstRender.unmount()
+    vi.mocked(usReportApi.enterReport).mockResolvedValueOnce({
+      id: 90, orderId: 33, status: 'PRINTED', lockOwnerUid: null, lockAt: null,
+      signedBy: 5, signedAt: '2026-12-08 10:00:00',
+      content: { version: 1, sections: [], findingsText: '已签所见', impression: '' },
+      images: [], captures: [],
+    } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('已签所见')
+    expect(screen.getByRole('button', { name: '预览' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: /^打印/ })).not.toBeDisabled()
+  })
+
+  // ── batch 6 task 6.3: the editors' shared A−/A+ steppers (ladder 13/15/16/18,
+  // unstored default 14; bounds hold WITHOUT preference writes) ──
+  it('steps the editors from the unstored default: A+ renders 15px and persists the preference', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const findings = screen.getByLabelText('影像学所见') as HTMLTextAreaElement
+    const impression = screen.getByLabelText('影像学意见') as HTMLTextAreaElement
+    expect(findings.style.fontSize).toBe('14px')
+    expect(impression.style.fontSize).toBe('14px')
+    // both captions carry the pair; either steps the SHARED size
+    await userEvent.click(screen.getAllByLabelText('编辑字号增大')[0])
+    expect(findings.style.fontSize).toBe('15px')
+    expect(impression.style.fontSize).toBe('15px')
+    expect(userPrefApi.putUserPref).toHaveBeenCalledTimes(1)
+    expect(userPrefApi.putUserPref).toHaveBeenCalledWith('us.report.editorFontSize', '15')
+  })
+
+  it('A− from the unstored default lands on 13px and persists it', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const findings = screen.getByLabelText('影像学所见') as HTMLTextAreaElement
+    await userEvent.click(screen.getAllByLabelText('编辑字号减小')[1])
+    expect(findings.style.fontSize).toBe('13px')
+    expect(userPrefApi.putUserPref).toHaveBeenCalledWith('us.report.editorFontSize', '13')
+  })
+
+  it('a stored preference applies on mount (the account roams across workstations)', async () => {
+    vi.mocked(userPrefApi.getUserPref).mockResolvedValue({ key: 'us.report.editorFontSize', value: '18' })
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    const findings = await screen.findByLabelText('影像学所见') as HTMLTextAreaElement
+    expect((screen.getByLabelText('影像学意见') as HTMLTextAreaElement).style.fontSize).toBe('18px')
+    expect(findings.style.fontSize).toBe('18px')
+  })
+
+  it('the ladder bounds hold without preference writes (A− at 13, A+ at 18)', async () => {
+    vi.mocked(userPrefApi.getUserPref).mockResolvedValue({ key: 'us.report.editorFontSize', value: '13' })
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    const findings = await screen.findByLabelText('影像学所见') as HTMLTextAreaElement
+    expect(findings.style.fontSize).toBe('13px')
+    await userEvent.click(screen.getAllByLabelText('编辑字号减小')[0])
+    expect(findings.style.fontSize).toBe('13px')
+    expect(userPrefApi.putUserPref).not.toHaveBeenCalled()
+    // step up twice onto the 18 bound, then A+ holds there without a write
+    await userEvent.click(screen.getAllByLabelText('编辑字号增大')[0])
+    await userEvent.click(screen.getAllByLabelText('编辑字号增大')[0])
+    await userEvent.click(screen.getAllByLabelText('编辑字号增大')[0])
+    expect(findings.style.fontSize).toBe('18px')
+    const writes = vi.mocked(userPrefApi.putUserPref).mock.calls.length
+    await userEvent.click(screen.getAllByLabelText('编辑字号增大')[0])
+    expect(findings.style.fontSize).toBe('18px')
+    expect(userPrefApi.putUserPref).toHaveBeenCalledTimes(writes)
   })
 })

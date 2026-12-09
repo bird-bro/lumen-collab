@@ -101,6 +101,22 @@ class AuthRoomInternalApiTests extends AuthIntegrationTestBase {
         assertEquals(1, room.path("enable").asInt(-1),
                 "the detail carries enable - the station's enabled check field");
 
+        // the bound device rides the detail (user ruling 2026-12-08: the station
+        // snapshots the room's CURRENT device onto the order at WRITE time)
+        int devId = jdbcTemplate.queryForObject(
+                "INSERT INTO system.org_device (code, name, type, status, tag, oid, deleted) "
+                        + "VALUES (?, ?, 'CT', 1, 1, ?, 0) RETURNING id",
+                Integer.class, "ut_dev_snap" + ts, "US-1 号机", orgId);
+        jdbcTemplate.update("UPDATE system.org_room SET dev_id = ? WHERE id = ?", devId, roomId);
+        ResponseEntity<String> boundResponse = exchangeWithKey(HttpMethod.GET,
+                INTERNAL_DETAIL_URL + "/" + roomId);
+        JsonNode boundRoom = parse(boundResponse).path("data");
+        assertEquals(devId, boundRoom.path("devId").asInt(-1),
+                "the detail carries the bound device id");
+        assertEquals("US-1 号机", boundRoom.path("devName").asText(null),
+                "the detail carries the bound device name");
+        jdbcTemplate.update("DELETE FROM system.org_device WHERE id = ?", devId);
+
         hardDeleteRoom(roomId);
         hardDeleteDepartment(depId);
         hardDeleteOrg(orgId);

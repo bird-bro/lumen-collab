@@ -82,6 +82,17 @@ public class ExamOrder extends EntityBase {
     private Integer roomId;
 
     /**
+     * 设备快照 (user ruling 2026-12-08): WHICH device the room carried at the last
+     * registration/amend - snapshotted at WRITE time, never read-time joined (a
+     * room's device binding is mutable; a live join would rewrite history). Nullable
+     * by design: an unbound room and legacy rows read NULL.
+     */
+    private Integer deviceId;
+
+    /** The snapshotted device's display name (denormalized for the read views). */
+    private String deviceName;
+
+    /**
      * 申请单号 (independent number: HIS-brought verbatim; RIS-side orders backfill
      * = the accession at registration - same VALUE, own column; EIS-aligned).
      */
