@@ -200,10 +200,9 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
     @Test
     void degradedShellRecordsTheFailureStateAndNeverRenders() throws Exception {
         long marker = stamp();
-        // the renderer asset degrade BEFORE the sign: the shell read answers null
-        // data - the archive fail-closes on the omission and never reaches the sidecar
-        Mockito.when(settingPrintTemplateApi.getRendererShell())
-                .thenAnswer(inv -> R.ofSuccess(null));
+        // the renderer asset degrade BEFORE the sign: the shell read answers null -
+        // the archive fail-closes on the omission and never reaches the sidecar
+        Mockito.when(settingPrintTemplateApi.getRendererShell()).thenReturn(null);
         int orderId = seedSignedReport(marker);
         int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
         int pdfFilesBefore = archivedPdfCount();

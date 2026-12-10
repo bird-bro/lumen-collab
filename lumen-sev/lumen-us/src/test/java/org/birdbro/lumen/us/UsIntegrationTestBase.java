@@ -233,7 +233,7 @@ public abstract class UsIntegrationTestBase {
                                 .config(printTemplateConfigStub())
                                 .build()));
         org.mockito.Mockito.when(settingPrintTemplateApi.getRendererShell())
-                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(PRINT_SHELL_STUB));
+                .thenReturn(PRINT_SHELL_STUB);
         // the renderer-sidecar seam default (report-print-template batch 3): NULL =
         // ARCHIVE-UNAVAILABLE - the honest fallback shape the FAILED-degrade suites
         // assert; success suites override with real bytes per-case

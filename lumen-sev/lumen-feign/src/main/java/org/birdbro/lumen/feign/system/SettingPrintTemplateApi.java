@@ -48,11 +48,14 @@ public interface SettingPrintTemplateApi {
 
     /**
      * Serves the self-contained renderer asset (HTML shell + layout script + CSS
-     * inlined - design D1 single source) as the {@code data} string.
+     * inlined - design D1 single source) as the RAW text/html body - the endpoint
+     * unwraps the envelope, and an {@code R<String>} decode of a text/html
+     * response has no message converter (the archive would fail the read forever,
+     * never reaching the sidecar).
      *
-     * @return the envelope carrying the full HTML document, or {@code data = null} on
-     *         outage (the archive fail-closes on the omission)
+     * @return the full HTML document, or {@code null} on outage (the archive
+     *         fail-closes on the omission)
      */
     @GetMapping("/api/v1/setting/print-templates/internal/renderer")
-    R<String> getRendererShell();
+    String getRendererShell();
 }

@@ -27,8 +27,8 @@ public class SettingPrintTemplateApiFallback implements SettingPrintTemplateApi 
     }
 
     @Override
-    public R<String> getRendererShell() {
+    public String getRendererShell() {
         log.warn("渲染器资产内部读降级为 null（lumen-system 设置域不可达，PDF 归档降级）");
-        return R.ofSuccess(null);
+        return null;
     }
 }

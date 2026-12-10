@@ -37,7 +37,7 @@ class SettingPrintTemplateApiFallbackContractTest {
     @Test
     void shellFallbackAnswersNullForTheArchiveToFailClose() {
         SettingPrintTemplateApi fallback = new SettingPrintTemplateApiFallback();
-        String shell = fallback.getRendererShell().getData();
+        String shell = fallback.getRendererShell();
         assertTrue(shell == null || shell.isEmpty(),
                 "the shell fallback answers null - a fabricated shell would archive a "
                         + "document nobody designed; the archive records the failure "

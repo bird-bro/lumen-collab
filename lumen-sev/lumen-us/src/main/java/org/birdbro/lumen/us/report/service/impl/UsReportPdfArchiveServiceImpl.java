@@ -136,8 +136,10 @@ public class UsReportPdfArchiveServiceImpl implements UsReportPdfArchiveService 
                 || view.getTemplate().getConfig() == null) {
             throw new IllegalStateException("打印模板解析降级，无配置可渲染");
         }
-        R<String> shellAnswer = settingPrintTemplateApi.getRendererShell();
-        String shell = shellAnswer == null ? null : shellAnswer.getData();
+        // the internal renderer read returns the RAW text/html body (an R<String>
+        // decode of a text/html response has no converter - the envelope shape
+        // never decodes)
+        String shell = settingPrintTemplateApi.getRendererShell();
         if (StrUtil.isBlank(shell)) {
             throw new IllegalStateException("渲染器资产降级，无外壳可注入");
         }
