@@ -1230,35 +1230,60 @@ submits (提交即签) and the order card returns to the queue as 已诊断.
   enables, and the 退出 tile remains the bar's first group
 
 <!-- synced from: report-print-template 2026-12-09 -->
+
 ### Requirement: Report Print Tile and Print View
 
-The diagnosis page action bar SHALL wire the two print tiles: 预览 opens the print view
-route for the report (fullscreen, rendering the resolved template + report data through
-the renderer asset in an iframe) WITHOUT side effects, available once the report is
-signed (COMPLETED or PRINTED); 打印 performs the actual print — opening the print view
-in print mode and calling the browser print dialog, then recording the print action
-(log + status transition) when the user executes the print. Both tiles stay disabled
-before the report is signed (the v1 entry-only ruling). The print view offers return to
-the workbench and, when an archived PDF exists, a download entry. Reprinting from
-PRINTED reuses the same tiles with the status chip unchanged.
+The diagnosis page action bar SHALL wire the two print tiles and the preview dialog
+(user ruling 2026-12-09: the RCP `report-preview-dialog` floating-dialog form replaces
+the fullscreen print route — an AntD modal hugging the A4 width, top-anchored, no
+footer, the body scrolls, buttons in the title row): 预览 opens the preview dialog
+rendering the resolved template + report data through the renderer asset in an iframe
+WITHOUT side effects; 打印 performs the actual print — opening the dialog with the
+auto-print carry (the browser print dialog auto-runs ONCE after the renderer paints)
+and recording the print action (log + status transition) when the user executes the
+print. The tiles' availability follows the action matrix: both are available once the
+report is signed (COMPLETED or PRINTED), and 打印 is ALSO available in 诊断中 as the
+compound 完成-and-print verb (one click signs + prints + archives; the status chip
+patches to 已打印 in place from the print response — no page-level re-lock roundtrip).
+预览 stays unavailable before signing. Disabled tiles render the dimmed `.off` visual
+state (the 2026-12-09 visual fix — a disabled tile must never look operable). The
+dialog's 下载 PDF entry reads the report's latest-version archive read
+(`pdf-archive/latest`) and hides while nothing is archived (没有数据不要显示).
+Reprinting from PRINTED reuses the same tiles with the status chip unchanged.
 
 #### Scenario: Preview tile opens the print view without side effects
 
 - **WHEN** the operator clicks 预览 on a signed report
-- **THEN** the print view route renders the paginated paper preview (resolved template,
-  real data) with no print log row and no status change
+- **THEN** the floating preview dialog renders the paginated paper preview (resolved
+  template, real data) with no print log row, no version row and no status change
+
+#### Scenario: 打印 in 诊断中 compounds sign and print in one click
+
+- **WHEN** the operator clicks 打印 on a 诊断中 report (lock owner) and executes the
+  browser print dialog
+- **THEN** the print action endpoint is called, the report signs and the status chip
+  becomes 已打印 in place, the print log gains a row, and the archived PDF version 1
+  appears on the 下载 PDF entry once the archive lands
 
 #### Scenario: Print tile records the print
 
-- **WHEN** the operator clicks 打印 on a COMPLETED report and executes the browser print
-  dialog
+- **WHEN** the operator clicks 打印 on a COMPLETED report and executes the browser
+  print dialog
 - **THEN** the print action endpoint is called, the status chip becomes 已打印 (dict
   1034), and the print log gains a row
 
 #### Scenario: Tiles stay disabled before signing
 
-- **WHEN** a report is still IN_DIAGNOSIS (or the order not yet in the report flow)
-- **THEN** both tiles render disabled regardless of other actions' availability
+- **WHEN** a report is still 诊断中 (预览 tile) or signed (完成 / 放弃 / 保存 tiles)
+- **THEN** the unavailable tiles render dimmed (`.off`), never as bright operable
+  buttons — 预览 stays signed-only, while 打印 unlocks at 诊断中 as the compound
+  完成-and-print verb (its own scenario above)
+
+#### Scenario: 下载 PDF rides the latest archived version
+
+- **WHEN** the report's latest PDF version is ARCHIVED
+- **THEN** the dialog's 下载 PDF button carries that version's url (new tab) and hides
+  while no version is archived
 
 ### Requirement: Editor Font Size Preference
 
