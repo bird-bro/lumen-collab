@@ -5,5 +5,5 @@
 3. [x] Worklist type scale: patient name 18px/500, 检查类型 26px/600 (`worklist/index.tsx`)
 4. [x] Update `us-worklist-page.test.tsx`: glyph probes `.rcp-glyph-*`, modality size 26px
 5. [x] Regression: vitest us-worklist-page + console-shell 39/39 PASS; `tsc --noEmit` clean
-6. [ ] User visual confirmation on the running page (`pnpm dev`)
+6. [x] User visual confirmation on the running page (`pnpm dev`) - user confirmed 2026-12-10
 7. [ ] `/opsx:verify` + archive after confirmation
