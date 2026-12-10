@@ -29,6 +29,10 @@ final class UsReportFixtures {
     private static final List<Integer> ORDER_IDS =
             java.util.Collections.synchronizedList(new ArrayList<>());
 
+    /** Per-call accession disambiguator (same-ms seeds of one test must not collide). */
+    private static final java.util.concurrent.atomic.AtomicInteger SEED_SEQ =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     private UsReportFixtures() {
     }
 
@@ -37,6 +41,12 @@ final class UsReportFixtures {
         if (orderId != null) {
             ORDER_IDS.add(orderId);
         }
+    }
+
+    /** The order's stored accession (the per-call suffix makes it ≠ "USRPT-"+marker). */
+    static String accessionOf(JdbcTemplate jdbcTemplate, int orderId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT accession_no FROM exam_order WHERE id = ?", String.class, orderId);
     }
 
     /**
@@ -55,6 +65,8 @@ final class UsReportFixtures {
                 Integer.class).forEach(orderIds::add);
         for (Integer id : orderIds) {
             // report-domain children before the kernel members before the order row
+            jdbcTemplate.update("DELETE FROM us_report_pdf_version WHERE report_id IN "
+                    + "(SELECT id FROM us_report WHERE order_id = ?)", id);
             jdbcTemplate.update("DELETE FROM us_report_print_log WHERE report_id IN "
                     + "(SELECT id FROM us_report WHERE order_id = ?)", id);
             jdbcTemplate.update("DELETE FROM us_report_image WHERE report_id IN "
@@ -80,7 +92,10 @@ final class UsReportFixtures {
     static int seedOrder(JdbcTemplate jdbcTemplate, String status, String presetStart,
             long marker) {
         int uid = UsIntegrationTestBase.STUB_UID_BASE + 4000 + (int) (marker % 100000);
-        String accession = "USRPT-" + marker;
+        // the per-call suffix keeps the accession unique beyond the wallclock: two
+        // seedOrder calls inside one test capture the same millisecond and collide
+        // on uk_exam_order_accession_live (marker vs a fresh stamp() two lines apart)
+        String accession = "USRPT-" + marker + "-" + SEED_SEQ.incrementAndGet();
         jdbcTemplate.update(
                 "INSERT INTO exam_order (accession_no, status, patient_uid, patient_snapshot,"
                 + " exam_items, registration_type)"

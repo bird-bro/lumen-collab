@@ -221,7 +221,6 @@ export interface ReportPrintTemplateResolved {
   id: number;
   name: string;
   title: string | null;
-  isDefault: number;
   enable: number;
   config: Record<string, unknown> | null;
 }
@@ -260,11 +259,19 @@ export interface ReportPrintView {
   report: ReportPrintPayload;
 }
 
-/** The newest print-log row's archive face (the toolbar download's read). */
+/** The newest print-log row (the print-history read; its archive face is dormant). */
 export interface ReportPrintLogLatest {
   pdfUrl: string | null;
   archiveStatus: string | null;
   printTime: string | null;
+}
+
+/** The newest ARCHIVED PDF version's face (the toolbar download's read). */
+export interface ReportPdfVersionLatest {
+  version: number;
+  archiveStatus: string;
+  pdfUrl: string;
+  generatedTime: string;
 }
 
 /** The print view read (no log row, no status change). */
@@ -277,7 +284,12 @@ export function print(orderId: number): Promise<ReportPrintView> {
   return apiRequest<ReportPrintView>(`/us/reports/${orderId}/print`, { method: 'POST' });
 }
 
-/** The newest print-log row (null = nothing archived yet - the download hides). */
+/** The newest print-log row (the print-history read; null = no print yet). */
 export function latestPrintLog(orderId: number): Promise<ReportPrintLogLatest | null> {
   return apiRequest<ReportPrintLogLatest | null>(`/us/reports/${orderId}/print-log/latest`, { method: 'GET' });
+}
+
+/** The newest ARCHIVED PDF version (null = nothing archived - the download hides). */
+export function pdfArchiveLatest(orderId: number): Promise<ReportPdfVersionLatest | null> {
+  return apiRequest<ReportPdfVersionLatest | null>(`/us/reports/${orderId}/pdf-archive/latest`, { method: 'GET' });
 }

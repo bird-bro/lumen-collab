@@ -29,20 +29,26 @@ import org.birdbro.lumen.us.UsApiTestBase;
 import org.birdbro.lumen.us.UsIntegrationTestBase;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The PDF-archive pipeline proof (report-print-template batch 3, task 3.4; specs/
- * report-print-pipeline "Renderer Sidecar Contract and PDF Archive"), the sidecar
- * STUBBED at the Feign seam (the base's @MockBean family): the SUCCESS path assembles
- * the fully self-contained HTML - the payload seam injected with config + report and
- * the pasted images embedded as base64 data URIs read from the upload tree - renders
- * through the sidecar and stores the PDF under upload.home print-pdf/yyyy/MM/dd/ with
- * the log row settled ARCHIVED; the UNREACHABLE path (the sidecar answers null) and
- * the DEGRADED shell path leave the print standing (log + status committed) with the
- * log row's failure state recorded and NO file - a later print regenerates.
+ * The PDF-version archive proof (report-pdf-at-complete, task 3.3; specs/exam-report
+ * "Versioned PDF Archive" + specs/report-print-pipeline "Renderer Sidecar Contract
+ * and PDF Archive"), the sidecar STUBBED at the Feign seam (the base's @MockBean
+ * family): the archive rides the SIGN event, never the plain print - the SUCCESS
+ * path assembles the fully self-contained HTML (the payload seam injected with
+ * config + report, the pasted images embedded as base64 data URIs read from the
+ * upload tree), renders through the sidecar and stores the PDF under upload.home
+ * print-pdf/yyyy/MM/dd/ with the version row settled ARCHIVED; the UNREACHABLE and
+ * DEGRADED-SHELL paths leave the sign standing (COMPLETED committed) with the
+ * version row's failure state and NO file - repair is a re-sign (version N+1). The
+ * COMPOUND 诊断中 print signs + prints + archives in one click (COMPOUND_PRINT
+ * trigger); a re-sign after 修改报告 appends version N+1 and NEVER rewrites version
+ * N; the plain print of a signed report creates no version and leaves the log row's
+ * archive columns dormant.
  *
  * @author birdbro
  */
@@ -88,9 +94,10 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
     }
 
     @Test
-    void archiveSuccessEmbedsDataUrisStoresThePdfAndSettlesTheLogRow() throws Exception {
+    void submitArchivesVersionOneAsTheSelfContainedDocument() throws Exception {
         long marker = stamp();
         int orderId = seedSignedReport(marker);
+        int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
         // a REAL capture file in the upload tree - the dataUri conversion reads it
         String imageUrl = "/profile/captures/print-arch-" + marker + "/usrpt-1.png";
         byte[] pngBytes = "fake-png-bytes-for-print-archive".getBytes(StandardCharsets.UTF_8);
@@ -102,12 +109,17 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         jdbcTemplate.update(
                 "INSERT INTO us_report_image (report_id, capture_file_id, url, number_no)"
                         + " VALUES (?, ?, ?, 1)",
-                UsReportFixtures.reportIdOf(jdbcTemplate, orderId), captureId, imageUrl);
-
-        JsonNode printed = parse(exchangeJson(HttpMethod.POST,
-                REPORTS_URL + "/" + orderId + "/print", null, printToken()));
-        assertEquals("200", printed.path("code").asText(),
-                "the print must succeed with a reachable sidecar: " + printed);
+                reportId, captureId, imageUrl);
+        // the seeded report signed BEFORE the image landed - re-archiving needs a
+        // re-sign; the paste happened pre-sign here, so re-sign once to archive it
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/reopen",
+                null, printToken()));
+        parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
+                "{\"version\":1,\"sections\":[],\"findingsText\":\"USRPT 归档所见\"}",
+                printToken()));
+        renderedHtml.set(null);
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/submit",
+                null, printToken()));
 
         // the assembled HTML is the SELF-CONTAINED document (the sidecar needs no
         // network access and no auth): the payload seam injected + the image embedded
@@ -118,16 +130,22 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         assertTrue(html.contains("data:image/png;base64,"
                         + Base64.encode(pngBytes)),
                 "the pasted image embeds as a data URI from the upload tree");
-        assertTrue(html.contains("\"accno\":\"USRPT-" + marker + "\""),
+        assertTrue(html.contains("\"accno\":\""
+                        + UsReportFixtures.accessionOf(jdbcTemplate, orderId) + "\""),
                 "the report data rides the payload");
 
-        // the log row settles ARCHIVED with the stored url; the PDF file is real
-        Map<String, Object> logRow = jdbcTemplate.queryForMap(
-                "SELECT pdf_url, archive_status FROM us_report_print_log WHERE report_id "
-                + "= (SELECT id FROM us_report WHERE order_id = ?)", orderId);
-        assertEquals("ARCHIVED", logRow.get("archive_status"),
-                "a successful archive settles the log row ARCHIVED");
-        String pdfUrl = String.valueOf(logRow.get("pdf_url"));
+        // the version row settles ARCHIVED with the stored url; the PDF file is real
+        Map<String, Object> version = jdbcTemplate.queryForMap(
+                "SELECT version, pdf_url, archive_status, trigger_source, generated_by "
+                + "FROM us_report_pdf_version WHERE report_id = ? ORDER BY version DESC LIMIT 1",
+                reportId);
+        assertEquals(2, ((Number) version.get("version")).intValue(),
+                "the re-sign owns version 2 (version 1 archived pre-image)");
+        assertEquals("ARCHIVED", version.get("archive_status"),
+                "a successful archive settles the version row ARCHIVED");
+        assertEquals("SUBMIT", version.get("trigger_source"),
+                "the plain submit carries the SUBMIT trigger");
+        String pdfUrl = String.valueOf(version.get("pdf_url"));
         assertTrue(pdfUrl.matches("^/profile/print-pdf/\\d{4}/\\d{2}/\\d{2}/.+\\.pdf$"),
                 "the archived PDF lives under print-pdf/yyyy/MM/dd/: " + pdfUrl);
         byte[] stored = FileUtil.readBytes(
@@ -138,58 +156,211 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
     }
 
     @Test
-    void unreachableSidecarRecordsTheFailureStateAndPrintStands() throws Exception {
+    void unreachableSidecarRecordsTheFailureStateAndTheSignStands() throws Exception {
         long marker = stamp();
-        int orderId = seedSignedReport(marker);
-        int pdfFilesBefore = archivedPdfCount();
-        // the UNREACHABLE sidecar: the honest fallback answer (null) - the base's own
-        // default; re-stub to keep this scenario independent of the success stub
+        // the UNREACHABLE sidecar BEFORE the sign: the honest fallback answer (null)
         Mockito.when(renderClient.render(Mockito.any())).thenAnswer(inv -> null);
+        int orderId = seedSignedReport(marker);
+        int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
+        int pdfFilesBefore = archivedPdfCount();
 
+        Map<String, Object> version = jdbcTemplate.queryForMap(
+                "SELECT version, pdf_url, archive_status FROM us_report_pdf_version "
+                + "WHERE report_id = ?", reportId);
+        assertEquals(1, ((Number) version.get("version")).intValue(),
+                "the sign owns version 1");
+        assertEquals("FAILED", version.get("archive_status"),
+                "the version row records the archive failure state");
+        assertNull(version.get("pdf_url"), "a failed archive carries no pdf url");
+        String orderStatus = jdbcTemplate.queryForObject(
+                "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
+        assertEquals("COMPLETED", orderStatus, "the sign never rolls back on a degrade");
+        assertEquals(pdfFilesBefore, archivedPdfCount(),
+                "no PDF file may land on a failed archive");
+
+        // the plain print still works and touches NEITHER the chain nor the log face
         JsonNode printed = parse(exchangeJson(HttpMethod.POST,
                 REPORTS_URL + "/" + orderId + "/print", null, printToken()));
         assertEquals("200", printed.path("code").asText(),
-                "the print action still completes when the sidecar is unreachable: "
-                + printed);
+                "the print action still completes when the archive failed: " + printed);
         assertEquals("PRINTED", printed.path("data").path("status").asText(),
                 "the status transition is unaffected by the archive degrade");
-
         Map<String, Object> logRow = jdbcTemplate.queryForMap(
-                "SELECT pdf_url, archive_status FROM us_report_print_log WHERE report_id "
-                + "= (SELECT id FROM us_report WHERE order_id = ?)", orderId);
-        assertEquals("FAILED", logRow.get("archive_status"),
-                "the log row records the archive failure state");
-        assertNull(logRow.get("pdf_url"), "a failed archive carries no pdf url");
-        String orderStatus = jdbcTemplate.queryForObject(
-                "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
-        assertEquals("PRINTED", orderStatus, "the print never rolls back on a degrade");
-        assertEquals(pdfFilesBefore, archivedPdfCount(),
-                "no PDF file may land on a failed archive");
+                "SELECT archive_status, pdf_url FROM us_report_print_log WHERE report_id = ?",
+                reportId);
+        assertNull(logRow.get("archive_status"),
+                "the print log's archive face is dormant (design D4)");
+        assertNull(logRow.get("pdf_url"), "the dormant log row carries no pdf url");
+        Integer versionRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id = ?",
+                Integer.class, reportId);
+        assertEquals(1, versionRows.intValue(), "the plain print creates NO version");
     }
 
     @Test
     void degradedShellRecordsTheFailureStateAndNeverRenders() throws Exception {
         long marker = stamp();
-        int orderId = seedSignedReport(marker);
-        int pdfFilesBefore = archivedPdfCount();
-        // the renderer asset degrade: the shell read answers null data - the archive
-        // fail-closes on the omission and never reaches the sidecar
+        // the renderer asset degrade BEFORE the sign: the shell read answers null
+        // data - the archive fail-closes on the omission and never reaches the sidecar
         Mockito.when(settingPrintTemplateApi.getRendererShell())
                 .thenAnswer(inv -> R.ofSuccess(null));
+        int orderId = seedSignedReport(marker);
+        int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
+        int pdfFilesBefore = archivedPdfCount();
 
-        JsonNode printed = parse(exchangeJson(HttpMethod.POST,
-                REPORTS_URL + "/" + orderId + "/print", null, printToken()));
-        assertEquals("200", printed.path("code").asText(),
-                "the print action still completes on a degraded shell: " + printed);
-        Map<String, Object> logRow = jdbcTemplate.queryForMap(
-                "SELECT pdf_url, archive_status FROM us_report_print_log WHERE report_id "
-                + "= (SELECT id FROM us_report WHERE order_id = ?)", orderId);
-        assertEquals("FAILED", logRow.get("archive_status"),
-                "the log row records the archive failure state");
+        Map<String, Object> version = jdbcTemplate.queryForMap(
+                "SELECT pdf_url, archive_status FROM us_report_pdf_version "
+                + "WHERE report_id = ?", reportId);
+        assertEquals("FAILED", version.get("archive_status"),
+                "the version row records the archive failure state");
         assertNull(renderedHtml.get(),
                 "the sidecar is never called without the shell");
         assertEquals(pdfFilesBefore, archivedPdfCount(),
                 "no PDF file may land on a failed archive");
+    }
+
+    @Test
+    void compoundPrintFromDiagnosisArchivesVersionOneWithTheCompoundTrigger()
+            throws Exception {
+        long marker = stamp();
+        // the COMPOUND verb: enter → draft → PRINT (no submit step) - one click signs
+        // (version row inside the tx) + flips + logs; the archive lands after commit
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, marker);
+        String token = printToken();
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter",
+                null, token));
+        parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
+                "{\"version\":1,\"sections\":[],\"findingsText\":\"USRPT 复合打印所见\"}",
+                token));
+        renderedHtml.set(null);
+
+        JsonNode printed = parse(exchangeJson(HttpMethod.POST,
+                REPORTS_URL + "/" + orderId + "/print", null, token));
+        assertEquals("200", printed.path("code").asText(),
+                "the compound print must succeed: " + printed);
+        assertEquals("PRINTED", printed.path("data").path("status").asText(),
+                "the compound print ends 已打印");
+
+        int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
+        Map<String, Object> version = jdbcTemplate.queryForMap(
+                "SELECT version, trigger_source, archive_status, pdf_url FROM "
+                + "us_report_pdf_version WHERE report_id = ?", reportId);
+        assertEquals(1, ((Number) version.get("version")).intValue(),
+                "the compound sign owns version 1");
+        assertEquals("COMPOUND_PRINT", version.get("trigger_source"),
+                "the compound sign carries the COMPOUND_PRINT trigger");
+        assertEquals("ARCHIVED", version.get("archive_status"),
+                "the reachable sidecar settles the compound sign's archive");
+        assertNotNull(version.get("pdf_url"), "the archived url rides the version row");
+        assertNotNull(renderedHtml.get(), "the compound sign's archive renders");
+    }
+
+    @Test
+    void reSignAfterReopenAppendsANewVersionAndKeepsHistory() throws Exception {
+        long marker = stamp();
+        int orderId = seedSignedReport(marker);
+        int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
+        Map<String, Object> versionOne = jdbcTemplate.queryForMap(
+                "SELECT version, pdf_url, archive_status FROM us_report_pdf_version "
+                + "WHERE report_id = ? AND version = 1", reportId);
+        assertEquals("ARCHIVED", versionOne.get("archive_status"),
+                "version 1 archived under the success stub");
+        String versionOneUrl = String.valueOf(versionOne.get("pdf_url"));
+
+        // 修改报告 → edit → complete again: version 2 appends, version 1 is IMMUTABLE
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/reopen",
+                null, printToken()));
+        parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
+                "{\"version\":1,\"sections\":[],\"findingsText\":\"USRPT 修订所见\"}",
+                printToken()));
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/submit",
+                null, printToken()));
+
+        Integer versionCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id = ?",
+                Integer.class, reportId);
+        assertEquals(2, versionCount.intValue(), "the re-sign appends version 2");
+        Map<String, Object> versionOneAfter = jdbcTemplate.queryForMap(
+                "SELECT pdf_url, archive_status, generated_time FROM us_report_pdf_version "
+                + "WHERE report_id = ? AND version = 1", reportId);
+        assertEquals(versionOneUrl, versionOneAfter.get("pdf_url"),
+                "version 1's archived url is untouched (immutable history)");
+        assertEquals("ARCHIVED", versionOneAfter.get("archive_status"),
+                "version 1 stays ARCHIVED");
+        Map<String, Object> versionTwo = jdbcTemplate.queryForMap(
+                "SELECT pdf_url, archive_status FROM us_report_pdf_version "
+                + "WHERE report_id = ? AND version = 2", reportId);
+        assertEquals("ARCHIVED", versionTwo.get("archive_status"),
+                "version 2 archives too");
+        assertFalse(versionTwo.get("pdf_url").equals(versionOneUrl),
+                "each version stores its OWN pdf file");
+    }
+
+    @Test
+    void latestPdfVersionReadAnswersNewestArchivedOrNull() throws Exception {
+        long marker = stamp();
+        // a never-signed order: no instance, no chain - the null carrier
+        JsonNode missing = parse(exchangeJson(HttpMethod.GET, REPORTS_URL + "/"
+                + UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp())
+                + "/pdf-archive/latest", null, printToken()));
+        assertTrue(missing.path("data").isMissingNode() || missing.path("data").isNull(),
+                "a report with no archive answers the null carrier: " + missing);
+
+        // a signed report whose archive degraded: still the null carrier (FAILED is
+        // not ARCHIVED - 没有数据不要显示)
+        Mockito.when(renderClient.render(Mockito.any())).thenAnswer(inv -> null);
+        int degradedOrderId = seedSignedReport(stamp() + 1);
+        JsonNode degraded = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + degradedOrderId + "/pdf-archive/latest",
+                null, printToken()));
+        assertTrue(degraded.path("data").isMissingNode() || degraded.path("data").isNull(),
+                "a FAILED-only chain answers the null carrier: " + degraded);
+        Mockito.when(renderClient.render(Mockito.any()))
+                .thenAnswer(inv -> {
+                    renderedHtml.set(inv.getArgument(0));
+                    return PDF_BYTES;
+                });
+
+        // the newest ARCHIVED version answers with its face (read-only, no writes)
+        int orderId = seedSignedReport(marker);
+        int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/reopen",
+                null, printToken()));
+        parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
+                "{\"version\":1,\"sections\":[],\"findingsText\":\"USRPT 修订所见\"}",
+                printToken()));
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/submit",
+                null, printToken()));
+        JsonNode latest = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + orderId + "/pdf-archive/latest", null, printToken()));
+        assertEquals("200", latest.path("code").asText(), "the read succeeds: " + latest);
+        assertEquals(2, latest.path("data").path("version").asInt(-1),
+                "the NEWEST archived version answers (never an older one)");
+        assertEquals("ARCHIVED", latest.path("data").path("archiveStatus").asText(),
+                "the read face carries the archived token");
+        assertTrue(String.valueOf(latest.path("data").path("pdfUrl").asText())
+                .matches("^/profile/print-pdf/\\d{4}/\\d{2}/\\d{2}/.+\\.pdf$"),
+                "the version's url rides the read");
+        assertNotNull(latest.path("data").path("generatedTime").asText(null),
+                "the sign moment rides the read");
+        Integer versionRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id = ?",
+                Integer.class, reportId);
+        assertEquals(2, versionRows.intValue(), "the read wrote nothing");
+    }
+
+    @Test
+    void pdfArchiveLatestGatesOnPerms() throws Exception {
+        long marker = stamp();
+        int orderId = seedSignedReport(marker);
+        JsonNode tokenless = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + orderId + "/pdf-archive/latest", null, null));
+        assertEquals("203", tokenless.path("code").asText(),
+                "a tokenless read answers the entry point's 203: " + tokenless);
+        JsonNode denied = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + orderId + "/pdf-archive/latest", null, noPermToken()));
+        assertEquals("A0301", denied.path("code").asText(),
+                "an authenticated perm-less read is denied A0301: " + denied);
     }
 
     // ------------------------------------------------------------------ fixtures

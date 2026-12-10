@@ -2,13 +2,14 @@ package org.birdbro.lumen.us.report.service.impl;
 
 import java.util.Date;
 
+import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.util.StrUtil;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import org.birdbro.common.core.R;
 import org.birdbro.common.enums.ExceptionEnum;
@@ -17,11 +18,13 @@ import org.birdbro.common.utils.SecurityUtils;
 
 import org.birdbro.lumen.core.exam.entity.ExamOrder;
 import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
+import org.birdbro.lumen.core.exam.entity.ExamItemRef;
 import org.birdbro.lumen.core.exam.entity.OrderOperationLog;
 import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
 import org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper;
 import org.birdbro.lumen.core.exam.service.ExamOrderStateMachineService;
 import org.birdbro.lumen.core.report.entity.ReportInstance;
+import org.birdbro.lumen.core.report.entity.ReportPdfVersion;
 import org.birdbro.lumen.core.report.entity.ReportPrintLog;
 import org.birdbro.lumen.core.report.mapper.CaptureFileMapper;
 import org.birdbro.lumen.core.report.mapper.ReportImageMapper;
@@ -35,20 +38,24 @@ import org.birdbro.lumen.feign.system.SystemUserApi;
 import org.birdbro.lumen.us.report.dto.ReportPrintLogView;
 import org.birdbro.lumen.us.report.dto.ReportPrintReport;
 import org.birdbro.lumen.us.report.dto.ReportPrintView;
-import org.birdbro.lumen.us.report.service.UsReportPrintArchiveService;
+import org.birdbro.lumen.us.report.service.UsReportLifecycleService;
 import org.birdbro.lumen.us.report.service.UsReportPrintService;
 import org.birdbro.lumen.us.report.service.support.UsReportPrintData;
 import org.birdbro.lumen.us.report.service.support.UsReportRefusals;
+import org.birdbro.lumen.us.station.entity.UsRegistrationExt;
+import org.birdbro.lumen.us.station.mapper.UsRegistrationExtMapper;
 
 /**
- * {@link UsReportPrintService} implementation (report-print-template batch 3): thin -
- * the template resolution rides the internal Feign read, the state change rides the
- * kernel machine, the print-data assembly rides the shared {@link UsReportPrintData};
- * this service composes them per operator request. The print action runs ONE
- * transaction (log row + machine transition + instance mirror + operation log land
- * together or not at all) and queues the archive on an AFTER-COMMIT synchronization -
- * the hook runs outside the transaction, so a pipeline failure can never roll the
- * print back.
+ * {@link UsReportPrintService} implementation (report-print-template batch 3;
+ * report-pdf-at-complete re-homes the archive): thin - the template resolution rides
+ * the internal Feign read, the state change rides the kernel machine, the print-data
+ * assembly rides the shared {@link UsReportPrintData}; this service composes them per
+ * operator request. The print action runs ONE transaction (log row + machine
+ * transition + instance mirror + operation log land together or not at all); a
+ * 诊断中 input is the COMPOUND 完成-and-print verb (design D3): the lifecycle submit
+ * (sign + version row) joins this transaction first, then the print flip. The PDF
+ * archive rides the sign event (the lifecycle's after-commit hook), NOT the print -
+ * a signed report's content is frozen, so prints reuse the existing archive.
  *
  * <p>The resolve is read INSIDE the transaction on purpose: the log row's template id
  * is a contract column, and the direct-URL local call is bounded by the Sentinel
@@ -71,6 +78,7 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
     private final SystemRoomApi systemRoomApi;
     private final ReportImageMapper reportImageMapper;
     private final CaptureFileMapper captureFileMapper;
+    private final UsRegistrationExtMapper usRegistrationExtMapper;
 
     /** The operation-log writer (the full-lifecycle ruling, 2026-12-08): PRINT joins
      *  the register/enter/draft/submit family on the order timeline. */
@@ -78,13 +86,14 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
     private OrderOperationLogMapper orderOperationLogMapper;
 
     /**
-     * The after-commit archive queue target (report-print-template batch 3, design
-     * D5). Field-injected ADDITIVE-DI form: the archive reads back through this
-     * service's print view, so the pair forms a cycle only a field can resolve (the
-     * documented LogController precedent).
+     * The compound-print sign arm (report-pdf-at-complete, design D3). Field-injected
+     * ADDITIVE-DI form: the lifecycle submit joins THIS transaction (sign + version
+     * row + release + SUBMIT op log) before the print flip - the constructor stays
+     * byte-identical (the documented LogController precedent). One direction only:
+     * the lifecycle never injects the print service.
      */
     @Autowired
-    private UsReportPrintArchiveService printArchiveService;
+    private UsReportLifecycleService reportLifecycleService;
 
     public UsReportPrintServiceImpl(ReportInstanceMapper reportInstanceMapper,
             ReportPrintLogMapper reportPrintLogMapper, ExamOrderMapper examOrderMapper,
@@ -92,7 +101,7 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
             ReportContentValidator reportContentValidator,
             SettingPrintTemplateApi settingPrintTemplateApi, SystemUserApi systemUserApi,
             SystemRoomApi systemRoomApi, ReportImageMapper reportImageMapper,
-            CaptureFileMapper captureFileMapper) {
+            CaptureFileMapper captureFileMapper, UsRegistrationExtMapper usRegistrationExtMapper) {
         this.reportInstanceMapper = reportInstanceMapper;
         this.reportPrintLogMapper = reportPrintLogMapper;
         this.examOrderMapper = examOrderMapper;
@@ -103,6 +112,7 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
         this.systemRoomApi = systemRoomApi;
         this.reportImageMapper = reportImageMapper;
         this.captureFileMapper = captureFileMapper;
+        this.usRegistrationExtMapper = usRegistrationExtMapper;
     }
 
     @Override
@@ -110,7 +120,7 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
     public ReportPrintView printView(Integer orderId) {
         ReportInstance instance = signedInstance(orderId, "打印预览");
         ExamOrder order = requireOrder(orderId);
-        PrintTemplateResolved template = resolveTemplate(instance.getRepTempId());
+        PrintTemplateResolved template = resolveTemplate(order);
         return buildView(order, instance, template, new Date());
     }
 
@@ -118,7 +128,21 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
     @Transactional
     public ReportPrintView print(Integer orderId) {
         Integer operatorUid = SecurityUtils.getUserId();
-        ReportInstance instance = signedInstance(orderId, "打印");
+        ReportInstance instance = readInstanceOrNull(orderId);
+        if (instance == null) {
+            throw UsReportRefusals.missingInstance(orderId);
+        }
+        // the COMPOUND verb (design D3): a 诊断中 print = sign first - the lifecycle
+        // submit joins this transaction (CAS lock-owner check, machine COMPLETED,
+        // release, SUBMIT op log, PDF-version row carrying the COMPOUND_PRINT trigger)
+        if (ExamOrderStatus.IN_DIAGNOSIS.name().equals(instance.getStatus())) {
+            reportLifecycleService.submit(orderId, ReportPdfVersion.TRIGGER_COMPOUND_PRINT);
+            instance = readInstanceOrNull(orderId);
+        }
+        if (!ExamOrderStatus.COMPLETED.name().equals(instance.getStatus())
+                && !ExamOrderStatus.PRINTED.name().equals(instance.getStatus())) {
+            throw UsReportRefusals.notSigned(instance, "打印");
+        }
         ExamOrder order = requireOrder(orderId);
         // the FIRST print rides the kernel machine (the PRINTED token already exists);
         // a reprint (already PRINTED) appends its log row with NO transition
@@ -131,12 +155,11 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
                         "报告状态已变化，打印无效: " + orderId);
             }
         }
-        PrintTemplateResolved template = resolveTemplate(instance.getRepTempId());
+        PrintTemplateResolved template = resolveTemplate(order);
         Date printTime = new Date();
         ReportPrintLog logRow = ReportPrintLog.builder()
                 .reportId(instance.getId())
                 .templateId(template == null ? null : template.getId())
-                .archiveStatus(ReportPrintLog.ARCHIVE_PENDING)
                 .printBy(operatorUid)
                 .printTime(printTime)
                 .build();
@@ -147,18 +170,6 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
                 .action("PRINT")
                 .operateTime(printTime)
                 .build());
-        // the archive queue rides the AFTER-COMMIT hook (design D5): never inside the
-        // transaction - the pipeline (template + shell + sidecar) is runtime-optional
-        Integer logId = logRow.getId();
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(
-                    new TransactionSynchronization() {
-                        @Override
-                        public void afterCommit() {
-                            printArchiveService.archive(orderId, logId);
-                        }
-                    });
-        }
         return buildView(order, readInstanceOrNull(orderId), template, printTime);
     }
 
@@ -208,18 +219,31 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
         return order;
     }
 
-    /** The internal resolve read (degraded answer = null template, never a guess). */
-    private PrintTemplateResolved resolveTemplate(Integer repTempId) {
-        R<PrintTemplateResolved> answer = settingPrintTemplateApi.resolveInternal(repTempId);
+    /** The internal resolve read (degraded answer = null template, never a guess).
+     *  The exam-type token rides the order's exam items (dict-1024 modality VALUE,
+     *  V65 re-anchor); a token-less order falls to the default template. */
+    private PrintTemplateResolved resolveTemplate(ExamOrder order) {
+        String modality = null;
+        if (CollUtil.isNotEmpty(order.getExamItems())) {
+            for (ExamItemRef item : order.getExamItems()) {
+                if (StrUtil.isNotBlank(item.getModality())) {
+                    modality = item.getModality();
+                    break;
+                }
+            }
+        }
+        R<PrintTemplateResolved> answer = settingPrintTemplateApi.resolveInternal(modality);
         return answer == null ? null : answer.getData();
     }
 
-    /** The {@code {template, report}} payload assembly (the shared static face). */
+    /** The {@code {template, report}} payload assembly (the shared static face).
+     *  申请科室 rides the US registration extension (degraded read - a missing
+     *  ext row or a failing read never breaks the print). */
     private ReportPrintView buildView(ExamOrder order, ReportInstance instance,
             PrintTemplateResolved template, Date printTime) {
         ReportPrintReport report = UsReportPrintData.assemble(order, instance,
                 reportContentValidator, systemUserApi, systemRoomApi, reportImageMapper,
-                captureFileMapper, printTime);
+                captureFileMapper, applyDept(order.getId()), printTime);
         return ReportPrintView.builder()
                 .orderId(order.getId())
                 .reportId(instance.getId())
@@ -233,5 +257,18 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
     private ReportInstance readInstanceOrNull(Integer orderId) {
         return reportInstanceMapper.selectOne(new LambdaQueryWrapper<ReportInstance>()
                 .eq(ReportInstance::getOrderId, orderId));
+    }
+
+    /** The registration ext's 申请科室 (degraded: missing row / read failure = null). */
+    private String applyDept(Integer orderId) {
+        try {
+            UsRegistrationExt ext = usRegistrationExtMapper.selectOne(
+                    new LambdaQueryWrapper<UsRegistrationExt>()
+                            .eq(UsRegistrationExt::getOrderId, orderId)
+                            .last("LIMIT 1"));
+            return ext == null ? null : ext.getApplyDept();
+        } catch (Exception degraded) {
+            return null;
+        }
     }
 }

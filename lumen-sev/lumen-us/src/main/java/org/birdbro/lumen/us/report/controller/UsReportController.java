@@ -13,11 +13,13 @@ import org.birdbro.lumen.us.report.dto.ReportHistoryDetail;
 import org.birdbro.lumen.us.report.dto.ReportHistoryItem;
 import org.birdbro.lumen.us.report.dto.ReportImagePasteRequest;
 import org.birdbro.lumen.us.report.dto.ReportInstanceView;
+import org.birdbro.lumen.us.report.dto.ReportPdfVersionLatest;
 import org.birdbro.lumen.us.report.dto.ReportPrintLogView;
 import org.birdbro.lumen.us.report.dto.ReportPrintView;
 import org.birdbro.lumen.us.report.service.UsReportHistoryService;
 import org.birdbro.lumen.us.report.service.UsReportImageService;
 import org.birdbro.lumen.us.report.service.UsReportLifecycleService;
+import org.birdbro.lumen.us.report.service.UsReportPdfArchiveService;
 import org.birdbro.lumen.us.report.service.UsReportPrintService;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,6 +81,14 @@ public class UsReportController {
      */
     @Autowired
     private UsReportPrintService usReportPrintService;
+
+    /**
+     * The PDF-version archive surface service (report-pdf-at-complete, task 3.2) -
+     * the ADDITIVE-DI field form (the LogController precedent): the constructor stays
+     * byte-identical.
+     */
+    @Autowired
+    private UsReportPdfArchiveService usReportPdfArchiveService;
 
     public UsReportController(UsReportLifecycleService usReportLifecycleService) {
         this.usReportLifecycleService = usReportLifecycleService;
@@ -265,13 +275,14 @@ public class UsReportController {
     }
 
     /**
-     * The PRINT ACTION (report-print-template batch 3, task 3.3): a signed report
-     * records its print-log row and flips COMPLETED → PRINTED through the kernel
-     * machine in ONE transaction (a PRINTED reprint appends its row, status
-     * unchanged); the PDF archive is queued after the commit and degrades to the log
-     * row's failure state - never a refusal.
+     * The PRINT ACTION (report-print-template batch 3, task 3.3; report-pdf-at-complete
+     * design D3): accepts a 诊断中 report as the COMPOUND 完成-and-print verb (the
+     * lifecycle submit joins the transaction - sign + version row + release - then the
+     * print flip) and a signed report as the plain print (log row + COMPLETED →
+     * PRINTED, no new version - signed content is frozen). The PDF archive rides the
+     * sign event, NOT the print.
      */
-    @ApiOperation("打印（已签发报告：COMPLETED→PRINTED+打印日志一事务；PDF 归档事务后排队）")
+    @ApiOperation("打印（诊断中=完成并打印一事务；已签发=COMPLETED→PRINTED+打印日志；归档随签发）")
     @PreAuthorize("hasAuthority('us:report:enter')")
     @PostMapping("/{orderId}/print")
     public ReportPrintView print(@PathVariable Integer orderId) {
@@ -285,10 +296,24 @@ public class UsReportController {
      * newest row's pdf_url/archive face. No log row (or no instance) answers the
      * NULL carrier - the toolbar hides the entry on the honest absence.
      */
-    @ApiOperation("最新打印日志（归档 URL 随日志可读；无行/无报告返回 null 载体）")
+    @ApiOperation("最新打印日志（打印史可读；无行/无报告返回 null 载体）")
     @PreAuthorize("hasAuthority('us:report:enter')")
     @GetMapping("/{orderId}/print-log/latest")
     public ReportPrintLogView latestPrintLog(@PathVariable Integer orderId) {
         return usReportPrintService.latestLog(orderId);
+    }
+
+    /**
+     * The LATEST PDF VERSION read (report-pdf-at-complete, task 3.2; specs/exam-report
+     * "Versioned PDF Archive"): the newest ARCHIVED version of the report's change-
+     * history chain - the toolbar download entry's source. Nothing archived (never
+     * signed, every version FAILED) answers the NULL carrier - the entry hides on the
+     * honest absence.
+     */
+    @ApiOperation("最新归档 PDF 版本（版本链最新 ARCHIVED 面；无归档返回 null 载体）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping("/{orderId}/pdf-archive/latest")
+    public ReportPdfVersionLatest latestPdfVersion(@PathVariable Integer orderId) {
+        return usReportPdfArchiveService.latestVersion(orderId);
     }
 }

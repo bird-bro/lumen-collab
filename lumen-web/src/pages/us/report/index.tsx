@@ -10,7 +10,7 @@ import * as captureApi from '@/api/us-capture'
 import type { CaptureFileItem } from '@/api/us-capture'
 import { ApiError } from '@/api/client'
 import { getUserPref, putUserPref } from '@/api/user-pref'
-import type { ReportImageItem, ReportInstanceView, ReportOverRangeFlag } from '@/api/us-report'
+import type { ReportImageItem, ReportInstanceView, ReportOverRangeFlag, ReportStatus } from '@/api/us-report'
 import { QueueOrderCard } from '../shared/QueueOrderCard'
 import { AutoRefreshSwitch, QuickSearchInput, RAIL_MAX_WIDTH_DEFAULT, RAIL_MIN_WIDTH } from '../shared/QueueRail'
 import { hueChipColors } from '../shared/chip-colors'
@@ -29,6 +29,7 @@ import { CaptureFloatWindow } from './CaptureFloatWindow'
 import { ImagePanel } from './ImagePanel'
 import { TemplatePanel } from './TemplatePanel'
 import { HistorySideRail } from './HistorySideRail'
+import PrintPreviewDialog from './print-preview-dialog'
 
 /**
  * The US report workbench (us-report-workflow-web; the EIS three-column
@@ -111,10 +112,8 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .tile.warn:hover { background: ${v.orangeWeak}; }
   .usrp .tile.danger { color: ${v.danger}; }
   .usrp .tile.danger:hover { background: ${v.dangerWeak}; }
-  .usrp .tile.off { color: ${v.ink3}; opacity: .55; cursor: default; }
+  .usrp .tile.off { color: ${v.ink3}; background: transparent; opacity: .55; cursor: default; }
   .usrp .tile.off:hover { background: transparent; }
-  .usrp .tile.on-primary { color: ${WHITE}; background: ${v.primary}; }
-  .usrp .tile.on-primary:hover { background: ${v.primaryDeep}; }
   .usrp .tile.crit { color: ${v.ink2}; }
   .usrp .tile.crit:hover { background: ${v.dangerWeak}; color: ${v.danger}; }
   .usrp .tile.crit.on, .usrp .tile.crit.on:hover { color: ${WHITE}; background: ${v.danger}; }
@@ -504,6 +503,9 @@ export default function UsReportPage() {
   // the 信息修改 dialog (the pedit affordance — the EIS ModifyInfoDialog shape; the
   // write-back rides the amend contract's field-level snapshot patch)
   const [editOpen, setEditOpen] = useState(false)
+  // the RCP-form preview dialog replaces the fullscreen print route (user
+  // ruling 2026-12-09): null = closed, autoPrint = the 打印 tile's carry
+  const [printDialog, setPrintDialog] = useState<{ autoPrint: boolean } | null>(null)
   const [editForm] = Form.useForm()
   const [messageApi, contextHolder] = message.useMessage()
   // the amended row rides this override (the strip re-renders from it even when the
@@ -827,9 +829,39 @@ export default function UsReportPage() {
               <button className="tile warn" aria-label="退出诊断" title="退出诊断，回列表" onClick={() => navigate('/us/worklist')}>
                 <LeftOutlined />退出
               </button>
+            </div>
+            <div className="tilegrp">
+              <button
+                className={editable ? 'tile' : 'tile off'}
+                aria-label="保存草稿"
+                title="暂存当前编辑"
+                disabled={!editable}
+                onClick={() => content && usReportApi.saveDraft(orderIdNum, content).then((result) => {
+                setOverRangeFlags(result.overRangeFlags ?? [])
+                setSavedAt(new Date())
+              }).catch(() => undefined)}>
+                <SaveOutlined />保存
+              </button>
+              <button
+                className={instance?.status === 'IN_DIAGNOSIS' ? 'tile' : 'tile off'}
+                aria-label="完成报告"
+                title="提交即已诊断并签发——US 一级"
+                disabled={instance?.status !== 'IN_DIAGNOSIS'}
+                onClick={() => usReportApi.submitReport(orderIdNum).then((view) => {
+                  setInstance(view)
+                  setContent(view.content)
+                  // the rail card + paper strip ride `rows` (currentRow) - the
+                  // sign patches them too or the chip waits for a refresh
+                  setRows((prev) => prev.map((row) => row.orderId === orderIdNum
+                    ? { ...row, status: view.status } : row))
+                }).catch(() => undefined)}
+              >
+                <CheckOutlined />完成
+              </button>
               {instance && (instance.status === 'COMPLETED' || instance.status === 'PRINTED') && (
-                // the EXPLICIT signed recall (2026-12-08): the 修改报告 verb — the
-                // flip is a deliberate action, never an enter side effect
+                // the EXPLICIT signed recall (2026-12-08): the 修改 verb — the flip is
+                // a deliberate action, never an enter side effect; it pairs with 完成
+                // (the sign verb it reverses) inside the document-action group
                 <button
                   className="tile"
                   aria-label="修改报告"
@@ -849,60 +881,39 @@ export default function UsReportPage() {
                     })
                   }}
                 >
-                  <FormOutlined />修改报告
+                  <FormOutlined />修改
                 </button>
               )}
-            </div>
-            <div className="tilegrp">
-              <button
-                className={editable ? 'tile' : 'tile off'}
-                aria-label="保存草稿"
-                title="暂存当前编辑"
-                disabled={!editable}
-                onClick={() => content && usReportApi.saveDraft(orderIdNum, content).then((result) => {
-                setOverRangeFlags(result.overRangeFlags ?? [])
-                setSavedAt(new Date())
-              }).catch(() => undefined)}>
-                <SaveOutlined />保存
-              </button>
-              <button
-                className="tile on-primary"
-                aria-label="完成报告"
-                title="提交即已诊断并签发——US 一级"
-                disabled={instance?.status !== 'IN_DIAGNOSIS'}
-                onClick={() => usReportApi.submitReport(orderIdNum).then((view) => {
-                  setInstance(view)
-                  setContent(view.content)
-                }).catch(() => undefined)}
-              >
-                <CheckOutlined />完成
-              </button>
               <button
                 className={signed ? 'tile' : 'tile off'}
                 aria-label="预览"
-                title="打开打印预览：解析模板+报告数据，无任何副作用"
+                title="打开报告预览弹框：解析模板+报告数据，无任何副作用"
                 disabled={!signed}
-                onClick={() => navigate(`/us/report/${orderIdNum}/print`)}
+                onClick={() => setPrintDialog({ autoPrint: false })}
               >
                 <EyeOutlined />预览
               </button>
               <button
-                className={signed ? 'tile' : 'tile off'}
+                className={signed || editable ? 'tile' : 'tile off'}
                 aria-label="打印"
-                title="打开打印视图并调起打印（记录打印日志，首打印已诊断转已打印）"
-                disabled={!signed}
-                onClick={() => navigate(`/us/report/${orderIdNum}/print`, { state: { mode: 'print' } })}
+                title={editable
+                  ? '完成并打印（诊断中一键：签发+打印+归档，终态已打印）'
+                  : '打开打印预览弹框并调起打印（记录打印日志；首打印已诊断转已打印）'}
+                disabled={!signed && !editable}
+                onClick={() => setPrintDialog({ autoPrint: true })}
               >
                 <PrinterOutlined />打印
               </button>
               <button
-                className="tile danger"
+                className={instance?.status === 'IN_DIAGNOSIS' ? 'tile danger' : 'tile danger off'}
                 aria-label="放弃"
                 title="放弃本次编辑，解锁回待诊断"
                 disabled={instance?.status !== 'IN_DIAGNOSIS'}
                 onClick={() => usReportApi.abandonReport(orderIdNum).then((view) => {
                   setInstance(view)
                   setContent(view.content)
+                  setRows((prev) => prev.map((row) => row.orderId === orderIdNum
+                    ? { ...row, status: view.status } : row))
                 }).catch(() => undefined)}
               >
                 <CloseOutlined />放弃
@@ -1183,6 +1194,20 @@ export default function UsReportPage() {
         />
 
         {contextHolder}
+        {/* the RCP-form preview dialog (2026-12-09): onPrinted patches the
+            status chip in place - the POST response carries the post-action
+            status, no enterReport re-lock roundtrip */}
+        <PrintPreviewDialog
+          orderId={orderIdNum}
+          open={printDialog != null}
+          autoPrint={printDialog?.autoPrint}
+          onClose={() => setPrintDialog(null)}
+          onPrinted={(status) => {
+            setInstance((prev) => (prev ? { ...prev, status: status as ReportStatus } : prev))
+            setRows((prev) => prev.map((row) => row.orderId === orderIdNum
+              ? { ...row, status: status as UsOrderStatus } : row))
+          }}
+        />
         {/* the 信息修改 dialog (the EIS ModifyInfoDialog shape): the snapshot patch +
             the ext fields ride ONE amend call (the machine accepts the diagnosis
             stage since 2026-12-08) */}

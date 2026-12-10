@@ -10,6 +10,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
@@ -25,6 +27,7 @@ import org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper;
 import org.birdbro.lumen.core.report.entity.ReportContent;
 import org.birdbro.lumen.core.report.entity.ReportInstance;
 import org.birdbro.lumen.core.report.entity.ReportMeasure;
+import org.birdbro.lumen.core.report.entity.ReportPdfVersion;
 import org.birdbro.lumen.core.report.entity.ReportSection;
 import org.birdbro.lumen.core.report.mapper.CaptureFileMapper;
 import org.birdbro.lumen.core.report.mapper.ReportImageMapper;
@@ -83,6 +86,19 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
 
     @org.springframework.beans.factory.annotation.Autowired
     private org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
+
+    /**
+     * The PDF-version writer + the after-commit archive queue target
+     * (report-pdf-at-complete, task 2.2, design D2). Field-injected ADDITIVE-DI form
+     * (the documented LogController precedent): the version row inserts INSIDE the
+     * sign transaction; the archive pipeline runs AFTER COMMIT and never rolls the
+     * sign back.
+     */
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.birdbro.lumen.core.report.mapper.ReportPdfVersionMapper reportPdfVersionMapper;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.birdbro.lumen.us.report.service.UsReportPdfArchiveService pdfArchiveService;
 
     public UsReportLifecycleServiceImpl(ReportInstanceMapper reportInstanceMapper,
             ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper,
@@ -227,6 +243,12 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
     @Override
     @Transactional
     public ReportInstanceView submit(Integer orderId) {
+        return submit(orderId, ReportPdfVersion.TRIGGER_SUBMIT);
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView submit(Integer orderId, String triggerSource) {
         Integer operatorUid = currentUid();
         int signed = reportInstanceMapper.signOnSubmit(orderId, operatorUid);
         if (signed == 0) {
@@ -240,6 +262,37 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
         ReportInstance signedInstance = readInstanceOrNull(orderId);
         logOperation(orderId, signedInstance == null ? null : signedInstance.getId(),
                 "SUBMIT", null);
+        // the versioned PDF archive (report-pdf-at-complete, design D1/D2): the
+        // PENDING row inserts INSIDE the sign transaction (the report lock is held -
+        // no concurrent sign exists on the instance); the pipeline runs AFTER COMMIT
+        // and never rolls the sign back. Prior versions are immutable history.
+        if (signedInstance != null) {
+            Date signTime = new Date();
+            ReportPdfVersion prior = reportPdfVersionMapper.selectOne(
+                    new LambdaQueryWrapper<ReportPdfVersion>()
+                            .eq(ReportPdfVersion::getReportId, signedInstance.getId())
+                            .orderByDesc(ReportPdfVersion::getVersion)
+                            .last("LIMIT 1"));
+            ReportPdfVersion versionRow = ReportPdfVersion.builder()
+                    .reportId(signedInstance.getId())
+                    .version((prior == null ? 0 : prior.getVersion()) + 1)
+                    .archiveStatus(ReportPdfVersion.ARCHIVE_PENDING)
+                    .triggerSource(triggerSource)
+                    .generatedBy(operatorUid)
+                    .generatedTime(signTime)
+                    .build();
+            reportPdfVersionMapper.insert(versionRow);
+            Integer versionId = versionRow.getId();
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(
+                        new TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                pdfArchiveService.archive(orderId, versionId);
+                            }
+                        });
+            }
+        }
         return buildView(orderId);
     }
 

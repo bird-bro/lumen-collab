@@ -407,12 +407,13 @@ public class UserInfoServiceImpl implements UserInfoService {
         }
         List<UserInfo> users = userInfoMapper.selectList(
                 new LambdaQueryWrapper<UserInfo>()
-                        .select(UserInfo::getId, UserInfo::getName)
+                        .select(UserInfo::getId, UserInfo::getName, UserInfo::getSignature)
                         .in(UserInfo::getId, ids));
         return users.stream()
                 .map(user -> UserInternalSummary.builder()
                         .id(user.getId())
                         .name(user.getName())
+                        .signature(user.getSignature())
                         .build())
                 .collect(Collectors.toList());
     }

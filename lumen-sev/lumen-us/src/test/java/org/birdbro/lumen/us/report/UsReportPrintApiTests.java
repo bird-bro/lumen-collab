@@ -30,17 +30,20 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The print-surface proof (report-print-template batch 3, tasks 3.2/3.3; specs/
- * exam-report "Report Print Action and Archive"), REAL HTTP through the test-server
- * bootstrap under the REAL security chain: the print VIEW reads the resolved
- * template config + the full report print data (patient strip, content with the
- * over-range verdicts, images in numberNo sequence, signing fields, repTempId) with
- * NO side effects; the print ACTION refuses an unsigned report with no log row,
- * flips the FIRST print COMPLETED → PRINTED (kernel machine) with its log row in one
- * transaction, appends a reprint's log row without touching the status, and records
- * the applied writing-template id on the draft save. The archive pipeline degrades
- * by default here (the sidecar seam answers NULL = unavailable - the degradation
- * suites own the full assertions).
+ * The print-surface proof (report-print-template batch 3, tasks 3.2/3.3;
+ * report-pdf-at-complete re-homes the archive; specs/exam-report "Report Print
+ * Action and Archive"), REAL HTTP through the test-server bootstrap under the REAL
+ * security chain: the print VIEW reads the resolved template config + the full
+ * report print data (patient strip, content with the over-range verdicts, images in
+ * numberNo sequence, signing fields, repTempId) with NO side effects; the print
+ * ACTION refuses an un-entered report with no log row, flips the FIRST print
+ * COMPLETED → PRINTED (kernel machine) with its log row in one transaction, appends
+ * a reprint's log row without touching the status, and records the applied
+ * writing-template id on the draft save. The print log's archive columns are
+ * DORMANT (report-pdf-at-complete design D4): new rows carry null archive fields -
+ * the archive face lives on the PDF-version chain (the degradation suites own the
+ * full assertions). The archive pipeline degrades by default here (the sidecar seam
+ * answers NULL = unavailable).
  *
  * @author birdbro
  */
@@ -136,7 +139,8 @@ class UsReportPrintApiTests extends UsApiTestBase {
                 "the strip name rides the exam-time snapshot");
         assertEquals("男", strip.path("gender").asText(), "the gender dict renders 男/女");
         assertEquals("34岁", strip.path("age").asText(), "the strip age rides verbatim");
-        assertEquals("USRPT-" + marker, strip.path("accno").asText(),
+        assertEquals(UsReportFixtures.accessionOf(jdbcTemplate, orderId),
+                strip.path("accno").asText(),
                 "检查号 rides the order's accession");
         assertEquals("USRPT", strip.path("imgno").asText(),
                 "影像号 rides the snapshot's patId");
@@ -147,11 +151,15 @@ class UsReportPrintApiTests extends UsApiTestBase {
         assertEquals("心脏", sections.get(0).path("name").asText());
         assertFalse(sections.get(0).path("measures").get(0).path("overRange").asBoolean(true),
                 "the in-range measure never flags (34.5 within 19-40)");
+        assertTrue(sections.get(0).path("measures").get(0).path("direction").asText("").isEmpty(),
+                "the in-range measure carries no arrow direction");
         assertEquals("19-40", sections.get(0).path("measures").get(0).path("normal")
                         .asText(),
                 "the range normal renders as the 参考范围 text");
         assertTrue(sections.get(1).path("measures").get(0).path("overRange").asBoolean(false),
                 "the single-sided range exceeded flags (rule #10: print red)");
+        assertEquals("high", sections.get(1).path("measures").get(0).path("direction").asText(),
+                "the over-max value rides the high direction (the print arrow)");
         assertEquals("USRPT 打印所见文本", data.path("report").path("content")
                         .path("findings").asText(),
                 "findingsText rides under the renderer's findings key");
@@ -276,11 +284,23 @@ class UsReportPrintApiTests extends UsApiTestBase {
         assertEquals(runUserIdA().intValue(),
                 ((Number) logRow.get("print_by")).intValue(),
                 "the log row records the printing operator");
-        assertEquals("FAILED", logRow.get("archive_status"),
-                "the default stubbed sidecar answers unavailable - the log row records "
-                + "the honest failure state, the print never refused");
-        assertNull(logRow.get("pdf_url"), "a failed archive carries no pdf url");
+        assertNull(logRow.get("archive_status"),
+                "the print log's archive face is DORMANT (design D4) - the archive "
+                + "state lives on the PDF-version chain");
+        assertNull(logRow.get("pdf_url"), "the dormant log row carries no pdf url");
         assertNotNull(logRow.get("print_time"), "the log row records the print moment");
+        // the version chain: the SIGN (the fixture's submit) owns row 1 - the print
+        // creates NO version (signed content is frozen; report-pdf-at-complete D3)
+        Map<String, Object> version = jdbcTemplate.queryForMap(
+                "SELECT version, trigger_source, archive_status FROM us_report_pdf_version "
+                + "WHERE report_id = ?", reportId);
+        assertEquals(1, ((Number) version.get("version")).intValue(),
+                "the sign event owns exactly version 1");
+        assertEquals("SUBMIT", version.get("trigger_source"),
+                "the fixture's plain submit carries the SUBMIT trigger");
+        assertEquals("FAILED", version.get("archive_status"),
+                "the default stubbed sidecar answers unavailable - the version row "
+                + "records the honest failure state, the sign never refused");
         // the print landed on the order timeline too (the full-lifecycle ruling)
         Integer printOps = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
@@ -289,25 +309,102 @@ class UsReportPrintApiTests extends UsApiTestBase {
     }
 
     @Test
-    void printOnUnsignedReportIsRefusedWithNoLogRow() throws Exception {
+    void printOnUnEnteredReportIsRefusedWithNoLogRow() throws Exception {
         long marker = stamp();
+        // a REGISTERED order never entered: no instance row exists - the print
+        // refuses the missing-instance shape (the compound verb needs the 诊断中
+        // instance; the unsigned-and-entered shape IS the compound success now)
         int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, marker);
-        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter",
-                null, printToken()));
 
         JsonNode refused = parse(exchangeJson(HttpMethod.POST,
                 REPORTS_URL + "/" + orderId + "/print", null, printToken()));
-        assertEquals("A0400", refused.path("code").asText(),
-                "an unsigned report refuses the validation shape: " + refused);
-        assertTrue(refused.path("msg").asText().contains("尚未签发"),
-                "the refusal says the report is unsigned: " + refused);
+        assertEquals("A0440", refused.path("code").asText(),
+                "an un-entered report refuses the missing-instance shape: " + refused);
         Integer logRows = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM us_report_print_log WHERE report_id IN "
                 + "(SELECT id FROM us_report WHERE order_id = ?)", Integer.class, orderId);
         assertEquals(0, logRows.intValue(), "no log row may ride a refused print");
         String status = jdbcTemplate.queryForObject(
                 "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
-        assertEquals("IN_DIAGNOSIS", status, "the refused print leaves the order alone");
+        assertEquals("REGISTERED", status, "the refused print leaves the order alone");
+    }
+
+    @Test
+    void compoundPrintFromDiagnosisSignsPrintsInOneClick() throws Exception {
+        // report-pdf-at-complete design D3: the dominant operator habit - 打印 while
+        // 诊断中 = the COMPOUND 完成-and-print verb; one click lands sign + flip +
+        // log row (the PDF-version archive rides the sign inside the same tx)
+        long marker = stamp();
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, marker);
+        String token = printToken();
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter",
+                null, token));
+        parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
+                DRAFT_JSON, token));
+
+        JsonNode printed = parse(exchangeJson(HttpMethod.POST,
+                REPORTS_URL + "/" + orderId + "/print", null, token));
+        assertEquals("200", printed.path("code").asText(),
+                "the compound print from 诊断中 must succeed: " + printed);
+        assertEquals("PRINTED", printed.path("data").path("status").asText(),
+                "the compound print ends 已打印");
+        String orderStatus = jdbcTemplate.queryForObject(
+                "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
+        assertEquals("PRINTED", orderStatus,
+                "the compound print lands sign (COMPLETED) then flip (PRINTED)");
+        Integer lockOwner = jdbcTemplate.queryForObject(
+                "SELECT lock_owner_uid FROM us_report WHERE order_id = ?",
+                Integer.class, orderId);
+        assertNull(lockOwner, "the compound print releases the lock on the sign landing");
+        int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
+        Map<String, Object> version = jdbcTemplate.queryForMap(
+                "SELECT version, trigger_source, generated_by FROM us_report_pdf_version "
+                + "WHERE report_id = ?", reportId);
+        assertEquals(1, ((Number) version.get("version")).intValue(),
+                "the compound sign owns version 1");
+        assertEquals("COMPOUND_PRINT", version.get("trigger_source"),
+                "the compound sign carries the COMPOUND_PRINT trigger");
+        assertEquals(runUserIdA().intValue(),
+                ((Number) version.get("generated_by")).intValue(),
+                "the version row records the signing operator");
+        Integer logRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_report_print_log WHERE report_id = ?",
+                Integer.class, reportId);
+        assertEquals(1, logRows.intValue(), "the compound print appends its log row");
+        Integer submitOps = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                + "AND action = 'SUBMIT'", Integer.class, orderId);
+        assertEquals(1, submitOps.intValue(),
+                "the compound print leaves the SUBMIT timeline row too");
+    }
+
+    @Test
+    void compoundPrintByANonOwnerRefusesWithTheLockConflict() throws Exception {
+        // the compound verb rides the submit CAS: a foreign lock owner refuses the
+        // print with the lock-conflict shape (no sign, no log row, no version row)
+        long marker = stamp();
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, marker);
+        String token = printToken();
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter",
+                null, token));
+        // simulate a rival doctor holding the lock (the CAS predicate's own input)
+        jdbcTemplate.update("UPDATE us_report SET lock_owner_uid = 987654 "
+                + "WHERE order_id = ?", orderId);
+
+        JsonNode refused = parse(exchangeJson(HttpMethod.POST,
+                REPORTS_URL + "/" + orderId + "/print", null, token));
+        assertEquals("A0440", refused.path("code").asText(),
+                "the non-owner compound print refuses the lock-conflict shape: "
+                        + refused);
+        assertTrue(refused.path("msg").asText().contains("987654"),
+                "the refusal carries the foreign owner's identity: " + refused);
+        String status = jdbcTemplate.queryForObject(
+                "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
+        assertEquals("IN_DIAGNOSIS", status, "the refused compound print signs nothing");
+        Integer versionRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id IN "
+                + "(SELECT id FROM us_report WHERE order_id = ?)", Integer.class, orderId);
+        assertEquals(0, versionRows.intValue(), "no version row rides a refused sign");
     }
 
     @Test
@@ -325,21 +422,25 @@ class UsReportPrintApiTests extends UsApiTestBase {
         Integer logRows = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM us_report_print_log WHERE report_id = "
                 + "(SELECT id FROM us_report WHERE order_id = ?)", Integer.class, orderId);
-        assertEquals(2, logRows.intValue(),
-                "each print appends its OWN log row (the reprint archive may regenerate)");
+        assertEquals(2, logRows.intValue(), "each print appends its OWN log row");
+        Integer versionRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id = "
+                + "(SELECT id FROM us_report WHERE order_id = ?)", Integer.class, orderId);
+        assertEquals(1, versionRows.intValue(),
+                "prints never fork versions (the sign owns the chain)");
     }
 
     /**
-     * The archive-URL read surface (report-print-template batch 6 task 6.1): the
-     * newest log row answers with the log (pdf_url + archive_status + print_time);
-     * an OLDER archived row never masks the newest one, and a report with no rows
-     * (or no instance) answers the null carrier.
+     * The print-log latest read (report-print-template batch 6 task 6.1;
+     * report-pdf-at-complete design D4 - the log's archive face is DORMANT): the
+     * newest row answers with the log (print_time rides; archive_status/pdf_url are
+     * null for every post-deploy row), and a report with no rows (or no instance)
+     * answers the null carrier.
      */
     @Test
     void latestPrintLogReadsTheNewestRowAndAnswersNullWithoutRows() throws Exception {
         long marker = stamp();
         int orderId = seedSignedReport(marker, null);
-        int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
 
         JsonNode noRows = parse(exchangeJson(HttpMethod.GET,
                 REPORTS_URL + "/" + orderId + "/print-log/latest", null, printToken()));
@@ -355,22 +456,16 @@ class UsReportPrintApiTests extends UsApiTestBase {
                 "a missing report instance answers the null carrier too: " + missing);
         parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/print",
                 null, printToken()));
-        // the FIRST row's archive lands (the pipeline's success face) - the stale
-        // ARCHIVED row must never mask the newest one after a reprint
-        jdbcTemplate.update("UPDATE us_report_print_log SET archive_status = 'ARCHIVED', "
-                + "pdf_url = '/profile/print-pdf/usrpt-" + marker + ".pdf' WHERE report_id = ?",
-                reportId);
         parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/print",
                 null, printToken()));
 
         JsonNode latest = parse(exchangeJson(HttpMethod.GET,
                 REPORTS_URL + "/" + orderId + "/print-log/latest", null, printToken()));
         assertEquals("200", latest.path("code").asText(), "the read succeeds: " + latest);
-        assertEquals("FAILED", latest.path("data").path("archiveStatus").asText(),
-                "the NEWEST row answers (the degraded stub sidecar) - the stale "
-                + "ARCHIVED row never masks it");
+        assertTrue(latest.path("data").path("archiveStatus").isNull(),
+                "the log's archive face is dormant - every post-deploy row answers null");
         assertTrue(latest.path("data").path("pdfUrl").isNull(),
-                "a FAILED archive carries no pdf url");
+                "the dormant row carries no pdf url");
         assertNotNull(latest.path("data").path("printTime").asText(null),
                 "the print moment rides the log row");
     }

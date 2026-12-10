@@ -25,4 +25,7 @@ public class UserInternalSummary {
 
     /** User display name (the 检查医生 column's label). */
     private String name;
+
+    /** Report-signature image path (the print sign strip's img source; nullable). */
+    private String signature;
 }

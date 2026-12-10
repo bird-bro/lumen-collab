@@ -10,36 +10,42 @@ import cn.hutool.core.io.FileUtil;
 import cn.hutool.core.util.IdUtil;
 import cn.hutool.core.util.StrUtil;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import org.birdbro.common.core.R;
 import org.birdbro.lumen.core.report.entity.CaptureFile;
-import org.birdbro.lumen.core.report.entity.ReportPrintLog;
+import org.birdbro.lumen.core.report.entity.ReportInstance;
+import org.birdbro.lumen.core.report.entity.ReportPdfVersion;
 import org.birdbro.lumen.core.report.mapper.CaptureFileMapper;
-import org.birdbro.lumen.core.report.mapper.ReportPrintLogMapper;
+import org.birdbro.lumen.core.report.mapper.ReportInstanceMapper;
+import org.birdbro.lumen.core.report.mapper.ReportPdfVersionMapper;
 import org.birdbro.lumen.feign.render.RenderClient;
 import org.birdbro.lumen.feign.system.PrintTemplateResolved;
 import org.birdbro.lumen.feign.system.SettingPrintTemplateApi;
+import org.birdbro.lumen.us.report.dto.ReportPdfVersionLatest;
 import org.birdbro.lumen.us.report.dto.ReportPrintReport;
 import org.birdbro.lumen.us.report.dto.ReportPrintView;
-import org.birdbro.lumen.us.report.service.UsReportPrintArchiveService;
+import org.birdbro.lumen.us.report.service.UsReportPdfArchiveService;
 import org.birdbro.lumen.us.report.service.UsReportPrintService;
 
 /**
- * {@link UsReportPrintArchiveService} implementation (report-print-template batch 3,
- * task 3.4, design D2): the renderer shell + template config arrive through the
- * internal Feign reads, the report payload through THIS service family's print view
- * (one data source for every outlet - the pipeline-spec rule), images embed as base64
- * data URIs read from the upload tree (the sidecar has no network access and no auth
- * bypass), and the payload injects into the shell's {@code window.__PRINT_DATA__}
- * seam before the sidecar POST. The PDF lands under upload.home print-pdf/yyyy/MM/dd/
- * and the log row settles ARCHIVED/FAILED - FAILED for EVERY degrade (null config,
- * null shell, sidecar unreachable, storage error), never an exception into the
- * caller.
+ * {@link UsReportPdfArchiveService} implementation (report-pdf-at-complete, task 2.1 -
+ * the print-time machinery re-housed on the sign event, design D2): the renderer
+ * shell + template config arrive through the internal Feign reads, the report payload
+ * through THIS service family's print view (one data source for every outlet - the
+ * pipeline-spec rule), images embed as base64 data URIs read from the upload tree
+ * (the sidecar has no network access and no auth bypass), and the payload injects
+ * into the shell's {@code window.__PRINT_DATA__} seam before the sidecar POST. The
+ * PDF lands under upload.home print-pdf/yyyy/MM/dd/ and the version row settles
+ * ARCHIVED/FAILED - FAILED for EVERY degrade (null config, null shell, sidecar
+ * unreachable, storage error), never an exception into the caller; prior versions
+ * are immutable history.
  *
  * <p>The payload JSON escapes {@code <} as {@code \\u003C}: an operator's findings
  * text containing {@code </script>} must not break out of the shell's script seam.</p>
@@ -47,7 +53,7 @@ import org.birdbro.lumen.us.report.service.UsReportPrintService;
  * @author birdbro
  */
 @Service
-public class UsReportPrintArchiveServiceImpl implements UsReportPrintArchiveService {
+public class UsReportPdfArchiveServiceImpl implements UsReportPdfArchiveService {
 
     /** The shell's payload seam (print-shell.html; an asset drift fails the archive). */
     static final String DATA_SEAM = "window.__PRINT_DATA__ = window.__PRINT_DATA__ || null;";
@@ -56,7 +62,7 @@ public class UsReportPrintArchiveServiceImpl implements UsReportPrintArchiveServ
     static final String PDF_URL_DIR = "/profile/print-pdf/";
 
     private static final org.slf4j.Logger log =
-            org.slf4j.LoggerFactory.getLogger(UsReportPrintArchiveServiceImpl.class);
+            org.slf4j.LoggerFactory.getLogger(UsReportPdfArchiveServiceImpl.class);
 
     /** Disk root of the upload tree - completed into the /profile/** read-back. */
     @Value("${upload.home}")
@@ -72,7 +78,10 @@ public class UsReportPrintArchiveServiceImpl implements UsReportPrintArchiveServ
     private RenderClient renderClient;
 
     @Autowired
-    private ReportPrintLogMapper reportPrintLogMapper;
+    private ReportPdfVersionMapper reportPdfVersionMapper;
+
+    @Autowired
+    private ReportInstanceMapper reportInstanceMapper;
 
     @Autowired
     private CaptureFileMapper captureFileMapper;
@@ -81,17 +90,43 @@ public class UsReportPrintArchiveServiceImpl implements UsReportPrintArchiveServ
     private ObjectMapper objectMapper;
 
     @Override
-    public void archive(Integer orderId, Integer logId) {
+    public void archive(Integer orderId, Integer versionId) {
         try {
-            settleArchived(logId, doArchive(orderId));
+            settleArchived(versionId, doArchive(orderId));
         } catch (Exception degraded) {
-            log.warn("PDF 归档降级（打印已成功）: orderId={}, logId={}, 原因={}",
-                    orderId, logId, degraded.getMessage());
-            settleFailed(logId);
+            log.warn("PDF 归档降级（签发已成功）: orderId={}, versionId={}, 原因={}",
+                    orderId, versionId, degraded.getMessage());
+            settleFailed(versionId);
         } catch (Error fatal) {
-            log.error("PDF 归档致命错误: orderId={}, logId={}", orderId, logId, fatal);
+            log.error("PDF 归档致命错误: orderId={}, versionId={}", orderId, versionId, fatal);
             throw fatal;
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReportPdfVersionLatest latestVersion(Integer orderId) {
+        ReportInstance instance = reportInstanceMapper.selectOne(
+                new LambdaQueryWrapper<ReportInstance>()
+                        .eq(ReportInstance::getOrderId, orderId));
+        if (instance == null) {
+            return null;
+        }
+        ReportPdfVersion latest = reportPdfVersionMapper.selectOne(
+                new LambdaQueryWrapper<ReportPdfVersion>()
+                        .eq(ReportPdfVersion::getReportId, instance.getId())
+                        .eq(ReportPdfVersion::getArchiveStatus, ReportPdfVersion.ARCHIVE_ARCHIVED)
+                        .orderByDesc(ReportPdfVersion::getVersion)
+                        .last("LIMIT 1"));
+        if (latest == null) {
+            return null;
+        }
+        return ReportPdfVersionLatest.builder()
+                .version(latest.getVersion())
+                .archiveStatus(latest.getArchiveStatus())
+                .pdfUrl(latest.getPdfUrl())
+                .generatedTime(latest.getGeneratedTime())
+                .build();
     }
 
     /** The happy path: assemble → render → store, returning the PDF's fetch url. */
@@ -164,24 +199,24 @@ public class UsReportPrintArchiveServiceImpl implements UsReportPrintArchiveServ
         return "image/png";
     }
 
-    /** Settles the log row ARCHIVED with the pdf url (the archive's own transaction). */
-    private void settleArchived(Integer logId, String pdfUrl) {
-        ReportPrintLog patch = new ReportPrintLog();
-        patch.setId(logId);
+    /** Settles the version row ARCHIVED with the pdf url (the archive's own tx). */
+    private void settleArchived(Integer versionId, String pdfUrl) {
+        ReportPdfVersion patch = new ReportPdfVersion();
+        patch.setId(versionId);
         patch.setPdfUrl(pdfUrl);
-        patch.setArchiveStatus(ReportPrintLog.ARCHIVE_ARCHIVED);
-        reportPrintLogMapper.updateById(patch);
+        patch.setArchiveStatus(ReportPdfVersion.ARCHIVE_ARCHIVED);
+        reportPdfVersionMapper.updateById(patch);
     }
 
-    /** Settles the log row FAILED (pdf_url stays null - the state IS the record). */
-    private void settleFailed(Integer logId) {
+    /** Settles the version row FAILED (pdf_url stays null - the state IS the record). */
+    private void settleFailed(Integer versionId) {
         try {
-            ReportPrintLog patch = new ReportPrintLog();
-            patch.setId(logId);
-            patch.setArchiveStatus(ReportPrintLog.ARCHIVE_FAILED);
-            reportPrintLogMapper.updateById(patch);
+            ReportPdfVersion patch = new ReportPdfVersion();
+            patch.setId(versionId);
+            patch.setArchiveStatus(ReportPdfVersion.ARCHIVE_FAILED);
+            reportPdfVersionMapper.updateById(patch);
         } catch (Exception e) {
-            log.error("归档失败态回写失败: logId={}", logId, e);
+            log.error("归档失败态回写失败: versionId={}", versionId, e);
         }
     }
 }

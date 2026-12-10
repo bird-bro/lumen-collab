@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: applying
+change: report-pdf-at-complete
+execution_mode: Batch Inline
+tasks_total: 13
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: a6c07b13dd6ced7c240dfc2a3016a6f5e9a3d24c72ccc32cc7700465dfab441d

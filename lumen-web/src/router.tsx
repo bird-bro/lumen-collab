@@ -51,7 +51,6 @@ const EndoscopyPage = lazy(() => import('@/pages/endoscopy'))
 const UsRegistrationPage = lazy(() => import('@/pages/us/registration'))
 const UsWorklistPage = lazy(() => import('@/pages/us/worklist'))
 const UsReportPage = lazy(() => import('@/pages/us/report'))
-const UsReportPrintPage = lazy(() => import('@/pages/us/report/print-view'))
 
 /**
  * The `/` index child: redirect to the first menu route the session's tree
@@ -86,17 +85,6 @@ export const appRoutes: RouteObject[] = [
     element: (
       <RequireAuth>
         <UsReportPage />
-      </RequireAuth>
-    ),
-  },
-  {
-    // the print view rides the same fullscreen idiom (report-print-template
-    // batch 6): preview by default, the 打印 tile's print mode rides history
-    // state (the workbench-carry idiom)
-    path: '/us/report/:orderId/print',
-    element: (
-      <RequireAuth>
-        <UsReportPrintPage />
       </RequireAuth>
     ),
   },

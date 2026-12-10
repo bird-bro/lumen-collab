@@ -92,12 +92,27 @@ public interface UsReportLifecycleService {
      * SUBMIT: 提交即签 - validates the lock ownership (a non-owner refuses with the
      * lock-conflict shape), signs the report (报告医师 = the submitting operator, 诊断
      * 时间 = the submit moment) and moves the order IN_DIAGNOSIS &rarr; COMPLETED in one
-     * transaction.
+     * transaction. Signs with the plain 完成 trigger source (the archive version row
+     * records SUBMIT) - see {@link #submit(Integer, String)}.
      *
      * @param orderId the order id whose report is being submitted
      * @return the signed instance view (COMPLETED)
      */
     ReportInstanceView submit(Integer orderId);
+
+    /**
+     * SUBMIT with an explicit PDF-version trigger source (report-pdf-at-complete,
+     * task 2.2, design D2): the sign transaction additionally inserts the version row
+     * (1-based version per instance, status PENDING, the given trigger source) and
+     * the after-commit hook archives its PDF - the pipeline is runtime-optional and
+     * NEVER rolls the sign back. The compound 完成-and-print print action reuses this
+     * path with COMPOUND_PRINT inside its own transaction.
+     *
+     * @param orderId       the order id whose report is being submitted
+     * @param triggerSource the version row's trigger source (SUBMIT / COMPOUND_PRINT)
+     * @return the signed instance view (COMPLETED)
+     */
+    ReportInstanceView submit(Integer orderId, String triggerSource);
 
     /**
      * ABANDON: releases the lock (owner+stage-pinned - a non-owner refuses with the

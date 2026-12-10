@@ -812,12 +812,14 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const saveIndex = buttons.findIndex((b) => b.getAttribute('aria-label')?.includes('保存草稿'))
     expect(exitIndex).toBeGreaterThanOrEqual(0)
     expect(exitIndex).toBeLessThan(saveIndex)
-    // the print tile is disabled while the order is IN_DIAGNOSIS (the
-    // COMPLETED gate enables it after 提交即签)
+    // the print tile is ENABLED in 诊断中 - the COMPOUND 完成-and-print verb
+    // (report-pdf-at-complete: one click signs + prints + archives); 预览
+    // stays signed-only
     // exact match excludes the rail's 已打印 status chip (it carries
     // aria-pressed; the action bar's print tile does not)
     const print = screen.getByRole('button', { name: /^打印/ })
-    expect(print).toBeDisabled()
+    expect(print).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: '预览' })).toBeDisabled()
     // the lifecycle tiles (save/submit/abandon) are enabled in 诊断中
     expect(screen.getByRole('button', { name: /^完成报告/ })).not.toBeDisabled()
     expect(screen.getByRole('button', { name: /^放弃/ })).not.toBeDisabled()
@@ -957,9 +959,43 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(document.querySelector('.usrp [data-ocard-cur] .us-ocard')).not.toBeNull()
   })
 
-  // ── batch 6 (report-print-template): the print tiles wire to the print view
-  // route; both stay disabled before signing (the spec's third scenario) ──
-  it('keeps both print tiles disabled while the report is unsigned', async () => {
+  // ── batch 6 (report-print-template) + report-pdf-at-complete: the print tiles
+  // wire to the preview dialog; 诊断中 unlocks 打印 as the COMPOUND verb (one click
+  // signs + prints), 预览 stays signed-only (the action matrix) ──
+  // ── report-pdf-at-complete + the in-place status contract: a sign flips the
+  // rail card chip WITHOUT a refresh — the rail/strip ride `rows`, so the sign
+  // handler must patch them alongside the instance (the reopen handler's
+  // symmetry) ──
+  it('完成 patches the rail card chip in place', async () => {
+    vi.mocked(usReportApi.submitReport).mockResolvedValueOnce({
+      id: 90, orderId: 33, status: 'COMPLETED', lockOwnerUid: null, lockAt: null,
+      signedBy: 5, signedAt: '2026-12-08 10:00:00',
+      content: { version: 1, sections: [], findingsText: '签发所见', impression: '' },
+      images: [], captures: [],
+    } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    // the rail card chip starts 诊断中 - no CARD 已诊断 chip yet (the filter
+    // chips' inner label is excluded by the :not([role]) selector)
+    expect(screen.queryByText('已诊断', { selector: 'span[data-status-hue]:not([role])' }))
+      .not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^完成报告/ }))
+    // the chip flips to 已诊断 IN PLACE (the rail row patched with the
+    // response status) and the signed surfaces appear
+    expect(await screen.findByText('已诊断', { selector: 'span[data-status-hue]:not([role])' }))
+      .toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^完成报告/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '修改报告' })).toBeInTheDocument()
+  })
+
+  it('诊断中 unlocks 打印 (the compound verb) while 预览 stays signed-only', async () => {
+    // the reads stay pending so the dialog header shows its fallback title
+    vi.mocked(usReportApi.printView).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(usReportApi.pdfArchiveLatest).mockResolvedValue(null)
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
@@ -967,7 +1003,11 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     await screen.findByText('心腔')
     expect(screen.getByRole('button', { name: '预览' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /^打印/ })).toBeDisabled()
+    const print = screen.getByRole('button', { name: /^打印/ })
+    expect(print).not.toBeDisabled()
+    // the compound click opens the SAME preview dialog (the sign happens server-side)
+    await userEvent.click(print)
+    expect(await screen.findByText('预览', { selector: '.ppd-title-bar .t' })).toBeInTheDocument()
   })
 
   it('a signed report enables the tiles: 预览 opens the route bare, 打印 carries the print mode', async () => {
@@ -987,12 +1027,17 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const print = screen.getByRole('button', { name: /^打印/ })
     expect(preview).not.toBeDisabled()
     expect(print).not.toBeDisabled()
-    // 预览 = the print view WITHOUT side effects (no mode in the carry)
+    // the tiles open the RCP-form preview dialog IN PLACE (the fullscreen
+    // print route retired, 2026-12-09) - the reads stay pending so the dialog
+    // header shows its fallback title
+    vi.mocked(usReportApi.printView).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(usReportApi.pdfArchiveLatest).mockResolvedValue(null)
+    // 预览 = the dialog WITHOUT side effects
     await userEvent.click(preview)
-    expect(navigateFn).toHaveBeenCalledWith('/us/report/33/print')
-    // 打印 = the SAME route in print mode (the history-state carry)
+    expect(await screen.findByText('预览', { selector: '.ppd-title-bar .t' })).toBeInTheDocument()
+    // 打印 = the SAME dialog carrying autoPrint
     await userEvent.click(print)
-    expect(navigateFn).toHaveBeenCalledWith('/us/report/33/print', { state: { mode: 'print' } })
+    expect(navigateFn).not.toHaveBeenCalled()
     // the PRINTED reprint reuses the same tiles (the enablement gate covers both
     // signed tokens; the chip renders via the page's own dict vocabulary)
     firstRender.unmount()

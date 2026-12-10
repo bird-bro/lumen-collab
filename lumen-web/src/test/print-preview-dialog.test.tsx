@@ -1,34 +1,26 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import UsReportPrintPage from '@/pages/us/report/print-view'
+import PrintPreviewDialog from '@/pages/us/report/print-preview-dialog'
 import * as usReportApi from '@/api/us-report'
 import type { ReportPrintView } from '@/api/us-report'
 import * as printApi from '@/api/print-template'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { themeConfig } from '@/theme'
 
 /**
- * The report print view route (report-print-template batch 6 tasks 6.1/6.2;
- * spec delta `web-us-station` § Report Print Tile and Print View). The page
- * rides the REAL backend contract (api seam mocked here per the no-mock-layer
- * ruling's test carve-out): the resolved template + the REAL report data post
- * verbatim to the renderer iframe through `lumen:print-data` (the batch-5
- * handshake), preview mode has NO side effects, print mode auto-runs the
- * browser dialog through the iframe ONCE and records the print action, the
- * toolbar carries 返回 / 打印 and the archived PDF's download entry.
+ * The report preview dialog (the RCP floating-dialog form, 2026-12-09; the
+ * fullscreen print route is retired). The dialog rides the REAL backend
+ * contract (api seam mocked here per the no-mock-layer ruling's test
+ * carve-out): the resolved template + the REAL report data post verbatim to
+ * the renderer iframe through `lumen:print-data` (the batch-5 handshake),
+ * preview mode has NO side effects, print mode auto-runs the browser dialog
+ * through the iframe ONCE and records the print action, the toolbar carries
+ * 打印 and the archived PDF's download entry, and a recorded print reports
+ * the post-action status through onPrinted (the workbench chip patch).
  */
 
 vi.mock('@/api/us-report')
 vi.mock('@/api/print-template')
-vi.mock('react-router-dom', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('react-router-dom')>()),
-  useNavigate: vi.fn(),
-  useParams: vi.fn(),
-  useLocation: vi.fn(),
-}))
-
-const navigateFn = vi.fn()
 
 function printViewFixture(status = 'COMPLETED'): ReportPrintView {
   return {
@@ -40,7 +32,6 @@ function printViewFixture(status = 'COMPLETED'): ReportPrintView {
       id: 7,
       name: '标准版式',
       title: '超声检查报告单',
-      isDefault: 1,
       enable: 1,
       config: { version: 1, header: { title: '超声检查报告单' } },
     },
@@ -87,23 +78,18 @@ function spyFramePrint(): ReturnType<typeof vi.fn> {
   return vi.spyOn(win as Window, 'print').mockImplementation(() => undefined)
 }
 
-function renderPage(state: unknown = null) {
-  vi.mocked(useParams).mockReturnValue({ orderId: '33' })
-  vi.mocked(useLocation).mockReturnValue({
-    pathname: '/us/report/33/print', search: '', hash: '', key: 'test', state,
-  } as never)
+function renderDialog(overrides: { autoPrint?: boolean; onPrinted?: (status: string) => void } = {}) {
   return render(
     <ConfigProvider theme={themeConfig}>
-      <UsReportPrintPage />
+      <PrintPreviewDialog orderId={33} open {...overrides} onClose={() => undefined} />
     </ConfigProvider>,
   )
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(useNavigate).mockReturnValue(navigateFn)
   vi.mocked(printApi.rendererAsset).mockResolvedValue('<html><body data-print-renderer="1"></body></html>')
-  vi.mocked(usReportApi.latestPrintLog).mockResolvedValue(null)
+  vi.mocked(usReportApi.pdfArchiveLatest).mockResolvedValue(null)
   vi.mocked(usReportApi.print).mockImplementation(async () => printViewFixture('PRINTED'))
 })
 
@@ -111,10 +97,10 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('print view page - preview mode (no side effects)', () => {
+describe('print preview dialog - preview mode (no side effects)', () => {
   it('renders the renderer iframe and posts the resolved template + report data verbatim; the print action never fires', async () => {
     const resolveView = deferPrintView()
-    renderPage()
+    renderDialog()
     // the renderer asset rides the iframe's srcdoc (the batch-5 single source)
     await waitFor(() => expect(frame().getAttribute('srcdoc')).toContain('data-print-renderer'))
     const postSpy = spyPost()
@@ -136,15 +122,15 @@ describe('print view page - preview mode (no side effects)', () => {
     expect(payload.report.signing.reportDoctor).toBe('王医生')
     // preview = NO side effects: no print action, no status row
     expect(usReportApi.print).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '打印' })).toBeInTheDocument()
     // no archived PDF -> the honest absence (没有数据不要显示)
     expect(screen.queryByRole('link', { name: '下载 PDF' })).not.toBeInTheDocument()
   })
 
-  it('the toolbar 打印 records the print action through the iframe dialog and refreshes the archive read', async () => {
+  it('the toolbar 打印 records the print action through the iframe dialog, refreshes the archive read and reports the status', async () => {
+    const onPrinted = vi.fn()
     const resolveView = deferPrintView()
-    renderPage()
+    renderDialog({ onPrinted })
     await waitFor(() => expect(frame().getAttribute('srcdoc')).toContain('data-print-renderer'))
     const printSpy = spyFramePrint()
     await act(async () => {
@@ -155,44 +141,50 @@ describe('print view page - preview mode (no side effects)', () => {
     fireEvent.click(screen.getByRole('button', { name: '打印' }))
     await waitFor(() => expect(usReportApi.print).toHaveBeenCalledWith(33))
     expect(printSpy).toHaveBeenCalledTimes(1)
+    expect(onPrinted).toHaveBeenCalledWith('PRINTED')
     // the archive read re-runs after the print (a just-landed PDF may appear)
-    await waitFor(() => expect(usReportApi.latestPrintLog).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(usReportApi.pdfArchiveLatest).toHaveBeenCalledTimes(2))
   })
 
-  it('下载 PDF rides the archived pdf url (new tab) and hides while nothing is archived', async () => {
+  it('下载 PDF rides the latest archived version url (new tab) and hides while nothing is archived', async () => {
     vi.mocked(usReportApi.printView).mockResolvedValue(printViewFixture())
-    vi.mocked(usReportApi.latestPrintLog).mockResolvedValue({
-      pdfUrl: '/profile/print-pdf/2026/12/08/r90.pdf', archiveStatus: 'ARCHIVED', printTime: '2026-12-08 11:00:00',
+    vi.mocked(usReportApi.pdfArchiveLatest).mockResolvedValue({
+      version: 2, archiveStatus: 'ARCHIVED', pdfUrl: '/profile/print-pdf/2026/12/08/r90.pdf', generatedTime: '2026-12-08 11:00:00',
     })
-    renderPage()
+    renderDialog()
     const link = await screen.findByRole('link', { name: '下载 PDF' })
     expect(link).toHaveAttribute('href', '/profile/print-pdf/2026/12/08/r90.pdf')
     expect(link).toHaveAttribute('target', '_blank')
   })
 
-  it('返回 navigates back to the workbench', async () => {
+  it('the close button dismisses the dialog through onClose', async () => {
     vi.mocked(usReportApi.printView).mockResolvedValue(printViewFixture())
-    renderPage()
+    const onClose = vi.fn()
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <PrintPreviewDialog orderId={33} open onClose={onClose} />
+      </ConfigProvider>,
+    )
     await screen.findByTitle('报告打印预览')
-    fireEvent.click(screen.getByRole('button', { name: '返回' }))
-    expect(navigateFn).toHaveBeenCalledWith('/us/report/33')
+    // AntD renders the close button twice (the a11y mirror) - click the real one
+    fireEvent.click(screen.getAllByLabelText('Close')[0])
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('a print-view refusal surfaces the verbatim banner with the exit', async () => {
+  it('a print-view refusal surfaces the verbatim banner', async () => {
     const { ApiError } = await import('@/api/client')
     vi.mocked(usReportApi.printView).mockRejectedValue(new ApiError('A0400', '报告尚未签发，无法预览'))
     vi.mocked(printApi.rendererAsset).mockRejectedValue(new Error('renderer down'))
-    renderPage()
+    renderDialog()
     expect(await screen.findByText(/报告尚未签发，无法预览/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()
   })
 })
 
-describe('print view page - print mode (the 打印 tile carry)', () => {
+describe('print preview dialog - print mode (the 打印 tile carry)', () => {
   it('auto-runs the browser dialog through the iframe ONCE and records the print', async () => {
     vi.useFakeTimers()
     const resolveView = deferPrintView()
-    renderPage({ mode: 'print' })
+    renderDialog({ autoPrint: true })
     // real waitFor polls on fake timers and would hang - flush the microtasks
     // that mount the iframe instead
     await act(async () => {

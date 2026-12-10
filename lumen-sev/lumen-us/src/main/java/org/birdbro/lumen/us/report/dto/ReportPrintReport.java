@@ -1,6 +1,5 @@
 package org.birdbro.lumen.us.report.dto;
 
-import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -29,7 +28,9 @@ import lombok.NoArgsConstructor;
 public class ReportPrintReport {
 
     /** Patient-strip fields keyed by the renderer's strip contract (name/gender/age/
-     *  imgno/accno/room/device/applydoc/diag/examitem; absent sources ride null). */
+     *  imgno/accno/cardno/admissionNumber/bedNumber/room/device/applydoc/diag/examitem;
+     *  admissionNumber+bedNumber ride as raw parts - the renderer joins 住院号/床号
+     *  as ONE merged unit, genderAge-style; absent sources ride null). */
     private Map<String, Object> patientStrip;
 
     /** The content document under the renderer's {@code content} key. */
@@ -37,6 +38,11 @@ public class ReportPrintReport {
 
     /** The paste list, numberNo ascending (the print layout's sequence). */
     private List<Image> images;
+
+    /** The 部位标识图 (the impression row's right column; the EIS-lineage flattened
+     *  site-map canvas - base image + markers composited at writing time. No v1 US
+     *  source - rides null until the endo域 fills it). */
+    private Image sketch;
 
     /** Signing fields keyed by the pendant contract (reportDoctor/recordDoctor/
      *  reportTime; 记录医生 has no v1 data source and rides null - 空值渲染空白). */
@@ -46,7 +52,9 @@ public class ReportPrintReport {
     private String critical;
 
     /** The footer's 打印时间 (the print/print-view call moment). */
-    private Date printTime;
+    /** The action's 打印时间 (formatted "yyyy-MM-dd HH:mm:ss" — the render
+     *  contract carries strings; a raw Date serializes as an epoch number). */
+    private String printTime;
 
     /** The renderer's {@code content: {sections, findings, impression}} shape. */
     @Data
@@ -100,6 +108,10 @@ public class ReportPrintReport {
 
         /** The over-range verdict (rule #10 flags - print red, never a blocker). */
         private boolean overRange;
+
+        /** The verdict's direction for the print table's arrow (high/low; null
+         *  in-range - computed beside the verdict in UsReportPrintData). */
+        private String direction;
     }
 
     /** One pasted image (the renderer's {@code {url | dataUri}} shape). */

@@ -17,7 +17,12 @@ app.post('/render', async (req, res) => {
   }
   let browser;
   try {
-    browser = await puppeteer.launch({ args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+    /* puppeteer-core does NOT read the PUPPETEER_EXECUTABLE_PATH env var -
+       the executable path rides explicitly (the Dockerfile pins /usr/bin/chromium) */
+    browser = await puppeteer.launch({
+      executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || '/usr/bin/chromium',
+      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    });
     const page = await browser.newPage();
     page.setDefaultTimeout(TIMEOUT);
     await page.setContent(req.body, { waitUntil: 'networkidle0', timeout: TIMEOUT });
