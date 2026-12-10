@@ -546,14 +546,20 @@ var __PRINT_ROOT__ = typeof window !== 'undefined' ? window : this;
   }
 
   /* ===== greedy pagination: a block moves whole when it does not fit ===== */
-  function packPages(blocks, budget) {
+  /* restBudget: pages 2+ may run their OWN budget (the condensed header is
+     measured separately) - omitted keeps the single budget for every page */
+  function packPages(blocks, budget, restBudget) {
     var limit = num(budget, 600);
     if (!(limit > 0)) { limit = 600; }
+    var rest = num(restBudget, limit);
+    if (!(rest > 0)) { rest = limit; }
     var pages = [], cur = [], used = 0;
     for (var i = 0; i < blocks.length; i++) {
       var b = blocks[i];
       var h = num(b.hgt, 0) || num(b.est, 0);
-      if (used + h > limit && cur.length) { pages.push(cur); cur = []; used = 0; }
+      if (used + h > (pages.length === 0 ? limit : rest) && cur.length) {
+        pages.push(cur); cur = []; used = 0;
+      }
       cur.push(b);
       used += h;
     }
@@ -732,25 +738,33 @@ var __PRINT_ROOT__ = typeof window !== 'undefined' ? window : this;
       return total;
     }
 
-    // the budget rides the TALLER of the two headers: the condensed continuation
-    // header (institution line + title + field line) can exceed the first-page
-    // header when no QR rides, and pages 2+ would then overflow into the pendant
-    var headerH = Math.max(measure(firstHeaderHtml(eff)),
-      measure(condensedHeaderHtml(eff, ps))) + 2;
+    // PER-PAGE header allowance (2026-12-10 ask: page 1's last prose line sat a
+    // blank slab above the pendant - the old budget reserved the TALLER of the
+    // two headers for every page, but page 1 renders the FIRST header, so the
+    // condensed-vs-first difference surfaced as dead space above the pendant).
+    // Page 1 budgets with its own header, pages 2+ with the condensed one. The
+    // +2/-8 px guards stay - fractional mm/px drift made tighter budgets clip
+    // the last prose line (past bug 2026-12-09)
+    var headerFirst = measure(firstHeaderHtml(eff)) + 2;
+    var headerCond = measure(condensedHeaderHtml(eff, ps)) + 2;
     var pendantH = measure('<div class="pp-pendant">' + (eff.sec.sign ? signHtml(eff, report) : '')
       + footerHtml(eff, report, 1, 1) + '</div>');
     // NO floor() on the px terms: floor loses up to 1px per margin against the
     // CSS mm boxes and the budget then over-fills the body by that fraction
-    var budget = Math.max(120, PAGE_HEIGHT_MM * MM_TO_PX
-      - eff.margins[1] * MM_TO_PX - eff.margins[3] * MM_TO_PX
-      - headerH - pendantH - 8);
+    var pageBudget = function (headerH) {
+      return Math.max(120, PAGE_HEIGHT_MM * MM_TO_PX
+        - eff.margins[1] * MM_TO_PX - eff.margins[3] * MM_TO_PX
+        - headerH - pendantH - 8);
+    };
+    var budget = pageBudget(headerFirst);
+    var budgetRest = pageBudget(headerCond);
 
     var blocks = buildBlocks(eff, report, budget);
     for (var i = 0; i < blocks.length; i++) {
       var real = measure(blocks[i].html);
       blocks[i].hgt = real > 0 ? real : blocks[i].est;
     }
-    var pages = packPages(blocks, budget);
+    var pages = packPages(blocks, budget, budgetRest);
     var total = pages.length || 1;
     var html = '';
     for (var p = 0; p < total; p++) {
