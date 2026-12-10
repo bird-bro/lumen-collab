@@ -307,7 +307,7 @@ const WORKLIST_COLUMNS: { key: string; label: string; head?: React.CSSProperties
   // merges into ONE two-line column (us-worklist-ops-columns AD-7 — the
   // 就诊卡号/住院号 merged-column grammar).
   { key: 'applyTime', label: '申请时间', head: { width: 200, minWidth: 200 } },
-  { key: 'applyDocDept', label: '申请医生/科室', head: { width: 160, minWidth: 160 } },
+  { key: 'applyDocDept', label: '申请医生', head: { width: 160, minWidth: 160 } },
 ]
 
 // ── the column-preference model (the registration D3/D4 model's mirror — the
@@ -758,7 +758,7 @@ export default function UsWorklistPage() {
         return { ...tdStyle, textAlign: 'center', whiteSpace: 'nowrap', color: token.colorTextSecondary }
       case 'status':
         return { ...tdStyle, textAlign: 'center' }
-      // the merged columns (the number pair + the AD-7 doctor/dept pair): the
+      // the merged columns (the number pair + the AD-7 doctor column): the
       // td keeps the nowrap secondary-ink family; line 2 reads the PATIENT
       // line-2 grammar (16px tertiary)
       case 'cardNo':
@@ -907,20 +907,15 @@ export default function UsWorklistPage() {
         // the exam-performer domain lands the real source, the cell renders BLANK
         // until then (the column keeps its slot in the mirror)
         return ''
-      // the merged apply column (AD-7 — the cardNo cell's two-line grammar):
-      // L1 = the doctor (default ink, ellipsis + title), L2 = the department
-      // (16px tertiary); either line renders NOTHING when its value is absent
+      // the merged apply column (AD-7, now name-only — the department line is
+      // OFF per the 2026-12-09 ask): the doctor line alone (default ink,
+      // ellipsis + title); renders NOTHING when the value is absent
       case 'applyDocDept':
-        return (
-          <>
-            {row.applyDoctor ? (
-              <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.applyDoctor}>
-                {row.applyDoctor}
-              </div>
-            ) : null}
-            {row.applyDept ? <div style={{ fontSize: 16, color: token.colorTextTertiary, marginTop: 2 }}>{row.applyDept}</div> : null}
-          </>
-        )
+        return row.applyDoctor ? (
+          <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.applyDoctor}>
+            {row.applyDoctor}
+          </div>
+        ) : null
       case 'applyTime':
         return row.applyTime ?? ''
       case 'reportDoc':

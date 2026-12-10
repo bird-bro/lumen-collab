@@ -2286,15 +2286,16 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     // 检查号 (the exam chronology: room → number → time), 检查类型/检查部位
     // insert before 检查项目 (the backend projection), 就诊卡号/住院号 follows;
     // the report pair reads 报告时间 THEN 报告医生 and the row tail merges the
-    // doctor+dept pair into ONE 申请医生/科室 column (申请时间 leads it)
+    // doctor+dept pair into ONE 申请医生 column (申请时间 leads it); the dept
+    // line is OFF (2026-12-09 ask — the column reads the doctor name alone)
     expect(headers).toEqual([
-      '患者', '状态', '影像号', '登记时间', '检查室', '检查号', '检查时间', '检查类型', '检查部位', '检查项目', '就诊卡号/住院号', '检查医生', '报告时间', '报告医生', '临床诊断', '申请时间', '申请医生/科室', '操作',
+      '患者', '状态', '影像号', '登记时间', '检查室', '检查号', '检查时间', '检查类型', '检查部位', '检查项目', '就诊卡号/住院号', '检查医生', '报告时间', '报告医生', '临床诊断', '申请时间', '申请医生', '操作',
     ])
     expect(screen.queryByRole('columnheader', { name: '孕检' })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: '急诊' })).not.toBeInTheDocument()
     expect(screen.queryByRole('columnheader', { name: /类别/ })).not.toBeInTheDocument()
-    // the retired pair's headers are gone (the merge, AD-7)
-    expect(screen.queryByRole('columnheader', { name: '申请医生' })).not.toBeInTheDocument()
+    // the retired pair's headers are gone (the merge, AD-7); the merged column
+    // now owns the 申请医生 name (dept dropped, 2026-12-09) and 申请科室 stays gone
     expect(screen.queryByRole('columnheader', { name: '申请科室' })).not.toBeInTheDocument()
   })
 
@@ -2445,32 +2446,29 @@ describe('wide table 9-column rework + meter parity (us-registration-wide-web ba
     const preRow = screen.getByText('张三').closest('tr') as HTMLElement
     expect(preRow.children[colIndex('检查类型')].textContent).toBe('US')
     expect(preRow.children[colIndex('检查部位')].textContent).toBe('肝胆')
-    // 王五: the merged apply column (AD-7 — the cardNo cell's two-line grammar):
-    // L1 = the doctor (default ink, ellipsis + title), L2 = the department
-    // (16px tertiary); the type/body cells render BLANK on the null projection
+    // 王五: the merged apply column (AD-7, name-only — the dept line is OFF per
+    // the 2026-12-09 ask): the doctor line alone (default ink, ellipsis + title);
+    // the type/body cells render BLANK on the null projection
     const emgRow = screen.getByText('王五').closest('tr') as HTMLElement
     expect(emgRow.children[colIndex('检查类型')].textContent).toBe('')
     expect(emgRow.children[colIndex('检查部位')].textContent).toBe('')
-    const emgApply = emgRow.children[colIndex('申请医生/科室')] as HTMLElement
+    const emgApply = emgRow.children[colIndex('申请医生')] as HTMLElement
     const emgApplyLines = Array.from(emgApply.querySelectorAll<HTMLElement>(':scope > div'))
-    expect(emgApplyLines).toHaveLength(2)
+    expect(emgApplyLines).toHaveLength(1)
     expect(emgApplyLines[0].textContent).toBe('刘医生')
     expect(emgApplyLines[0].style.whiteSpace).toBe('nowrap')
     expect(emgApplyLines[0].style.overflow).toBe('hidden')
     expect(emgApplyLines[0].getAttribute('title')).toBe('刘医生')
-    expect(emgApplyLines[1].textContent).toBe('急诊外科')
-    expect(emgApplyLines[1].style.fontSize).toBe('16px')
-    expect(emgApplyLines[1].style.color).toBeTruthy()
     expect(emgRow.children[colIndex('申请时间')].textContent).toBe('2026-11-26 08:12:00')
-    // 张三: no admission/bed/apply source rows — line 1 alone, the absent line
-    // renders NOTHING (2026-12-02 user ask: no em-dash filler); the merged apply
+    // 张三: no admission/bed/apply source rows — the absent value renders
+    // NOTHING (2026-12-02 user ask: no em-dash filler); the merged apply
     // column carries no divs at all
     const preCell = preRow.children[colIndex('就诊卡号/住院号')] as HTMLElement
     const preLines = Array.from(preCell.querySelectorAll(':scope > div'))
     expect(preLines).toHaveLength(1)
     expect(preLines[0].textContent).toBe('M0001120001')
-    expect(preRow.children[colIndex('申请医生/科室')].textContent).toBe('')
-    expect(preRow.children[colIndex('申请医生/科室')].querySelectorAll('div')).toHaveLength(0)
+    expect(preRow.children[colIndex('申请医生')].textContent).toBe('')
+    expect(preRow.children[colIndex('申请医生')].querySelectorAll('div')).toHaveLength(0)
   })
 
   it('the wide status chip rides the RCP status-tag grammar (weight 400, roomy pill, 16px ink)', async () => {

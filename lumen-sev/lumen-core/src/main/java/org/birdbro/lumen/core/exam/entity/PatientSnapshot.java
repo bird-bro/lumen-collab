@@ -30,7 +30,9 @@ public class PatientSnapshot {
     /** 姓名 (emergency placeholder patients carry the 无名氏 placeholder). */
     private String name;
 
-    /** 性别 0 未知 / 1 男 / 2 女 (the patient domain's gender convention). */
+    /** 性别 stored token = the gender dict detail code (data-spec ruling:
+     *  100401 男 / 100402 女; the registration UI writes the code; legacy 1 男 /
+     *  2 女 rows render through the same dual mapping). */
     private Integer gender;
 
     /** 检查时年龄 (display string as captured at exam time). */
