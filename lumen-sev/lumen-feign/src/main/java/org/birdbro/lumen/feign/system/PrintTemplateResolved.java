@@ -13,8 +13,8 @@ import lombok.NoArgsConstructor;
  * layout config as a VERBATIM jsonb map (the renderer consumes the config as an
  * opaque object, so the contract carries the map, never a typed knob face - the D3
  * unknown-key preservation rides untouched across the wire). {@code data = null}
- * answers the degrade: even the default template is absent (an operator deleted the
- * seed) and the consumer prints without a config.
+ * answers the degrade: no binding matched and no 通用 unbound template exists
+ * (print-template-unbound-fallback) - the consumer prints without a config.
  *
  * @author birdbro
  */
@@ -32,9 +32,6 @@ public class PrintTemplateResolved {
 
     /** Report title text rendered in the page header. */
     private String title;
-
-    /** THE default-template flag (0/1). */
-    private Integer isDefault;
 
     /** Enabled switch (0/1). */
     private Integer enable;

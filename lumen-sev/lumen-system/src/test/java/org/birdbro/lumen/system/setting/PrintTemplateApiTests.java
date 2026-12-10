@@ -1,7 +1,5 @@
 package org.birdbro.lumen.system.setting;
 
-import java.util.Map;
-
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -25,12 +23,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Print-template endpoint proof (report-print-template batch 1 tasks 1.3/1.4/1.5 -
  * spec deltas exam-setting "Print Template Endpoints" / "Print Template Resolution
- * and Default Fallback"): the CRUD round-trip keeps in-range knobs verbatim (plus
- * unknown keys), binding writes are full-replace with the conflict naming the
- * holding template, the default switch leaves exactly one live default, soft
- * delete unbinds, the renderer asset serves self-contained raw HTML, and the
- * resolution chain falls back to the default on every dead branch. Timestamped
- * fixtures, hard-deleted afterwards (user ruling 2026-11-07).
+ * and Unbound Fallback"; V68 single-select re-anchor - user rulings 2026-12-09):
+ * the CRUD round-trip keeps in-range knobs verbatim (plus unknown keys), the
+ * exam-type binding is SINGLE-SELECT riding the full-replace update with the
+ * conflict naming the holding template, soft delete frees the modality slot, the
+ * renderer asset serves self-contained raw HTML, and the resolution chain falls
+ * back to the unbound 通用 template on every dead branch. Timestamped fixtures,
+ * hard-deleted afterwards (user ruling 2026-11-07).
  *
  * @author birdbro
  */
@@ -83,8 +82,8 @@ class PrintTemplateApiTests extends SettingIntegrationTestBase {
             assertEquals("right", got.path("config").path("fonts").path("findingAlign").asText());
             assertEquals(1, got.path("config").path("futureKnob").path("x").asInt(-1),
                     "unknown keys survive the storage round trip");
-            assertTrue(got.path("typeIds").isArray() && got.path("typeIds").size() == 0,
-                    "a new template starts unbound");
+            assertTrue(got.path("modality").isNull() || got.path("modality").isMissingNode(),
+                    "a new template starts unbound (single-select modality, V68)");
 
             JsonNode list = parse(exchangeJson(HttpMethod.GET, URL, null, token));
             assertTrue(list.path("data").toString().contains("ut打印模板_往返_" + ts),
@@ -102,7 +101,7 @@ class PrintTemplateApiTests extends SettingIntegrationTestBase {
             assertEquals("ut打印模板_往返改_" + ts, after.path("name").asText());
             assertEquals(1, after.path("config").path("measure").path("groupCount").asInt(-1),
                     "the full-replace config normalizes (groupCount 1 kept)");
-            assertEquals(15, after.path("config").path("page").path("margins").get(0).asInt(-1),
+            assertEquals(10, after.path("config").path("page").path("margins").get(0).asInt(-1),
                     "missing page margins fill with the built-in default");
         } finally {
             hardDeleteTemplate(id);
@@ -110,124 +109,75 @@ class PrintTemplateApiTests extends SettingIntegrationTestBase {
     }
 
     @Test
-    void bindingFullReplaceRejectsConflictNamingTheHolder() throws Exception {
+    void modalityConflictRefusesNamingTheHolder() throws Exception {
+        ensureModalityTokensFree("US", "CT", "MR");
         long ts = System.currentTimeMillis();
         String token = fullPrintTempToken();
-        int dir1 = insertDirectory("ut模板目录_打印A_" + ts);
-        int dir2 = insertDirectory("ut模板目录_打印B_" + ts);
-        int dir3 = insertDirectory("ut模板目录_打印C_" + ts);
         int holder = postTemplate(token, "ut打印模板_持有_" + ts, null);
         int challenger = postTemplate(token, "ut打印模板_争夺_" + ts, null);
         try {
-            assertTrue(bindings(token, holder, "[" + dir1 + "," + dir2 + "]"),
-                    "the first binding set accepts");
+            assertTrue(putModality(token, holder, "US"), "the first binding accepts");
             JsonNode holderDetail = parse(exchangeJson(HttpMethod.GET, URL + "/" + holder,
                     null, token));
-            assertEquals(2, holderDetail.path("data").path("typeIds").size(),
-                    "the submitted set binds as-is");
+            assertEquals("US", holderDetail.path("data").path("modality").asText(),
+                    "the single-select binding rides the row");
 
             ResponseEntity<String> conflict = exchangeJson(HttpMethod.PUT,
-                    URL + "/" + challenger + "/bindings",
-                    body("{\"typeIds\":[" + dir2 + "]}"), token);
+                    URL + "/" + challenger,
+                    body("{\"name\":\"ut打印模板_争夺_" + ts + "\",\"modality\":\"US\"}"), token);
             assertEquals("A0400", parse(conflict).path("code").asText(),
-                    "a type bound to another template refuses: " + conflict);
+                    "a modality bound to another template refuses: " + conflict);
             assertTrue(parse(conflict).path("msg").asText()
                             .contains("ut打印模板_持有_" + ts),
                     "the conflict names the holding template (spec scenario)");
 
-            assertTrue(bindings(token, challenger, "[" + dir3 + "]"),
-                    "the free type binds fine");
-            assertTrue(bindings(token, holder, "[" + dir1 + "]"),
-                    "the full-replace drops dir2");
+            assertTrue(putModality(token, challenger, "MR"), "the free modality binds fine");
+            assertTrue(putModality(token, holder, "US"), "the rebind keeps the same type");
             JsonNode after = parse(exchangeJson(HttpMethod.GET, URL + "/" + holder,
                     null, token));
-            assertEquals(1, after.path("data").path("typeIds").size(),
-                    "full-replace semantics (the dropped binding is gone)");
-            assertEquals(dir1, after.path("data").path("typeIds").get(0).asInt(-1));
+            assertEquals("US", after.path("data").path("modality").asText(),
+                    "the binding reads back verbatim");
 
-            ResponseEntity<String> nonDirectory = exchangeJson(HttpMethod.PUT,
-                    URL + "/" + challenger + "/bindings",
-                    body("{\"typeIds\":[" + holder + "]}"), token);
-            assertEquals("A0400", parse(nonDirectory).path("code").asText(),
-                    "a binding anchor must be a DIRECTORY row (flag=0)");
-
-            // an EMPTY full-replace unbinds all - other templates' bindings are not conflicts
-            assertTrue(bindings(token, holder, "[]"),
-                    "the empty full-replace must succeed (the challenger still holds dir3)");
+            // a NULL modality unbinds - the row becomes the 通用 fallback candidate
+            assertTrue(putModality(token, holder, null),
+                    "the null modality must succeed (the challenger still holds MR)");
             JsonNode unbound = parse(exchangeJson(HttpMethod.GET, URL + "/" + holder,
                     null, token));
-            assertEquals(0, unbound.path("data").path("typeIds").size(),
-                    "the empty set cleared the holder's bindings");
+            assertTrue(unbound.path("data").path("modality").isNull(),
+                    "the null binding cleared the holder's type");
         } finally {
             hardDeleteTemplate(holder);
             hardDeleteTemplate(challenger);
-            hardDeleteRepTemp(dir1);
-            hardDeleteRepTemp(dir2);
-            hardDeleteRepTemp(dir3);
         }
     }
 
     @Test
-    void defaultSwitchLeavesExactlyOneLiveDefault() throws Exception {
+    void deleteIsSoftAndFreesTheModalitySlot() throws Exception {
+        ensureModalityTokensFree("US");
         long ts = System.currentTimeMillis();
         String token = fullPrintTempToken();
-        int challenger = postTemplate(token, "ut打印模板_默认_" + ts, null);
-        try {
-            ResponseEntity<String> switched = exchangeJson(HttpMethod.PUT,
-                    URL + "/" + challenger + "/default", null, token);
-            assertEquals("200", parse(switched).path("code").asText(),
-                    "the default switch must succeed: " + switched);
-            Map<String, Object> state = jdbcTemplate.queryForMap(
-                    "SELECT (SELECT is_default FROM system.rep_print_template "
-                            + "WHERE id = ?) AS challenger, "
-                            + "(SELECT is_default FROM system.rep_print_template "
-                            + "WHERE id = 1) AS seeded, "
-                            + "(SELECT COUNT(*) FROM system.rep_print_template "
-                            + "WHERE is_default = 1 AND deleted = 0) AS defaults",
-                    challenger);
-            assertEquals(1, ((Number) state.get("defaults")).intValue(),
-                    "exactly one live default exists afterwards");
-            assertEquals(1, ((Number) state.get("challenger")).intValue());
-            assertEquals(0, ((Number) state.get("seeded")).intValue(),
-                    "the previous default's flag cleared atomically");
-        } finally {
-            // restore the seeded default first - the shared database must keep its
-            // spec-true fallback even if the delete below races; the challenger's
-            // flag clears BEFORE the restore (the live-default unique backstop)
-            jdbcTemplate.update("UPDATE system.rep_print_template "
-                    + "SET is_default = 0 WHERE id = ?", challenger);
-            jdbcTemplate.update("UPDATE system.rep_print_template "
-                    + "SET is_default = 1 WHERE id = 1 AND deleted = 0");
-            hardDeleteTemplate(challenger);
-        }
-    }
-
-    @Test
-    void deleteIsSoftAndUnbindsTheExamTypes() throws Exception {
-        long ts = System.currentTimeMillis();
-        String token = fullPrintTempToken();
-        int dir = insertDirectory("ut模板目录_解绑_" + ts);
         int template = postTemplate(token, "ut打印模板_软删_" + ts, null);
         try {
-            assertTrue(bindings(token, template, "[" + dir + "]"));
+            assertTrue(putModality(token, template, "US"));
             exchangeJson(HttpMethod.DELETE, URL + "/" + template, null, token);
             Integer deletedFlag = jdbcTemplate.queryForObject(
                     "SELECT deleted FROM system.rep_print_template WHERE id = ?",
                     Integer.class, template);
             assertEquals(Integer.valueOf(1), deletedFlag,
                     "the delete must be LOGICAL, never physical");
-            Integer liveBindings = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM system.rep_print_template_type "
-                            + "WHERE template_id = ? AND deleted = 0",
-                    Integer.class, template);
-            assertEquals(0, liveBindings.intValue(),
-                    "the soft delete also unbinds the exam types (spec scenario)");
             JsonNode list = parse(exchangeJson(HttpMethod.GET, URL, null, token));
             assertFalse(list.path("data").toString()
                     .contains("ut打印模板_软删_" + ts), "the deleted row leaves the list");
+            // the slot freed: another template binds the same type cleanly
+            int successor = postTemplate(token, "ut打印模板_接位_" + ts, null);
+            try {
+                assertTrue(putModality(token, successor, "US"),
+                        "the soft-deleted holder's modality is free again");
+            } finally {
+                hardDeleteTemplate(successor);
+            }
         } finally {
             hardDeleteTemplate(template);
-            hardDeleteRepTemp(dir);
         }
     }
 
@@ -239,8 +189,13 @@ class PrintTemplateApiTests extends SettingIntegrationTestBase {
         assertEquals(200, asset.getStatusCodeValue());
         assertTrue(String.valueOf(asset.getHeaders().getContentType())
                 .contains("text/html"), "the asset rides RAW text/html (not the envelope)");
+        assertTrue(String.valueOf(asset.getHeaders().getContentType())
+                .contains("charset=UTF-8"),
+                "UTF-8 pinned (the String converter's ISO-8859-1 default '?'-mangles CJK)");
         String html = asset.getBody();
         assertNotNull(html);
+        assertTrue(html.contains("姓名"),
+                "CJK survives the round trip (the FIELD_LABELS render legibly)");
         assertTrue(html.contains("window.__PRINT_DATA__"),
                 "the payload seam ships (design D1 data contract)");
         assertTrue(html.contains("PrintRenderer"), "the layout script is inlined");
@@ -253,66 +208,76 @@ class PrintTemplateApiTests extends SettingIntegrationTestBase {
     }
 
     @Test
-    void resolutionFallsBackToDefaultOnEveryDeadBranch() throws Exception {
-        ensureSeededDefault();
+    void resolutionFallsBackToTheUnboundTemplateOnEveryDeadBranch() throws Exception {
+        ensureModalityTokensFree("CT", "MR");
+        ensureSeedUnbound();
         long ts = System.currentTimeMillis();
         String token = fullPrintTempToken();
-        int dir = insertDirectory("ut模板目录_解析_" + ts);
-        int writing = insertWritingTemplate(dir, "ut模板_解析书写_" + ts);
         int template = postTemplate(token, "ut打印模板_解析_" + ts, null);
         try {
             assertEquals(Integer.valueOf(1), resolveService.resolve(null).getId(),
-                    "a free-written report (repTempId null) resolves to the default");
-            assertEquals(Integer.valueOf(1), resolveService.resolve(999999).getId(),
-                    "a dead writing template falls back to the default");
-            assertEquals(Integer.valueOf(1), resolveService.resolve(writing).getId(),
-                    "an unbound type falls back to the default");
+                    "a token-less report resolves to the 通用 unbound template");
+            assertEquals(Integer.valueOf(1), resolveService.resolve("").getId(),
+                    "a blank token falls to the 通用 unbound template");
+            assertEquals(Integer.valueOf(1), resolveService.resolve("MR").getId(),
+                    "an unbound modality falls back to the 通用 unbound template");
 
-            assertTrue(bindings(token, template, "[" + dir + "]"));
-            assertEquals(Integer.valueOf(template), resolveService.resolve(writing).getId(),
-                    "the bound type resolves through its directory (spec chain)");
+            assertTrue(putModality(token, template, "CT"));
+            assertEquals(Integer.valueOf(template), resolveService.resolve("CT").getId(),
+                    "the bound modality resolves through its template (spec chain)");
 
-            assertTrue(bindings(token, template, "[]"));
-            assertEquals(Integer.valueOf(1), resolveService.resolve(writing).getId(),
-                    "the empty full-replace unbinds - resolution falls back again");
+            assertTrue(putModality(token, template, null));
+            assertEquals(Integer.valueOf(1), resolveService.resolve("CT").getId(),
+                    "the null binding unbinds - resolution falls back again");
         } finally {
             hardDeleteTemplate(template);
-            hardDeleteRepTemp(writing);
-            hardDeleteRepTemp(dir);
         }
+    }
+
+    @Test
+    void unboundTemplateAcceptsBindingsAndTheTieBreakPicksTheLowestId() throws Exception {
+        ensureModalityTokensFree("MR", "ZZZZ");
+        ensureSeedUnbound();
+        long ts = System.currentTimeMillis();
+        String token = fullPrintTempToken();
+        int lower = postTemplate(token, "ut打印模板_兜底A_" + ts, null);
+        int higher = postTemplate(token, "ut打印模板_兜底B_" + ts, null);
+        try {
+            // the ex-default seed row binds like any other (the refusal rule is gone)
+            assertTrue(putModality(token, 1, "ZZZZ"),
+                    "the seeded 通用 template accepts bindings (no default refusal)");
+            assertEquals(sqlLowestUnboundId(), resolveService.resolve("MR").getId(),
+                    "the lowest-id live unbound template wins while the seed is bound");
+            hardDeleteTemplate(lower);
+            assertEquals(sqlLowestUnboundId(), resolveService.resolve("MR").getId(),
+                    "the tie-break tracks the lowest-id unbound template");
+        } finally {
+            assertTrue(putModality(token, 1, null),
+                    "the seed restores to unbound (the 通用 fallback state)");
+            hardDeleteTemplate(higher);
+        }
+    }
+
+    /**
+     * The resolution contract's own yardstick: MIN(id) over live modality-NULL rows -
+     * data-proof (the shared server may always carry foreign unbound templates).
+     */
+    private Integer sqlLowestUnboundId() {
+        return jdbcTemplate.queryForObject(
+                "SELECT MIN(id) FROM system.rep_print_template "
+                        + "WHERE deleted = 0 AND modality IS NULL", Integer.class);
     }
 
     // ===================== fixture + call helpers =====================
 
     /**
-     * Heals the spec invariant "exactly one live default = the seeded id 1" before
-     * the resolution scenarios (a crashed earlier run can leave the flag on a
-     * swept fixture row - the fallback assertions need the seeded default live).
+     * Heals the spec invariant "the seeded id 1 is the live unbound 通用 fallback"
+     * before the resolution scenarios (a crashed earlier run can leave a binding on
+     * the seed row - the fallback assertions need it unbound).
      */
-    private void ensureSeededDefault() {
+    private void ensureSeedUnbound() {
         jdbcTemplate.update("UPDATE system.rep_print_template "
-                + "SET is_default = 0 WHERE is_default = 1 AND id <> 1");
-        jdbcTemplate.update("UPDATE system.rep_print_template "
-                + "SET is_default = 1 WHERE id = 1 AND deleted = 0");
-    }
-
-    private int insertDirectory(String name) {
-        jdbcTemplate.update(
-                "INSERT INTO system.rep_temp (type, modality, flag, name) "
-                        + "VALUES (1, 'US', 0, ?)", name);
-        return jdbcTemplate.queryForObject(
-                "SELECT id FROM system.rep_temp WHERE name = ? AND deleted = 0",
-                Integer.class, name);
-    }
-
-    private int insertWritingTemplate(Integer dirId, String name) {
-        jdbcTemplate.update(
-                "INSERT INTO system.rep_temp (type, modality, flag, up_id, name, "
-                        + "finding, impression) VALUES (1, 'US', 1, ?, ?, '表现', '意见')",
-                dirId, name);
-        return jdbcTemplate.queryForObject(
-                "SELECT id FROM system.rep_temp WHERE name = ? AND deleted = 0",
-                Integer.class, name);
+                + "SET modality = NULL WHERE id = 1");
     }
 
     /** Creates a template through the API; null config keeps the default flow. */
@@ -327,22 +292,27 @@ class PrintTemplateApiTests extends SettingIntegrationTestBase {
         return createdBody.path("data").asInt(-1);
     }
 
-    private boolean bindings(String token, int templateId, String typeIdsJson)
+    /** Single-select rebinding through the full-replace update (the V68 shape):
+     * reads the detail back and re-submits it with the new modality (null unbinds). */
+    private boolean putModality(String token, int templateId, String modalityOrNull)
             throws Exception {
+        JsonNode detail = parse(exchangeJson(HttpMethod.GET, URL + "/" + templateId,
+                null, token)).path("data");
+        String payload = "{\"name\":\"" + detail.path("name").asText() + "\""
+                + ",\"title\":" + (detail.path("title").isNull()
+                        ? "null" : "\"" + detail.path("title").asText() + "\"")
+                + (detail.path("config").isMissingNode() || detail.path("config").isNull()
+                        ? "" : ",\"config\":" + detail.path("config").toString())
+                + ",\"enable\":" + detail.path("enable").asInt(1)
+                + (modalityOrNull == null ? "" : ",\"modality\":\"" + modalityOrNull + "\"")
+                + "}";
         ResponseEntity<String> response = exchangeJson(HttpMethod.PUT,
-                URL + "/" + templateId + "/bindings",
-                body("{\"typeIds\":" + typeIdsJson + "}"), token);
+                URL + "/" + templateId, body(payload), token);
         return "200".equals(parse(response).path("code").asText());
     }
 
     private void hardDeleteTemplate(int id) {
-        jdbcTemplate.update(
-                "DELETE FROM system.rep_print_template_type WHERE template_id = ?", id);
         jdbcTemplate.update("DELETE FROM system.rep_print_template WHERE id = ?", id);
-    }
-
-    private void hardDeleteRepTemp(int id) {
-        jdbcTemplate.update("DELETE FROM system.rep_temp WHERE id = ?", id);
     }
 
     private HttpEntity<String> body(String json) {

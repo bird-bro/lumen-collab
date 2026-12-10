@@ -4,10 +4,8 @@ import {
   deletePrintTemplate,
   getPrintTemplate,
   listPrintTemplates,
-  replacePrintBindings,
   rendererAsset,
   savePrintTemplate,
-  setPrintDefault,
   updatePrintTemplate,
 } from '@/api/print-template'
 
@@ -40,7 +38,7 @@ afterEach(() => {
 
 describe('print-template clients', () => {
   it('listPrintTemplates GETs the plain collection route', async () => {
-    const row = { id: 1, name: '标准版式', title: '超声检查报告单', isDefault: 1, enable: 1, typeIds: [31], config: null }
+    const row = { id: 1, name: '标准版式', title: '超声检查报告单', enable: 1, modality: 'US', createBy: 1, createTime: '2026-12-09 10:00', config: null }
     const fetchMock = stubOk([row])
 
     const rows = await listPrintTemplates()
@@ -52,7 +50,7 @@ describe('print-template clients', () => {
   })
 
   it('getPrintTemplate GETs /{id} (detail carries the full config)', async () => {
-    const detail = { id: 1, name: '标准版式', title: null, isDefault: 0, enable: 1, typeIds: [], config: { version: 1 } }
+    const detail = { id: 1, name: '标准版式', title: null, enable: 1, modality: null, createBy: 1, createTime: '2026-12-09 10:00', config: { version: 1 } }
     const fetchMock = stubOk(detail)
 
     const row = await getPrintTemplate(1)
@@ -86,24 +84,15 @@ describe('print-template clients', () => {
     expect(lastCall(fetchMock).init.method).toBe('DELETE')
   })
 
-  it('replacePrintBindings PUTs /{id}/bindings with the full-replace type id set', async () => {
+  it('updatePrintTemplate carries the single-select modality (the V68 binding)', async () => {
     const fetchMock = stubOk(true)
 
-    await replacePrintBindings(1, [31, 33])
+    await updatePrintTemplate(1, { name: '标准版式', modality: 'US' })
 
     const { url, init } = lastCall(fetchMock)
-    expect(url).toBe('/api/v1/setting/print-templates/1/bindings')
+    expect(url).toBe('/api/v1/setting/print-templates/1')
     expect(init.method).toBe('PUT')
-    expect(JSON.parse(init.body as string)).toEqual({ typeIds: [31, 33] })
-  })
-
-  it('setPrintDefault PUTs the atomic /{id}/default switch', async () => {
-    const fetchMock = stubOk(true)
-
-    await setPrintDefault(3)
-
-    expect(lastCall(fetchMock).url).toBe('/api/v1/setting/print-templates/3/default')
-    expect(lastCall(fetchMock).init.method).toBe('PUT')
+    expect(JSON.parse(init.body as string)).toEqual({ name: '标准版式', modality: 'US' })
   })
 
   it('rendererAsset reads the RAW text/html body (no envelope unwrap)', async () => {

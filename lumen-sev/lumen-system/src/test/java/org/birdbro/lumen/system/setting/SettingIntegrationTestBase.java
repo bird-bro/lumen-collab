@@ -11,6 +11,7 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -273,6 +274,23 @@ public abstract class SettingIntegrationTestBase {
         return mintToken();
     }
 
+    @Autowired
+    protected JdbcTemplate settingJdbc;
+
+    /**
+     * Frees the given modality tokens (清扫一律 DELETE - V68: the binding lives on
+     * rep_print_template.modality, so freeing = a hard NULL-out of the column; the
+     * shared test server may carry hand-made templates bound to real dict tokens;
+     * the binding-conflict and resolution scenarios need their tokens free before
+     * fixture writes).
+     */
+    protected void ensureModalityTokensFree(String... tokens) {
+        for (String token : tokens) {
+            settingJdbc.update("UPDATE system.rep_print_template "
+                    + "SET modality = NULL WHERE modality = ?", token);
+        }
+    }
+
     // ===================== residue sweep (safety net) =====================
 
     /**
@@ -330,12 +348,8 @@ public abstract class SettingIntegrationTestBase {
                 int tempRows = statement.executeUpdate(
                         "DELETE FROM system.rep_temp WHERE ("
                                 + prefixLike("name", REP_TEMP_NAME_PREFIXES) + ")");
-                // print templates before their rep_temp anchors (no physical FK, but
-                // bindings reference the directory rows the sweep removes next)
-                int printBindRows = statement.executeUpdate(
-                        "DELETE FROM system.rep_print_template_type WHERE template_id IN ("
-                                + "SELECT id FROM system.rep_print_template WHERE ("
-                                + prefixLike("name", PRINT_TEMPLATE_NAME_PREFIXES) + "))");
+                // print templates carry their modality on the row (V68) - the
+                // hard delete frees the slot with the owner
                 int printRows = statement.executeUpdate(
                         "DELETE FROM system.rep_print_template WHERE ("
                                 + prefixLike("name", PRINT_TEMPLATE_NAME_PREFIXES) + ")");
@@ -347,7 +361,6 @@ public abstract class SettingIntegrationTestBase {
                         + "item_method=" + itemMethodRows + " item=" + itemRows
                         + " body=" + bodyRows + " body_group=" + groupRows
                         + " method=" + methodRows + " rep_temp=" + tempRows
-                        + " print_template_bind=" + printBindRows
                         + " print_template=" + printRows
                         + " user_pref=" + prefRows);
             } catch (SQLException e) {

@@ -7,12 +7,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * The print-template INTERNAL Feign contract (report-print-template batch 3): the
- * print pipeline's aggregation reads - the RESOLVED template (repTempId → writing
- * template → directory → bound print template; free-written null → the default) and
- * the single-source RENDERER ASSET (design D1: the self-contained HTML shell the PDF
- * assembly injects {@code window.__PRINT_DATA__} into). The provider is lumen-system's
- * internal family {@code /api/v1/setting/print-templates/internal/**} - X-Internal-Key
+ * The print-template INTERNAL Feign contract (report-print-template batch 3; V65
+ * re-anchor): the print pipeline's aggregation reads - the RESOLVED template
+ * (report dict-1024 modality token → bound print template; null/blank/unbound → the
+ * 通用 unbound template, print-template-unbound-fallback) and the single-source
+ * RENDERER ASSET (design D1: the self-contained HTML
+ * shell the PDF assembly injects {@code window.__PRINT_DATA__} into). The provider
+ * is lumen-system's internal family {@code /api/v1/setting/print-templates/internal/**}
+ * - X-Internal-Key
  * guarded (the rep-temps internal family precedent; the console print-template
  * endpoints stay JWT + setting:printTemp:* gated and are NOT this contract). The
  * client REUSES the existing {@code lumen.feign.system.url} target key and the
@@ -30,18 +32,19 @@ import org.springframework.web.bind.annotation.RequestParam;
 public interface SettingPrintTemplateApi {
 
     /**
-     * Resolves the print template for a report recorded against the given writing
-     * template (the batch-1 chain verbatim). {@code repTempId} may be null
-     * (free-written) - the chain falls to THE default template.
+     * Resolves the print template for a report of the given exam type (the V65
+     * chain verbatim). {@code modality} may be null/blank (free-written or
+     * token-less) - the chain falls to the 通用 unbound template
+     * (print-template-unbound-fallback).
      *
-     * @param repTempId the report's recorded writing-template id (nullable)
+     * @param modality the report's dict-1024 modality VALUE token (nullable)
      * @return the envelope carrying the resolved template (with the full config map),
-     *         or {@code data = null} when even the default is absent / the provider
+     *         or {@code data = null} when no 通用 template exists / the provider
      *         degraded
      */
     @GetMapping("/api/v1/setting/print-templates/internal/resolve")
     R<PrintTemplateResolved> resolveInternal(
-            @RequestParam(value = "repTempId", required = false) Integer repTempId);
+            @RequestParam(value = "modality", required = false) String modality);
 
     /**
      * Serves the self-contained renderer asset (HTML shell + layout script + CSS

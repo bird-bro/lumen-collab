@@ -49,7 +49,7 @@ class UsApplicationFeignRegistrationTests {
                 "SettingPrintTemplateApi is @Autowired by UsReportPrintServiceImpl but not"
                         + " registered in @EnableFeignClients — production boot would fail");
         assertTrue(registered.contains(org.birdbro.lumen.feign.render.RenderClient.class),
-                "RenderClient is @Autowired by UsReportPrintArchiveServiceImpl but not"
+                "RenderClient is @Autowired by UsReportPdfArchiveServiceImpl but not"
                         + " registered in @EnableFeignClients — production boot would fail");
     }
 }

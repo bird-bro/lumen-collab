@@ -2,60 +2,44 @@ package org.birdbro.lumen.system.setting.service;
 
 import java.util.List;
 
-import org.birdbro.lumen.system.setting.dto.BindingReplaceRequest;
 import org.birdbro.lumen.system.setting.dto.PrintTemplateSaveRequest;
 import org.birdbro.lumen.system.setting.dto.PrintTemplateUpdateRequest;
 import org.birdbro.lumen.system.setting.dto.PrintTemplateVO;
 
 /**
  * Print-template management (report-print-template batch 1 tasks 1.3/1.4): CRUD +
- * exam-type binding full-replace + the atomic default switch + the renderer asset,
- * under {@code /api/v1/setting/print-templates/**} with the
+ * the renderer asset, under {@code /api/v1/setting/print-templates/**} with the
  * {@code setting:printTemp:*} perms family (the report-template endpoint
  * conventions: unified envelope, perms guard, soft delete).
  *
  * <ul>
  *   <li>every write normalizes the config server-side ({@code PrintConfigNormalizer}
  *       - clamps + defaults + unknown-key preservation); reads stay verbatim;</li>
- *   <li>binding writes are FULL-REPLACE per template; uniqueness per exam type is
- *       enforced - a conflict is rejected naming the holding template;</li>
- *   <li>the default switch clears the previous default and sets the new one in ONE
- *       transaction - exactly one live default exists afterwards;</li>
- *   <li>delete is a soft delete that ALSO unbinds the template's exam types.</li>
+ *   <li>the exam-type binding is SINGLE-SELECT (V68 - user ruling 2026-12-09): one
+ *       template serves one dict-1024 modality, uniqueness per modality is a DB
+ *       partial unique index - a conflict is rejected naming the holding template;
+ *       the unbound row (modality NULL) IS the 通用 fallback;</li>
+ *   <li>delete is a soft delete - the modality slot frees automatically.</li>
  * </ul>
  *
  * @author birdbro
  */
 public interface PrintTemplateService {
 
-    /** The live templates, id order, each with its bound exam-type ids. */
+    /** The live templates, id order, each with its bound modality token. */
     List<PrintTemplateVO> list();
 
-    /** One template's detail (row + bindings + full config); missing id refuses A0400. */
+    /** One template's detail (row + binding + full config); missing id refuses A0400. */
     PrintTemplateVO get(Integer id);
 
-    /** Creates a template (never default); returns the generated id. */
+    /** Creates a template (modality may ride); returns the generated id. */
     Integer save(PrintTemplateSaveRequest request);
 
-    /** Full-replaces name/title/config/enable; the default flag stays as stored. */
+    /** Full-replaces name/title/config/enable/modality. */
     Boolean update(Integer id, PrintTemplateUpdateRequest request);
 
-    /** Soft-deletes the template AND unbinds its exam-type rows. */
+    /** Soft-deletes the template (its modality slot frees automatically). */
     Boolean delete(Integer id);
-
-    /**
-     * Full-replaces the template's exam-type bindings. Every submitted id must be a
-     * live rep_temp DIRECTORY row (flag=0); a type already bound to ANOTHER template
-     * refuses A0400 naming the holder.
-     */
-    Boolean replaceBindings(Integer id, BindingReplaceRequest request);
-
-    /**
-     * Atomically makes the template THE default: the previous default's flag clears
-     * and this one sets in one transaction (the partial unique index is the
-     * race-safe backstop). Missing id refuses A0400.
-     */
-    Boolean setDefault(Integer id);
 
     /**
      * The self-contained renderer asset (HTML shell + layout script + CSS inlined -

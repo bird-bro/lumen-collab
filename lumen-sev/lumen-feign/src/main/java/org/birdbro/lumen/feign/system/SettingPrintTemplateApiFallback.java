@@ -20,9 +20,9 @@ public class SettingPrintTemplateApiFallback implements SettingPrintTemplateApi 
             org.slf4j.LoggerFactory.getLogger(SettingPrintTemplateApiFallback.class);
 
     @Override
-    public R<PrintTemplateResolved> resolveInternal(Integer repTempId) {
-        log.warn("打印模板解析内部读降级为 null（lumen-system 设置域不可达）: repTempId={}",
-                repTempId);
+    public R<PrintTemplateResolved> resolveInternal(String modality) {
+        log.warn("打印模板解析内部读降级为 null（lumen-system 设置域不可达）: modality={}",
+                modality);
         return R.ofSuccess(null);
     }
 

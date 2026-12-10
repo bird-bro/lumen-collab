@@ -28,4 +28,7 @@ public class PrintTemplateUpdateRequest {
 
     @ApiModelProperty("启用")
     private Integer enable;
+
+    @ApiModelProperty("绑定的检查类型 (dict-1024 modality VALUE, e.g. US; null = 通用)")
+    private String modality;
 }

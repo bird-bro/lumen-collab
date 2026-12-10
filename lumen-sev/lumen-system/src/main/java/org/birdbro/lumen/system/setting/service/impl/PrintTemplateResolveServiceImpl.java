@@ -1,22 +1,20 @@
 package org.birdbro.lumen.system.setting.service.impl;
 
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+
 import org.birdbro.lumen.system.setting.entity.PrintTemplate;
-import org.birdbro.lumen.system.setting.entity.PrintTemplateType;
-import org.birdbro.lumen.system.setting.entity.RepTemp;
 import org.birdbro.lumen.system.setting.mapper.PrintTemplateMapper;
-import org.birdbro.lumen.system.setting.mapper.PrintTemplateTypeMapper;
-import org.birdbro.lumen.system.setting.mapper.RepTempMapper;
 import org.birdbro.lumen.system.setting.service.PrintTemplateResolveService;
 import org.springframework.stereotype.Service;
 
 /**
- * {@link PrintTemplateResolveService} implementation (batch 1 task 1.5). Every dead
- * chain row (missing/deleted writing template, a non-template row, a root-less
- * directory, an unbound or template-deleted binding) degrades to the SAME answer:
- * the live default template (the spec fallback rule) - never a fabricated config.
- * {@code selectById}/{@code selectOne} respect {@code @TableLogic}, so soft-deleted
- * rows drop out of every branch.
+ * {@link PrintTemplateResolveService} implementation (batch 1 task 1.5; V68
+ * single-select re-anchor). Every dead branch (null/blank modality token, an
+ * unbound modality, a template deleted after binding) degrades to the SAME
+ * answer: the 通用 template - the live row with {@code modality IS NULL}, lowest
+ * id first - never a fabricated config. {@code selectOne} respects
+ * {@code @TableLogic}, so soft-deleted rows drop out of every branch.
  *
  * @author birdbro
  */
@@ -24,44 +22,33 @@ import org.springframework.stereotype.Service;
 public class PrintTemplateResolveServiceImpl implements PrintTemplateResolveService {
 
     private final PrintTemplateMapper templateMapper;
-    private final PrintTemplateTypeMapper typeMapper;
-    private final RepTempMapper repTempMapper;
 
-    public PrintTemplateResolveServiceImpl(PrintTemplateMapper templateMapper,
-            PrintTemplateTypeMapper typeMapper, RepTempMapper repTempMapper) {
+    public PrintTemplateResolveServiceImpl(PrintTemplateMapper templateMapper) {
         this.templateMapper = templateMapper;
-        this.typeMapper = typeMapper;
-        this.repTempMapper = repTempMapper;
     }
 
     @Override
-    public PrintTemplate resolve(Integer repTempId) {
-        PrintTemplate bound = resolveThroughChain(repTempId);
+    public PrintTemplate resolve(String modality) {
+        PrintTemplate bound = resolveThroughModality(modality);
         if (bound != null) {
             return bound;
         }
+        // the 通用 fallback: the live row with NO modality (no enable filter -
+        // the old default hop had none either); lowest id wins
         return templateMapper.selectOne(new LambdaQueryWrapper<PrintTemplate>()
-                .eq(PrintTemplate::getIsDefault, 1)
+                .isNull(PrintTemplate::getModality)
+                .orderByAsc(PrintTemplate::getId)
                 .last("LIMIT 1"));
     }
 
-    /** The repTempId → writing template → directory → binding chain, null-safe. */
-    private PrintTemplate resolveThroughChain(Integer repTempId) {
-        if (repTempId == null) {
+    /** The modality token → the bound template (V68: the modality column + the
+     * partial unique index; null-safe, live rows only). */
+    private PrintTemplate resolveThroughModality(String modality) {
+        if (StrUtil.isBlank(modality)) {
             return null;
         }
-        RepTemp writing = repTempMapper.selectById(repTempId);
-        if (writing == null || writing.getFlag() == null || writing.getFlag() != 1
-                || writing.getUpId() == null) {
-            return null;
-        }
-        PrintTemplateType binding = typeMapper.selectOne(
-                new LambdaQueryWrapper<PrintTemplateType>()
-                        .eq(PrintTemplateType::getTypeId, writing.getUpId())
-                        .last("LIMIT 1"));
-        if (binding == null) {
-            return null;
-        }
-        return templateMapper.selectById(binding.getTemplateId());
+        return templateMapper.selectOne(new LambdaQueryWrapper<PrintTemplate>()
+                .eq(PrintTemplate::getModality, StrUtil.trim(modality))
+                .last("LIMIT 1"));
     }
 }

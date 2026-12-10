@@ -8,12 +8,10 @@ import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 
 import org.birdbro.common.annotation.Log;
-import org.birdbro.lumen.system.setting.dto.BindingReplaceRequest;
 import org.birdbro.lumen.system.setting.dto.PrintTemplateSaveRequest;
 import org.birdbro.lumen.system.setting.dto.PrintTemplateUpdateRequest;
 import org.birdbro.lumen.system.setting.dto.PrintTemplateVO;
 import org.birdbro.lumen.system.setting.service.PrintTemplateService;
-import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -91,29 +89,11 @@ public class PrintTemplateController {
         return printTemplateService.delete(id);
     }
 
-    /** Full-replace exam-type binding (uniqueness per type; conflict names the holder). */
-    @Log(title = "打印模板", type = "绑定")
-    @ApiOperation("全替换检查类型绑定")
-    @PreAuthorize("hasAuthority('setting:printTemp:bind')")
-    @PutMapping("/{id}/bindings")
-    public Boolean replaceBindings(@PathVariable Integer id,
-            @Valid @RequestBody BindingReplaceRequest request) {
-        return printTemplateService.replaceBindings(id, request);
-    }
-
-    /** The atomic default switch (exactly one live default afterwards). */
-    @Log(title = "打印模板", type = "修改")
-    @ApiOperation("设为默认模板")
-    @PreAuthorize("hasAuthority('setting:printTemp:update')")
-    @PutMapping("/{id}/default")
-    public Boolean setDefault(@PathVariable Integer id) {
-        return printTemplateService.setDefault(id);
-    }
-
-    /** The self-contained renderer asset (design D1 single source; raw text/html). */
+    /** The self-contained renderer asset (design D1 single source; raw text/html).
+     * UTF-8 pinned: the String converter's ISO-8859-1 default '?'-mangles CJK. */
     @ApiOperation("打印渲染器资产")
     @PreAuthorize("hasAuthority('setting:printTemp:renderer')")
-    @GetMapping(value = "/renderer", produces = MediaType.TEXT_HTML_VALUE)
+    @GetMapping(value = "/renderer", produces = "text/html;charset=UTF-8")
     public String renderer() {
         return printTemplateService.rendererAsset();
     }

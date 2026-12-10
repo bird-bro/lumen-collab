@@ -29,4 +29,7 @@ public class PrintTemplateSaveRequest {
 
     @ApiModelProperty("启用 (default 1)")
     private Integer enable;
+
+    @ApiModelProperty("绑定的检查类型 (dict-1024 modality VALUE, e.g. US; 空 = 通用)")
+    private String modality;
 }

@@ -34,7 +34,7 @@ class PrintConfigNormalizerTests {
     void nullConfigFillsEveryDefault() {
         PrintTemplateConfig out = PrintConfigNormalizer.normalize(null);
         assertEquals(1, out.getVersion());
-        assertEquals(Arrays.asList(15, 15, 15, 18), out.getPage().getMargins());
+        assertEquals(Arrays.asList(10, 10, 10, 10), out.getPage().getMargins());
         assertEquals("", out.getHeader().getTitle());
         assertEquals("center", out.getHeader().getTitleAlign());
         assertEquals(Boolean.TRUE, out.getHeader().getQr());
@@ -74,21 +74,34 @@ class PrintConfigNormalizerTests {
         PrintTemplateConfig.StripCfg strip = new PrintTemplateConfig.StripCfg();
         strip.setFontSize(99);
         in.setStrip(strip);
-        in.setImage(PrintTemplateConfig.ImageCfg.builder().singleWidthPct(200).build());
+        in.setImage(PrintTemplateConfig.ImageCfg.builder().singleWidthPct(200).perRow(9).build());
+        in.setHeader(PrintTemplateConfig.HeaderCfg.builder()
+                .logo(" logo.png ").qrNote(" 扫码 ").qrNoteFontSize(99).hospitalFontSize(0).build());
+        in.setSections(PrintTemplateConfig.SectionsCfg.builder().findingLabel(" 检查所见 ").build());
+        in.setFooter(PrintTemplateConfig.FooterCfg.builder().note2(" 技术支持 ").build());
         in.setMeasure(PrintTemplateConfig.MeasureCfg.builder().groupCount(7).build());
         in.setFonts(PrintTemplateConfig.FontsCfg.builder()
-                .imgs(2).measure(30).finding(5).impression(99).sign(0).build());
+                .imgs(2).measure(30).finding(5).impression(99).sign(0).findingMinHeight(999).build());
 
         PrintTemplateConfig out = PrintConfigNormalizer.normalize(in);
         assertEquals(Arrays.asList(0, 50, 15, 18), out.getPage().getMargins());
         assertEquals(Integer.valueOf(24), out.getStrip().getFontSize());
         assertEquals(Integer.valueOf(100), out.getImage().getSingleWidthPct());
+        assertEquals(Integer.valueOf(4), out.getImage().getPerRow());
+        assertEquals("logo.png", out.getHeader().getLogo());
+        assertEquals("扫码", out.getHeader().getQrNote());
+        assertEquals(Integer.valueOf(14), out.getHeader().getQrNoteFontSize());
+        assertEquals(Integer.valueOf(9), out.getHeader().getHospitalFontSize(),
+                "the institution name size floors at the font minimum");
+        assertEquals("检查所见", out.getSections().getFindingLabel());
+        assertEquals("技术支持", out.getFooter().getNote2());
         assertEquals(Integer.valueOf(3), out.getMeasure().getGroupCount());
         assertEquals(Integer.valueOf(9), out.getFonts().getImgs());
         assertEquals(Integer.valueOf(24), out.getFonts().getMeasure());
         assertEquals(Integer.valueOf(9), out.getFonts().getFinding());
         assertEquals(Integer.valueOf(24), out.getFonts().getImpression());
         assertEquals(Integer.valueOf(9), out.getFonts().getSign());
+        assertEquals(Integer.valueOf(600), out.getFonts().getFindingMinHeight());
     }
 
     @Test
@@ -97,11 +110,16 @@ class PrintConfigNormalizerTests {
         PrintTemplateConfig.StripCfg strip = new PrintTemplateConfig.StripCfg();
         strip.setFontSize(5);
         in.setStrip(strip);
-        in.setImage(PrintTemplateConfig.ImageCfg.builder().singleWidthPct(20).build());
+        in.setImage(PrintTemplateConfig.ImageCfg.builder().singleWidthPct(20).perRow(0).build());
+        in.setHeader(PrintTemplateConfig.HeaderCfg.builder().qrNoteFontSize(2).build());
         in.setMeasure(PrintTemplateConfig.MeasureCfg.builder().groupCount(0).build());
         PrintTemplateConfig out = PrintConfigNormalizer.normalize(in);
         assertEquals(Integer.valueOf(9), out.getStrip().getFontSize());
-        assertEquals(Integer.valueOf(40), out.getImage().getSingleWidthPct());
+        assertEquals(Integer.valueOf(20), out.getImage().getSingleWidthPct(),
+                "the uniform width floor is 10 (the renderer caps at 100/perRow)");
+        assertEquals(Integer.valueOf(1), out.getImage().getPerRow());
+        assertEquals(Integer.valueOf(6), out.getHeader().getQrNoteFontSize(),
+                "the QR caption size floors at 6");
         assertEquals(Integer.valueOf(1), out.getMeasure().getGroupCount());
     }
 

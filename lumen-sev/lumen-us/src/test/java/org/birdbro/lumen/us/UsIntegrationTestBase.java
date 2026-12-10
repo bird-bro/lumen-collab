@@ -221,7 +221,7 @@ public abstract class UsIntegrationTestBase {
                         org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(null));
         // the print-template seam defaults (report-print-template batch 3): the
-        // honest DEFAULT-template resolution (the seeded shape the print log's
+        // honest unbound-fallback resolution (the seeded shape the print log's
         // template_id records) + a minimal shell carrying the payload seam the
         // archive injects into
         org.mockito.Mockito.when(settingPrintTemplateApi.resolveInternal(
@@ -229,7 +229,7 @@ public abstract class UsIntegrationTestBase {
                 .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
                         org.birdbro.lumen.feign.system.PrintTemplateResolved.builder()
                                 .id(1).name("标准版式").title("超声检查报告单")
-                                .isDefault(1).enable(1)
+                                .enable(1)
                                 .config(printTemplateConfigStub())
                                 .build()));
         org.mockito.Mockito.when(settingPrintTemplateApi.getRendererShell())

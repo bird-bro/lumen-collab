@@ -19,10 +19,9 @@ import org.birdbro.lumen.system.setting.mapper.PrintTemplateConfigJsonbTypeHandl
  * PrintTemplate ({@code rep_print_template}, report-print-template batch 1 - spec
  * delta exam-setting "Print Template Columns"): one department-agnostic print
  * template - the fixed skeleton's knob set rides {@code config} jsonb verbatim
- * (unknown keys preserved by the D3 normalizer contract). {@code is_default} marks
- * THE fallback template: exactly one live row carries it (partial unique backstop
- * {@code rep_print_template_live_default_uidx}; the seeded US template id 1 ships
- * as default and the service switch is atomic).
+ * (unknown keys preserved by the D3 normalizer contract). A row with NO modality
+ * bindings IS the 通用 fallback template (print-template-unbound-fallback; no
+ * explicit default flag exists).
  *
  * @author birdbro
  */
@@ -48,9 +47,14 @@ public class PrintTemplate extends EntityBase {
     @TableField(typeHandler = PrintTemplateConfigJsonbTypeHandler.class)
     private PrintTemplateConfig config;
 
-    /** THE default-template flag (0/1; exactly one live row = 1). */
-    private Integer isDefault;
-
     /** Enabled switch (disabled templates stay visible in management, unmatched). */
     private Integer enable;
+
+    /**
+     * The bound exam type (dict-1024 modality VALUE token, e.g. US; V68 - user
+     * ruling 2026-12-09: SINGLE-SELECT, one template serves one type; NULL = the
+     * 通用 fallback). Unique among LIVE rows (partial unique index - one template
+     * per modality, race-free).
+     */
+    private String modality;
 }

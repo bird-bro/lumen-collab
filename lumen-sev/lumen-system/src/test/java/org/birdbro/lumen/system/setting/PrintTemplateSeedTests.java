@@ -16,6 +16,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -40,59 +41,67 @@ class PrintTemplateSeedTests extends SettingIntegrationTestBase {
             "deleted", "create_by", "create_time", "update_by", "update_time"};
 
     private static final String[] TEMPLATE_COLUMNS = {
-            "id", "name", "title", "config", "is_default", "enable"};
-    private static final String[] TYPE_COLUMNS = { "id", "template_id", "type_id" };
+            "id", "name", "title", "config", "enable", "modality"};
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Test
     void tablesExistWithRuledColumnsAndBackstops() {
+        // V68 single-select re-anchor (user ruling 2026-12-09): the binding lives on
+        // the row - dict-1024 modality VALUE tokens, NULL = the 通用 fallback
         assertTableColumns("rep_print_template", TEMPLATE_COLUMNS);
-        assertTableColumns("rep_print_template_type", TYPE_COLUMNS);
+        Integer dropped = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.tables "
+                        + "WHERE table_schema = 'system' "
+                        + "AND table_name = 'rep_print_template_modality'", Integer.class);
+        assertEquals(0, dropped.intValue(),
+                "the join table is gone (the V68 column replaces it)");
 
         assertTrue(hasIndex("rep_print_template", "rep_print_template_config_gin"),
                 "the config jsonb carries its GIN index");
-        assertTrue(hasIndex("rep_print_template_type",
-                        "rep_print_template_type_live_type_uidx"),
-                "type_id is UNIQUE among LIVE rows (one template per exam type)");
+        assertTrue(hasIndex("rep_print_template", "rep_print_template_modality_live_uidx"),
+                "modality is UNIQUE among LIVE rows (one template per exam type)");
         Integer nonPartial = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'system' "
-                        + "AND indexname = 'rep_print_template_type_live_type_uidx' "
+                        + "AND indexname = 'rep_print_template_modality_live_uidx' "
                         + "AND position('deleted = 0' in indexdef) = 0", Integer.class);
         assertEquals(0, nonPartial.intValue(),
-                "the type binding uniqueness must be PARTIAL (WHERE deleted = 0)");
-        assertTrue(hasIndex("rep_print_template",
-                        "rep_print_template_live_default_uidx"),
-                "the live default carries its partial unique backstop");
+                "the modality binding uniqueness must be PARTIAL (WHERE deleted = 0)");
+        Integer defaultBackstop = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'system' "
+                        + "AND indexname = 'rep_print_template_live_default_uidx'",
+                Integer.class);
+        assertEquals(0, defaultBackstop.intValue(),
+                "the default-flag backstop is gone (print-template-unbound-fallback)");
 
-        for (String table : new String[] {"rep_print_template", "rep_print_template_type"}) {
-            Integer fk = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM pg_constraint con "
-                            + "JOIN pg_class rel ON rel.oid = con.conrelid "
-                            + "JOIN pg_namespace ns ON ns.oid = rel.relnamespace "
-                            + "WHERE ns.nspname = 'system' AND rel.relname = ? "
-                            + "AND con.contype = 'f'", Integer.class, table);
-            assertEquals(0, fk.intValue(),
-                    table + " must carry zero physical FKs - references are service-enforced");
-        }
+        Integer fk = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pg_constraint con "
+                        + "JOIN pg_class rel ON rel.oid = con.conrelid "
+                        + "JOIN pg_namespace ns ON ns.oid = rel.relnamespace "
+                        + "WHERE ns.nspname = 'system' AND rel.relname = 'rep_print_template' "
+                        + "AND con.contype = 'f'", Integer.class);
+        assertEquals(0, fk.intValue(),
+                "rep_print_template must carry zero physical FKs - references are service-enforced");
     }
 
     @Test
-    void defaultUsTemplateShipsDeterministic() {
+    void seedUsTemplateShipsUnboundDeterministic() {
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT name, title, is_default, enable, config->>'version' AS version, "
+                "SELECT name, title, enable, modality, "
+                        + "config->>'version' AS version, "
                         + "jsonb_array_length(config->'strip'->'fields') AS flow_len "
                         + "FROM system.rep_print_template WHERE id = 1");
         assertEquals("标准版式", row.get("name"));
         assertEquals("超声检查报告单", row.get("title"),
-                "the default template ships the US title");
-        assertEquals(1, ((Number) row.get("is_default")).intValue(),
-                "the seeded US template IS the default");
+                "the seeded template ships the US title");
         assertEquals(1, ((Number) row.get("enable")).intValue());
         assertEquals("1", row.get("version"), "the seed config is version 1");
         assertTrue(((Number) row.get("flow_len")).intValue() >= 9,
                 "the seeded strip flow covers the fixed field set");
+        assertNull(row.get("modality"),
+                "the seed ships UNBOUND - it IS the 通用 fallback "
+                        + "(print-template-unbound-fallback)");
     }
 
     @Test
@@ -246,11 +255,48 @@ class PrintTemplateSeedTests extends SettingIntegrationTestBase {
         }
     }
 
-    /** Every statement of one migration file: comment lines stripped, split on ';'. */
+    /**
+     * Every statement of one migration file: comment lines stripped, split on ';'.
+     * V64 additionally carries the print-template-unbound-fallback replay
+     * adaptation: the is_default column and its backstop index it writes were
+     * dropped by V67, and its rep_print_template_type table by V66 (the modality
+     * re-anchor) - the frozen file replays with those constructs surgically
+     * removed (exact-string edits - V64 is immutable history, never edited);
+     * replaying them verbatim would resurrect dropped schema objects.
+     */
     private static List<String> migrationStatements(String classPathFile) {
         try {
             String raw = new String(new ClassPathResource(classPathFile).getInputStream()
                     .readAllBytes(), StandardCharsets.UTF_8);
+            if (SEED_FILE.equals(classPathFile)) {
+                raw = raw
+                        .replace("    is_default  integer      NOT NULL DEFAULT 0,\n", "")
+                        .replace("CREATE UNIQUE INDEX IF NOT EXISTS "
+                                        + "rep_print_template_live_default_uidx\n"
+                                        + "    ON rep_print_template (is_default) "
+                                        + "WHERE deleted = 0 AND is_default = 1;\n", "")
+                        .replace("(id, name, title, config, is_default, enable)",
+                                "(id, name, title, config, enable)")
+                        .replace("       1, 1\n WHERE NOT EXISTS",
+                                "       1\n WHERE NOT EXISTS")
+                        .replace("CREATE TABLE IF NOT EXISTS rep_print_template_type (\n"
+                                        + "    id          serial PRIMARY KEY,\n"
+                                        + "    template_id integer      NOT NULL,\n"
+                                        + "    type_id     integer      NOT NULL,\n"
+                                        + "    deleted     integer      NOT NULL DEFAULT 0,\n"
+                                        + "    create_by   integer,\n"
+                                        + "    create_time timestamp,\n"
+                                        + "    update_by   integer,\n"
+                                        + "    update_time timestamp\n"
+                                        + ");\n", "")
+                        .replace("CREATE UNIQUE INDEX IF NOT EXISTS "
+                                        + "rep_print_template_type_live_type_uidx\n"
+                                        + "    ON rep_print_template_type (type_id) "
+                                        + "WHERE deleted = 0;\n"
+                                        + "CREATE INDEX IF NOT EXISTS "
+                                        + "rep_print_template_type_template_idx\n"
+                                        + "    ON rep_print_template_type (template_id);\n", "");
+            }
             StringBuilder stripped = new StringBuilder();
             for (String line : raw.split("\n", -1)) {
                 if (!line.trim().startsWith("--")) {

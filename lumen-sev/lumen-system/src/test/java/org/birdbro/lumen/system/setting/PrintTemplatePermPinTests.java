@@ -50,10 +50,6 @@ class PrintTemplatePermPinTests extends SettingIntegrationTestBase {
                 body("{\"name\":\"ut打印模板_x\"}"), token, "update pins update");
         assertDenied(HttpMethod.DELETE, URL + "/" + template, null, token,
                 "delete pins delete");
-        assertDenied(HttpMethod.PUT, URL + "/" + template + "/bindings",
-                body("{\"typeIds\":[]}"), token, "bind pins bind");
-        assertDenied(HttpMethod.PUT, URL + "/" + template + "/default", null, token,
-                "the default switch rides the update perm");
         assertDenied(HttpMethod.GET, URL + "/renderer", null, token,
                 "the renderer asset pins its own perm (doctors hold it via grants)");
     }

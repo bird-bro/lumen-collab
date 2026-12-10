@@ -17,50 +17,83 @@ body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", s
 .pp-page:last-child { page-break-after: auto; break-after: auto; }
 
 /* ===== layer 1: repeating header ===== */
-.pp-head { display: flex; justify-content: space-between; align-items: center;
-           border-bottom: 2px solid #333; padding-bottom: 9px; flex-shrink: 0; }
-.pp-title { font-size: 20px; font-weight: 700; letter-spacing: 2px; }
-.pp-hosp { font-size: 11px; color: #666; margin-top: 2px; }
+/* 1fr auto 1fr: the two EQUAL side cells pin the middle (hosp line + title) to
+   the PAGE's geometric center - the QR and the logo are ornaments that never
+   bend the centering (2026-12-10 ask) */
+.pp-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+           padding-bottom: 9px; flex-shrink: 0; }
+.pp-logo { position: absolute; right: calc(100% + 10px); top: 50%;
+           transform: translateY(-50%); max-height: 40px; max-width: 120px;
+           object-fit: contain; }
+.pp-title { font-size: 20px; letter-spacing: 2px; }
+.pp-hosp-line { margin-bottom: 16px; line-height: 1.2; }
+.pp-hosp { font-size: 11px; font-weight: 700; color: #666;
+           display: inline-block; position: relative; }
 .pp-qr { width: 46px; height: 46px; flex-shrink: 0; background: #f2f2f2;
          border: 1px dashed #999; display: flex; align-items: center;
          justify-content: center; font-size: 8px; color: #999; text-align: center; }
+.pp-qr-wrap { display: flex; flex-direction: column; align-items: center;
+              gap: 3px; width: 76px; justify-self: end; align-self: start; }
+.pp-qr-note { color: #666; line-height: 1.3; text-align: center; word-break: break-all; }
 
-/* condensed continuation header (pages 2..N) */
-.pp-cond-head { border-bottom: 1px solid #ddd; padding-bottom: 6px; flex-shrink: 0; }
-.pp-cond-title { font-size: 14px; font-weight: 700; letter-spacing: 2px; }
-.pp-cond-line { margin-top: 5px; background: #f7f7f7; border: 1px solid #e5e5e5;
+/* condensed continuation header (pages 2..N) - a 1px black rule closes it and
+   gaps the body's first line (user ruling 2026-12-09) */
+.pp-cond-head { border-bottom: 1px solid #333; padding-bottom: 6px;
+                margin-bottom: 8px; flex-shrink: 0; }
+.pp-cond-title { letter-spacing: 2px; }
+.pp-cond-line { display: flex; margin-top: 5px; border: 1px solid #e5e5e5;
                 border-radius: 2px; padding: 4px 8px; font-size: 11.5px; }
+.pp-cond-cell { flex: 1 1 auto; overflow: hidden; white-space: nowrap; }
 
 /* ===== layer 2: flowing body ===== */
 .pp-body { flex: 1 1 auto; overflow: hidden; min-height: 0; }
-.pp-strip { border: 1px solid #ddd; background: #fafafa; padding: 7px 11px;
-            margin-top: 12px; border-radius: 3px; }
+/* The strip: the standard two-rule look (user ruling 2026-12-09) - a RED rule
+   above the fields, a BLACK rule below; no box, no fill. */
+.pp-strip { border-top: 2px solid #cb2634; border-bottom: 2px solid #333;
+            padding: 7px 0; margin-top: 6px; }
 .pp-strip-row { margin-top: 1px; }
+.pp-strip-flex { display: flex; gap: 4px; margin-top: 1px; }
+.pp-strip-cell { overflow: hidden; }
+/* the fixed head (申请科室/检查号) and tail (检查项目) lines */
+.pp-strip-head { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.pp-strip-tail { margin-top: 6px; }
 .pp-sec { margin-top: 12px; }
-.pp-seccap { border-left: 3px solid #2f6fb3; font-weight: 600; margin: 0 0 4px;
-             font-size: 12.5px; }
 .pp-tb { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 .pp-tb th { background: #f0f4f8; border: 1px solid #ccc; padding: 2.5px 5px;
             font-weight: 500; }
 .pp-tb td { border: 1px solid #ccc; padding: 2.5px 5px; }
+.pp-tb th.c, .pp-tb td.c { text-align: center; }
 .pp-red { color: #cb2634; }
+.pp-blue { color: #1677ff; }
 .pp-imgs { display: flex; gap: 7px; margin-top: 5px; }
+/* the FIRST image row only: the bigger break under the strip's tail (检查项目) */
+.pp-imgs-lead { margin-top: 12px; }
 .pp-img { position: relative; aspect-ratio: 4 / 3; background: #f2f2f2;
           border: 1px solid #ccc; overflow: hidden; }
 .pp-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.pp-img .no { position: absolute; top: 2px; left: 4px; font-size: 9px; color: #666;
-              background: rgba(255, 255, 255, .75); padding: 0 3px;
-              border-radius: 2px; z-index: 1; }
 .pp-body-txt { margin-top: 4px; line-height: 1.7; }
+.pp-sec-label { margin-bottom: 2px; }
+.pp-body-line { line-height: 1.7; }
+.pp-body-p { margin: 0; }
 .pp-crit { margin-top: 9px; font-size: 11px; color: #cb2634; border: 1px solid #efc1c1;
            background: #fbeaea; border-radius: 3px; padding: 4px 10px; }
 
+/* the impression row's TWO-COLUMN face (EIS 部位标识图): prose left, the
+   flattened site-map sketch right - ONE whole block (moves pages unbroken) */
+.pp-imp-flex { display: flex; gap: 10px; margin-top: 4px; align-items: flex-start; }
+.pp-imp-prose { flex: 1 1 auto; min-width: 0; }
+.pp-sketch { flex: 0 0 auto; aspect-ratio: 4 / 3; }
+.pp-sketch img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
 /* ===== layer 3: bottom pendant (signature strip + footer) ===== */
 .pp-pendant { flex-shrink: 0; margin-top: 5px; }
-.pp-sign { display: flex; justify-content: space-between; border-top: 1px solid #ccc;
-           padding-top: 5px; font-size: 11.5px; }
+.pp-sign { display: flex; justify-content: space-between; border-top: 1px solid #333;
+           border-bottom: 1px solid #333; padding: 5px 0; font-size: 11.5px; }
+.pp-sign-img { max-height: 22px; max-width: 90px; object-fit: contain;
+               vertical-align: middle; margin-left: 4px; }
 .pp-foot { display: flex; justify-content: space-between; font-size: 10px;
            color: #888; border-top: 1px solid #eee; margin-top: 5px; padding-top: 3px; }
 .pp-foot .l, .pp-foot .c, .pp-foot .r { flex: 1; }
 .pp-foot .c { text-align: center; }
 .pp-foot .r { text-align: right; }
+.pp-foot-line { text-align: left; font-size: 10px; color: #888; margin-top: 2px; }

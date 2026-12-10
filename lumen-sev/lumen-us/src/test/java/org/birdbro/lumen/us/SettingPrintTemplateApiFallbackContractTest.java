@@ -25,7 +25,7 @@ class SettingPrintTemplateApiFallbackContractTest {
     @Test
     void resolveFallbackAnswersNullForTheConsumerToDegrade() {
         SettingPrintTemplateApi fallback = new SettingPrintTemplateApiFallback();
-        PrintTemplateResolved resolved = fallback.resolveInternal(505).getData();
+        PrintTemplateResolved resolved = fallback.resolveInternal("CT").getData();
         assertNull(resolved,
                 "the resolve fallback answers null - a fabricated template would print "
                         + "a layout nobody configured; the consumer degrades to the "

@@ -63,10 +63,25 @@ You are a **Backend Agent**. Your scope: server-side logic, APIs, data access, b
 ## Build Commands
 ```
 export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-11.jdk/Contents/Home   # OPS-verified train runs on JDK 11
-./mvnw compile -q                # all modules, from lumen-sev/ (wrapper pins Maven 3.9.9)
+./mvnw compile -q                # all modules, main sources only, from lumen-sev/ (wrapper pins Maven 3.9.9)
 ./mvnw test -q                   # all tests (zero infrastructure required - no Nacos/PG/Redis/MQ)
 ./mvnw -pl lumen-radiology -am test -q   # one service + its dependencies
 ```
 Reactor-only rule: children resolve `lumen-bom` through the aggregator's import (the BOM is
 a standalone reactor module - Batch 1 decision), so build from the aggregator; a standalone
 `mvn -f <module>/pom.xml` fails until `./mvnw -pl lumen-bom install` has been run.
+
+Dev-loop speed rule (user ruling 2026-12-09): `mvn test` is the VERIFY-GATE tool, never
+the daily loop. The day-to-day cycle = IDEA incremental build + running the AFFECTED
+test class(es) from the editor's gutter run (renderer change → GoldenTests; resolve
+change → the resolve suites). `./mvnw compile -q` checks main-only. Full-suite
+`mvn test` runs are reserved for `/opsx:verify` and the archive gate.
+
+Test-code principle (user ruling 2026-12-09): test classes must NEVER block development
+progress or the build/run loop - business code that compiles IS buildable. Command-line
+main-only paths never touch test sources (`./mvnw compile -q`; `package -Dmaven.test.skip=true`
+skips test compile AND run). In IDEA, the lumen-system run configuration's before-launch
+step should be "Build, no error check" so mid-refactor test sources cannot stop an app
+launch. The agent-side obligation that pairs with this: a contract change carries its
+test-source fixes IN THE SAME BATCH - the working tree never stays red across a session
+boundary; that is what keeps "test compile errors" from existing in the first place.
