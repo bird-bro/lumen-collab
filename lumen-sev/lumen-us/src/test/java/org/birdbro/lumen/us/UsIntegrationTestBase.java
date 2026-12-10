@@ -158,6 +158,15 @@ public abstract class UsIntegrationTestBase {
     @org.springframework.boot.test.mock.mockito.MockBean
     protected org.birdbro.lumen.feign.render.RenderClient renderClient;
 
+    /**
+     * The PDF archive's executor seam (2026-12-10 async face): the ONE-context mock
+     * replaces the prod single-thread pool and RUNS INLINE (stub below) so the
+     * archive suites keep their synchronous assertions - the endpoint response sees
+     * the settled row exactly as before the async flip.
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected java.util.concurrent.Executor pdfArchiveExecutor;
+
     @org.junit.jupiter.api.BeforeEach
     void stubFeignCounterparties() {
         java.util.concurrent.atomic.AtomicInteger seq = STUB_SEQ;
@@ -240,6 +249,12 @@ public abstract class UsIntegrationTestBase {
         org.mockito.Mockito.when(renderClient.render(
                         org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(inv -> null);
+        // the archive executor runs its task INLINE (the deterministic test face)
+        org.mockito.Mockito.doAnswer(inv -> {
+            ((Runnable) inv.getArgument(0)).run();
+            return null;
+        }).when(pdfArchiveExecutor)
+          .execute(org.mockito.ArgumentMatchers.any(Runnable.class));
     }
 
     /** The stub print-template config (the renderer's knob object, verbatim map). */

@@ -30,6 +30,7 @@ import { ImagePanel } from './ImagePanel'
 import { TemplatePanel } from './TemplatePanel'
 import { HistorySideRail } from './HistorySideRail'
 import PrintPreviewDialog from './print-preview-dialog'
+import { runDirectPrint } from './direct-print'
 
 /**
  * The US report workbench (us-report-workflow-web; the EIS three-column
@@ -253,10 +254,12 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
     align-items: center; overflow: visible; }
   .usrp .side-item { position: relative; width: 40px; height: 40px; border-radius: 8px; flex: none;
     display: inline-flex; align-items: center; justify-content: center;
-    color: ${v.primary}; cursor: pointer; user-select: none; font-size: 20px; }
-  .usrp .side-item:hover { background: ${v.primaryWeak}; }
+    color: ${v.ink3}; cursor: pointer; user-select: none; font-size: 20px; }
+  .usrp .side-item:hover { background: ${v.grayWeak}; }
   .usrp .side-item.on { background: ${v.primaryWeak}; }
-  .usrp .side-item svg { width: 21px; height: 21px; color: ${v.primary}; }
+  .usrp .side-item svg { width: 21px; height: 21px; color: ${v.ink3}; }
+  .usrp .side-item:hover svg { color: ${v.primary}; }
+  .usrp .side-item.on svg { color: ${v.primary}; }
   .usrp .side-item .dot { position: absolute; right: 4px; top: 4px; width: 7px; height: 7px;
     border-radius: 50%; background: ${v.danger}; }
   .usrp .spop { width: 298px; display: flex; flex-direction: column; text-align: left; }
@@ -504,8 +507,12 @@ export default function UsReportPage() {
   // write-back rides the amend contract's field-level snapshot patch)
   const [editOpen, setEditOpen] = useState(false)
   // the RCP-form preview dialog replaces the fullscreen print route (user
-  // ruling 2026-12-09): null = closed, autoPrint = the 打印 tile's carry
-  const [printDialog, setPrintDialog] = useState<{ autoPrint: boolean } | null>(null)
+  // ruling 2026-12-09); the 打印 tile drives the printer DIRECTLY (2026-12-10
+  // ruling - it never opens the dialog, the transient frame rides direct-print)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  // the direct print's re-entry guard (window.print() blocks; the tile must not
+  // stack a second sequence while the browser dialog is up)
+  const directPrintBusy = useRef(false)
   const [editForm] = Form.useForm()
   const [messageApi, contextHolder] = message.useMessage()
   // the amended row rides this override (the strip re-renders from it even when the
@@ -826,7 +833,7 @@ export default function UsReportPage() {
           )}
           <div className="bench-top">
             <div className="tilegrp">
-              <button className="tile warn" aria-label="退出诊断" title="退出诊断，回列表" onClick={() => navigate('/us/worklist')}>
+              <button className="tile warn" aria-label="退出诊断" onClick={() => navigate('/us/worklist')}>
                 <LeftOutlined />退出
               </button>
             </div>
@@ -834,7 +841,6 @@ export default function UsReportPage() {
               <button
                 className={editable ? 'tile' : 'tile off'}
                 aria-label="保存草稿"
-                title="暂存当前编辑"
                 disabled={!editable}
                 onClick={() => content && usReportApi.saveDraft(orderIdNum, content).then((result) => {
                 setOverRangeFlags(result.overRangeFlags ?? [])
@@ -842,30 +848,17 @@ export default function UsReportPage() {
               }).catch(() => undefined)}>
                 <SaveOutlined />保存
               </button>
-              <button
-                className={instance?.status === 'IN_DIAGNOSIS' ? 'tile' : 'tile off'}
-                aria-label="完成报告"
-                title="提交即已诊断并签发——US 一级"
-                disabled={instance?.status !== 'IN_DIAGNOSIS'}
-                onClick={() => usReportApi.submitReport(orderIdNum).then((view) => {
-                  setInstance(view)
-                  setContent(view.content)
-                  // the rail card + paper strip ride `rows` (currentRow) - the
-                  // sign patches them too or the chip waits for a refresh
-                  setRows((prev) => prev.map((row) => row.orderId === orderIdNum
-                    ? { ...row, status: view.status } : row))
-                }).catch(() => undefined)}
-              >
-                <CheckOutlined />完成
-              </button>
-              {instance && (instance.status === 'COMPLETED' || instance.status === 'PRINTED') && (
+              {instance && (
                 // the EXPLICIT signed recall (2026-12-08): the 修改 verb — the flip is
                 // a deliberate action, never an enter side effect; it pairs with 完成
-                // (the sign verb it reverses) inside the document-action group
+                // (the sign verb it reverses) inside the document-action group.
+                // 2026-12-10 ruling: the tile stays PUT, dimmed (.off) while unsigned -
+                // buttons must not appear and vanish around the operator; the tile
+                // sits LEFT of 完成 (user ask 2026-12-10)
                 <button
-                  className="tile"
+                  className={signed ? 'tile' : 'tile off'}
                   aria-label="修改报告"
-                  title="撤签重开：报告回到诊断中可修改（REOPEN 留痕）"
+                  disabled={!signed}
                   onClick={() => {
                     usReportApi.reopenReport(orderIdNum).then((view) => {
                       setInstance(view)
@@ -885,29 +878,55 @@ export default function UsReportPage() {
                 </button>
               )}
               <button
-                className={signed ? 'tile' : 'tile off'}
+                className={instance?.status === 'IN_DIAGNOSIS' ? 'tile' : 'tile off'}
+                aria-label="完成报告"
+                disabled={instance?.status !== 'IN_DIAGNOSIS'}
+                onClick={() => usReportApi.submitReport(orderIdNum).then((view) => {
+                  setInstance(view)
+                  setContent(view.content)
+                  messageApi.success('报告完成')
+                  // the rail card + paper strip ride `rows` (currentRow) - the
+                  // sign patches them too or the chip waits for a refresh
+                  setRows((prev) => prev.map((row) => row.orderId === orderIdNum
+                    ? { ...row, status: view.status } : row))
+                }).catch(() => undefined)}
+              >
+                <CheckOutlined />完成
+              </button>
+              <button
+                className="tile"
                 aria-label="预览"
-                title="打开报告预览弹框：解析模板+报告数据，无任何副作用"
-                disabled={!signed}
-                onClick={() => setPrintDialog({ autoPrint: false })}
+                onClick={() => setPreviewOpen(true)}
               >
                 <EyeOutlined />预览
               </button>
               <button
                 className={signed || editable ? 'tile' : 'tile off'}
                 aria-label="打印"
-                title={editable
-                  ? '完成并打印（诊断中一键：签发+打印+归档，终态已打印）'
-                  : '打开打印预览弹框并调起打印（记录打印日志；首打印已诊断转已打印）'}
                 disabled={!signed && !editable}
-                onClick={() => setPrintDialog({ autoPrint: true })}
+                onClick={() => {
+                  // the empty-findings gate (2026-12-10 ruling): the click signs +
+                  // prints - a blank 所见 prompts and changes NOTHING
+                  if (!content?.findingsText?.trim()) {
+                    messageApi.warning('影像学所见为空，请先书写所见')
+                    return
+                  }
+                  if (directPrintBusy.current) return
+                  directPrintBusy.current = true
+                  runDirectPrint(orderIdNum, (status) => {
+                    setInstance((prev) => (prev ? { ...prev, status: status as ReportStatus } : prev))
+                    setRows((prev) => prev.map((row) => row.orderId === orderIdNum
+                      ? { ...row, status: status as UsOrderStatus } : row))
+                  }).catch((error) => {
+                    messageApi.error(error instanceof ApiError ? error.msg : '打印失败')
+                  }).finally(() => { directPrintBusy.current = false })
+                }}
               >
                 <PrinterOutlined />打印
               </button>
               <button
                 className={instance?.status === 'IN_DIAGNOSIS' ? 'tile danger' : 'tile danger off'}
                 aria-label="放弃"
-                title="放弃本次编辑，解锁回待诊断"
                 disabled={instance?.status !== 'IN_DIAGNOSIS'}
                 onClick={() => usReportApi.abandonReport(orderIdNum).then((view) => {
                   setInstance(view)
@@ -923,18 +942,16 @@ export default function UsReportPage() {
               <button
                 className={criticalReported ? 'tile crit on' : 'tile crit'}
                 aria-label="危急值"
-                title="危急值上报开关：上报态亮红——红只给临床警示"
                 onClick={() => setCriticalReported((prev) => !prev)}
               >
                 <AlertOutlined />危急值
               </button>
-              <button className="tile" aria-label="申请单" title="查看 HIS 申请单来源">
+              <button className="tile" aria-label="申请单">
                 <FileTextOutlined />申请单
               </button>
               <button
                 className={editable ? 'tile' : 'tile off'}
                 aria-label="存为模板"
-                title="把当前节区存为个人模板"
                 disabled={!editable}
               >
                 <StarOutlined />存模板
@@ -1199,9 +1216,8 @@ export default function UsReportPage() {
             status, no enterReport re-lock roundtrip */}
         <PrintPreviewDialog
           orderId={orderIdNum}
-          open={printDialog != null}
-          autoPrint={printDialog?.autoPrint}
-          onClose={() => setPrintDialog(null)}
+          open={previewOpen}
+          onClose={() => setPreviewOpen(false)}
           onPrinted={(status) => {
             setInstance((prev) => (prev ? { ...prev, status: status as ReportStatus } : prev))
             setRows((prev) => prev.map((row) => row.orderId === orderIdNum

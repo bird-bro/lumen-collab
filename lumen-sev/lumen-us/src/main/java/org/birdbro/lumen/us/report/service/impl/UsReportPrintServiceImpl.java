@@ -118,7 +118,12 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
     @Override
     @Transactional(readOnly = true)
     public ReportPrintView printView(Integer orderId) {
-        ReportInstance instance = signedInstance(orderId, "打印预览");
+        ReportInstance instance = readInstanceOrNull(orderId);
+        if (instance == null) {
+            throw UsReportRefusals.missingInstance(orderId);
+        }
+        // the ALL-STATE read (user ruling 2026-12-10: 预览 checks the print look in
+        // EVERY status and changes nothing - the signed guard is retired)
         ExamOrder order = requireOrder(orderId);
         PrintTemplateResolved template = resolveTemplate(order);
         return buildView(order, instance, template, new Date());
@@ -136,6 +141,13 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
         // submit joins this transaction (CAS lock-owner check, machine COMPLETED,
         // release, SUBMIT op log, PDF-version row carrying the COMPOUND_PRINT trigger)
         if (ExamOrderStatus.IN_DIAGNOSIS.name().equals(instance.getStatus())) {
+            // the empty-findings gate (user ruling 2026-12-10): the compound verb
+            // signs, so a blank 所见 refuses BEFORE any state change
+            if (instance.getContent() == null
+                    || StrUtil.isBlank(instance.getContent().getFindingsText())) {
+                throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                        "打印失败：影像学所见为空，请先书写所见");
+            }
             reportLifecycleService.submit(orderId, ReportPdfVersion.TRIGGER_COMPOUND_PRINT);
             instance = readInstanceOrNull(orderId);
         }
@@ -195,20 +207,6 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
     }
 
     // ------------------------------------------------------------------ internals
-
-    /** The signed-instance guard: missing row refuses A0440, unsigned refuses A0400
-     *  (no log row, no status change - the transaction never opened a write). */
-    private ReportInstance signedInstance(Integer orderId, String action) {
-        ReportInstance instance = readInstanceOrNull(orderId);
-        if (instance == null) {
-            throw UsReportRefusals.missingInstance(orderId);
-        }
-        if (!ExamOrderStatus.COMPLETED.name().equals(instance.getStatus())
-                && !ExamOrderStatus.PRINTED.name().equals(instance.getStatus())) {
-            throw UsReportRefusals.notSigned(instance, action);
-        }
-        return instance;
-    }
 
     private ExamOrder requireOrder(Integer orderId) {
         ExamOrder order = examOrderMapper.selectById(orderId);

@@ -4,6 +4,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.Executor;
 
 import cn.hutool.core.codec.Base64;
 import cn.hutool.core.io.FileUtil;
@@ -14,6 +15,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -89,6 +91,12 @@ public class UsReportPdfArchiveServiceImpl implements UsReportPdfArchiveService 
     @Autowired
     private ObjectMapper objectMapper;
 
+    /** The dedicated archive worker ({@code PdfArchiveExecutorConfig}) - the async
+     *  face keeps the sign/compound-print response off the render chain. */
+    @Autowired
+    @Qualifier("pdfArchiveExecutor")
+    private Executor pdfArchiveExecutor;
+
     @Override
     public void archive(Integer orderId, Integer versionId) {
         try {
@@ -101,6 +109,11 @@ public class UsReportPdfArchiveServiceImpl implements UsReportPdfArchiveService 
             log.error("PDF 归档致命错误: orderId={}, versionId={}", orderId, versionId, fatal);
             throw fatal;
         }
+    }
+
+    @Override
+    public void archiveAsync(Integer orderId, Integer versionId) {
+        pdfArchiveExecutor.execute(() -> archive(orderId, versionId));
     }
 
     @Override

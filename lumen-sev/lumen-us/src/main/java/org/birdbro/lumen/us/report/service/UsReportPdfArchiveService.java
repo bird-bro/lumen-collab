@@ -31,6 +31,18 @@ public interface UsReportPdfArchiveService {
     void archive(Integer orderId, Integer versionId);
 
     /**
+     * The non-blocking face (2026-12-10: the sign/compound-print response never
+     * waits for the render chain): submits {@link #archive} to the dedicated
+     * {@code pdfArchiveExecutor} worker. The version row is already PENDING inside
+     * the sign transaction; the pipeline settles it ARCHIVED/FAILED in the
+     * background - the outlets' reads degrade honestly until it lands.
+     *
+     * @param orderId   the signed order id (the print-view data source)
+     * @param versionId the PDF-version row id to settle
+     */
+    void archiveAsync(Integer orderId, Integer versionId);
+
+    /**
      * The newest ARCHIVED version of the report (report-pdf-at-complete, task 3.2):
      * the web download entry's read. No instance or no ARCHIVED row answers null -
      * the honest absence (没有数据不要显示). Read-only, no side effects.

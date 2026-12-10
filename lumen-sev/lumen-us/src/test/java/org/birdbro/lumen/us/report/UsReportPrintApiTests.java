@@ -189,7 +189,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
     }
 
     @Test
-    void printViewRefusesUnsignedAndMissingInstances() throws Exception {
+    void printViewServesMissingInstanceRefusalAndEveryReportState() throws Exception {
         long marker = stamp();
         int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, marker);
         JsonNode missing = parse(exchangeJson(HttpMethod.GET,
@@ -197,18 +197,54 @@ class UsReportPrintApiTests extends UsApiTestBase {
         assertEquals("A0440", missing.path("code").asText(),
                 "a never-entered order refuses the missing-instance shape: " + missing);
 
+        // the ALL-STATE read (user ruling 2026-12-10): the print view serves the
+        // unsigned IN_DIAGNOSIS draft too - a look at the print style changes nothing
         parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter",
                 null, printToken()));
-        JsonNode unsigned = parse(exchangeJson(HttpMethod.GET,
+        JsonNode draft = parse(exchangeJson(HttpMethod.GET,
                 REPORTS_URL + "/" + orderId + "/print-view", null, printToken()));
-        assertEquals("A0400", unsigned.path("code").asText(),
-                "an unsigned (IN_DIAGNOSIS) report refuses the validation shape: "
-                + unsigned);
-        assertTrue(unsigned.path("msg").asText().contains("尚未签发"),
-                "the refusal says the report is unsigned: " + unsigned);
+        assertEquals("200", draft.path("code").asText(),
+                "the print view serves the 诊断中 draft: " + draft);
+        assertEquals(orderId, draft.path("data").path("orderId").asInt(),
+                "the view answers the order id");
         String status = jdbcTemplate.queryForObject(
                 "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
-        assertEquals("IN_DIAGNOSIS", status, "the refused view leaves the order alone");
+        assertEquals("IN_DIAGNOSIS", status, "the view leaves the order alone");
+        Integer printOps = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                + "AND action = 'PRINT'", Integer.class, orderId);
+        assertEquals(0, printOps.intValue(), "the view leaves NO PRINT timeline row");
+    }
+
+    @Test
+    void compoundPrintOnBlankFindingsRefusesBeforeAnyStateChange() throws Exception {
+        // user ruling 2026-12-10: the compound print signs, so a blank 所见 refuses
+        // BEFORE the sign - no COMPLETED flip, no version row, no log, no SUBMIT row
+        long marker = stamp();
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, marker);
+        String token = printToken();
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter",
+                null, token));
+
+        JsonNode refused = parse(exchangeJson(HttpMethod.POST,
+                REPORTS_URL + "/" + orderId + "/print", null, token));
+        assertEquals("A0400", refused.path("code").asText(),
+                "the blank-findings compound print refuses the validation shape: " + refused);
+        assertTrue(refused.path("msg").asText().contains("所见"),
+                "the refusal names the empty findings: " + refused);
+        String status = jdbcTemplate.queryForObject(
+                "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
+        assertEquals("IN_DIAGNOSIS", status, "the refused print signs nothing");
+        Integer logRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_report_print_log", Integer.class);
+        assertEquals(0, logRows.intValue(), "no print log rides the refusal");
+        Integer versionRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_report_pdf_version", Integer.class);
+        assertEquals(0, versionRows.intValue(), "no PDF-version row rides the refusal");
+        Integer submitOps = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                + "AND action = 'SUBMIT'", Integer.class, orderId);
+        assertEquals(0, submitOps.intValue(), "no SUBMIT timeline row rides the refusal");
     }
 
     // ----------------------------- 3.2 repTempId recording
@@ -387,6 +423,10 @@ class UsReportPrintApiTests extends UsApiTestBase {
         String token = printToken();
         parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter",
                 null, token));
+        // the blank-findings gate precedes the CAS (2026-12-10) - the draft lands
+        // the findings so the print reaches the lock-conflict refusal
+        parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
+                DRAFT_JSON, token));
         // simulate a rival doctor holding the lock (the CAS predicate's own input)
         jdbcTemplate.update("UPDATE us_report SET lock_owner_uid = 987654 "
                 + "WHERE order_id = ?", orderId);

@@ -157,6 +157,16 @@ describe('print preview dialog - preview mode (no side effects)', () => {
     expect(link).toHaveAttribute('target', '_blank')
   })
 
+  it('下载 PDF stays hidden on a 诊断中 preview even when an older archive exists (2026-12-10 ruling)', async () => {
+    vi.mocked(usReportApi.printView).mockResolvedValue(printViewFixture('IN_DIAGNOSIS'))
+    vi.mocked(usReportApi.pdfArchiveLatest).mockResolvedValue({
+      version: 2, archiveStatus: 'ARCHIVED', pdfUrl: '/profile/print-pdf/2026/12/08/r90.pdf', generatedTime: '2026-12-08 11:00:00',
+    })
+    renderDialog()
+    await screen.findByTitle('报告打印预览')
+    expect(screen.queryByRole('link', { name: '下载 PDF' })).not.toBeInTheDocument()
+  })
+
   it('the close button dismisses the dialog through onClose', async () => {
     vi.mocked(usReportApi.printView).mockResolvedValue(printViewFixture())
     const onClose = vi.fn()

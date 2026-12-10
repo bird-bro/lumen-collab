@@ -265,7 +265,8 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
         // the versioned PDF archive (report-pdf-at-complete, design D1/D2): the
         // PENDING row inserts INSIDE the sign transaction (the report lock is held -
         // no concurrent sign exists on the instance); the pipeline runs AFTER COMMIT
-        // and never rolls the sign back. Prior versions are immutable history.
+        // on the background worker (2026-12-10: the sign/compound-print response
+        // never waits for the render chain). Prior versions are immutable history.
         if (signedInstance != null) {
             Date signTime = new Date();
             ReportPdfVersion prior = reportPdfVersionMapper.selectOne(
@@ -288,7 +289,7 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
                         new TransactionSynchronization() {
                             @Override
                             public void afterCommit() {
-                                pdfArchiveService.archive(orderId, versionId);
+                                pdfArchiveService.archiveAsync(orderId, versionId);
                             }
                         });
             }

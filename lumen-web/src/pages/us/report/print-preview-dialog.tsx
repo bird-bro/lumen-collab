@@ -37,8 +37,6 @@ function dialogCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .ppd-title-bar .t { font-size: 20px; font-weight: 500; color: ${token.colorText};
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ppd-title-bar .grow { flex: 1; }
-  .ppd-toolbar { display: flex; align-items: center; justify-content: flex-end;
-    margin-bottom: 12px; }
   .ppd-err { flex: none; margin-bottom: 12px; padding: 8px 12px; font-size: 13px;
     background: ${token.colorErrorBg}; color: ${token.colorError}; }
   /* the scroll slack (15px vertical-bar) rides in the +48px width - the A4
@@ -182,6 +180,14 @@ export default function PrintPreviewDialog({
                预览 - the paper's 超声检查报告单 header lives ON the paper) */}
             <span className="t">预览</span>
             <span className="grow" />
+            {/* the archive download rides LEFT of 打印 (user ask 2026-12-10); it
+               shows ONLY for a signed report with an archived PDF (2026-12-10
+               rulings: no PDF file → no button; 诊断中 → no button either) */}
+            {archiveUrl && (view?.status === 'COMPLETED' || view?.status === 'PRINTED') && (
+              <Button icon={<DownloadOutlined />} aria-label="下载 PDF" href={archiveUrl} target="_blank">
+                下载 PDF
+              </Button>
+            )}
             <Button
               type="primary"
               icon={<PrinterOutlined />}
@@ -203,13 +209,6 @@ export default function PrintPreviewDialog({
         destroyOnHidden
       >
         <style>{dialogCss(token)}</style>
-        <div className="ppd-toolbar">
-          {archiveUrl && (
-            <Button icon={<DownloadOutlined />} aria-label="下载 PDF" href={archiveUrl} target="_blank">
-              下载 PDF
-            </Button>
-          )}
-        </div>
         {loadError && <div className="ppd-err">{loadError}</div>}
         <div className="ppd-body">
           {rendererHtml && (
