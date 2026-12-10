@@ -1,6 +1,6 @@
 /* print-renderer.css - the single-source print pipeline stylesheet (design D1).
    A4 portrait pages sized by @page margin 0 + fixed-height .pp-page blocks; the
-   three layers (header / flowing body / bottom pendant) ride every page. */
+   three layers (header / flowing body / content-hugging pendant) ride every page. */
 
 @page { size: A4 portrait; margin: 0; }
 
@@ -26,7 +26,7 @@ body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", s
            transform: translateY(-50%); max-height: 40px; max-width: 120px;
            object-fit: contain; }
 .pp-title { font-size: 20px; letter-spacing: 2px; }
-.pp-hosp-line { margin-bottom: 16px; line-height: 1.2; }
+.pp-hosp-line { margin-bottom: 8px; line-height: 1.2; }
 .pp-hosp { font-size: 11px; font-weight: 700; color: #666;
            display: inline-block; position: relative; }
 .pp-qr { width: 46px; height: 46px; flex-shrink: 0; background: #f2f2f2;
@@ -41,11 +41,15 @@ body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "SimHei", s
 .pp-cond-head { border-bottom: 1px solid #333; padding-bottom: 6px;
                 margin-bottom: 8px; flex-shrink: 0; }
 .pp-cond-title { letter-spacing: 2px; }
-.pp-cond-line { display: flex; margin-top: 5px; border: 1px solid #e5e5e5;
-                border-radius: 2px; padding: 4px 8px; font-size: 11.5px; }
+.pp-cond-line { display: flex; margin-top: 5px; padding: 0 4px; font-size: 11.5px; }
 .pp-cond-cell { flex: 1 1 auto; overflow: hidden; white-space: nowrap; }
 
 /* ===== layer 2: flowing body ===== */
+/* flex 1 1 auto: the body stretches so the pendant (sign strip + footer) PINS to
+   the page bottom on EVERY page - user ruling 2026-12-10, same-day reversal of
+   the earlier content-hugging ask; a short page keeps its free space ABOVE the
+   pendant, between the last prose line and the sign strip (like page 1, which
+   the packer always fills to its budget anyway) */
 .pp-body { flex: 1 1 auto; overflow: hidden; min-height: 0; }
 /* The strip: the standard two-rule look (user ruling 2026-12-09) - a RED rule
    above the fields, a BLACK rule below; no box, no fill. */

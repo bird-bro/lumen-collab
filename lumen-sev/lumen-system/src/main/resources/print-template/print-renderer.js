@@ -389,28 +389,28 @@ var __PRINT_ROOT__ = typeof window !== 'undefined' ? window : this;
     var style = 'text-align:' + alignCss + ';font-size:' + fontSize + 'px;';
     var lineH = Math.ceil(fontSize * 1.7);
     var cpl = charsPerLine(contentW, fontSize);
-    var t = str(text);
-    var lines = [];
-    /* the FIRST slice reserves 2 chars for the text-indent:2em lead (2em = 2
-       full-width chars exactly): a full-width first slice overflows by the
-       indent and the browser wraps its tail into a 2-char widow line - the
-       paper's right-side early-wrap blank (2026-12-10 user report) */
-    var first = Math.max(6, cpl - 2);
-    var pos = 0;
-    while (pos < t.length) {
-      var take = pos === 0 ? first : cpl;
-      lines.push(t.slice(pos, pos + take));
-      pos += take;
-    }
+    /* the operator's \n are REAL line breaks (2026-12-10 user report: the paper
+       folded them - HTML collapses a raw newline into a space); every line
+       renders VERBATIM, flush left - no auto text-indent anywhere (2026-12-10
+       ruling: 按真实的来). */
+    var paragraphs = str(text).split('\n');
     var out = [];
-    out.push({ kind: kind, est: withLabel ? lineH * 2 + 4 : lineH,
-      html: '<div class="pp-sec pp-body-txt" style="' + style + minHeight + '">'
-        + (withLabel ? '<div class="pp-sec-label"><b>' + esc(label) + '：</b></div>' : '')
-        + '<p class="pp-body-p" style="text-indent:2em">' + esc(lines[0]) + '</p></div>' });
-    for (var j = 1; j < lines.length; j++) {
-      out.push({ kind: kind, est: lineH,
-        html: '<div class="pp-body-line" style="' + style + '">'
-          + '<p class="pp-body-p">' + esc(lines[j]) + '</p></div>' });
+    for (var pi = 0; pi < paragraphs.length; pi++) {
+      var para = paragraphs[pi];
+      if (!str(para)) { continue; }
+      for (var pos = 0; pos < para.length; pos += cpl) {
+        var chunk = para.slice(pos, pos + cpl);
+        if (pi === 0 && pos === 0 && withLabel) {
+          out.push({ kind: kind, est: lineH * 2 + 4,
+            html: '<div class="pp-sec pp-body-txt" style="' + style + minHeight + '">'
+              + '<div class="pp-sec-label"><b>' + esc(label) + '：</b></div>'
+              + '<p class="pp-body-p">' + esc(chunk) + '</p></div>' });
+        } else {
+          out.push({ kind: kind, est: lineH,
+            html: '<div class="pp-body-line" style="' + style + '">'
+              + '<p class="pp-body-p">' + esc(chunk) + '</p></div>' });
+        }
+      }
     }
     return out;
   }
@@ -438,11 +438,10 @@ var __PRINT_ROOT__ = typeof window !== 'undefined' ? window : this;
         if (eff.sec.stripHead && eff.stripHead.length) {
           var headSpans = [];
           for (var hi = 0; hi < eff.stripHead.length; hi++) {
-            var hv = str(ps[eff.stripHead[hi].key]);
-            if (hv) {
-              headSpans.push('<span><strong>' + FIELD_LABELS[eff.stripHead[hi].key] + '：</strong>'
-                + esc(hv) + '</span>');
-            }
+            /* the configured field's label ALWAYS renders (2026-12-10 ruling -
+               the grid's fieldHtml rule covers the head/tail zones too) */
+            headSpans.push('<span><strong>' + FIELD_LABELS[eff.stripHead[hi].key] + '：</strong>'
+              + esc(str(ps[eff.stripHead[hi].key])) + '</span>');
           }
           for (var hg = 0; hg < headSpans.length; hg += eff.headCols) {
             headLines++;
@@ -456,11 +455,8 @@ var __PRINT_ROOT__ = typeof window !== 'undefined' ? window : this;
         if (eff.sec.stripTail && eff.stripTail.length) {
           var tailSpans = [];
           for (var ti = 0; ti < eff.stripTail.length; ti++) {
-            var tv = str(ps[eff.stripTail[ti].key]);
-            if (tv) {
-              tailSpans.push('<span><strong>' + FIELD_LABELS[eff.stripTail[ti].key] + '：</strong>'
-                + esc(tv) + '</span>');
-            }
+            tailSpans.push('<span><strong>' + FIELD_LABELS[eff.stripTail[ti].key] + '：</strong>'
+              + esc(str(ps[eff.stripTail[ti].key])) + '</span>');
           }
           for (var tg = 0; tg < tailSpans.length; tg += eff.tailCols) {
             tailLines++;
@@ -536,7 +532,7 @@ var __PRINT_ROOT__ = typeof window !== 'undefined' ? window : this;
               ? '<div class="pp-imp-prose" style="text-align:' + eff.impressionAlign
                 + ';font-size:' + eff.fs.impression + 'px">'
                 + '<div class="pp-sec-label"><b>' + esc(eff.impressionLabel) + '：</b></div>'
-                + '<p class="pp-body-p" style="text-indent:2em">' + esc(impressionText) + '</p></div>'
+                + '<p class="pp-body-p">' + esc(impressionText) + '</p></div>'
               : '')
             + '<div class="pp-sketch" style="width:' + eff.sketchW + '%"><img src="'
             + escAttr(sketchSrc) + '"/></div>'
