@@ -162,9 +162,11 @@ public abstract class UsIntegrationTestBase {
      * The PDF archive's executor seam (2026-12-10 async face): the ONE-context mock
      * replaces the prod single-thread pool and RUNS INLINE (stub below) so the
      * archive suites keep their synchronous assertions - the endpoint response sees
-     * the settled row exactly as before the async flip.
+     * the settled row exactly as before the async flip. The NAME is mandatory: the
+     * context holds FOUR Executor beans (framework ThreadPoolConfig's trio + this
+     * one) - a type-only mock cannot pick its replace target.
      */
-    @org.springframework.boot.test.mock.mockito.MockBean
+    @org.springframework.boot.test.mock.mockito.MockBean(name = "pdfArchiveExecutor")
     protected java.util.concurrent.Executor pdfArchiveExecutor;
 
     @org.junit.jupiter.api.BeforeEach

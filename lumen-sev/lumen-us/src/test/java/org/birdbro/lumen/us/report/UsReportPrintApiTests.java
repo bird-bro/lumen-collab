@@ -235,11 +235,16 @@ class UsReportPrintApiTests extends UsApiTestBase {
         String status = jdbcTemplate.queryForObject(
                 "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
         assertEquals("IN_DIAGNOSIS", status, "the refused print signs nothing");
+        // scoped to THIS order's report (pdf-archive-latest-pending verify round):
+        // the shared test server holds cross-session orphan log rows no sweep
+        // family reaches - a GLOBAL count would assert on strangers' data
         Integer logRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_print_log", Integer.class);
+                "SELECT COUNT(*) FROM us_report_print_log WHERE report_id = ?",
+                Integer.class, UsReportFixtures.reportIdOf(jdbcTemplate, orderId));
         assertEquals(0, logRows.intValue(), "no print log rides the refusal");
         Integer versionRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_pdf_version", Integer.class);
+                "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id = ?",
+                Integer.class, UsReportFixtures.reportIdOf(jdbcTemplate, orderId));
         assertEquals(0, versionRows.intValue(), "no PDF-version row rides the refusal");
         Integer submitOps = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "

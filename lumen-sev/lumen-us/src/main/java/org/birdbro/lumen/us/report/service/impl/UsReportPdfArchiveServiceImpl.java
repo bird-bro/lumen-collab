@@ -125,10 +125,12 @@ public class UsReportPdfArchiveServiceImpl implements UsReportPdfArchiveService 
         if (instance == null) {
             return null;
         }
+        // the NEWEST row of any status (pdf-archive-latest-pending): a PENDING/FAILED
+        // newest row must surface with its null url - an ARCHIVED filter here answers
+        // the PREVIOUS version during the async render window (the stale-download bug)
         ReportPdfVersion latest = reportPdfVersionMapper.selectOne(
                 new LambdaQueryWrapper<ReportPdfVersion>()
                         .eq(ReportPdfVersion::getReportId, instance.getId())
-                        .eq(ReportPdfVersion::getArchiveStatus, ReportPdfVersion.ARCHIVE_ARCHIVED)
                         .orderByDesc(ReportPdfVersion::getVersion)
                         .last("LIMIT 1"));
         if (latest == null) {

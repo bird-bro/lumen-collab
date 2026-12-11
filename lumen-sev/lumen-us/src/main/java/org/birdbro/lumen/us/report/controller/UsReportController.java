@@ -305,12 +305,14 @@ public class UsReportController {
 
     /**
      * The LATEST PDF VERSION read (report-pdf-at-complete, task 3.2; specs/exam-report
-     * "Versioned PDF Archive"): the newest ARCHIVED version of the report's change-
-     * history chain - the toolbar download entry's source. Nothing archived (never
-     * signed, every version FAILED) answers the NULL carrier - the entry hides on the
-     * honest absence.
+     * "Versioned PDF Archive"): the newest version row of ANY archive status - the
+     * toolbar download entry's source. A PENDING newest row is the async render's
+     * in-flight face (pdfUrl null - the client polls); a FAILED newest row answers no
+     * url and never an older ARCHIVED substitute (user ruling 2026-12-10). No version
+     * row (never signed) answers the NULL carrier - the entry hides on the honest
+     * absence.
      */
-    @ApiOperation("最新归档 PDF 版本（版本链最新 ARCHIVED 面；无归档返回 null 载体）")
+    @ApiOperation("最新 PDF 版本（版本链最新任意状态行；PENDING/FAILED 携带 null url；无行返回 null 载体）")
     @PreAuthorize("hasAuthority('us:report:enter')")
     @GetMapping("/{orderId}/pdf-archive/latest")
     public ReportPdfVersionLatest latestPdfVersion(@PathVariable Integer orderId) {

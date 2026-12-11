@@ -296,33 +296,64 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
     }
 
     @Test
-    void latestPdfVersionReadAnswersNewestArchivedOrNull() throws Exception {
+    void latestPdfVersionReadAnswersTheNewestRowOfAnyStatus() throws Exception {
         long marker = stamp();
         // a never-signed order: no instance, no chain - the null carrier
         JsonNode missing = parse(exchangeJson(HttpMethod.GET, REPORTS_URL + "/"
                 + UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp())
                 + "/pdf-archive/latest", null, printToken()));
         assertTrue(missing.path("data").isMissingNode() || missing.path("data").isNull(),
-                "a report with no archive answers the null carrier: " + missing);
+                "a report with no version rows answers the null carrier: " + missing);
 
-        // a signed report whose archive degraded: still the null carrier (FAILED is
-        // not ARCHIVED - 没有数据不要显示)
+        // a FAILED-only chain answers the FAILED face - pdfUrl null (no archive
+        // exists, but the newest row is the honest answer, not the null carrier)
         Mockito.when(renderClient.render(Mockito.any())).thenAnswer(inv -> null);
         int degradedOrderId = seedSignedReport(stamp() + 1);
         JsonNode degraded = parse(exchangeJson(HttpMethod.GET,
                 REPORTS_URL + "/" + degradedOrderId + "/pdf-archive/latest",
                 null, printToken()));
-        assertTrue(degraded.path("data").isMissingNode() || degraded.path("data").isNull(),
-                "a FAILED-only chain answers the null carrier: " + degraded);
+        assertEquals("200", degraded.path("code").asText(),
+                "the read succeeds on a FAILED chain: " + degraded);
+        assertEquals("FAILED", degraded.path("data").path("archiveStatus").asText(),
+                "a FAILED newest row answers its face");
+        assertTrue(degraded.path("data").path("pdfUrl").isNull(),
+                "a FAILED newest row carries no pdf url");
         Mockito.when(renderClient.render(Mockito.any()))
                 .thenAnswer(inv -> {
                     renderedHtml.set(inv.getArgument(0));
                     return PDF_BYTES;
                 });
 
-        // the newest ARCHIVED version answers with its face (read-only, no writes)
+        // a PENDING newest row over an older ARCHIVED version: the honest in-flight
+        // face - the older version's url is NEVER substituted (the stale-download
+        // defect this change fixes; coordination doc pdf-archive-latest-pending)
         int orderId = seedSignedReport(marker);
         int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
+        jdbcTemplate.update(
+                "INSERT INTO us_report_pdf_version (report_id, version, archive_status, "
+                        + "trigger_source) VALUES (?, 2, 'PENDING', 'SUBMIT')", reportId);
+        JsonNode pending = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + orderId + "/pdf-archive/latest", null, printToken()));
+        assertEquals(2, pending.path("data").path("version").asInt(-1),
+                "the PENDING newest row answers (never the older archived row)");
+        assertEquals("PENDING", pending.path("data").path("archiveStatus").asText(),
+                "the in-flight face carries the PENDING token");
+        assertTrue(pending.path("data").path("pdfUrl").isNull(),
+                "a PENDING newest row carries no pdf url - the older url never substitutes");
+
+        // the same row settling FAILED keeps the null url (no older-version fallback)
+        jdbcTemplate.update(
+                "UPDATE us_report_pdf_version SET archive_status = 'FAILED' "
+                        + "WHERE report_id = ? AND version = 2", reportId);
+        JsonNode failed = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + orderId + "/pdf-archive/latest", null, printToken()));
+        assertEquals("FAILED", failed.path("data").path("archiveStatus").asText(),
+                "the FAILED face rides the newest row");
+        assertTrue(failed.path("data").path("pdfUrl").isNull(),
+                "a FAILED newest row over an older ARCHIVED version still answers no url");
+
+        // the newest ARCHIVED version answers with its face (read-only, no writes):
+        // the re-sign rides the fake FAILED row (next = max+1 = version 3)
         parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/reopen",
                 null, printToken()));
         parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
@@ -333,7 +364,7 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         JsonNode latest = parse(exchangeJson(HttpMethod.GET,
                 REPORTS_URL + "/" + orderId + "/pdf-archive/latest", null, printToken()));
         assertEquals("200", latest.path("code").asText(), "the read succeeds: " + latest);
-        assertEquals(2, latest.path("data").path("version").asInt(-1),
+        assertEquals(3, latest.path("data").path("version").asInt(-1),
                 "the NEWEST archived version answers (never an older one)");
         assertEquals("ARCHIVED", latest.path("data").path("archiveStatus").asText(),
                 "the read face carries the archived token");
@@ -345,7 +376,7 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         Integer versionRows = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id = ?",
                 Integer.class, reportId);
-        assertEquals(2, versionRows.intValue(), "the read wrote nothing");
+        assertEquals(3, versionRows.intValue(), "the read wrote nothing");
     }
 
     @Test

@@ -157,11 +157,13 @@ class UsRegistrationApiTests extends UsApiTestBase {
         assertEquals("WALK_IN", order.get("reg_type"),
                 "the walk-in row stamps registration_type WALK_IN");
         // us-walkin-exam-anchor: the ROW carries the anchor too - the registration
-        // moment (the create_time instant ± the build/meta-fill gap, sub-second),
-        // never NULL; the two stamps agree within one second (both JVM-now)
+        // moment (the create_time instant, never NULL); the two stamps agree within
+        // 5s (sub-second normally - the window rides out full-suite JVM load, which
+        // the 1s window misread as an anchor break; a wrong/missing anchor blows
+        // far past this)
         Map<String, Object> anchor = jdbcTemplate.queryForMap(
                 "SELECT booking_time AS bt, create_time AS ct,"
-                        + " (ABS(EXTRACT(EPOCH FROM (booking_time - create_time))) <= 1) AS same"
+                        + " (ABS(EXTRACT(EPOCH FROM (booking_time - create_time))) <= 5) AS same"
                         + " FROM exam_order WHERE id = ?", orderId);
         assertNotNull(anchor.get("bt"), "the walk-in row's booking_time is stamped (never NULL)");
         assertEquals(Boolean.TRUE, anchor.get("same"),

@@ -43,12 +43,15 @@ public interface UsReportPdfArchiveService {
     void archiveAsync(Integer orderId, Integer versionId);
 
     /**
-     * The newest ARCHIVED version of the report (report-pdf-at-complete, task 3.2):
-     * the web download entry's read. No instance or no ARCHIVED row answers null -
-     * the honest absence (没有数据不要显示). Read-only, no side effects.
+     * The newest version row of the report, ANY archive status (report-pdf-at-complete
+     * task 3.2; pdf-archive-latest-pending re-anchors it): the web download entry's
+     * read. No instance or no version row answers null - the honest absence; a
+     * PENDING/FAILED newest row answers its face with a null pdfUrl (an older
+     * ARCHIVED version is never substituted - 没有数据不要显示). Read-only, no
+     * side effects.
      *
      * @param orderId the order id whose archive chain is read
-     * @return the latest-version face, or null when nothing is archived
+     * @return the newest-row face, or null when no version row exists
      */
     org.birdbro.lumen.us.report.dto.ReportPdfVersionLatest latestVersion(Integer orderId);
 }
