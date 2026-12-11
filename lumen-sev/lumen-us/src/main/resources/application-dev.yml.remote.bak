@@ -1,0 +1,50 @@
+# Development runtime configuration - CONTAINS CREDENTIALS, NEVER COMMIT.
+# Template: application-dev.yml.example. Values follow the team test server
+# (same host as lumen-sev/.env-test.local, patient application-dev.yml precedent).
+# us-station-registration-sev task 1.1 design D1: flyway pins us/us - the URL's
+# currentSchema leads with us; NO stringtype=unspecified (jsonb writes go through
+# the kernel's Types.OTHER handler).
+spring:
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driver-class-name: org.postgresql.Driver
+    druid:
+      url: jdbc:postgresql://220.181.78.238:54322/lumen?currentSchema=us,public
+      username: root
+      password: jf@123456
+      initial-size: 5
+      min-idle: 5
+      max-active: 20
+      max-wait: 60000
+      validation-query: SELECT 1
+      test-while-idle: true
+      test-on-borrow: false
+      test-on-return: false
+  redis:
+    host: 220.181.78.238
+    port: 16379
+    password: jf@123456
+    timeout: 5000
+    lettuce:
+      pool:
+        max-active: 8
+        max-idle: 8
+        min-idle: 2
+
+# Internal service key (us-station coordination: us <-> patient/system internal
+# endpoints, internal-key guarded both sides) - ONE value shared by the three
+# locally-running services; test material, production ships its own via env vars.
+lumen:
+  feign:
+    patient:
+      url: http://localhost:8082
+    system:
+      url: http://localhost:8081
+  internal-api-key: lumen-local-dev-internal-key
+  us:
+    # The station's department binding (us-order-exam-room-sev task 2.5): this
+    # deployment serves the 超声科 of the shared lumen DB (org_dep.id = 2, 总院区;
+    # its enabled room: 832 彩超-1) - the room directory + the create-time room
+    # validation scope by it. UNSET = the directory answers empty AND every
+    # create is refused 检查室不存在或未启用 (fail closed - observed 2026-11-26).
+    station-dept-id: 2

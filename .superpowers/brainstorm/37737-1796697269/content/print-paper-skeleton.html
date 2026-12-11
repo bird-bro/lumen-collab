@@ -1,0 +1,93 @@
+<h2>打印纸骨架（v1 提案）—— 结构化模板的固定骨架</h2>
+<p class="subtitle">布局骨架固定（延续报告工作台纸面裁决 + B 测值表式），打印模板只配置各区的<b>样式开关</b>，不做 EIS 式自由拖拽画布。标注文字 = 该区可配置项。</p>
+
+<div class="mockup">
+  <div class="mockup-header">A4 纵向 · 内容流式分页（超出自动续页，页眉页脚每页重复）</div>
+  <div class="mockup-body" style="background:#f5f5f5;padding:24px;display:flex;justify-content:center">
+    <div style="background:#fff;border:1px solid #ccc;box-shadow:0 2px 8px rgba(0,0,0,.15);width:560px;padding:28px 34px;position:relative;font-size:13px;line-height:1.5;color:#222">
+
+      <!-- page header -->
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #333;padding-bottom:10px">
+        <div>
+          <div style="font-size:20px;font-weight:700;letter-spacing:2px">超声检查报告单</div>
+          <div style="font-size:11px;color:#666;margin-top:2px">XX 医院 · XX 院区</div>
+        </div>
+        <div style="width:54px;height:54px;background:#eee;border:1px dashed #999;display:flex;align-items:center;justify-content:center;font-size:9px;color:#999;text-align:center">二维码<br>可开关</div>
+      </div>
+      <div style="font-size:9px;color:#888;margin-top:4px">↑ 页眉区：标题文本 / 医院名称 logo / 二维码 显隐 · 每页重复</div>
+
+      <!-- patient strip -->
+      <div style="border:1px solid #ddd;background:#fafafa;padding:8px 12px;margin-top:14px;border-radius:3px">
+        <div style="font-size:9px;color:#888;margin-bottom:4px">患者条（延续纸面三行裁决，打印去掉状态 chip 与编辑钮）</div>
+        <div><b>张三</b>　男 · 45岁　影像号 IMG20261208001　检查号 EXAM20261208001</div>
+        <div>检查室 US-02 · 设备 A60 　申请医生：内科 · 李医生 　临床诊断：腹痛待查</div>
+        <div>检查项目：腹部常规（肝胆胰脾肾）</div>
+      </div>
+
+      <!-- measures section -->
+      <div style="margin-top:14px">
+        <div style="font-size:9px;color:#888">测量节表（每节一张，可开关；列序/超差标红延续 B 表式）</div>
+        <div style="border-left:3px solid #2f6fb3;font-weight:600;margin:6px 0 4px">心腔</div>
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <tr style="background:#f0f4f8"><th style="border:1px solid #ccc;padding:3px 6px">名称</th><th style="border:1px solid #ccc;padding:3px 6px">单位</th><th style="border:1px solid #ccc;padding:3px 6px">测值</th><th style="border:1px solid #ccc;padding:3px 6px">参考范围</th></tr>
+          <tr><td style="border:1px solid #ccc;padding:3px 6px">LAD</td><td style="border:1px solid #ccc;padding:3px 6px">mm</td><td style="border:1px solid #ccc;padding:3px 6px;color:#c00">41</td><td style="border:1px solid #ccc;padding:3px 6px">23-35</td></tr>
+          <tr><td style="border:1px solid #ccc;padding:3px 6px">EF</td><td style="border:1px solid #ccc;padding:3px 6px">%</td><td style="border:1px solid #ccc;padding:3px 6px">62</td><td style="border:1px solid #ccc;padding:3px 6px">50-70</td></tr>
+        </table>
+        <div style="margin-top:4px">节所见：各房室腔内径正常范围，室壁运动协调。</div>
+      </div>
+
+      <!-- finding / impression -->
+      <div style="margin-top:12px">
+        <div style="font-size:9px;color:#888">影像学所见 / 影像学意见（正文字号由模板定，与编辑器个人字号解耦）</div>
+        <div style="margin-top:4px"><b>影像学所见：</b>肝形态大小正常，实质回声均匀……（长文流式续页）</div>
+        <div style="margin-top:6px"><b>影像学意见：</b>1. 肝胆胰脾肾未见明显异常；2. 建议随访。</div>
+      </div>
+
+      <!-- critical value -->
+      <div style="margin-top:10px;font-size:9px;color:#888">危急值上报标记行（上报态才出现，可开关）</div>
+
+      <!-- images -->
+      <div style="margin-top:8px">
+        <div style="font-size:9px;color:#888">贴图区：栅格列数 2/3/4 可配 · 按编号序 · 跨页自动续排</div>
+        <div style="display:flex;gap:8px;margin-top:4px">
+          <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px">图 1</div>
+          <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px">图 2</div>
+        </div>
+      </div>
+
+      <!-- signature -->
+      <div style="display:flex;justify-content:space-between;margin-top:16px;border-top:1px solid #ccc;padding-top:8px">
+        <span>报告医师：王医生</span><span>记录医生：王医生</span><span>报告时间：2026-12-08 10:30</span>
+      </div>
+      <div style="font-size:9px;color:#888;margin-top:2px">签名条：报告医师 / 记录医生 / 报告时间（延续裁决）</div>
+
+      <!-- page footer -->
+      <div style="position:absolute;bottom:10px;left:34px;right:34px;display:flex;justify-content:space-between;font-size:10px;color:#888;border-top:1px solid #eee;padding-top:4px">
+        <span>第 1 页 / 共 2 页</span><span>页脚备注文本（可配）</span><span>打印时间 2026-12-08 11:00</span>
+      </div>
+      <div style="height:22px"></div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="label">模板配置项分组（管理页 = 表单 + 右侧实时 A4 预览，非拖拽画布）</div>
+  <ul style="font-size:13px;line-height:1.7">
+    <li><b>基础</b> — 模板名称 / 报告标题文本 / 页边距（上下左右）/纸张方向（v1 纵向）</li>
+    <li><b>各区显隐 + 字号</b> — 页眉 / 患者条 / 测量节表 / 所见 / 意见 / 贴图 / 签名条 / 页脚，各区独立字号档位</li>
+    <li><b>页眉页脚</b> — 医院名称、logo、二维码开关、页脚备注、页码样式</li>
+    <li><b>贴图栅格</b> — 列数（2/3/4）、行高策略</li>
+    <li><b>布局形态</b> — v1 只做 B 测值表式；段落式（A）留后续选项位</li>
+  </ul>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="ok" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content"><h3>骨架成立</h3><p>固定骨架 + 配置开关的方向对，配置项分组合理</p></div>
+  </div>
+  <div class="option" data-choice="adjust" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content"><h3>要调整</h3><p>某区的位置/内容/配置粒度不对，回终端说明</p></div>
+  </div>
+</div>

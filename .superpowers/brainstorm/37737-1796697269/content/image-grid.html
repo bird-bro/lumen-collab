@@ -1,0 +1,55 @@
+<h2>贴图布局规则 —— 按数量自适应</h2>
+<p class="subtitle">规则：<b>每行最多 4 张，行内平均分；单图居中；图多时尺寸随行内张数自动缩小</b>。三种数量形态如下（替代原「栅格列数 2/3/4 可配」固定配置）。</p>
+
+<div class="mockup">
+  <div class="mockup-header">形态一：1 张 —— 居中（约占 60% 行宽）</div>
+  <div class="mockup-body" style="padding:14px 24px">
+    <div style="display:flex;justify-content:center">
+      <div style="width:60%;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px">图 1（居中）</div>
+    </div>
+  </div>
+</div>
+
+<div class="mockup">
+  <div class="mockup-header">形态二：2 张 —— 一行两分</div>
+  <div class="mockup-body" style="padding:14px 24px">
+    <div style="display:flex;gap:8px">
+      <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px">图 1</div>
+      <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px">图 2</div>
+    </div>
+  </div>
+</div>
+
+<div class="mockup">
+  <div class="mockup-header">形态三：4 张 —— 一行四分（尺寸自动变小）；3 张同理行内三分</div>
+  <div class="mockup-body" style="padding:14px 24px">
+    <div style="display:flex;gap:6px">
+      <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px">图 1</div>
+      <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px">图 2</div>
+      <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px">图 3</div>
+      <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px">图 4</div>
+    </div>
+    <div style="font-size:10px;color:#888;margin-top:6px">6 张 → 第 1 行 4 张 + 第 2 行 2 张平均分；9 张 → 4+4+1（末行 1 张居中，同形态一）</div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="label">写入设计的规则</div>
+  <ul style="font-size:13px;line-height:1.7">
+    <li>行内张数 = min(本行剩余图数, 4)；行内平均分宽度，图高等比（4:3 容器裁剪填充，与工作台纸面一致）</li>
+    <li>单图不拉伸满宽 —— 居中显示（默认约 60% 行宽，作为模板可调项「单图宽度」）</li>
+    <li>末行不足 4 张按实际张数平均分（1 张时居中）</li>
+    <li>编号角标左上（图 N），与贴图区跨页续排规则共用同一数据序（numberNo）</li>
+  </ul>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="ok" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content"><h3>贴图规则成立</h3><p>单图居中 + ≤4 平均分 + 自动缩放，定稿</p></div>
+  </div>
+  <div class="option" data-choice="adjust" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content"><h3>还要调整</h3><p>回终端说明（如单图占比、末行策略）</p></div>
+  </div>
+</div>

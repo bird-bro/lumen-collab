@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>打印模板 · 管理页原型 v1 — lumenCollab</title>
+<style>
+  :root{
+    --ink1:#1d2129; --ink2:#4e5969; --ink3:#86909c; --ink4:#a9aeb8;
+    --line:#e5e6eb; --line2:#f2f3f5; --bg:#f2f3f5; --card:#fff;
+    --accent:#2f6fb3; --accent-bg:#eef4fa; --red:#cb2634; --green:#00b42a;
+    --pill-font:16px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink1);background:var(--bg);min-height:100vh}
+  .shell{display:flex;min-height:100vh}
+  /* ===== mini console rail (menu placement context) ===== */
+  .rail{width:200px;background:#fff;border-right:1px solid var(--line);padding:12px 8px;flex-shrink:0}
+  .rail .brand{font-weight:600;font-size:15px;padding:6px 12px 14px;color:var(--ink1)}
+  .rail .grp{font-size:12px;color:var(--ink3);padding:10px 12px 4px}
+  .rail .item{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:4px;color:var(--ink2);cursor:default;font-size:13px}
+  .rail .item.on{background:var(--accent-bg);color:var(--accent);font-weight:600}
+  .rail .sub{padding-left:26px;font-size:12.5px}
+  /* ===== main ===== */
+  .main{flex:1;min-width:0;padding:14px 20px 24px}
+  .crumb{font-size:13px;color:var(--ink3);margin-bottom:12px}
+  .crumb b{color:var(--ink1);font-weight:500}
+  .pagebar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .pagebar h1{font-size:16px;font-weight:600}
+  .pagebar .meta{font-size:12.5px;color:var(--ink3)}
+  /* dashed add block */
+  .add-block{width:100%;border:1px dashed var(--accent);border-radius:6px;background:var(--accent-bg);color:var(--accent);
+    font-size:14px;padding:9px 0;text-align:center;cursor:pointer;margin-bottom:14px;transition:background .15s}
+  .add-block:hover{background:#e3eef8}
+  /* ===== station table ===== */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  table.st{width:100%;border-collapse:collapse}
+  .st th{font-size:12.5px;color:var(--ink3);font-weight:500;text-align:left;padding:10px 14px;background:#fafbfc;border-bottom:1px solid var(--line);white-space:nowrap}
+  .st td{padding:0 14px;border-bottom:1px solid var(--line2);vertical-align:middle}
+  .st tr:last-child td{border-bottom:none}
+  .st tr.row:hover td{background:#f7f9fb}
+  .cellwrap{padding:9px 0;min-height:48px}
+  .t-name{font-size:15px;font-weight:500}
+  .t-sub{font-size:12.5px;color:var(--ink3);margin-top:2px}
+  .pill{display:inline-flex;align-items:center;font-size:var(--pill-font);line-height:1;padding:3px 10px;border-radius:999px}
+  .pill.blue{color:#2f6fb3;background:#eef4fa;border:1px solid #b9d2ea}
+  .pill.gray{color:var(--ink3);background:#f2f3f5;border:1px solid var(--line)}
+  .pill.red{color:#cb2634;background:#fbeaea;border:1px solid #efc1c1}
+  .bind-tags{display:flex;gap:4px;flex-wrap:wrap;max-width:300px}
+  .btag{font-size:12px;color:var(--ink2);background:var(--line2);border-radius:3px;padding:1px 7px}
+  .ops{display:flex;gap:14px;white-space:nowrap}
+  .op{color:var(--accent);cursor:pointer;font-size:13px;background:none;border:none;padding:0}
+  .op:hover{text-decoration:underline}
+  .op.danger{color:var(--red)}
+  .switch{position:relative;display:inline-block;width:34px;height:19px;vertical-align:middle}
+  .switch input{display:none}
+  .switch i{position:absolute;inset:0;border-radius:999px;background:#c9cdd4;transition:.2s}
+  .switch i:before{content:"";position:absolute;width:15px;height:15px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.2s}
+  .switch input:checked + i{background:var(--accent)}
+  .switch input:checked + i:before{left:17px}
+  .switch input:disabled + i{opacity:.45}
+  /* ===== drawer ===== */
+  .mask{position:fixed;inset:0;background:rgba(29,33,41,.45);z-index:10;display:none}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:1080px;max-width:94vw;background:#fff;z-index:11;display:none;
+    box-shadow:-8px 0 24px rgba(0,0,0,.12);flex-direction:column}
+  .drawer.open,.mask.open{display:flex}
+  .dw-head{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line)}
+  .dw-head h2{font-size:16px;font-weight:600}
+  .dw-x{width:28px;height:28px;border:none;background:none;font-size:16px;color:var(--ink3);cursor:pointer;border-radius:4px}
+  .dw-x:hover{background:var(--line2);color:var(--ink1)}
+  .dw-body{flex:1;display:flex;min-height:0}
+  .dw-form{flex:1.1;overflow-y:auto;padding:16px 22px;border-right:1px solid var(--line)}
+  .dw-preview{flex:1;overflow-y:auto;padding:16px 20px;background:#f7f8fa}
+  .dw-foot{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;border-top:1px solid var(--line);background:#fff}
+  .dw-foot .hint{font-size:12px;color:var(--ink3)}
+  .dw-foot .btns{display:flex;gap:10px}
+  .btn{padding:6px 18px;border-radius:4px;font-size:14px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink2)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:#2a63a0}
+  /* form */
+  .fgroup{margin-bottom:6px}
+  .fgroup > .gcap{font-size:13px;font-weight:600;color:var(--ink1);padding:8px 0 2px;display:flex;align-items:center;gap:6px}
+  .gcap:before{content:"";width:3px;height:12px;background:var(--accent);border-radius:2px}
+  .frow{display:flex;align-items:center;justify-content:space-between;min-height:38px;border-bottom:1px solid var(--line2);gap:12px}
+  .frow:last-child{border-bottom:none}
+  .frow .lb{font-size:13.5px;color:var(--ink2);flex-shrink:0}
+  .frow .ct{display:flex;align-items:center;gap:8px}
+  .ipt{border:1px solid var(--line);border-radius:4px;padding:5px 10px;font-size:13.5px;width:230px;color:var(--ink1);background:#fff}
+  .ipt:focus{outline:none;border-color:var(--accent)}
+  .sel{border:1px solid var(--line);border-radius:4px;padding:4px 8px;font-size:13px;color:var(--ink1);background:#fff;height:30px}
+  .radio{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+  .radio label{padding:4px 14px;font-size:13px;color:var(--ink2);cursor:pointer;border-right:1px solid var(--line)}
+  .radio label:last-child{border-right:none}
+  .radio input{display:none}
+  .radio input:checked + span{color:#fff}
+  .radio label:has(input:checked){background:var(--accent);color:#fff}
+  .rng{width:180px;accent-color:var(--accent)}
+  .num4{display:flex;gap:6px}
+  .num4 .ipt{width:64px;text-align:center;padding:4px 4px}
+  .formhint{font-size:12px;color:var(--ink3);background:var(--line2);border-radius:4px;padding:8px 12px;margin-top:14px;line-height:1.7}
+  .formhint b{color:var(--ink2)}
+  .fieldbox{flex:1;border:1px solid var(--line);border-radius:6px;padding:9px 10px;background:#fbfcfd}
+  .fb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px}
+  .fitem{display:flex;align-items:center;gap:5px;font-size:12.5px;color:var(--ink1);background:#fff;border:1px solid var(--line);border-radius:4px;padding:4px 9px;transition:border-color .15s,box-shadow .15s;min-width:0}
+  .fitem:hover{border-color:var(--accent);box-shadow:0 1px 4px rgba(47,111,179,.14)}
+  .fitem.off{opacity:.45;border-style:dashed;background:transparent}
+  .fitem .fl{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fitem .cb{width:13px;height:13px;accent-color:var(--accent);flex-shrink:0}
+  .fitem .dnd{color:var(--ink4);cursor:grab;flex-shrink:0;display:flex;font-size:13px}
+  .fitem .dnd:active{cursor:grabbing}
+  .fitem:active{cursor:grabbing}
+  .fitem .mv{color:var(--ink4);cursor:pointer;font-size:10px;width:16px;height:16px;line-height:15px;text-align:center;border-radius:3px;opacity:0;transition:.12s;user-select:none;flex-shrink:0}
+  .switch.mini{width:26px;height:15px;flex-shrink:0}
+  .switch.mini i:before{width:11px;height:11px}
+  .switch.mini input:checked + i:before{left:13px}
+  .fitem:hover .mv{opacity:1}
+  .fitem .mv:hover{color:var(--accent);background:var(--accent-bg)}
+  .fb-break{grid-column:1/-1;display:flex;align-items:center;gap:8px;height:20px;cursor:pointer;color:var(--ink3);font-size:11px;user-select:none}
+  .fb-break:before,.fb-break:after{content:"";flex:1;border-top:1px dashed #b9d2ea}
+  .fb-break:hover{color:var(--red)}
+  /* preview */
+  .pv-cap{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .pv-cap .t{font-size:13px;font-weight:600;color:var(--ink1)}
+  .pv-cap .s{font-size:12px;color:var(--ink3)}
+  .pv-frame{display:flex;justify-content:center}
+  .paper{width:560px;height:792px;background:#fff;border:1px solid #ccc;box-shadow:0 2px 10px rgba(0,0,0,.14);padding:26px 32px;position:relative;font-size:12.5px;line-height:1.5;color:#222;overflow:hidden;box-sizing:border-box;flex-shrink:0}
+  .pv-scale{transform:scale(.765);transform-origin:top center;margin-bottom:-140px}
+  .pp-head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #333;padding-bottom:9px}
+  .pp-title{font-size:20px;font-weight:700;letter-spacing:2px}
+  .pp-hosp{font-size:11px;color:#666;margin-top:2px}
+  .pp-qr{width:46px;height:46px;background:#eee;border:1px dashed #999;display:flex;align-items:center;justify-content:center;font-size:8px;color:#999;text-align:center}
+  .pp-strip{border:1px solid #ddd;background:#fafafa;padding:7px 11px;margin-top:12px;border-radius:3px;font-size:12.5px}
+  .pp-strip div{margin-top:1px}
+  .pp-sec{margin-top:12px}
+  .pp-seccap{border-left:3px solid var(--accent);font-weight:600;margin:0 0 4px;font-size:12.5px}
+  .pp-tb{width:100%;border-collapse:collapse;font-size:11.5px}
+  .pp-tb th{background:#f0f4f8;border:1px solid #ccc;padding:2.5px 5px;font-weight:500}
+  .pp-tb td{border:1px solid #ccc;padding:2.5px 5px}
+  .pp-red{color:#cb2634}
+  .pp-imgs{display:flex;gap:7px;margin-top:5px}
+  .pp-img{flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px;position:relative;max-width:25%}
+  .pp-img.center{max-width:60%}
+  .pp-img .no{position:absolute;top:2px;left:4px;font-size:9px;color:#666}
+  .pp-body-txt{margin-top:4px}
+  .pp-crit{margin-top:9px;font-size:11px;color:var(--red);border:1px solid #efc1c1;background:#fbeaea;border-radius:3px;padding:4px 10px;display:none}
+  .pp-crit.show{display:block}
+  .pp-pendant{position:absolute;bottom:20px;left:32px;right:32px}
+  .pp-sign{display:flex;justify-content:space-between;border-top:1px solid #ccc;padding-top:5px;font-size:11.5px}
+  .pp-foot{display:flex;justify-content:space-between;font-size:10px;color:#888;border-top:1px solid #eee;margin-top:5px;padding-top:3px}
+  .pp-pad-bottom{height:58px}
+  .off{display:none !important}
+  /* binding drawer */
+  .dw-bind-body{flex:1;display:flex;min-height:0;padding:16px 20px;gap:16px}
+  .bind-tree{flex:1.2;border:1px solid var(--line);border-radius:6px;overflow:auto;padding:8px}
+  .bind-side{flex:1;border:1px solid var(--line);border-radius:6px;padding:10px;display:flex;flex-direction:column}
+  .node{user-select:none}
+  .node .nd{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:4px;font-size:13.5px;cursor:pointer}
+  .node .nd:hover{background:var(--line2)}
+  .arrow{width:0;height:0;border-left:5px solid var(--ink3);border-top:4px solid transparent;border-bottom:4px solid transparent;display:inline-block;transition:transform .15s;cursor:pointer}
+  .arrow.open{transform:rotate(90deg)}
+  .node .kids{display:none;padding-left:22px}
+  .node.open > .kids{display:block}
+  .cb{width:14px;height:14px;accent-color:var(--accent)}
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);background:var(--line2);border-radius:999px;padding:4px 12px;margin:0 6px 6px 0}
+  .chip .x{color:var(--ink3);cursor:pointer}
+  .conflict{font-size:12.5px;color:var(--red);background:#fbeaea;border:1px solid #efc1c1;border-radius:4px;padding:7px 10px;margin-top:10px;line-height:1.6}
+  .bv-cap{font-size:12.5px;color:var(--ink3);padding:4px 6px 8px}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- mini rail: shows menu placement -->
+  <aside class="rail">
+    <div class="brand">lumenCollab</div>
+    <div class="grp">工作台</div>
+    <div class="item">超声工作站</div>
+    <div class="grp">设置</div>
+    <div class="item">机构与科室</div>
+    <div class="item">用户与角色</div>
+    <div class="item open sub" style="color:var(--ink1)">检查配置</div>
+    <div class="item sub">报告配置</div>
+    <div class="item sub">字典管理</div>
+    <div class="item sub" style="padding-left:40px">报告模板</div>
+    <div class="item sub on" style="padding-left:40px">打印模板</div>
+  </aside>
+
+  <main class="main">
+    <div class="crumb">设置 / 报告配置 / <b>打印模板</b></div>
+    <div class="pagebar">
+      <h1>打印模板</h1>
+      <div class="meta">固定骨架 + 配置开关 · 检查项绑定，未绑定回落默认模板</div>
+    </div>
+
+    <button class="add-block" onclick="openConfig(null)">＋ 新增打印模板</button>
+
+    <div class="card">
+      <table class="st">
+        <thead><tr>
+          <th style="width:22%">模板名称</th><th style="width:16%">报告标题</th><th style="width:30%">绑定检查类型</th>
+          <th style="width:9%">默认</th><th style="width:9%">启用</th><th>操作</th>
+        </tr></thead>
+        <tbody id="tplRows"></tbody>
+      </table>
+    </div>
+  </main>
+</div>
+
+<!-- ================= 配置抽屉 ================= -->
+<div class="mask" id="mask" onclick="closeAll()"></div>
+<div class="drawer" id="dwConfig">
+  <div class="dw-head">
+    <h2 id="cfgTitle">配置打印模板 · 腹部常规默认</h2>
+    <button class="dw-x" onclick="closeAll()">✕</button>
+  </div>
+  <div class="dw-body">
+    <div class="dw-form">
+      <div class="fgroup">
+        <div class="gcap">基础</div>
+        <div class="frow"><span class="lb">模板名称</span><span class="ct"><input class="ipt" id="fName" value="标准版式"></span></div>
+        <div class="frow"><span class="lb">报告标题文本</span><span class="ct"><input class="ipt" id="fTitle" value="超声检查报告单" style="width:150px" oninput="pvTitle(this.value)">
+          <select class="sel" onchange="pvTitleAlign(this.value)"><option value="left">居左</option><option value="center" selected>居中</option><option value="right">居右</option></select></span></div>
+        <div class="frow"><span class="lb">页边距 mm</span>
+          <span class="ct num4"><input class="ipt" value="15"><input class="ipt" value="15"><input class="ipt" value="15"><input class="ipt" value="18"></span></div>
+        <div class="frow"><span class="lb">启用</span><span class="ct"><label class="switch"><input type="checkbox" checked id="fEnable"><i></i></label></span></div>
+      </div>
+
+      <div class="fgroup">
+        <div class="gcap">页眉页脚</div>
+        <div class="frow"><span class="lb">医院名称</span><span class="ct"><input class="ipt" value="XX 医院 · XX 院区"></span></div>
+        <div class="frow"><span class="lb">二维码</span><span class="ct"><label class="switch"><input type="checkbox" checked onchange="pvToggle('qr',this.checked)"><i></i></label></span></div>
+        <div class="frow"><span class="lb">续页精简行</span><span class="ct"><label class="switch"><input type="checkbox" checked onchange="pvToggle('condensed',this.checked)"><i></i></label></span></div>
+        <div class="frow"><span class="lb">页脚备注</span><span class="ct"><input class="ipt" value="本报告仅作临床参考" style="width:180px"></span></div>
+      </div>
+
+      
+      <div class="fgroup">
+        <div class="gcap">各区显隐与字号</div>
+        <div class="frow"><span class="lb">检查单信息</span><span class="ct">
+          <label class="switch"><input type="checkbox" checked onchange="pvToggle('strip',this.checked)"><i></i></label>
+          <select class="sel"><option>13px</option><option selected>14px</option><option>16px</option></select>
+          <select class="sel" onchange="pvAlign('pvStrip',this.value)"><option value="left" selected>居左</option><option value="center">居中</option><option value="right">居右</option></select></span></div>
+        <div class="frow" style="border-bottom:none"><span class="lb" style="align-self:flex-start;padding-top:6px">字段与换行</span>
+          <div class="fieldbox" id="stripFields"></div></div>
+        <div class="frow"><span class="lb">贴图区</span><span class="ct">
+          <label class="switch"><input type="checkbox" checked onchange="pvToggle('imgs',this.checked)"><i></i></label>
+          <select class="sel"><option>12px</option><option>13px</option><option selected>14px</option></select>
+          <select class="sel" onchange="pvImgAlign(this.value)"><option value="left">居左</option><option value="center" selected>居中</option><option value="right">居右</option></select></span></div>
+        <div class="frow"><span class="lb">测量节表</span><span class="ct">
+          <label class="switch"><input type="checkbox" checked onchange="pvToggle('measure',this.checked)"><i></i></label>
+          <select class="sel"><option>12px</option><option selected>13px</option><option>16px</option></select>
+          <select class="sel" onchange="pvGroups(+this.value)"><option value="1">1 组</option><option value="2" selected>2 组</option><option value="3">3 组</option></select></span></div>
+        <div class="frow"><span class="lb">影像学所见</span><span class="ct">
+          <label class="switch"><input type="checkbox" checked onchange="pvToggle('finding',this.checked)"><i></i></label>
+          <select class="sel"><option>13px</option><option selected>14px</option><option>16px</option><option>18px</option></select>
+          <select class="sel" onchange="pvAlign('pvFinding',this.value)"><option value="left" selected>居左</option><option value="center">居中</option><option value="right">居右</option></select></span></div>
+        <div class="frow"><span class="lb">影像学意见</span><span class="ct">
+          <label class="switch"><input type="checkbox" checked onchange="pvToggle('impression',this.checked)"><i></i></label>
+          <select class="sel"><option>13px</option><option selected>14px</option><option>16px</option><option>18px</option></select>
+          <select class="sel" onchange="pvAlign('pvImpression',this.value)"><option value="left" selected>居左</option><option value="center">居中</option><option value="right">居右</option></select></span></div>
+        <div class="frow"><span class="lb">危急值标记行</span><span class="ct">
+          <label class="switch"><input type="checkbox" checked onchange="pvCrit(this.checked)"><i></i></label></span></div>
+        <div class="frow"><span class="lb">签名条</span><span class="ct">
+          <label class="switch"><input type="checkbox" checked onchange="pvToggle('sign',this.checked)"><i></i></label>
+          <select class="sel"><option>12px</option><option selected>13px</option><option>14px</option></select></span></div>
+      </div>
+
+      <div class="fgroup">
+        <div class="gcap">贴图</div>
+        <div class="frow"><span class="lb">单图宽度</span><span class="ct">
+          <input type="range" class="rng" min="40" max="100" value="60" oninput="pvSingleImg(this.value)"><span id="siwV" style="font-size:12.5px;color:var(--ink3)">60%</span></span></div>
+      </div>
+
+      <div class="formhint">
+        <b>固定骨架说明</b>：版式骨架由打印管线固定（页眉 → 检查单信息 → 贴图 → 测量节表 → 所见 → 意见 → 签名/页脚），
+        本页只配置各区的显隐、字号与少量布局参数——不做自由拖拽定位，保证多页分页正确；贴图每行最多 4 张、按数量自适应平均分。
+        打印字号由本模板决定，与医生个人的编辑区字号偏好互不影响。
+      </div>
+    </div>
+
+    <div class="dw-preview">
+      <div class="pv-cap"><span class="t">实时预览</span><span class="s">A4 纵向 · 多页分页模拟 · 修改即时同步</span></div>
+      <div class="pv-frame"><div id="pvPages" style="zoom:.72;width:560px"></div></div>
+    </div>
+  </div>
+  <div class="dw-foot">
+    <div class="hint">预览数据为示例报告（张三，5 项测量，2 张贴图，危急值已上报）</div>
+    <div class="btns"><button class="btn" onclick="closeAll()">取消</button><button class="btn primary" onclick="closeAll()">保存</button></div>
+  </div>
+</div>
+
+<!-- ================= 绑定抽屉 ================= -->
+<div class="drawer" id="dwBind">
+  <div class="dw-head">
+    <h2 id="bindTitle">绑定检查项 · 腹部常规默认</h2>
+    <button class="dw-x" onclick="closeAll()">✕</button>
+  </div>
+  <div class="dw-bind-body">
+    <div class="bind-tree" id="bindTree">
+      <div class="bv-cap">检查类型（报告模板目录；勾选即绑定，保存为<b>全替换</b>）</div>
+      <div class="nd"><input type="checkbox" class="cb" checked>腹部 <span style="color:var(--ink4);font-size:12px">含 3 项检查项目</span></div>
+      <div class="nd"><input type="checkbox" class="cb">心脏 <span style="color:var(--ink4);font-size:12px">含 2 项检查项目</span></div>
+      <div class="nd"><input type="checkbox" class="cb">产科 <span style="color:var(--ink4);font-size:12px">含 3 项检查项目</span></div>
+      <div class="nd"><input type="checkbox" class="cb" checked>血管 <span style="color:var(--ink4);font-size:12px">含 2 项检查项目</span></div>
+      <div class="nd"><input type="checkbox" class="cb">浅表器官 <span style="color:var(--ink4);font-size:12px">含 4 项检查项目</span></div>
+    </div>
+    <div class="bind-side">
+      <div class="bv-cap">已绑定（2 类型）</div>
+      <div>
+        <span class="chip">腹部<span class="x">✕</span></span>
+        <span class="chip">血管<span class="x">✕</span></span>
+      </div>
+      <div class="conflict">⚠ 心脏 已绑定至「心脏模板」——若保留勾选，保存将被拒绝并提示冲突类型。</div>
+    </div>
+  </div>
+  <div class="dw-foot">
+    <div class="hint">报告按其书写模板所在类型解析打印模板（多项目订单一份报告单无歧义）；自由书写的报告与未绑定类型回落默认模板</div>
+    <div class="btns"><button class="btn" onclick="closeAll()">取消</button><button class="btn primary" onclick="closeAll()">保存绑定</button></div>
+  </div>
+</div>
+
+<script>
+/* ---- demo data ---- */
+const TPLS=[
+  {name:'标准版式',title:'超声检查报告单',binds:['腹部','血管'],def:true,on:true},
+  {name:'紧凑两列版式',title:'超声检查报告单',binds:['心脏'],def:false,on:true},
+  {name:'大图版式',title:'超声产前检查报告单',binds:['产科'],def:false,on:true},
+  {name:'极简版式',title:'超声检查报告单',binds:['浅表器官'],def:false,on:true},
+  {name:'空白底版',title:'超声检查报告单',binds:[],def:false,on:false},
+];
+const MEASURES=[['LAD','mm','41','23-35',1],['RAD','mm','18','12-24',0],['IVS','mm','9','7-11',0],['LVPW','mm','9','7-11',0],['EF','%','62','50-70',0],['FS','%','31','25-45',0]];
+
+/* ---- 检查单信息字段流：拖拽排序 + mini switch 显隐 + ⏎ 换行 ---- */
+const SF_FIELDS={
+  name:{label:'姓名',html:'<strong>姓名：</strong>张三'},
+  genderAge:{label:'性别年龄',html:'<strong>性别：</strong>男　<strong>年龄：</strong>45岁'},
+  imgno:{label:'影像号',html:'<strong>影像号：</strong>IMG20261208001'},
+  accno:{label:'检查号',html:'<strong>检查号：</strong>EXAM20261208001'},
+  room:{label:'检查室',html:'<strong>检查室：</strong>US-02'},
+  device:{label:'设备',html:'<strong>设备：</strong>A60'},
+  applydoc:{label:'申请医生',html:'<strong>申请医生：</strong>内科 · 李医生'},
+  diag:{label:'临床诊断',html:'<strong>临床诊断：</strong>腹痛待查'},
+  examitem:{label:'检查项目',html:'<strong>检查项目：</strong>腹部常规（肝胆胰脾肾）'},
+};
+let stripFlow=['name','genderAge','imgno','accno','BR','room','device','applydoc','diag','BR','examitem'].map(k=>k==='BR'?{t:'b'}:{t:'f',k,show:true});
+const DND_SVG='<svg viewBox="64 64 896 896" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M300 276.5a56 56 0 1056-97 56 56 0 00-56 97zm0 284a56 56 0 1056-97 56 56 0 00-56 97zM640 228a56 56 0 10112 0 56 56 0 00-112 0zm0 284a56 56 0 10112 0 56 56 0 00-112 0zM300 844.5a56 56 0 1056-97 56 56 0 00-56 97zM640 796a56 56 0 10112 0 56 56 0 00-112 0z"></path></svg>';
+function renderStripFields(){
+  document.getElementById('stripFields').innerHTML=
+    `<div class="fb-grid">`+
+    stripFlow.map((it,i)=>{
+      if(it.t==='b')return `<div class="fb-break" onclick="rmBreak(${i})">⏎ 换行（点击移除）</div>`;
+      const f=SF_FIELDS[it.k];
+      return `<span class="fitem ${it.show?'':'off'}" draggable="true" data-i="${i}" data-k="${it.k}">
+        <span class="dnd">${DND_SVG}</span><span class="fl">${f.label}</span>
+        <label class="switch mini"><input type="checkbox" ${it.show?'checked':''} onchange="tgField('${it.k}')"><i></i></label>
+        <span class="mv" onclick="addBreak(${i})">⏎</span>
+      </span>`;
+    }).join('')+`</div>`;
+}
+let dragIdx=null;
+document.getElementById('stripFields').addEventListener('dragstart',e=>{
+  const el=e.target.closest('.fitem');if(!el)return;
+  dragIdx=+el.dataset.i;e.dataTransfer.setData('text/plain',String(dragIdx));el.style.opacity=.45;
+});
+document.getElementById('stripFields').addEventListener('dragend',()=>{dragIdx=null;renderStripFields()});
+document.getElementById('stripFields').addEventListener('dragover',e=>e.preventDefault());
+document.getElementById('stripFields').addEventListener('drop',e=>{
+  const el=e.target.closest('.fitem');if(!el||dragIdx==null)return;
+  const tgt=+el.dataset.i;
+  if(tgt!==dragIdx){const[m]=stripFlow.splice(dragIdx,1);stripFlow.splice(tgt,0,m);renderStrip();renderStripFields()}
+  dragIdx=null;e.preventDefault();
+});
+function renderStrip(){renderPages()}
+function tgField(k){const it=stripFlow.find(x=>x.t==='f'&&x.k===k);it.show=!it.show;renderStripFields();renderStrip()}
+function addBreak(i){stripFlow.splice(i+1,0,{t:'b'});renderStripFields();renderStrip()}
+function rmBreak(i){stripFlow.splice(i,1);renderStripFields();renderStrip()}
+renderStripFields();
+function addBreak(i){stripFlow.splice(i+1,0,{t:'b'});renderStripFields();renderStrip()}
+function rmBreak(i){stripFlow.splice(i,1);renderStripFields();renderStrip()}
+renderStripFields();
+
+/* ---- list render ---- */
+function renderRows(){
+  document.getElementById('tplRows').innerHTML=TPLS.map((t,i)=>`
+  <tr class="row"><td><div class="cellwrap"><div class="t-name">${t.name}</div><div class="t-sub">${t.binds.length?t.binds.length+' 类型绑定':'未绑定类型（回落默认模板）'}</div></div></td>
+  <td><div class="cellwrap" style="color:var(--ink2)">${t.title}</div></td>
+  <td><div class="cellwrap"><div class="bind-tags">${t.binds.slice(0,2).map(b=>`<span class="btag">${b}</span>`).join('')}${t.binds.length>2?`<span class="btag">+${t.binds.length-2}</span>`:''}${t.binds.length?'':'<span style="font-size:12.5px;color:var(--ink4)">—</span>'}</div></div></td>
+  <td><div class="cellwrap">${t.def?'<span class="pill blue">默认</span>':'<span style="color:var(--ink4)">—</span>'}</div></td>
+  <td><div class="cellwrap"><label class="switch"><input type="checkbox" ${t.on?'checked':''}><i></i></label></div></td>
+  <td><div class="cellwrap"><div class="ops">
+    <button class="op" onclick="openConfig(${i})">编辑</button>
+    <button class="op" onclick="openBind(${i})">绑定</button>
+    ${t.def?'':`<button class="op" onclick="setDefault(${i})">设为默认</button>`}
+    <button class="op danger">删除</button>
+  </div></div></td></tr>`).join('');
+}
+function setDefault(i){TPLS.forEach((t,j)=>t.def=j===i);renderRows()}
+renderRows();
+
+/* ---- drawers ---- */
+const mask=document.getElementById('mask');
+function openConfig(i){
+  document.getElementById('dwConfig').classList.add('open');mask.classList.add('open');
+  document.getElementById('cfgTitle').textContent='配置打印模板 · '+(i==null?'新增':TPLS[i].name);
+  document.getElementById('bindTitle');
+}
+function openBind(i){
+  document.getElementById('dwBind').classList.add('open');mask.classList.add('open');
+  document.getElementById('bindTitle').textContent='绑定检查项 · '+TPLS[i].name;
+}
+function closeAll(){
+  document.getElementById('dwConfig').classList.remove('open');
+  document.getElementById('dwBind').classList.remove('open');
+  mask.classList.remove('open');
+}
+function tg(a){a.classList.toggle('open');a.closest('.node').classList.toggle('open')}
+
+/* ---- live preview: multi-page renderer ---- */
+const CFG={title:'超声检查报告单',titleAlign:'center',stripAlign:'left',imgAlign:'center',findingAlign:'left',impressionAlign:'left',
+  hosp:'XX 医院 · XX 院区',footerNote:'本报告仅作临床参考',
+  sec:{qr:true,strip:true,imgs:true,measure:true,finding:true,impression:true,crit:true,sign:true,condensed:true},
+  groups:2,singleImgW:60};
+const SECTIONS=[
+  {name:'心腔',list:[['LAD','mm','41','23-35',1],['RAD','mm','18','12-24',0],['IVS','mm','9','7-11',0],['LVPW','mm','9','7-11',0],['EF','%','62','50-70',0],['FS','%','31','25-45',0]]},
+  {name:'肝胆',list:[['肝右叶','mm','112','100-130',0],['肝左叶','mm','58','40-70',0],['胆囊','mm','64','<90',0],['脾厚','mm','28','20-40',0],['门静脉','mm','16','<13',1]]},
+];
+const IMG_COUNT=6;
+const FINDING='肝形态大小正常，实质回声均匀，胆壁光滑，腔内未见明确结石回声；胰脾形态大小未见明显异常。双肾形态大小正常，皮髓质分界清晰，集合系统未见分离；膀胱壁光滑，腔内未见明确异常回声。门静脉主干内径增宽，肝内胆管未见扩张。';
+const IMPRESSION='1. 肝胆胰脾肾未见明显异常；2. 门静脉主干内径增宽，建议结合临床随访复查；3. 建议必要时进一步检查。';
+const CRIT='危急值：门静脉主干内径 16mm（＞13mm）—— 已上报临床 2026-12-08 10:12';
+
+function stripRowsHtml(){
+  let html='',cur=[];
+  const flush=()=>{if(cur.length){html+=`<div>${cur.join('　')}</div>`;cur=[]}};
+  stripFlow.forEach(it=>{
+    if(it.t==='b')flush();
+    else if(it.show){cur.push(SF_FIELDS[it.k].html)}
+  });
+  flush();
+  return html;
+}
+function measureTableHtml(list,n){
+  const cell=m=>m?`<td>${m[0]}</td><td class="${m[4]?'pp-red':''}">${m[2]}</td><td>${m[3]}</td><td>${m[1]}</td>`:'<td></td><td></td><td></td><td></td>';
+  const pad='<td></td><td></td><td></td><td></td>';
+  const rows=[];for(let i=0;i<list.length;i+=n)rows.push(list.slice(i,i+n));
+  return `<table class="pp-tb"><tr>${'<th>名称</th><th>测量值</th><th>参考范围</th><th>单位</th>'.repeat(n)}</tr>`+
+    rows.map(r=>'<tr>'+r.map(cell).join('')+pad.repeat(n-r.length)+'</tr>').join('')+'</table>';
+}
+function blocks(){
+  const out=[];
+  if(CFG.sec.strip){const inner=stripRowsHtml();if(inner)out.push(`<div class="pp-strip" style="text-align:${CFG.stripAlign}">${inner}</div>`)}
+  if(CFG.sec.imgs){
+    let left=IMG_COUNT;
+    while(left>0){
+      const n=Math.min(left,4);left-=n;
+      const cells=Array.from({length:n},(_,i)=>{
+        const no=IMG_COUNT-left-n+i+1;
+        const sty=n===1?`width:${CFG.singleImgW}%;flex:0 0 auto;`:`width:${100/n}%;`;
+        return `<div class="pp-img" style="${sty}"><span class="no">图 ${no}</span>影像</div>`;
+      });
+      out.push(`<div class="pp-imgs" style="justify-content:${CFG.imgAlign}">${cells.join('')}</div>`);
+    }
+  }
+  if(CFG.sec.measure)SECTIONS.forEach(sec=>{
+    out.push(`<div class="pp-sec"><div class="pp-seccap">${sec.name}</div>${measureTableHtml(sec.list,CFG.groups)}</div>`);
+  });
+  if(CFG.sec.finding)out.push(`<div class="pp-sec pp-body-txt" style="text-align:${CFG.findingAlign}"><b>影像学所见：</b>${FINDING}</div>`);
+  if(CFG.sec.impression)out.push(`<div class="pp-sec pp-body-txt" style="text-align:${CFG.impressionAlign}"><b>影像学意见：</b>${IMPRESSION}</div>`);
+  if(CFG.sec.crit)out.push(`<div class="pp-crit show">${CRIT}</div>`);
+  return out;
+}
+function renderPages(){
+  const host=document.getElementById('pvPages');
+  const meas=document.createElement('div');
+  meas.style.cssText='position:absolute;left:-9999px;top:0;width:496px;visibility:hidden';
+  document.body.appendChild(meas);
+  const hs=blocks().map(h=>{
+    meas.innerHTML=h;
+    const raw=meas.firstChild.offsetHeight;
+    const est=()=>{const t=h.replace(/<[^>]+>/g,'').length;const rows=(h.match(/<(div|tr)[ >]/g)||[]).length;return rows*22+Math.ceil(t/58)*20+12};
+    return{h,hgt:(raw>0?raw:est())+10};
+  });
+  meas.remove();
+  const BUDGET=600;
+  const pages=[];let cur=[],used=0;
+  hs.forEach(b=>{if(used+b.hgt>BUDGET&&cur.length){pages.push(cur);cur=[];used=0}cur.push(b);used+=b.hgt});
+  if(cur.length)pages.push(cur);
+  const N=pages.length||1;
+  host.innerHTML=pages.map((pg,i)=>{
+    const first=i===0;
+    const header=first?
+      `<div class="pp-head"><div style="text-align:${CFG.titleAlign};flex:1"><div class="pp-title">${CFG.title||'（标题未填）'}</div><div class="pp-hosp">${CFG.hosp}</div></div>${CFG.sec.qr?'<div class="pp-qr">二维码</div>':''}</div>`:
+      `<div style="border-bottom:1px solid #ddd;padding-bottom:6px"><div style="font-size:14px;font-weight:700;letter-spacing:2px;text-align:${CFG.titleAlign}">${CFG.title||'（标题未填）'}</div>${CFG.sec.condensed?'<div style="margin-top:5px;background:#f7f7f7;border:1px solid #e5e5e5;border-radius:2px;padding:4px 8px;font-size:11.5px"><strong>姓名：</strong>张三　<strong>性别：</strong>男　<strong>年龄：</strong>45岁　<strong>影像号：</strong>IMG20261208001　<strong>检查号：</strong>EXAM20261208001</div>':''}</div>`;
+    return `<div class="paper">${header}
+      <div>${pg.map(b=>b.h).join('')}</div>
+      <div class="pp-pendant"><div class="pp-sign">${CFG.sec.sign?'<span>报告医师：王医生</span><span>记录医生：王医生</span><span>报告时间：2026-12-08 10:30</span>':''}</div>
+      <div class="pp-foot"><span style="flex:1;text-align:left">打印时间 11:00</span><span style="flex:1;text-align:center">第 ${i+1} 页 / 共 ${N} 页</span><span style="flex:1;text-align:right">${CFG.footerNote}</span></div></div></div>`;
+  }).join('');
+}
+/* control handlers (state + full re-render) */
+function pvTitle(v){CFG.title=v;renderPages()}
+function pvTitleAlign(v){CFG.titleAlign=v;renderPages()}
+const ALIGN_KEY={'pvStrip':'stripAlign','pvFinding':'findingAlign','pvImpression':'impressionAlign'};
+function pvAlign(id,v){CFG[ALIGN_KEY[id]]=v;renderPages()}
+function pvImgAlign(v){CFG.imgAlign=v;renderPages()}
+const SEC_KEY={strip:'strip',imgs:'imgs',measure:'measure',finding:'finding',impression:'impression',sign:'sign',qr:'qr',condensed:'condensed'};
+function pvToggle(id,on){CFG.sec[SEC_KEY[id]]=on;renderPages()}
+function pvCrit(on){CFG.sec.crit=on;renderPages()}
+function pvSingleImg(v){document.getElementById('siwV').textContent=v+'%';CFG.singleImgW=+v;renderPages()}
+function pvGroups(n){CFG.groups=+n;renderPages()}
+renderPages();
+
+</script>
+</body>
+</html>

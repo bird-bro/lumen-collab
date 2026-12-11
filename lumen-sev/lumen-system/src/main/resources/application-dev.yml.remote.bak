@@ -1,0 +1,50 @@
+# Development runtime configuration - CONTAINS CREDENTIALS, NEVER COMMIT.
+# Template: application-dev.yml.example. Values follow the team test server
+# (design D3; same host as lumen-sev/.env-test.local).
+spring:
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driver-class-name: org.postgresql.Driver
+    druid:
+      url: jdbc:postgresql://220.181.78.238:54322/lumen?currentSchema=public,system
+      username: root
+      password: jf@123456
+      initial-size: 5
+      min-idle: 5
+      max-active: 20
+      max-wait: 60000
+      validation-query: SELECT 1
+      test-while-idle: true
+      test-on-borrow: false
+      test-on-return: false
+  redis:
+    host: 220.181.78.238
+    port: 16379
+    password: jf@123456
+    timeout: 5000
+    lettuce:
+      pool:
+        max-active: 8
+        max-idle: 8
+        min-idle: 2
+
+# Local image upload root (org-logo-upload-api) - ABSOLUTE path per user decision
+# 2026-11-06: relative anchors depend on the launcher's CWD (IDEA vs mvn vs shell
+# differ), and a write/read anchor mismatch breaks the /profile/** read-back with a
+# silent 404. The committed application.yml keeps the portable ./upload default for
+# fresh clones; THIS file pins the real location on this machine.
+upload:
+  home: /Users/birdbro/work/02-birdBro/00-github/lumenCollab/lumen-sev/upload
+
+# Password transport encryption (password-transport-encryption-api, coordination D2):
+# SM2 scalar D as 64-char hex. THIS MACHINE uses the committed TEST keypair for local
+# development convenience - it protects nothing (test material, public in test
+# resources). Production MUST generate a fresh keypair per environment and ship it via
+# env vars, NEVER reuse this value.
+lumen:
+  internal-api-key: lumen-local-dev-internal-key
+  security:
+    password-crypto:
+      key-id: sm2-dev
+      sm2-private-key: 56d66802243a734aba690c6f2553ca69c87e8e78f9b282a19686d7fe1683cd83
+

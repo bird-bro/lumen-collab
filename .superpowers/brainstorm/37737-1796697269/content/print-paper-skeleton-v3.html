@@ -1,0 +1,98 @@
+<h2>打印纸骨架 v3 —— 测量表行内双组</h2>
+<p class="subtitle">新增配置项：测量节表<b>行内测值组数 1/2</b>（检验报告式）——两组 = 名称 单位 值 参考范围 × 2 并排。下方按 2 组示例；选 1 组则与 v2 相同。其余区不变。</p>
+
+<div class="mockup">
+  <div class="mockup-header">A4 纵向 · 内容流式分页（页眉页脚每页重复；标注 = 可配置项）</div>
+  <div class="mockup-body" style="background:#f5f5f5;padding:24px;display:flex;justify-content:center">
+    <div style="background:#fff;border:1px solid #ccc;box-shadow:0 2px 8px rgba(0,0,0,.15);width:560px;padding:28px 34px;position:relative;font-size:13px;line-height:1.5;color:#222">
+
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #333;padding-bottom:10px">
+        <div>
+          <div style="font-size:20px;font-weight:700;letter-spacing:2px">超声检查报告单</div>
+          <div style="font-size:11px;color:#666;margin-top:2px">XX 医院 · XX 院区</div>
+        </div>
+        <div style="width:54px;height:54px;background:#eee;border:1px dashed #999;display:flex;align-items:center;justify-content:center;font-size:9px;color:#999;text-align:center">二维码<br>可开关</div>
+      </div>
+      <div style="font-size:9px;color:#888;margin-top:4px">↑ 1 页眉区：标题文本 / 医院 logo / 二维码 显隐 · 每页重复</div>
+
+      <div style="border:1px solid #ddd;background:#fafafa;padding:8px 12px;margin-top:14px;border-radius:3px">
+        <div style="font-size:9px;color:#888;margin-bottom:4px">2 患者条（三行裁决，打印去状态 chip 与编辑钮）</div>
+        <div><b>张三</b>　男 · 45岁　影像号 IMG20261208001　检查号 EXAM20261208001</div>
+        <div>检查室 US-02 · 设备 A60 　申请医生：内科 · 李医生 　临床诊断：腹痛待查</div>
+        <div>检查项目：腹部常规（肝胆胰脾肾）</div>
+      </div>
+
+      <div style="margin-top:12px">
+        <div style="font-size:9px;color:#888">3 贴图区：紧跟患者条下方 · 栅格列数 2/3/4 可配 · 编号序 · 跨页续排</div>
+        <div style="display:flex;gap:8px;margin-top:4px">
+          <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px">图 1</div>
+          <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:11px">图 2</div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px">
+        <div style="font-size:9px;color:#888;margin-bottom:4px">4 测量节表：节内只有测值；<b>行内组数 1/2 可配</b>（下方按 2 组示例）</div>
+        <div style="border-left:3px solid #2f6fb3;font-weight:600;margin:6px 0 4px">心腔</div>
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <tr style="background:#f0f4f8">
+            <th style="border:1px solid #ccc;padding:3px 4px">名称</th><th style="border:1px solid #ccc;padding:3px 4px">单位</th><th style="border:1px solid #ccc;padding:3px 4px">测值</th><th style="border:1px solid #ccc;padding:3px 4px">参考范围</th>
+            <th style="border:1px solid #ccc;padding:3px 4px">名称</th><th style="border:1px solid #ccc;padding:3px 4px">单位</th><th style="border:1px solid #ccc;padding:3px 4px">测值</th><th style="border:1px solid #ccc;padding:3px 4px">参考范围</th>
+          </tr>
+          <tr>
+            <td style="border:1px solid #ccc;padding:3px 4px">LAD</td><td style="border:1px solid #ccc;padding:3px 4px">mm</td><td style="border:1px solid #ccc;padding:3px 4px;color:#c00">41</td><td style="border:1px solid #ccc;padding:3px 4px">23-35</td>
+            <td style="border:1px solid #ccc;padding:3px 4px">RAD</td><td style="border:1px solid #ccc;padding:3px 4px">mm</td><td style="border:1px solid #ccc;padding:3px 4px">18</td><td style="border:1px solid #ccc;padding:3px 4px">12-24</td>
+          </tr>
+          <tr>
+            <td style="border:1px solid #ccc;padding:3px 4px">IVS</td><td style="border:1px solid #ccc;padding:3px 4px">mm</td><td style="border:1px solid #ccc;padding:3px 4px">9</td><td style="border:1px solid #ccc;padding:3px 4px">7-11</td>
+            <td style="border:1px solid #ccc;padding:3px 4px">LVPW</td><td style="border:1px solid #ccc;padding:3px 4px">mm</td><td style="border:1px solid #ccc;padding:3px 4px">9</td><td style="border:1px solid #ccc;padding:3px 4px">7-11</td>
+          </tr>
+          <tr>
+            <td style="border:1px solid #ccc;padding:3px 4px">EF</td><td style="border:1px solid #ccc;padding:3px 4px">%</td><td style="border:1px solid #ccc;padding:3px 4px">62</td><td style="border:1px solid #ccc;padding:3px 4px">50-70</td>
+            <td style="border:1px solid #ccc;padding:3px 4px">FS</td><td style="border:1px solid #ccc;padding:3px 4px">%</td><td style="border:1px solid #ccc;padding:3px 4px">31</td><td style="border:1px solid #ccc;padding:3px 4px">25-45</td>
+          </tr>
+        </table>
+        <div style="border-left:3px solid #2f6fb3;font-weight:600;margin:8px 0 4px">肝胆</div>
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <tr style="background:#f0f4f8">
+            <th style="border:1px solid #ccc;padding:3px 4px">名称</th><th style="border:1px solid #ccc;padding:3px 4px">单位</th><th style="border:1px solid #ccc;padding:3px 4px">测值</th><th style="border:1px solid #ccc;padding:3px 4px">参考范围</th>
+            <th style="border:1px solid #ccc;padding:3px 4px">名称</th><th style="border:1px solid #ccc;padding:3px 4px">单位</th><th style="border:1px solid #ccc;padding:3px 4px">测值</th><th style="border:1px solid #ccc;padding:3px 4px">参考范围</th>
+          </tr>
+          <tr>
+            <td style="border:1px solid #ccc;padding:3px 4px">肝右叶</td><td style="border:1px solid #ccc;padding:3px 4px">mm</td><td style="border:1px solid #ccc;padding:3px 4px">112</td><td style="border:1px solid #ccc;padding:3px 4px">100-130</td>
+            <td style="border:1px solid #ccc;padding:3px 4px">肝左叶</td><td style="border:1px solid #ccc;padding:3px 4px">mm</td><td style="border:1px solid #ccc;padding:3px 4px">58</td><td style="border:1px solid #ccc;padding:3px 4px">40-70</td>
+          </tr>
+        </table>
+      </div>
+
+      <div style="margin-top:12px">
+        <div style="font-size:9px;color:#888">5 所见 / 6 意见：全局正文两段（字号由模板定）</div>
+        <div style="margin-top:4px"><b>影像学所见：</b>肝形态大小正常，实质回声均匀……（长文流式续页）</div>
+        <div style="margin-top:6px"><b>影像学意见：</b>1. 肝胆胰脾肾未见明显异常；2. 建议随访。</div>
+      </div>
+
+      <div style="margin-top:10px;font-size:9px;color:#888">7 危急值上报标记行（上报态才出现）</div>
+
+      <div style="display:flex;justify-content:space-between;margin-top:14px;border-top:1px solid #ccc;padding-top:8px">
+        <span>报告医师：王医生</span><span>记录医生：王医生</span><span>报告时间：2026-12-08 10:30</span>
+      </div>
+      <div style="font-size:9px;color:#888;margin-top:2px">8 签名条：报告医师 / 记录医生 / 报告时间</div>
+      <div style="font-size:9px;color:#888;margin-top:4px">9 内镜装饰件槽位（v2 内镜域：底部胃/肠示意图，素材届时定）</div>
+
+      <div style="position:absolute;bottom:10px;left:34px;right:34px;display:flex;justify-content:space-between;font-size:10px;color:#888;border-top:1px solid #eee;padding-top:4px">
+        <span>第 1 页 / 共 2 页</span><span>页脚备注文本（可配）</span><span>打印时间 2026-12-08 11:00</span>
+      </div>
+      <div style="height:22px"></div>
+    </div>
+  </div>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="ok" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content"><h3>骨架成立</h3><p>九区顺序 + 行内组数配置对，进入正式设计稿</p></div>
+  </div>
+  <div class="option" data-choice="adjust" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content"><h3>还要调整</h3><p>回终端说明哪区不对</p></div>
+  </div>
+</div>

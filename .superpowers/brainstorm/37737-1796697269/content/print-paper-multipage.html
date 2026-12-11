@@ -1,0 +1,127 @@
+<h2>多页打印样式 —— 首页全量患者条，续页页眉精简信息</h2>
+<p class="subtitle">模式：第 1 页 = 基础页眉 + 完整患者条 + 正文；第 2 页起 = <b>精简患者信息行并入页眉</b>（不重复患者条）+ 正文续排 + 页脚每页重复。</p>
+
+<div class="mockup">
+  <div class="mockup-header">两页对比（左 = 第 1 页，右 = 第 2 页续排）</div>
+  <div class="mockup-body" style="background:#f0f0f0;padding:20px;display:flex;gap:20px;justify-content:center;flex-wrap:wrap">
+
+    <!-- PAGE 1 -->
+    <div style="background:#fff;border:1px solid #bbb;box-shadow:0 2px 6px rgba(0,0,0,.18);width:420px;padding:20px 24px;position:relative;font-size:12px;line-height:1.5;color:#222;min-height:560px">
+      <div style="position:absolute;top:6px;left:24px;font-size:9px;color:#999">第 1 页</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #333;padding-bottom:8px">
+        <div>
+          <div style="font-size:18px;font-weight:700;letter-spacing:2px">超声检查报告单</div>
+          <div style="font-size:10px;color:#666;margin-top:2px">XX 医院 · XX 院区</div>
+        </div>
+        <div style="width:44px;height:44px;background:#eee;border:1px dashed #999;display:flex;align-items:center;justify-content:center;font-size:8px;color:#999">二维码</div>
+      </div>
+
+      <div style="border:1px solid #ddd;background:#fafafa;padding:6px 10px;margin-top:10px;border-radius:3px">
+        <div style="font-size:9px;color:#888;margin-bottom:3px">患者条（仅首页）</div>
+        <div><b>张三</b>　男 · 45岁　影像号 IMG…001　检查号 EXAM…001</div>
+        <div>检查室 US-02 · 设备 A60 　申请医生：内科 · 李医生 　临床诊断：腹痛待查</div>
+        <div>检查项目：腹部常规（肝胆胰脾肾）</div>
+      </div>
+
+      <div style="margin-top:10px">
+        <div style="font-size:9px;color:#888">贴图区（栅格 2/3/4 列可配）</div>
+        <div style="display:flex;gap:6px;margin-top:4px">
+          <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:10px">图 1</div>
+          <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:10px">图 2</div>
+        </div>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:10px">图 3</div>
+          <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:10px">图 4</div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px">
+        <div style="font-size:9px;color:#888;margin-bottom:3px">测量节表（行内组数 1/2）</div>
+        <div style="border-left:3px solid #2f6fb3;font-weight:600;margin:4px 0 3px">心腔</div>
+        <table style="width:100%;border-collapse:collapse;font-size:11px">
+          <tr style="background:#f0f4f8">
+            <th style="border:1px solid #ccc;padding:2px 4px">名称</th><th style="border:1px solid #ccc;padding:2px 4px">单位</th><th style="border:1px solid #ccc;padding:2px 4px">测值</th><th style="border:1px solid #ccc;padding:2px 4px">参考范围</th>
+            <th style="border:1px solid #ccc;padding:2px 4px">名称</th><th style="border:1px solid #ccc;padding:2px 4px">单位</th><th style="border:1px solid #ccc;padding:2px 4px">测值</th><th style="border:1px solid #ccc;padding:2px 4px">参考范围</th>
+          </tr>
+          <tr>
+            <td style="border:1px solid #ccc;padding:2px 4px">LAD</td><td style="border:1px solid #ccc;padding:2px 4px">mm</td><td style="border:1px solid #ccc;padding:2px 4px;color:#c00">41</td><td style="border:1px solid #ccc;padding:2px 4px">23-35</td>
+            <td style="border:1px solid #ccc;padding:2px 4px">RAD</td><td style="border:1px solid #ccc;padding:2px 4px">mm</td><td style="border:1px solid #ccc;padding:2px 4px">18</td><td style="border:1px solid #ccc;padding:2px 4px">12-24</td>
+          </tr>
+          <tr>
+            <td style="border:1px solid #ccc;padding:2px 4px">EF</td><td style="border:1px solid #ccc;padding:2px 4px">%</td><td style="border:1px solid #ccc;padding:2px 4px">62</td><td style="border:1px solid #ccc;padding:2px 4px">50-70</td>
+            <td style="border:1px solid #ccc;padding:2px 4px">FS</td><td style="border:1px solid #ccc;padding:2px 4px">%</td><td style="border:1px solid #ccc;padding:2px 4px">31</td><td style="border:1px solid #ccc;padding:2px 4px">25-45</td>
+          </tr>
+        </table>
+      </div>
+
+      <div style="margin-top:10px">
+        <div style="margin-top:3px"><b>影像学所见：</b>肝形态大小正常，实质回声均匀，胆壁光滑，腔内未见明确结石回声；胰脾形态大小未见明显异常……（长文跨页续行，此处断开）</div>
+      </div>
+
+      <div style="position:absolute;bottom:8px;left:24px;right:24px;display:flex;justify-content:space-between;font-size:9px;color:#888;border-top:1px solid #eee;padding-top:3px">
+        <span>第 1 页 / 共 2 页</span><span>页脚备注（可配）</span><span>打印时间 11:00</span>
+      </div>
+    </div>
+
+    <!-- PAGE 2 -->
+    <div style="background:#fff;border:1px solid #bbb;box-shadow:0 2px 6px rgba(0,0,0,.18);width:420px;padding:20px 24px;position:relative;font-size:12px;line-height:1.5;color:#222;min-height:560px">
+      <div style="position:absolute;top:6px;left:24px;font-size:9px;color:#999">第 2 页（续）</div>
+      <div style="border-bottom:1px solid #ddd;padding-bottom:6px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:14px;font-weight:700;letter-spacing:2px">超声检查报告单</span>
+          <span style="font-size:9px;color:#888">（续页页眉：标题 + 精简患者信息）</span>
+        </div>
+        <div style="margin-top:5px;background:#f7f7f7;border:1px solid #e5e5e5;border-radius:2px;padding:4px 8px;font-size:11px">
+          <b>张三</b>　男 · 45岁　检查号 EXAM20261208001　腹部常规（肝胆胰脾肾）　检查时间 2026-12-08
+        </div>
+      </div>
+
+      <div style="margin-top:10px">
+        <div style="font-size:9px;color:#888">所见续排（跨页流式接续）</div>
+        <div style="margin-top:4px">……胆囊壁光滑，腔内未见明确结石回声。脾脏形态大小正常，实质回声均匀。胰腺显示满意，胰管不扩张。</div>
+      </div>
+
+      <div style="margin-top:10px">
+        <div style="font-size:9px;color:#888">贴图续排（编号接续，跨页不重不漏）</div>
+        <div style="display:flex;gap:6px;margin-top:4px">
+          <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:10px">图 5</div>
+          <div style="flex:1;aspect-ratio:4/3;background:#e8e8e8;border:1px solid #ccc;display:flex;align-items:center;justify-content:center;color:#999;font-size:10px">图 6</div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px">
+        <div style="margin-top:3px"><b>影像学意见：</b>1. 肝胆胰脾肾未见明显异常；2. 建议定期复查。</div>
+        <div style="margin-top:8px;font-size:9px;color:#888">危急值上报标记行（上报态才出现）</div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;margin-top:16px;border-top:1px solid #ccc;padding-top:6px">
+        <span>报告医师：王医生</span><span>记录医生：王医生</span><span>报告时间：2026-12-08 10:30</span>
+      </div>
+      <div style="font-size:9px;color:#888;margin-top:2px">签名条（仅末页自然落位，不强制钉底）</div>
+
+      <div style="position:absolute;bottom:8px;left:24px;right:24px;display:flex;justify-content:space-between;font-size:9px;color:#888;border-top:1px solid #eee;padding-top:3px">
+        <span>第 2 页 / 共 2 页</span><span>页脚备注（可配）</span><span>打印时间 11:00</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="label">由此产生的配置项变化</div>
+  <ul style="font-size:13px;line-height:1.7">
+    <li><b>续页精简行</b> — 固定组合：姓名 / 性别·年龄 / 检查号 / 检查项目 / 检查时间（是否可裁剪字段待你定）；开关可配</li>
+    <li><b>患者条</b> — 仅首页出现（不再是每页重复件）；页眉基础区（标题/医院/二维码）仍每页重复</li>
+    <li><b>签名条</b> — 随内容流自然落位，不钉页脚（不学 EIS 的 position:fixed 事故）</li>
+  </ul>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="ok" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content"><h3>多页模式成立</h3><p>首页患者条 + 续页精简页眉 + 页脚每页，定稿进设计文档</p></div>
+  </div>
+  <div class="option" data-choice="adjust" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content"><h3>还要调整</h3><p>回终端说明（如精简行字段、签名条落位、标题是否续页重复）</p></div>
+  </div>
+</div>
