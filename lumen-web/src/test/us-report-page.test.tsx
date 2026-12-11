@@ -287,7 +287,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await waitFor(() => expect(usReportApi.reopenReport).toHaveBeenCalledWith(33))
   })
 
-  it('edits the patient info via the pedit dialog and writes back through the amend', async () => {
+  it('edits the patient info via the bench-top tile and writes back through the amend', async () => {
     vi.mocked(usOrdersApi.amendOrder).mockResolvedValueOnce(orderView({
       orderId: 33,
       status: 'IN_DIAGNOSIS',
@@ -299,8 +299,12 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    // the prototype's .pedit affordance opens the EIS ModifyInfoDialog-shaped modal
-    await userEvent.click(screen.getByRole('button', { name: '信息修改' }))
+    // the entry is a bench-top tile (2026-12-11: the strip's floating ✎ retires) —
+    // a labeled button in the action bar, never a strip-corner icon
+    const editBtn = screen.getByRole('button', { name: '信息修改' })
+    expect(editBtn.closest('.bench-top')).not.toBeNull()
+    expect(editBtn.closest('.pstrip')).toBeNull()
+    await userEvent.click(editBtn)
     const nameInput = await screen.findByLabelText('姓名') as HTMLInputElement
     expect(nameInput.value).toBe('张三')
     await userEvent.clear(nameInput)
@@ -1011,6 +1015,139 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await userEvent.click(print)
     expect(screen.queryByText('预览', { selector: '.ppd-title-bar .t' })).not.toBeInTheDocument()
     expect(vi.mocked(usReportApi.printView)).toHaveBeenCalled()
+  })
+
+  // ── report-verbs-flush-autosave (2026-12-11 bug): the content verbs flush the
+  // 5s autosave window before acting on stored state — the FIRST 预览 shows the
+  // edits, 完成 signs the editor's content, the flush serializes after an
+  // in-flight save and degrades honestly on failure ──
+  it('预览 inside the autosave window flushes the pending draft PUT first', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(usReportApi.printView).mockClear().mockReturnValue(new Promise(() => undefined))
+      vi.mocked(usReportApi.pdfArchiveLatest).mockResolvedValue(null)
+      render(
+        <ConfigProvider theme={themeConfig}>
+          <UsReportPage />
+        </ConfigProvider>,
+      )
+      await act(async () => {
+        vi.advanceTimersByTime(0)
+      })
+      const findings = screen.getByLabelText('影像学所见') as HTMLTextAreaElement
+      fireEvent.change(findings, { target: { value: `${findings.value}未保存所见` } })
+      await act(async () => {
+        vi.advanceTimersByTime(0)
+      })
+      expect(usReportApi.saveDraft).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: '预览' }))
+      // the flush fires NOW (the debounce window is outstanding) — with the
+      // LATEST content — before the dialog's print view read
+      expect(usReportApi.saveDraft).toHaveBeenCalledTimes(1)
+      expect((vi.mocked(usReportApi.saveDraft).mock.calls[0][1] as { findingsText: string })
+        .findingsText).toContain('未保存所见')
+      expect(vi.mocked(usReportApi.printView)).not.toHaveBeenCalled()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      // the dialog opens AFTER the flush lands — the first preview is fresh
+      expect(vi.mocked(usReportApi.printView)).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('完成 inside the window serializes the flush after an in-flight save', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(usReportApi.submitReport).mockResolvedValueOnce({
+        id: 90, orderId: 33, status: 'COMPLETED', lockOwnerUid: null, lockAt: null,
+        signedBy: 5, signedAt: '2026-12-11 10:00:00',
+        content: { version: 1, sections: [], findingsText: '签发所见', impression: '' },
+        images: [], captures: [],
+      } as never)
+      let releaseSave1!: (v: Awaited<ReturnType<typeof usReportApi.saveDraft>>) => void
+      vi.mocked(usReportApi.saveDraft)
+        .mockImplementationOnce(() => new Promise((res) => { releaseSave1 = res }))
+      render(
+        <ConfigProvider theme={themeConfig}>
+          <UsReportPage />
+        </ConfigProvider>,
+      )
+      await act(async () => {
+        vi.advanceTimersByTime(0)
+      })
+      const findings = screen.getByLabelText('影像学所见') as HTMLTextAreaElement
+      fireEvent.change(findings, { target: { value: `${findings.value}第一笔` } })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000)
+      })
+      expect(usReportApi.saveDraft).toHaveBeenCalledTimes(1)
+      fireEvent.change(findings, { target: { value: `${findings.value}第二笔` } })
+      await act(async () => {
+        vi.advanceTimersByTime(0)
+      })
+      fireEvent.click(screen.getByRole('button', { name: /^完成报告/ }))
+      // the in-flight save holds the chain: no second PUT, no submit yet
+      expect(usReportApi.saveDraft).toHaveBeenCalledTimes(1)
+      expect(usReportApi.submitReport).not.toHaveBeenCalled()
+      await act(async () => {
+        releaseSave1({
+          report: {
+            id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+            signedBy: null, signedAt: null,
+            content: { version: 1, sections: [], findingsText: '', impression: '' },
+            images: [], captures: [],
+          },
+          overRangeFlags: [],
+        })
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      // the flush PUT (the latest content) rides after the in-flight save...
+      expect(usReportApi.saveDraft).toHaveBeenCalledTimes(2)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      // ...and only then does the sign read the fresh draft
+      expect(usReportApi.submitReport).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a failed flush still lets the verb proceed on the last saved state', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(usReportApi.saveDraft).mockRejectedValueOnce(new Error('save down'))
+      vi.mocked(usReportApi.submitReport).mockResolvedValueOnce({
+        id: 90, orderId: 33, status: 'COMPLETED', lockOwnerUid: null, lockAt: null,
+        signedBy: 5, signedAt: '2026-12-11 10:00:00',
+        content: { version: 1, sections: [], findingsText: '', impression: '' },
+        images: [], captures: [],
+      } as never)
+      render(
+        <ConfigProvider theme={themeConfig}>
+          <UsReportPage />
+        </ConfigProvider>,
+      )
+      await act(async () => {
+        vi.advanceTimersByTime(0)
+      })
+      const findings = screen.getByLabelText('影像学所见') as HTMLTextAreaElement
+      fireEvent.change(findings, { target: { value: `${findings.value}x` } })
+      await act(async () => {
+        vi.advanceTimersByTime(0)
+      })
+      fireEvent.click(screen.getByRole('button', { name: /^完成报告/ }))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(usReportApi.saveDraft).toHaveBeenCalledTimes(1)
+      // the honest degrade: the sign proceeds on the last saved state
+      expect(usReportApi.submitReport).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('打印 on a blank 所见 prompts and touches NOTHING (the empty-findings gate)', async () => {

@@ -150,18 +150,11 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .pstrip-row.lead .pf .v { font-size: 18px; }
   /* the status chip pins the strip's top-right (zero document-flow height —
      the prototype's .paper-status anatomy); the hue rides the 1032 chip map */
-  .usrp .paper-status { position: absolute; right: 42px; top: 8px; z-index: 2;
+  .usrp .paper-status { position: absolute; right: 10px; top: 8px; z-index: 2;
     display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; line-height: 1;
     border-radius: 999px; white-space: nowrap; font-size: 16px; font-weight: 500; }
   .usrp .paper-watermark { position: absolute; right: 10px; bottom: 4px; pointer-events: none;
     font-size: 40px; font-weight: 800; letter-spacing: .05em; color: rgba(43, 95, 217, .10); user-select: none; line-height: 1; }
-  /* the strip's 信息修改 affordance (the prototype's .pedit — the EIS
-     ModifyInfoDialog entry; the status chip sits on its left) */
-  .usrp .pedit { position: absolute; right: 10px; top: 8px; z-index: 3; width: 24px; height: 24px;
-    border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
-    color: ${v.ink3}; cursor: pointer; border: none; background: transparent; }
-  .usrp .pedit:hover { color: ${v.primary}; background: ${v.card}; }
-  .usrp .pedit svg { width: 14px; height: 14px; }
 
   .usrp .sec-cap { display: flex; align-items: center; gap: 4px; margin: 4px 0 4px; padding-left: 6px;
     font-size: 16px; font-weight: 600; color: ${v.ink}; }
@@ -350,6 +343,7 @@ export default function UsReportPage() {
   const [captureOpen, setCaptureOpen] = useState(false)
   const [criticalReported, setCriticalReported] = useState(false)
   const dirtyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingSave = useRef<Promise<unknown> | null>(null)
   const contentRef = useRef(content)
   contentRef.current = content
 
@@ -410,14 +404,54 @@ export default function UsReportPage() {
     if (!editable) return
     dirtyTimer.current = setTimeout(() => {
       if (!next || !Number.isFinite(orderIdNum)) return
-      usReportApi
+      const save = usReportApi
         .saveDraft(orderIdNum, next)
         .then((result) => {
           setOverRangeFlags(result.overRangeFlags ?? [])
           setSavedAt(new Date())
         })
         .catch(() => undefined)
+        .finally(() => {
+          if (pendingSave.current === save) pendingSave.current = null
+        })
+      pendingSave.current = save
     }, 5000)
+  }
+
+  /** The content-verb gate (report-verbs-flush-autosave, 2026-12-11 bug): 预览 /
+   *  完成 / 打印 act on the STORED draft, so a pending autosave fires NOW (the
+   *  latest editor content) and an in-flight save resolves first — the
+   *  version-carrying PUTs serialize instead of racing. A failed flush degrades
+   *  to the verb on the last saved state. */
+  const flushAutosave = () => {
+    if (dirtyTimer.current) {
+      clearTimeout(dirtyTimer.current)
+      dirtyTimer.current = null
+      if (!editable || !content || !Number.isFinite(orderIdNum)) {
+        return pendingSave.current ?? Promise.resolve()
+      }
+      // no in-flight save -> the PUT fires NOW (the verb gate reads it
+      // synchronously); one in flight -> the flush chains after it so the
+      // version-carrying PUTs never race
+      const run = () =>
+        usReportApi
+          .saveDraft(orderIdNum, content)
+          .then((result) => {
+            setOverRangeFlags(result.overRangeFlags ?? [])
+            setSavedAt(new Date())
+          })
+          .catch(() => undefined)
+      const prior = pendingSave.current
+      const save = prior
+        ? prior.catch(() => undefined).then(run)
+        : run()
+      void save.finally(() => {
+        if (pendingSave.current === save) pendingSave.current = null
+      })
+      pendingSave.current = save
+      return save
+    }
+    return pendingSave.current ?? Promise.resolve()
   }
   useEffect(() => () => {
     if (dirtyTimer.current) clearTimeout(dirtyTimer.current)
@@ -503,8 +537,8 @@ export default function UsReportPage() {
   const pastedCaptureIds = new Set(reportImages.map((item) => item.captureFileId))
   // the strip's big-image browser state (single click on a pinned image opens it)
   const [stripPreview, setStripPreview] = useState<{ open: boolean; index: number }>({ open: false, index: 0 })
-  // the 信息修改 dialog (the pedit affordance — the EIS ModifyInfoDialog shape; the
-  // write-back rides the amend contract's field-level snapshot patch)
+  // the 信息修改 dialog (the bench-top tile affordance — the EIS ModifyInfoDialog
+  // shape; the write-back rides the amend contract's field-level snapshot patch)
   const [editOpen, setEditOpen] = useState(false)
   // the RCP-form preview dialog replaces the fullscreen print route (user
   // ruling 2026-12-09); the 打印 tile drives the printer DIRECTLY (2026-12-10
@@ -881,22 +915,26 @@ export default function UsReportPage() {
                 className={instance?.status === 'IN_DIAGNOSIS' ? 'tile' : 'tile off'}
                 aria-label="完成报告"
                 disabled={instance?.status !== 'IN_DIAGNOSIS'}
-                onClick={() => usReportApi.submitReport(orderIdNum).then((view) => {
-                  setInstance(view)
-                  setContent(view.content)
-                  messageApi.success('报告完成')
-                  // the rail card + paper strip ride `rows` (currentRow) - the
-                  // sign patches them too or the chip waits for a refresh
-                  setRows((prev) => prev.map((row) => row.orderId === orderIdNum
-                    ? { ...row, status: view.status } : row))
-                }).catch(() => undefined)}
+                onClick={() => {
+                  flushAutosave().finally(() => {
+                    usReportApi.submitReport(orderIdNum).then((view) => {
+                      setInstance(view)
+                      setContent(view.content)
+                      messageApi.success('报告完成')
+                      // the rail card + paper strip ride `rows` (currentRow) - the
+                      // sign patches them too or the chip waits for a refresh
+                      setRows((prev) => prev.map((row) => row.orderId === orderIdNum
+                        ? { ...row, status: view.status } : row))
+                    }).catch(() => undefined)
+                  })
+                }}
               >
                 <CheckOutlined />完成
               </button>
               <button
                 className="tile"
                 aria-label="预览"
-                onClick={() => setPreviewOpen(true)}
+                onClick={() => flushAutosave().finally(() => setPreviewOpen(true))}
               >
                 <EyeOutlined />预览
               </button>
@@ -905,21 +943,27 @@ export default function UsReportPage() {
                 aria-label="打印"
                 disabled={!signed && !editable}
                 onClick={() => {
-                  // the empty-findings gate (2026-12-10 ruling): the click signs +
-                  // prints - a blank 所见 prompts and changes NOTHING
-                  if (!content?.findingsText?.trim()) {
-                    messageApi.warning('影像学所见为空，请先书写所见')
-                    return
-                  }
                   if (directPrintBusy.current) return
                   directPrintBusy.current = true
-                  runDirectPrint(orderIdNum, (status) => {
-                    setInstance((prev) => (prev ? { ...prev, status: status as ReportStatus } : prev))
-                    setRows((prev) => prev.map((row) => row.orderId === orderIdNum
-                      ? { ...row, status: status as UsOrderStatus } : row))
-                  }).catch((error) => {
-                    messageApi.error(error instanceof ApiError ? error.msg : '打印失败')
-                  }).finally(() => { directPrintBusy.current = false })
+                  // the flush rides BEFORE the gate (report-verbs-flush-autosave):
+                  // the direct-print chain reads the STORED draft — a pending
+                  // autosave must land first or the compound sign prints stale
+                  flushAutosave().finally(() => {
+                    // the empty-findings gate (2026-12-10 ruling): the click signs +
+                    // prints - a blank 所见 prompts and changes NOTHING
+                    if (!content?.findingsText?.trim()) {
+                      messageApi.warning('影像学所见为空，请先书写所见')
+                      directPrintBusy.current = false
+                      return
+                    }
+                    runDirectPrint(orderIdNum, (status) => {
+                      setInstance((prev) => (prev ? { ...prev, status: status as ReportStatus } : prev))
+                      setRows((prev) => prev.map((row) => row.orderId === orderIdNum
+                        ? { ...row, status: status as UsOrderStatus } : row))
+                    }).catch((error) => {
+                      messageApi.error(error instanceof ApiError ? error.msg : '打印失败')
+                    }).finally(() => { directPrintBusy.current = false })
+                  })
                 }}
               >
                 <PrinterOutlined />打印
@@ -951,6 +995,30 @@ export default function UsReportPage() {
               </button>
               <button
                 className={editable ? 'tile' : 'tile off'}
+                aria-label="信息修改"
+                disabled={!editable}
+                title="信息修改（改后写回登记单）"
+                onClick={() => {
+                  const snap = currentRow?.patientSnapshot
+                  editForm.setFieldsValue({
+                    name: snap?.name ?? '',
+                    gender: snap?.gender ?? undefined,
+                    age: snap?.age ?? '',
+                    patId: snap?.patId ?? '',
+                    cardNo: snap?.cardNo ?? '',
+                    admissionNumber: snap?.admissionNumber ?? '',
+                    bedNumber: snap?.bedNumber ?? '',
+                    note: currentRow?.note ?? '',
+                    applyDept: currentRow?.applyDept ?? '',
+                    applyDoctor: currentRow?.applyDoctor ?? '',
+                  })
+                  setEditOpen(true)
+                }}
+              >
+                <EditOutlined />信息修改
+              </button>
+              <button
+                className={editable ? 'tile' : 'tile off'}
                 aria-label="存为模板"
                 disabled={!editable}
               >
@@ -974,30 +1042,6 @@ export default function UsReportPage() {
                       an absent value renders BLANK — never an em-dash filler) */}
                   <div className="pstrip">
                     <div className="paper-watermark">US</div>
-                    <button
-                      className="pedit"
-                      aria-label="信息修改"
-                      title="信息修改（改后写回登记单）"
-                      style={{ display: editable ? undefined : 'none' }}
-                      onClick={() => {
-                        const snap = currentRow?.patientSnapshot
-                        editForm.setFieldsValue({
-                          name: snap?.name ?? '',
-                          gender: snap?.gender ?? undefined,
-                          age: snap?.age ?? '',
-                          patId: snap?.patId ?? '',
-                          cardNo: snap?.cardNo ?? '',
-                          admissionNumber: snap?.admissionNumber ?? '',
-                          bedNumber: snap?.bedNumber ?? '',
-                          note: currentRow?.note ?? '',
-                          applyDept: currentRow?.applyDept ?? '',
-                          applyDoctor: currentRow?.applyDoctor ?? '',
-                        })
-                        setEditOpen(true)
-                      }}
-                    >
-                      <EditOutlined />
-                    </button>
                     <span
                       className="paper-status"
                       data-status-hue={statusHue(instance.status as UsOrderStatus) ?? undefined}
