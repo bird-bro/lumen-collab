@@ -47,8 +47,8 @@ file. The DB state is correct; the read semantics + the one-shot frontend read a
 
 | Stack | Change | Status | Verify |
 |:--|:--|:--|:--|
-| backend | pdf-archive-latest-pending | verified | PASS (2026-12-11) |
-| frontend | pdf-archive-latest-pending-web | verified | PASS (2026-12-11) |
+| backend | pdf-archive-latest-pending | archived (2026-12-11, b67a597) | PASS |
+| frontend | pdf-archive-latest-pending-web | archived (2026-12-11, c0869da) | PASS |
 
 ## Gate
 
