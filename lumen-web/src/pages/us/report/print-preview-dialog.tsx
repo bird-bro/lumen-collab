@@ -23,6 +23,12 @@ import { cachedPrintRenderer, loadPrintRenderer } from '@/utils/renderer-asset'
  *  internal scrollbar so the A4 sheet never clips horizontally. */
 const PAGE_WIDTH = 794
 
+/** The archive-poll face (pdf-archive-latest-pending-web): a PENDING newest row
+ *  means the after-commit render is still in flight - re-read every 1s until it
+ *  settles; the 15-tick cap bounds a wedged sidecar (coordination ruling). */
+const ARCHIVE_POLL_INTERVAL = 1000
+const ARCHIVE_POLL_MAX = 15
+
 function dialogCss(token: ReturnType<typeof theme.useToken>['token']): string {
   return `
   /* the content shell carries NO padding (AntD's 24px ate the A4 width - the
@@ -68,6 +74,7 @@ export default function PrintPreviewDialog({
   const [printing, setPrinting] = useState(false)
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const autoArmed = useRef(false)
+  const archivePollRef = useRef<{ timer: number | null; arm: number }>({ timer: null, arm: 0 })
 
   useEffect(() => {
     let alive = true
@@ -80,6 +87,45 @@ export default function PrintPreviewDialog({
       alive = false
     }
   }, [])
+
+  const stopArchivePoll = useCallback(() => {
+    const poll = archivePollRef.current
+    if (poll.timer !== null) {
+      window.clearInterval(poll.timer)
+      poll.timer = null
+    }
+  }, [])
+
+  /** One fetch+poll face for BOTH entry moments (dialog open; the print POST's
+   *  immediate re-read): an ARCHIVED answer sets the fresh url; PENDING (render
+   *  in flight) or FAILED keeps the url CLEARED - the older version's url never
+   *  substitutes (the stale-download defect); FAILED/null stop the loop, PENDING
+   *  re-reads on the capped interval. */
+  const fetchArchive = useCallback((id: number) => {
+    stopArchivePoll()
+    const poll = archivePollRef.current
+    const arm = ++poll.arm
+    let polls = 0
+    const read = (counted: boolean) => {
+      usReportApi.pdfArchiveLatest(id).then((latest) => {
+        if (poll.arm !== arm) return // a newer arm owns the state now
+        if (latest?.archiveStatus === 'ARCHIVED' && latest.pdfUrl) {
+          setArchiveUrl(latest.pdfUrl)
+        } else {
+          setArchiveUrl(null)
+        }
+        if (!latest || latest.archiveStatus !== 'PENDING') {
+          stopArchivePoll()
+        } else if (counted && ++polls >= ARCHIVE_POLL_MAX) {
+          stopArchivePoll() // the cap counts the INTERVAL re-reads only
+        }
+      }).catch(() => {
+        if (poll.arm === arm) stopArchivePoll()
+      })
+    }
+    read(false)
+    poll.timer = window.setInterval(() => read(true), ARCHIVE_POLL_INTERVAL)
+  }, [stopArchivePoll])
 
   useEffect(() => {
     if (!open || !Number.isFinite(orderId)) return undefined
@@ -98,16 +144,13 @@ export default function PrintPreviewDialog({
       .catch((error: unknown) => {
         if (alive) setLoadError(error instanceof ApiError ? error.msg : '打印预览加载失败')
       })
-    usReportApi
-      .pdfArchiveLatest(orderId)
-      .then((latest) => {
-        if (alive) setArchiveUrl(latest?.pdfUrl ?? null)
-      })
-      .catch(() => undefined)
+    fetchArchive(orderId)
     return () => {
       alive = false
+      archivePollRef.current.arm += 1
+      stopArchivePoll()
     }
-  }, [open, orderId])
+  }, [open, orderId, fetchArchive, stopArchivePoll])
 
   // The PREVIEW-ONLY paper chrome (the management page's own idiom): each
   // .pp-page reads as a distinct A4 sheet - shadow + grey gap, centered - while
@@ -152,14 +195,13 @@ export default function PrintPreviewDialog({
       .then((next) => {
         setView(next)
         onPrinted?.(next.status)
-        return usReportApi
-          .pdfArchiveLatest(orderId)
-          .then((latest) => setArchiveUrl(latest?.pdfUrl ?? null))
-          .catch(() => undefined)
+        // the compound sign's archive is PENDING by construction - the poll
+        // waits it out (the stale url clears, the fresh one takes its place)
+        fetchArchive(orderId)
       })
       .catch((error: unknown) => messageApi.error(error instanceof ApiError ? error.msg : '打印记录失败'))
       .finally(() => setPrinting(false))
-  }, [orderId, messageApi, onPrinted])
+  }, [orderId, messageApi, onPrinted, fetchArchive])
 
   // the 打印 tile's carry: ONE auto-run after the renderer paints - the guard
   // keeps re-renders from re-arming (the toolbar 打印 is the explicit reprint)

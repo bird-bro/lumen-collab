@@ -1248,8 +1248,14 @@ patches to 已打印 in place from the print response — no page-level re-lock 
 预览 stays unavailable before signing. Disabled tiles render the dimmed `.off` visual
 state (the 2026-12-09 visual fix — a disabled tile must never look operable). The
 dialog's 下载 PDF entry reads the report's latest-version archive read
-(`pdf-archive/latest`) and hides while nothing is archived (没有数据不要显示).
-Reprinting from PRINTED reuses the same tiles with the status chip unchanged.
+(`pdf-archive/latest`, the newest row of any archive status) and shows ONLY when that
+newest row is ARCHIVED and the report is signed: a PENDING newest row means the
+after-commit render is still in flight — the entry stays hidden and the dialog polls
+the same read (1s interval, 15 polls cap) until the row settles, ARCHIVED then showing
+the fresh url and FAILED or a capped-out poll keeping the entry hidden; an older
+archived version's url is never substituted (没有数据不要显示 — user ruling
+2026-12-10). Reprinting from PRINTED reuses the same tiles with the status chip
+unchanged.
 
 #### Scenario: Preview tile opens the print view without side effects
 
@@ -1262,8 +1268,8 @@ Reprinting from PRINTED reuses the same tiles with the status chip unchanged.
 - **WHEN** the operator clicks 打印 on a 诊断中 report (lock owner) and executes the
   browser print dialog
 - **THEN** the print action endpoint is called, the report signs and the status chip
-  becomes 已打印 in place, the print log gains a row, and the archived PDF version 1
-  appears on the 下载 PDF entry once the archive lands
+  becomes 已打印 in place, the print log gains a row, and the 下载 PDF entry waits for
+  the archive it just started and appears with version 1's url once the render lands
 
 #### Scenario: Print tile records the print
 
@@ -1281,9 +1287,17 @@ Reprinting from PRINTED reuses the same tiles with the status chip unchanged.
 
 #### Scenario: 下载 PDF rides the latest archived version
 
-- **WHEN** the report's latest PDF version is ARCHIVED
-- **THEN** the dialog's 下载 PDF button carries that version's url (new tab) and hides
-  while no version is archived
+- **WHEN** the dialog reads `pdf-archive/latest` (open, or after the print action)
+  and the newest row is PENDING while an older version is ARCHIVED
+- **THEN** the 下载 PDF button stays hidden (the older url is never shown) and the
+  dialog polls the same read until the newest row settles — ARCHIVED shows the button
+  with the fresh url; FAILED or the 15-poll cap keeps it hidden
+
+#### Scenario: A failed newest archive keeps the download hidden
+
+- **WHEN** the newest version row settled FAILED while an older version is ARCHIVED
+- **THEN** the 下载 PDF button stays hidden — a stale-content file is never offered
+  as a fallback (user ruling 2026-12-10)
 
 ### Requirement: Editor Font Size Preference
 

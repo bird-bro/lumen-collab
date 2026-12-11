@@ -266,11 +266,13 @@ export interface ReportPrintLogLatest {
   printTime: string | null;
 }
 
-/** The newest ARCHIVED PDF version's face (the toolbar download's read). */
+/** The newest PDF-version row's face, ANY archive status (pdf-archive-latest-pending;
+ * the toolbar download's read): PENDING/FAILED newest rows carry a null pdfUrl - an
+ * older ARCHIVED version's url is never substituted. */
 export interface ReportPdfVersionLatest {
   version: number;
   archiveStatus: string;
-  pdfUrl: string;
+  pdfUrl: string | null;
   generatedTime: string;
 }
 
@@ -289,7 +291,8 @@ export function latestPrintLog(orderId: number): Promise<ReportPrintLogLatest | 
   return apiRequest<ReportPrintLogLatest | null>(`/us/reports/${orderId}/print-log/latest`, { method: 'GET' });
 }
 
-/** The newest ARCHIVED PDF version (null = nothing archived - the download hides). */
+/** The newest PDF-version row, any archive status (null = no version rows - the
+ * download hides; PENDING = render in flight, the dialog polls until it settles). */
 export function pdfArchiveLatest(orderId: number): Promise<ReportPdfVersionLatest | null> {
   return apiRequest<ReportPdfVersionLatest | null>(`/us/reports/${orderId}/pdf-archive/latest`, { method: 'GET' });
 }

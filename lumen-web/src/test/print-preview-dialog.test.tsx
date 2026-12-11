@@ -222,3 +222,89 @@ describe('print preview dialog - print mode (the 打印 tile carry)', () => {
     expect(usReportApi.print).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('download PDF waits out the pending archive (pdf-archive-latest-pending-web)', () => {
+  /** Flush the open-effect's fetch microtasks on fake timers (waitFor hangs). */
+  async function flushReads() {
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+  }
+
+  it('a PENDING newest row hides the download and polls until the fresh ARCHIVED url lands', async () => {
+    vi.useFakeTimers()
+    vi.mocked(usReportApi.printView).mockResolvedValue(printViewFixture())
+    vi.mocked(usReportApi.pdfArchiveLatest)
+      .mockResolvedValueOnce({ version: 2, archiveStatus: 'PENDING', pdfUrl: null, generatedTime: '2026-12-10 11:00:00' })
+      .mockResolvedValueOnce({ version: 2, archiveStatus: 'ARCHIVED', pdfUrl: '/profile/print-pdf/2026/12/10/r90v2.pdf', generatedTime: '2026-12-10 11:00:05' })
+    renderDialog()
+    await flushReads()
+    // the older archived url never substitutes the in-flight render (the stale-
+    // download defect this change fixes) - the button stays hidden while PENDING
+    expect(screen.queryByRole('link', { name: '下载 PDF' })).not.toBeInTheDocument()
+    expect(usReportApi.pdfArchiveLatest).toHaveBeenCalledTimes(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    const link = screen.getByRole('link', { name: '下载 PDF' })
+    expect(link).toHaveAttribute('href', '/profile/print-pdf/2026/12/10/r90v2.pdf')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(usReportApi.pdfArchiveLatest).toHaveBeenCalledTimes(2)
+  })
+
+  it('a FAILED newest row over an older ARCHIVED version keeps the download hidden (no fallback)', async () => {
+    vi.useFakeTimers()
+    vi.mocked(usReportApi.printView).mockResolvedValue(printViewFixture())
+    vi.mocked(usReportApi.pdfArchiveLatest).mockResolvedValue({
+      version: 2, archiveStatus: 'FAILED', pdfUrl: null, generatedTime: '2026-12-10 11:00:00',
+    })
+    renderDialog()
+    await flushReads()
+    expect(screen.queryByRole('link', { name: '下载 PDF' })).not.toBeInTheDocument()
+    // FAILED is terminal for that row - the poll stops (no 1s re-reads)
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(usReportApi.pdfArchiveLatest).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('link', { name: '下载 PDF' })).not.toBeInTheDocument()
+  })
+
+  it('the poll caps out after 15 ticks and keeps the download hidden', async () => {
+    vi.useFakeTimers()
+    vi.mocked(usReportApi.printView).mockResolvedValue(printViewFixture())
+    vi.mocked(usReportApi.pdfArchiveLatest).mockResolvedValue({
+      version: 2, archiveStatus: 'PENDING', pdfUrl: null, generatedTime: '2026-12-10 11:00:00',
+    })
+    renderDialog()
+    await flushReads()
+    // 1 initial read + 15 capped interval reads; the wedged-sidecar loop must stop
+    await act(async () => { await vi.advanceTimersByTimeAsync(16000) })
+    expect(usReportApi.pdfArchiveLatest).toHaveBeenCalledTimes(16)
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(usReportApi.pdfArchiveLatest).toHaveBeenCalledTimes(16)
+    expect(screen.queryByRole('link', { name: '下载 PDF' })).not.toBeInTheDocument()
+  })
+
+  it('the print flow waits out the pending archive it just started - no stale url ever renders', async () => {
+    vi.useFakeTimers()
+    vi.mocked(usReportApi.printView).mockResolvedValue(printViewFixture())
+    vi.mocked(usReportApi.print).mockResolvedValue(printViewFixture('PRINTED'))
+    vi.mocked(usReportApi.pdfArchiveLatest)
+      .mockResolvedValueOnce({ version: 1, archiveStatus: 'ARCHIVED', pdfUrl: '/profile/print-pdf/2026/12/09/r90v1.pdf', generatedTime: '2026-12-09 11:00:00' })
+      .mockResolvedValueOnce({ version: 2, archiveStatus: 'PENDING', pdfUrl: null, generatedTime: '2026-12-10 11:00:00' })
+      .mockResolvedValue({ version: 2, archiveStatus: 'ARCHIVED', pdfUrl: '/profile/print-pdf/2026/12/10/r90v2.pdf', generatedTime: '2026-12-10 11:00:05' })
+    renderDialog()
+    spyFramePrint()
+    await flushReads()
+    // v1 archived -> the entry shows v1's url BEFORE the reprint
+    expect(screen.getByRole('link', { name: '下载 PDF' })).toHaveAttribute('href', '/profile/print-pdf/2026/12/09/r90v1.pdf')
+    // 完成+打印: the POST resolves, the post-print read lands PENDING (the render
+    // it just started) - the stale v1 url must VANISH, never stay offered
+    fireEvent.click(screen.getByRole('button', { name: '打印' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(usReportApi.print).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('link', { name: '下载 PDF' })).not.toBeInTheDocument()
+    // the poll settles the fresh archive - the entry reappears on version 2's url
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(screen.getByRole('link', { name: '下载 PDF' })).toHaveAttribute('href', '/profile/print-pdf/2026/12/10/r90v2.pdf')
+  })
+})
