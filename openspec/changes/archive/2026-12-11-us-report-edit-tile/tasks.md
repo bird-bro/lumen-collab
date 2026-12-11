@@ -12,4 +12,4 @@
         chip anchors right 10px.
 - [x] 3. Verify
   - [x] 3.1 Page test file green (36/36); `pnpm build` green.
-- [ ] 4. User visual confirm → archive (spec prose hand-amended per proposal).
+- [x] 4. User visual confirm → archive (spec prose hand-amended per proposal).

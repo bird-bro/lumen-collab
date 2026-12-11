@@ -1096,7 +1096,9 @@ followed by its measure rows; the findings text (影像学所见) and the impres
 sections ride the applied template (the add/delete/clear-section controls are
 template-editor-only), and all prose outside measure rows lives in the findings area. The
 paper drops the document-title row to save a line of height: the status chip floats inside
-the patient strip's top-right (beside the ✎ edit affordance) and the US watermark sits
+the patient strip's top-right alone (right 10 / top 8 — the 信息修改 entry lives in the
+bench-top action bar as a labeled tile, never on the strip; us-report-edit-tile
+2026-12-11) and the US watermark sits
 inside the strip's bottom-right (right 10 / bottom 4). The patient strip rows read:
 identity row (姓名 / 性别·年龄 / 影像号 / 检查号) → 检查室·设备 + 申请医生（科室 · 医生）
 + 临床诊断 on one row → 检查项目 alone on the last row.
@@ -1211,7 +1213,10 @@ picked reports side by side for cross-report review.
 The action bar tiles SHALL follow the enablement matrix: 退出 leads the bar (leftmost,
 its own group — navigation action separated from document actions, ruling #15); 保存草稿 /
 完成报告 / 放弃 enable in 诊断中; 打印 enables in 已诊断 (entry only — print proposal
-deferred); 危急值 is a toolbar toggle tile (neutral default, solid red when reported —
+deferred); 信息修改 (the patient-snapshot amend entry — a bench-top tile after 申请单,
+moved off the strip's corner by us-report-edit-tile 2026-12-11) enables in 诊断中 and
+dims `.off` + disabled otherwise (tiles never appear and vanish — the 2026-12-10 ruling);
+危急值 is a toolbar toggle tile (neutral default, solid red when reported —
 red reserved for clinical alarm) and 申请单 / 存为模板 stay always-on. The autosave
 indicator lives at the bar's right end (green dot + time): section/measure/findings/
 impression changes debounce 5s into draft saves, effective only in 诊断中. The
