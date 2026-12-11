@@ -99,7 +99,7 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
 
   /* ── center bench ── */
   .usrp .bench { flex: 1; min-width: 0; }
-  .usrp .bench-top { display: flex; align-items: center; gap: 10px;
+  .usrp .bench-top { display: flex; align-items: center; gap: 4px;
     padding: 4px; border-bottom: 1px solid ${v.line}; background: ${v.grayWeak}; }
   .usrp .tilegrp { display: flex; gap: 3px; padding: 3px; background: ${v.card};
     border: 1px solid ${v.line}; border-radius: 8px; }
@@ -120,7 +120,7 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .tile.crit.on, .usrp .tile.crit.on:hover { color: ${WHITE}; background: ${v.danger}; }
   .usrp .autosave { margin-left: auto; display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
     font-size: 13px; color: ${v.green}; background: ${v.greenWeak};
-    border: 1px solid ${v.greenWeak}; border-radius: 999px; padding: 4px 12px; }
+    border: 1px solid ${v.greenWeak}; border-radius: 999px; padding: 4px; }
   .usrp .autosave .row1 { display: inline-flex; align-items: center; gap: 6px; }
   .usrp .autosave .dot { width: 6px; height: 6px; border-radius: 50%; background: ${v.green};
     animation: usrp-apulse 2.4s ease-in-out infinite; }
@@ -1027,7 +1027,7 @@ export default function UsReportPage() {
             </div>
             {savedAt && (
               <span className="autosave" aria-label="已自动保存">
-                <span className="row1"><span className="dot" />内容已自动保存</span>
+                <span className="row1"><span className="dot" />自动保存</span>
                 <span className="t">{savedAt.toLocaleTimeString('zh-CN', { hour12: false })}</span>
               </span>
             )}
