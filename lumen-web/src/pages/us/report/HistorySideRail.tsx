@@ -1,13 +1,22 @@
-import { Badge, Button, Checkbox, Drawer, Empty, Modal, Popover, theme } from 'antd'
+import { Badge, Button, Checkbox, Drawer, Empty, theme } from 'antd'
+import dayjs from 'dayjs'
 import { useEffect, useState, type SVGProps } from 'react'
 import * as reportApi from '@/api/us-report'
-import type { ReportHistoryDetail, ReportHistoryItem } from '@/api/us-report'
+import type { OrderOperationItem, ReportHistoryDetail, ReportHistoryItem } from '@/api/us-report'
+
+/** The fixed action display names (system tokens, not dict rows — unknown tokens fall back to the raw token). */
+const OPERATION_ACTION_LABELS: Record<string, string> = {
+  REGISTER: '登记', AMEND: '信息修改', CANCEL: '取消登记', ENTER: '进入诊断', REOPEN: '修改报告',
+  SAVE_DRAFT: '保存草稿', SUBMIT: '签发', ABANDON: '放弃报告', PASTE: '贴图', UNPIN: '取消贴图',
+  REORDER: '贴图排序', CAPTURE: '采集影像', DELETE_CAPTURE: '删除采集', PRINT: '打印',
+}
 
 /**
  * The far-right icon rail (us-report-workflow-web task 4.4 — the RCP
  * side-list 同构): 历史检查 / 同名检查 / 多人对比(占位) / 操作记录.
- * The two history entries open a leftward popover whose row checks drive
- * the compare drawer (read-only content + images, lock-free).
+ * Every rail entry opens a right-side drawer (2026-12-14 ruling — rail
+ * popups unified to drawers); the history entries' row checks drive the
+ * compare drawer (read-only content + images, lock-free).
  */
 /** The prototype `us-diagnosis-workbench.html` side-rail glyphs, verbatim (thin-stroke line icons — antd icons read too heavy here). */
 function RailSvg(props: SVGProps<SVGSVGElement>) {
@@ -58,7 +67,7 @@ function RailLogIcon(props: SVGProps<SVGSVGElement>) {
   )
 }
 
-export function HistorySideRail({ patientUid, patientName, className }: { patientUid?: number; patientName?: string; className?: string }) {
+export function HistorySideRail({ patientUid, patientName, orderId, className }: { patientUid?: number; patientName?: string; orderId?: number; className?: string }) {
   const { token } = theme.useToken()
   const [open, setOpen] = useState<'history' | 'sameName' | null>(null)
   const [history, setHistory] = useState<ReportHistoryItem[]>([])
@@ -67,6 +76,29 @@ export function HistorySideRail({ patientUid, patientName, className }: { patien
   const [drawerReports, setDrawerReports] = useState<ReportHistoryDetail[]>([])
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [logOpen, setLogOpen] = useState(false)
+  // null = this open's fetch still in flight (rows render once resolved)
+  const [operations, setOperations] = useState<OrderOperationItem[] | null>(null)
+
+  useEffect(() => {
+    if (!logOpen) return
+    let alive = true
+    // fetch per open — the log grows while the workbench sits open, so unlike
+    // the history buckets above there is no cache
+    setOperations(null)
+    const request = orderId != null && Number.isFinite(orderId)
+      ? reportApi.listReportOperations(orderId)
+      : Promise.resolve([])
+    request
+      .then((rows) => {
+        if (alive) setOperations(rows)
+      })
+      .catch(() => {
+        if (alive) setOperations([])
+      })
+    return () => {
+      alive = false
+    }
+  }, [logOpen, orderId])
 
   useEffect(() => {
     if (!open) return
@@ -121,6 +153,7 @@ export function HistorySideRail({ patientUid, patientName, className }: { patien
       }),
     )
     setDrawerReports(details)
+    setOpen(null)
     setDrawerOpen(true)
   }
 
@@ -132,9 +165,9 @@ export function HistorySideRail({ patientUid, patientName, className }: { patien
     </span>
   )
 
-  const popoverContent = (
-    <div style={{ width: 298, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ maxHeight: 320, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+  const listBody = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {rows.length === 0 ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无报告" style={{ margin: '12px 0' }} />
         ) : (
@@ -164,6 +197,31 @@ export function HistorySideRail({ patientUid, patientName, className }: { patien
     </div>
   )
 
+  const logBody = operations === null ? null : operations.length === 0 ? (
+    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无操作记录" style={{ margin: '16px 0' }} />
+  ) : (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {operations.map((op) => (
+        <div
+          key={op.id}
+          data-operation-id={op.id}
+          style={{ padding: '8px 10px', border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8 }}
+        >
+          <div style={{ fontSize: 13, fontWeight: 600, color: token.colorText }}>
+            {OPERATION_ACTION_LABELS[op.action] ?? op.action}
+          </div>
+          {/* an unresolved operator renders as a blank slot — never a dash or placeholder */}
+          <div style={{ fontSize: 12, color: token.colorTextTertiary }}>
+            {op.operatorName} · {dayjs(op.operateTime).format('YYYY-MM-DD HH:mm')}
+          </div>
+          {op.detail && (
+            <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{op.detail}</div>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+
   return (
     <>
       <nav
@@ -175,34 +233,28 @@ export function HistorySideRail({ patientUid, patientName, className }: { patien
           border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8,
         }}
       >
-        <Popover
-          open={open === 'history'}
-          onOpenChange={(visible) => setOpen(visible ? 'history' : null)}
-          placement="left"
+        <span
+          role="button"
+          aria-label="历史检查"
           title="历史检查"
-          content={popoverContent}
-          trigger="click"
+          className={open === 'history' ? 'side-item on' : 'side-item'}
+          onClick={() => setOpen(open === 'history' ? null : 'history')}
         >
-          <span role="button" aria-label="历史检查" title="历史检查" className={open === 'history' ? 'side-item on' : 'side-item'}>
-            <Badge count={history.length || undefined} size="small" offset={[2, -2]}>
-              <RailHistoryIcon />
-            </Badge>
-          </span>
-        </Popover>
-        <Popover
-          open={open === 'sameName'}
-          onOpenChange={(visible) => setOpen(visible ? 'sameName' : null)}
-          placement="left"
+          <Badge count={history.length || undefined} size="small" offset={[2, -2]}>
+            <RailHistoryIcon />
+          </Badge>
+        </span>
+        <span
+          role="button"
+          aria-label="同名检查"
           title="同名检查"
-          content={popoverContent}
-          trigger="click"
+          className={open === 'sameName' ? 'side-item on' : 'side-item'}
+          onClick={() => setOpen(open === 'sameName' ? null : 'sameName')}
         >
-          <span role="button" aria-label="同名检查" title="同名检查" className={open === 'sameName' ? 'side-item on' : 'side-item'}>
-            <Badge count={sameName.length || undefined} size="small" offset={[2, -2]}>
-              <RailSameNameIcon />
-            </Badge>
-          </span>
-        </Popover>
+          <Badge count={sameName.length || undefined} size="small" offset={[2, -2]}>
+            <RailSameNameIcon />
+          </Badge>
+        </span>
         {railButton('多人对比', <RailCompareIcon />, undefined, () => undefined)}
         {railButton('操作记录', <RailLogIcon />, undefined, () => setLogOpen(true))}
       </nav>
@@ -241,15 +293,41 @@ export function HistorySideRail({ patientUid, patientName, className }: { patien
         </div>
       </Drawer>
 
-      <Modal
+      <Drawer
+        open={open === 'history'}
+        title="历史检查"
+        placement="right"
+        width={320}
+        onClose={() => setOpen(null)}
+        maskClosable={false}
+        closable={{ placement: 'end' }}
+      >
+        {listBody}
+      </Drawer>
+
+      <Drawer
+        open={open === 'sameName'}
+        title="同名检查"
+        placement="right"
+        width={320}
+        onClose={() => setOpen(null)}
+        maskClosable={false}
+        closable={{ placement: 'end' }}
+      >
+        {listBody}
+      </Drawer>
+
+      <Drawer
         open={logOpen}
         title="操作记录"
-        footer={null}
-        onCancel={() => setLogOpen(false)}
-        getContainer={false}
+        placement="right"
+        width={320}
+        onClose={() => setLogOpen(false)}
+        maskClosable={false}
+        closable={{ placement: 'end' }}
       >
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="操作时间线（后续提案接入）" style={{ margin: '16px 0' }} />
-      </Modal>
+        {logBody}
+      </Drawer>
     </>
   )
 }

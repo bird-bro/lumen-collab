@@ -1251,6 +1251,7 @@ export default function UsReportPage() {
         <HistorySideRail
           patientUid={currentRow?.patientUid}
           patientName={currentRow?.patientSnapshot?.name ?? undefined}
+          orderId={orderIdNum}
           className="side-list wb-card"
         />
 

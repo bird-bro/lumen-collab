@@ -132,6 +132,8 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       content: { version: 1, sections: [], findingsText: '历史所见', impression: '历史意见' },
       images: [],
     })
+    // the operation log default: an empty payload (only the log-drawer tests override it)
+    vi.mocked(usReportApi.listReportOperations).mockResolvedValue([])
     vi.mocked(usReportTemplateApi.applyReportTemplate).mockResolvedValue({
       version: 1,
       sections: [
@@ -759,7 +761,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(screen.queryByRole('dialog', { name: '套用模板' })).not.toBeInTheDocument()
   })
 
-  it('opens the history popover and drives the compare drawer from row checks', async () => {
+  it('opens the history drawer and drives the compare drawer from row checks', async () => {
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
@@ -768,21 +770,14 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await screen.findByText('心腔')
     // the far-right icon rail carries the history entry
     const historyBtn = screen.getByRole('button', { name: '历史检查' })
-    // the jsdom overlay gotcha (us-worklist-page idiom): the popover content
-    // mounts ON click — fireEvent avoids userEvent's pointer-event mismatch
+    // the drawer mounts with a slide-in motion — fireEvent avoids
+    // userEvent's pointer-event mismatch on the trigger
     fireEvent.click(historyBtn)
-    // the accession sits inside a split span — match by substring on the
-    // popover layer's text content (the element itself is the mono span)
-    // the popover layer holds the row — assert against its container
-    // directly (the mono accession shares a span with the other meta;
-    // the data-structure assertion below pins the content)
-    const popoverContent = await screen.findByText(
-      (_, node) => typeof node?.className === 'string' && node.className.includes('ant-popover-inner-content'),
-      undefined,
-      { timeout: 3000 },
-    )
-    expect(popoverContent.textContent).toContain('US26000011')
-    const row = popoverContent.querySelector('[data-history-id]') as HTMLElement
+    // the drawer title also names the rail button's aria-label — scope by
+    // the title text node, then walk up to the drawer wrapper
+    const drawer = (await screen.findByText('历史检查')).closest('.ant-drawer') as HTMLElement
+    expect(drawer.textContent).toContain('US26000011')
+    const row = drawer.querySelector('[data-history-id]') as HTMLElement
     expect(row).not.toBeNull()
     // checking a row enables the compare action (scoped to the history row —
     // the staging pool's 转贴图 checkboxes share the role)
@@ -790,8 +785,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await userEvent.click(check)
     const compareBtn = await screen.findByRole('button', { name: '对比（1）' })
     await userEvent.click(compareBtn)
-    // the drawer renders the picked report's read-only content (antd
-    // Drawer portals the dialog — find it by its visible title text)
+    // the compare drawer renders the picked report's read-only content; the
+    // selection drawer closes so the two drawers never stack (antd portals
+    // the dialog — find it by its visible title text)
     await waitFor(() => expect(screen.getByText('历史对比')).toBeInTheDocument())
     expect(await screen.findByText('历史所见')).toBeInTheDocument()
     expect(usReportApi.readReportHistoryDetail).toHaveBeenCalledWith(701)
@@ -848,7 +844,12 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(tile.className).not.toContain('on')
   })
 
-  it('opens the operation log timeline from the side rail', async () => {
+  it('opens the operation log drawer and renders the timeline newest-first', async () => {
+    // payload ordered newest-first (operate_time desc — the read contract)
+    vi.mocked(usReportApi.listReportOperations).mockResolvedValue([
+      { id: 12, action: 'AMEND', detail: '姓名: 张三→李四；申请医生: 王五→赵六', operatorName: '王医生', operateTime: '2026-12-14 16:05:00' },
+      { id: 10, action: 'ENTER', detail: null, operatorName: null, operateTime: '2026-12-14 15:00:00' },
+    ])
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
@@ -856,12 +857,52 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     await screen.findByText('心腔')
     await userEvent.click(screen.getByRole('button', { name: '操作记录' }))
-    // the modal mounts with a fade — wait for the CONTENT (the dialog role
-    // rides the wrapping div whose labelledby id toggles during the fade)
-    const modal = await screen.findByText('操作时间线（后续提案接入）')
-    const dialog = modal.closest('.ant-modal')
-    expect(dialog).not.toBeNull()
-    expect(dialog!.textContent).toContain('操作记录')
+    expect(usReportApi.listReportOperations).toHaveBeenCalledWith(33)
+    // the drawer mounts with a slide-in motion — wait for the CONTENT, then
+    // walk up to the drawer wrapper (the title rides the same wrapper)
+    const drawer = (await screen.findByText('操作记录')).closest('.ant-drawer') as HTMLElement
+    expect(drawer).not.toBeNull()
+    // newest-first: the AMEND row precedes the ENTER row in the DOM
+    const amend = within(drawer).getByText('信息修改')
+    const enter = within(drawer).getByText('进入诊断')
+    expect(amend.compareDocumentPosition(enter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // the detail-bearing row shows its note as a secondary line
+    const amendRow = amend.closest('[data-operation-id]') as HTMLElement
+    within(amendRow).getByText('姓名: 张三→李四；申请医生: 王五→赵六')
+    // the detail-less row: unresolved operator = BLANK slot, no dash/placeholder word
+    const enterRow = enter.closest('[data-operation-id]') as HTMLElement
+    expect(enterRow.textContent).toMatch(/^进入诊断 · 2026-12-14 15:00$/)
+  })
+
+  it('shows 「暂无操作记录」 and nothing else on an empty log', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('button', { name: '操作记录' }))
+    const empty = await screen.findByText('暂无操作记录')
+    const drawer = empty.closest('.ant-drawer') as HTMLElement
+    expect(drawer).not.toBeNull()
+    expect(drawer.querySelector('[data-operation-id]')).toBeNull()
+  })
+
+  it('falls back to the raw action token for an unknown verb', async () => {
+    vi.mocked(usReportApi.listReportOperations).mockResolvedValue([
+      { id: 99, action: 'FUTURE_THING', detail: null, operatorName: '李医生', operateTime: '2026-12-14 09:00:00' },
+    ])
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('button', { name: '操作记录' }))
+    const row = (await screen.findByText('FUTURE_THING')).closest('[data-operation-id]') as HTMLElement
+    expect(row).not.toBeNull()
+    expect(row.textContent).toContain('李医生')
+    expect(row.textContent).toContain('2026-12-14 09:00')
   })
 
   it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {
