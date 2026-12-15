@@ -321,7 +321,7 @@ export function HistorySideRail({ patientUid, patientName, orderId, className }:
         open={logOpen}
         title="操作记录"
         placement="right"
-        width={320}
+        width={480}
         // clear synchronously on close — the fetch effect's own reset runs
         // after paint, which would flash the previous open's rows on reopen
         onClose={() => {
