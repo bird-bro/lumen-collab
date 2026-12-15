@@ -35,6 +35,9 @@ export interface QueueOrderCardProps {
   /** the multi-item chevron state for THIS row (the page owns the keyed map) */
   expanded: boolean
   onToggleItems: () => void
+  /** the host's card-switch verb (the report workbench opens that order's
+   * report; registration passes none) */
+  onDoubleClick?: () => void
 }
 
 const ellipsis: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
@@ -70,7 +73,7 @@ const sourceTag = (source: string | null | undefined, size: number | undefined, 
   )
 }
 
-export function QueueOrderCard({ row, genderItems, statusHue, statusChip, actions, bandChip, nameFontSize, expanded, onToggleItems }: QueueOrderCardProps) {
+export function QueueOrderCard({ row, genderItems, statusHue, statusChip, actions, bandChip, nameFontSize, expanded, onToggleItems, onDoubleClick }: QueueOrderCardProps) {
   const { token } = theme.useToken()
   const line = token.colorBorderSecondary
   const snap = row.patientSnapshot
@@ -99,6 +102,7 @@ export function QueueOrderCard({ row, genderItems, statusHue, statusChip, action
         padding: '9px 12px 11px 14px',
         opacity: cancelled ? 0.55 : undefined,
       }}
+      onDoubleClick={onDoubleClick}
     >
       <span aria-hidden data-stripe style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, background: stripe }} />
       <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -138,6 +142,7 @@ export function QueueOrderCard({ row, genderItems, statusHue, statusChip, action
                 ? <UpOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />
                 : <DownOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />}
               onClick={onToggleItems}
+              onDoubleClick={(event) => event.stopPropagation()}
               style={{ flex: 'none', width: 22, height: 22, minWidth: 22, padding: 0 }}
             />
           </Tooltip>

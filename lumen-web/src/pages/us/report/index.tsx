@@ -693,6 +693,27 @@ export default function UsReportPage() {
     })
   }
 
+  // the rail's switch verb: double-click opens that order's report — the current
+  // card is a no-op; the leave flushes the pending autosave (the verb-gate idiom)
+  // and the carry mirrors the worklist 诊断 action
+  const openOrder = (row: UsOrderView) => {
+    if (row.orderId === orderIdNum) return
+    flushAutosave().finally(() => {
+      navigate(`/us/report/${row.orderId}`, {
+        state: {
+          row,
+          query: {
+            status: activeTokens,
+            roomId: roomId ? [roomId] : [],
+            examStart: applyTimeStart ?? '',
+            examEnd: applyTimeEnd ?? '',
+            keyword: railSearch,
+          },
+        } satisfies UsReportEnterState,
+      })
+    })
+  }
+
   const setMeasureValue = (sectionIndex: number, measureIndex: number, value: string) => {
     setContent((prev) => {
       if (!prev) return prev
@@ -847,6 +868,7 @@ export default function UsReportPage() {
                   }
                   expanded={!!expandedItems[row.orderId]}
                   onToggleItems={() => setExpandedItems((prev) => ({ ...prev, [row.orderId]: !prev[row.orderId] }))}
+                  onDoubleClick={() => openOrder(row)}
                 />
               </div>
             ))}

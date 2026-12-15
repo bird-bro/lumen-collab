@@ -428,36 +428,20 @@ export function HistorySideRail({
     return fetchOperations(orderId)
   }, [activePanel, orderId, refreshTrigger, fetchOperations])
 
+  // Prefetch both lists on page entry so the rail badges carry counts before any drawer opens
   useEffect(() => {
-    if (activePanel !== 'history' && activePanel !== 'sameName') return undefined
     let alive = true
-    if ((activePanel === 'history' && history.length > 0) || (activePanel === 'sameName' && sameName.length > 0)) {
-      return undefined
+    const load = (req: Promise<ReportHistoryItem[]>, set: (rows: ReportHistoryItem[]) => void) => {
+      req.then((rows) => { if (alive) set(rows) }).catch(() => { if (alive) set([]) })
     }
-    const request =
-      activePanel === 'history'
-        ? patientUid != null
-          ? reportApi.listReportHistory({ patUid: patientUid })
-          : Promise.resolve([])
-        : patientName
-          ? reportApi.listReportHistory({ name: patientName })
-          : Promise.resolve([])
-    request
-      .then((rows) => {
-        if (!alive) return
-        if (activePanel === 'history') setHistory(rows)
-        else setSameName(rows)
-      })
-      .catch(() => {
-        if (alive) {
-          if (activePanel === 'history') setHistory([])
-          else setSameName([])
-        }
-      })
+    if (patientUid != null) load(reportApi.listReportHistory({ patUid: patientUid }), setHistory)
+    else setHistory([])
+    if (patientName) load(reportApi.listReportHistory({ name: patientName }), setSameName)
+    else setSameName([])
     return () => {
       alive = false
     }
-  }, [activePanel, patientUid, patientName, history.length, sameName.length])
+  }, [patientUid, patientName])
 
   const rows = activePanel === 'history' ? history : sameName
   const toggleCheck = (id: number) => {
@@ -493,15 +477,19 @@ export function HistorySideRail({
               key={row.reportId}
               data-history-id={row.reportId}
               style={{
-                display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px',
+                display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px',
                 border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, cursor: 'pointer',
               }}
             >
               <Checkbox checked={checked.has(row.reportId)} onChange={() => toggleCheck(row.reportId)} />
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: token.colorText }}>{row.examItemName}</span>
-                <span style={{ display: 'block', fontSize: 12, color: token.colorTextTertiary, fontFamily: 'monospace' }}>
-                  {row.accessionNo} · {row.signedByName} · {row.signedAt}
+                <span style={{ display: 'block', fontSize: 16, fontWeight: 600, color: token.colorText }}>{row.examItemName}</span>
+                <span style={{ display: 'block', fontSize: 16, color: token.colorTextTertiary }}>
+                  <span style={{ fontFamily: 'monospace' }}>{row.accessionNo}</span>
+                  {' · '}
+                  <span style={{ color: token.colorTextSecondary, fontWeight: 500 }}>{row.signedByName}</span>
+                  {' · '}
+                  <span style={{ fontFamily: 'monospace' }}>{row.signedAt}</span>
                 </span>
               </span>
             </label>
@@ -896,27 +884,28 @@ export function HistorySideRail({
         </span>
       </nav>
 
-      <Drawer
+      <Modal
         open={drawerOpen}
         title="历史对比"
-        width={540}
-        onClose={() => setDrawerOpen(false)}
-        styles={{ body: { background: token.colorFillQuaternary } }}
+        width={760}
+        footer={null}
+        onCancel={() => setDrawerOpen(false)}
+        styles={{ body: { maxHeight: '60vh', overflowY: 'auto' } }}
       >
         <div style={{ display: 'grid', gridTemplateColumns: drawerReports.length > 1 ? '1fr 1fr' : '1fr', gap: 12 }}>
           {drawerReports.map((detail) => (
             <div
               key={detail.reportId}
-              style={{ background: token.colorBgContainer, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
+              style={{ border: `1px solid ${token.colorBorderSecondary}`, borderRadius: token.borderRadiusLG, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
             >
-              <div style={{ fontSize: 13, fontWeight: 600 }}>报告 #{detail.reportId} · 单 {detail.orderId}</div>
+              <div style={{ fontSize: 16, fontWeight: 600, color: token.colorText }}>报告 #{detail.reportId} · 单 {detail.orderId}</div>
               <div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: token.colorTextSecondary, marginBottom: 4 }}>影像学所见</div>
-                <div style={{ fontSize: 13, whiteSpace: 'pre-wrap', color: token.colorText }}>{detail.content.findingsText}</div>
+                <div style={{ fontSize: 16, fontWeight: 600, color: token.colorText, marginBottom: 4 }}>影像学所见</div>
+                <div style={{ fontSize: 16, whiteSpace: 'pre-wrap', color: token.colorText }}>{detail.content.findingsText}</div>
               </div>
               <div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: token.colorTextSecondary, marginBottom: 4 }}>影像学意见</div>
-                <div style={{ fontSize: 13, whiteSpace: 'pre-wrap', color: token.colorText }}>{detail.content.impression}</div>
+                <div style={{ fontSize: 16, fontWeight: 600, color: token.colorText, marginBottom: 4 }}>影像学意见</div>
+                <div style={{ fontSize: 16, whiteSpace: 'pre-wrap', color: token.colorText }}>{detail.content.impression}</div>
               </div>
               {detail.images.length > 0 && (
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 8 }}>
@@ -928,7 +917,7 @@ export function HistorySideRail({
             </div>
           ))}
         </div>
-      </Drawer>
+      </Modal>
 
       <Drawer
         open={activePanel === 'history'}

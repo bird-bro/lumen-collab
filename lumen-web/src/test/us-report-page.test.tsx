@@ -795,6 +795,23 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await waitFor(() => expect(drawer.className).not.toContain('ant-drawer-open'))
   })
 
+  it('shows the history and same-name badge counts on page entry, before any drawer opens', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    // both lists prefetch on mount (patUid + name) — the rail badges carry the
+    // counts with no drawer ever opened
+    const historyBtn = screen.getByRole('button', { name: '历史检查' })
+    const sameNameBtn = screen.getByRole('button', { name: '同名检查' })
+    await waitFor(() => expect(historyBtn).toHaveTextContent('1'))
+    await waitFor(() => expect(sameNameBtn).toHaveTextContent('1'))
+    expect(usReportApi.listReportHistory).toHaveBeenCalledWith({ patUid: 101 })
+    expect(usReportApi.listReportHistory).toHaveBeenCalledWith({ name: '张三' })
+  })
+
   it('renders the action bar with the exit tile leftmost and the status-gated enablement matrix', async () => {
     render(
       <ConfigProvider theme={themeConfig}>
@@ -1223,6 +1240,41 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     // marked 我·锁定 + the cur position anchor
     expect(await screen.findByLabelText('我 · 锁定')).toBeInTheDocument()
     expect(document.querySelector('.usrp [data-ocard-cur] .us-ocard')).not.toBeNull()
+  })
+
+  // The rail's switch verb: double-clicking a queue card opens that order's
+  // report — the current card is a no-op; the carry mirrors the worklist 诊断
+  // action so the target workbench re-opens under the rail's own conditions.
+  it('double-clicking a queue card opens that order\'s report with the rail carry', async () => {
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue({
+      records: [
+        orderView({ orderId: 33, status: 'REGISTERED' }),
+        orderView({
+          orderId: 44, status: 'REGISTERED',
+          patientSnapshot: { name: '李四', patId: 'P00000200', gender: 2, phone: '13800000002' },
+          examItems: [{ itemId: 2, itemName: '甲状腺彩超' }],
+        }),
+      ],
+      total: 2, size: 20, current: 1, pages: 1,
+    } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    fireEvent.doubleClick((await screen.findByTitle('李四')).closest('.us-ocard') as HTMLElement)
+    await waitFor(() => {
+      expect(navigateFn).toHaveBeenCalledWith('/us/report/44', {
+        state: {
+          row: expect.objectContaining({ orderId: 44 }),
+          query: { status: [], roomId: [], examStart: expect.any(String), examEnd: expect.any(String), keyword: '' },
+        },
+      })
+    })
+    // the entered card's own double-click is a no-op
+    navigateFn.mockClear()
+    fireEvent.doubleClick(screen.getByTitle('张三').closest('.us-ocard') as HTMLElement)
+    expect(navigateFn).not.toHaveBeenCalled()
   })
 
   // ── batch 6 (report-print-template) + report-pdf-at-complete: the print tiles
