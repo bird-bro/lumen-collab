@@ -1494,3 +1494,24 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 - Status: 1.1 ✓ (byte baseline: 四变体卡 outerHTML 字节快照 + 壳锚集；字典桩 code 对齐 fixture、快照等字典稳态两教训) / 1.2 ✓ (QueueOrderCard 卡解剖逐字 + QueueRail 三原语 QuickSearchInput/AutoRefreshSwitch/CardListContainer；双态头留登记页；字节快照零改动 + 121/121) / 1.3 RED 落位（us-report-page.test.tsx：import 失败即红，2.1-2.3 绿之）
 - Commits: 基线 (331 行) → 7c129aa (QueueOrderCard) → 05ffcf3 (QueueRail 原语) → 5373fe9 (红测)
 - 教训：resolveDictLabel raw-code 兜底会把数字码钉进快照（桩 code 必须对齐 fixture）；快照须等字典解析稳态（首绘/解析后两态抖动）
+
+## Change: us-operation-log
+## Execution Mode: SDD
+## Started: 2026-12-14
+## Base: dev-US @ 83c485e (branch: dev-US)
+
+### Batch 1: 后端 AMEND diff (tasks 1.1-1.3)
+- Status: 1.1 ✓ RED 意图落位（UsRegistrationAmendApiTests 两例：变更字段恰名 diff + 无变化 detail=null；用户 IDEA 跑） / 1.2 ✓（amendDiffText/diffField/cap/joinDiff 私有助手；十对话框字段 diff、单值 40 字符帽、255 逐字段截断带 …；仅 AMEND 写点接线） / 1.3 ✓ 范围守卫（其余写点 byte 不动）
+- Commits: b3d68a4
+- 关注点：性别 diff 现原码（1→2）——lumen-us 无 dict 标签助手，按简报 no-new-infra 分支；3.1 页面核对时向用户呈现
+- Review: Approved（零 Critical/Important；Minor×2：性别原码=sanctioned 分支待用户 3.1 拍板、注释引 change id=cosmetic；复核实证 null 语义不扭曲 diff、diff 先于 merge 真存储行、容量数学成立、测试走真 DB 行断言）
+
+### Batch 2: web 时间线抽屉 (tasks 2.1-2.3)
+- Status: 2.1 ✓ RED（3 failed|35 passed，占位测试重写计入） / 2.2 ✓（orderId prop、14 码 OPERATION_ACTION_LABELS 裸 token 兜底、alive-flag 每开即拉、空态暂无操作记录、operator null=空槽） / 2.3 ✓（38/38 + build exit 0）
+- Commits: c4d7ec2（含 batch 0 抽屉壳改造随行）+ 66cf2f1（复核 Minor×2 当场收：onClose 同步清 operations 防重开残影、对比测试补 no-stack 钉子）
+- Review: Approved（零 Critical/Important；测试计数 36→38 对账成立）
+- 12-15 用户反馈轮：抽屉时间轴化（AntD Timeline）、同操作者连续 ENTER 折叠 ×N（跨操作者不并、append-only 不动）、宽 560、字号回显 16/14；spec+design 同步 Decision 6，39/39 + build 绿
+- 12-15 detail 清理裁决：REOPEN 枚举→中文（已诊断/已打印）、PASTE/UNPIN/DELETE_CAPTURE id detail 置 null（internal ids never reach the UI）；UsReportLifecycleApiTests:217 断言同步已诊断；spec 收口；commit 97f681c
+## Verify (2026-12-15): overall PASS
+- L1 双栈 PASS（backend mvnw compile / web pnpm build）; L3 双栈 PASS（backend 全 reactor exit 0；web 44 文件 743 例绿）; L2 9/9 IMPLEMENTED（证据见 verify.md）
+- 门禁 proposing→applying→verifying 双 PASS；契约重生成（Decision 6 + detail 清理入锁）hash 3d5b92…；loop-state 修正 --update 粘行坑

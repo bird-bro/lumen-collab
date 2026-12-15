@@ -182,6 +182,13 @@ export function readReportHistoryDetail(reportId: number): Promise<ReportHistory
   return apiRequest<ReportHistoryDetail>(`/us/reports/history/${reportId}`, { method: 'GET' });
 }
 
+/** One structured before/after field diff carried on an operation log entry. */
+export interface OperationFieldChange {
+  field: string;
+  before: string | null;
+  after: string | null;
+}
+
 /** One row on the order's full-lifecycle operation timeline (user ruling 2026-12-08:
  * the 操作记录 modal - 登记/修改/取消/进入/草稿/贴图/签署/重开/放弃/采集 all leave
  * rows; the operator display name resolves server-side). */
@@ -189,6 +196,7 @@ export interface OrderOperationItem {
   id: number;
   action: string;
   detail: string | null;
+  changes?: OperationFieldChange[] | null;
   operatorName: string | null;
   operateTime: string;
 }

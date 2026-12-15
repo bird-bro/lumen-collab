@@ -836,8 +836,10 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
             ExamOrder current = examOrderMapper.selectById(orderId);
             // the AMEND row's diff (us-operation-log D1): read against the STORED row
             // BEFORE the patch merge / ext upsert below mutate anything
-            String amendDetail = amendDiffText(current, request,
-                    usRegistrationExtMapper.selectById(orderId));
+            UsRegistrationExt storedExt = usRegistrationExtMapper.selectById(orderId);
+            List<org.birdbro.lumen.core.exam.entity.OperationFieldChange> amendChanges =
+                    amendDiffChanges(current, request, storedExt);
+            String amendDetail = formatAmendDetail(amendChanges);
             Date finalAnchor;
             if (request.getBookingTime() == null) {
                 // 清约: the fixed anchor re-stamps the registration moment (the
@@ -898,7 +900,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 examOrderMapper.updateById(snapshotWrite);
             }
             upsertExt(orderId, request.getExt());
-            logOperation(orderId, null, "AMEND", amendDetail);
+            logOperation(orderId, null, "AMEND", amendDetail, amendChanges);
             return amendedOrder;
         });
 
@@ -1120,54 +1122,75 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     /** The operation-log writer (the full-lifecycle ruling, 2026-12-08): append-only,
      * the insert joins the caller transaction - a refusal never leaves a row. */
     private void logOperation(Integer orderId, Integer reportId, String action, String detail) {
+        logOperation(orderId, reportId, action, detail, null);
+    }
+
+    private void logOperation(Integer orderId, Integer reportId, String action, String detail,
+            List<org.birdbro.lumen.core.exam.entity.OperationFieldChange> changes) {
         orderOperationLogMapper.insert(org.birdbro.lumen.core.exam.entity.OrderOperationLog.builder()
                 .orderId(orderId)
                 .reportId(reportId)
                 .action(action)
                 .detail(detail)
+                .changes(changes == null || changes.isEmpty() ? null : changes)
                 .operateTime(new java.util.Date())
                 .build());
+    }
+
+    /** Formats {@link #amendDiffChanges} as compact `字段: 旧→新` text within 255 chars. */
+    private String formatAmendDetail(
+            List<org.birdbro.lumen.core.exam.entity.OperationFieldChange> changes) {
+        if (changes == null || changes.isEmpty()) {
+            return null;
+        }
+        List<String> formatted = new ArrayList<>(changes.size());
+        for (org.birdbro.lumen.core.exam.entity.OperationFieldChange c : changes) {
+            formatted.add(c.getField() + ": " + cap(c.getBefore()) + "→" + cap(c.getAfter()));
+        }
+        return joinDiff(formatted);
     }
 
     /** The AMEND row's changed-field diff (us-operation-log D1/D2): the ten dialog
      *  fields, STORED vs INCOMING - the snapshot patch's nulls IGNORE, the ext block's
      *  nulls CLEAR (1:1 replace); gender keeps the raw dict code (no label helper here). */
-    private String amendDiffText(ExamOrder stored, RegistrationAmendRequest request,
-            UsRegistrationExt storedExt) {
-        List<String> changed = new ArrayList<>();
+    private List<org.birdbro.lumen.core.exam.entity.OperationFieldChange> amendDiffChanges(
+            ExamOrder stored, RegistrationAmendRequest request, UsRegistrationExt storedExt) {
+        List<org.birdbro.lumen.core.exam.entity.OperationFieldChange> changes = new ArrayList<>();
         PatientSnapshot snap = stored.getPatientSnapshot() == null
                 ? new PatientSnapshot() : stored.getPatientSnapshot();
         UsPatientSnapshotPatch patch = request.getPatientSnapshot();
         if (patch != null) {
-            diffField(changed, "姓名", snap.getName(), patch.getName(), false);
-            diffField(changed, "性别", snap.getGender(), patch.getGender(), false);
-            diffField(changed, "年龄", snap.getAge(), patch.getAge(), false);
-            diffField(changed, "影像号", snap.getPatId(), patch.getPatId(), false);
-            diffField(changed, "门诊号", snap.getCardNo(), patch.getCardNo(), false);
-            diffField(changed, "住院号", snap.getAdmissionNumber(),
+            diffChangeField(changes, "姓名", snap.getName(), patch.getName(), false);
+            diffChangeField(changes, "性别", snap.getGender(), patch.getGender(), false);
+            diffChangeField(changes, "年龄", snap.getAge(), patch.getAge(), false);
+            diffChangeField(changes, "影像号", snap.getPatId(), patch.getPatId(), false);
+            diffChangeField(changes, "门诊号", snap.getCardNo(), patch.getCardNo(), false);
+            diffChangeField(changes, "住院号", snap.getAdmissionNumber(),
                     patch.getAdmissionNumber(), false);
-            diffField(changed, "床位号", snap.getBedNumber(), patch.getBedNumber(), false);
+            diffChangeField(changes, "床位号", snap.getBedNumber(), patch.getBedNumber(), false);
         }
         UsRegistrationExt ext = request.getExt();
         if (ext != null) {
-            diffField(changed, "临床诊断", storedExt == null ? null : storedExt.getNote(),
+            diffChangeField(changes, "临床诊断", storedExt == null ? null : storedExt.getNote(),
                     ext.getNote(), true);
-            diffField(changed, "申请科室", storedExt == null ? null : storedExt.getApplyDept(),
+            diffChangeField(changes, "申请科室", storedExt == null ? null : storedExt.getApplyDept(),
                     ext.getApplyDept(), true);
-            diffField(changed, "申请医生", storedExt == null ? null : storedExt.getApplyDoctor(),
+            diffChangeField(changes, "申请医生", storedExt == null ? null : storedExt.getApplyDoctor(),
                     ext.getApplyDoctor(), true);
         }
-        return joinDiff(changed);
+        return changes.isEmpty() ? null : changes;
     }
 
-    /** One `label: 旧→新` entry when the value differs; a null NEW side only diffs
-     *  where the block's replace semantics clear it. */
-    private void diffField(List<String> out, String label, Object oldV, Object newV,
-            boolean nullClears) {
+    private void diffChangeField(List<org.birdbro.lumen.core.exam.entity.OperationFieldChange> out,
+            String label, Object oldV, Object newV, boolean nullClears) {
         if ((newV == null && !nullClears) || Objects.equals(oldV, newV)) {
             return;
         }
-        out.add(label + ": " + cap(oldV) + "→" + cap(newV));
+        out.add(org.birdbro.lumen.core.exam.entity.OperationFieldChange.builder()
+                .field(label)
+                .before(oldV == null ? null : String.valueOf(oldV))
+                .after(newV == null ? null : String.valueOf(newV))
+                .build());
     }
 
     /** Each diff side caps at 40 chars (… marks the cut); a null side renders blank. */

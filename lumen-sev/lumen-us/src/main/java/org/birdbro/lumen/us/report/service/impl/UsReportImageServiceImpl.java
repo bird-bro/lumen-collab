@@ -93,17 +93,20 @@ public class UsReportImageServiceImpl implements UsReportImageService {
                 new LambdaQueryWrapper<ReportImage>()
                         .eq(ReportImage::getReportId, instance.getId())
                         .eq(ReportImage::getCaptureFileId, captureFileId));
+        String pasteDetail = null;
         if (existing.isEmpty()) {
+            Integer numberNo = UsReportImageNumbering.nextNumberNo(reportImageMapper,
+                    instance.getId());
             ReportImage image = ReportImage.builder()
                     .reportId(instance.getId())
                     .captureFileId(captureFileId)
                     .url(capture.getUrl())
-                    .numberNo(UsReportImageNumbering.nextNumberNo(reportImageMapper,
-                            instance.getId()))
+                    .numberNo(numberNo)
                     .build();
             reportImageMapper.insert(image);
+            pasteDetail = "贴入第 " + numberNo + " 张报告图";
         }
-        logOperation(orderId, instance.getId(), "PASTE", null);
+        logOperation(orderId, instance.getId(), "PASTE", pasteDetail);
         return viewOf(instance);
     }
 
@@ -122,7 +125,8 @@ public class UsReportImageServiceImpl implements UsReportImageService {
         // ONLY the image row - the staged source file stays in the pool
         reportImageMapper.hardDeleteById(imageId);
         UsReportImageNumbering.renumberCompacted(reportImageMapper, instance.getId());
-        logOperation(orderId, instance.getId(), "UNPIN", null);
+        logOperation(orderId, instance.getId(), "UNPIN",
+                "移除原第 " + image.getNumberNo() + " 张报告图");
         return viewOf(instance);
     }
 
@@ -161,7 +165,8 @@ public class UsReportImageServiceImpl implements UsReportImageService {
                 reportImageMapper.updateById(patch);
             }
         }
-        logOperation(orderId, instance.getId(), "REORDER", null);
+        logOperation(orderId, instance.getId(), "REORDER",
+                "调整 " + live.size() + " 张贴图顺序");
         return viewOf(instance);
     }
 

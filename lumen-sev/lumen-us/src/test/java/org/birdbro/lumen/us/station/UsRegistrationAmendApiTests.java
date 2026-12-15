@@ -290,6 +290,12 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
                         + "AND action = 'AMEND'", String.class, orderId);
         assertEquals("姓名: " + name + "→张建邦；申请医生: 李临床→王临床", detail,
                 "the AMEND row's detail names exactly the two changed fields");
+        String changesJson = jdbcTemplate.queryForObject(
+                "SELECT changes::text FROM us_order_operation_log WHERE order_id = ? "
+                        + "AND action = 'AMEND'", String.class, orderId);
+        assertTrue(changesJson != null && changesJson.contains("张建邦")
+                && changesJson.contains("王临床"),
+                "the AMEND row's structured changes carry the before/after fields");
     }
 
     @Test

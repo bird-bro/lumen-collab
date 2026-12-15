@@ -14,7 +14,6 @@ import type { ReportImageItem, ReportInstanceView, ReportOverRangeFlag, ReportSt
 import { QueueOrderCard } from '../shared/QueueOrderCard'
 import { AutoRefreshSwitch, QuickSearchInput, RAIL_MAX_WIDTH_DEFAULT, RAIL_MIN_WIDTH } from '../shared/QueueRail'
 import { hueChipColors } from '../shared/chip-colors'
-import { ConsoleAction } from '@/pages/system/console-shell'
 import {
   GENDER_DICT_ID,
   reportStatusChipIndex,
@@ -836,17 +835,16 @@ export default function UsReportPage() {
                   statusHue={statusHue}
                   statusChip={reportStatusChip}
                   actions={
-                    <ConsoleAction label="呼叫" icon="call" onClick={() => undefined} />
+                    row.orderId === orderIdNum && instance?.status === 'IN_DIAGNOSIS' ? (
+                      // the lock mark (icon in the right action slot, no text —
+                      // the tooltip carries the old band-chip wording)
+                      <Tooltip title="我 · 锁定">
+                        <span role="img" aria-label="我 · 锁定" style={{ display: 'inline-flex', flex: 'none', fontSize: 18, color: token.colorWarning }}>
+                          <LockOutlined />
+                        </span>
+                      </Tooltip>
+                    ) : undefined
                   }
-                  bandChip={row.orderId === orderIdNum && instance?.status === 'IN_DIAGNOSIS' ? (
-                    // the lock mark (2026-12-08 ruling: icon next to the age,
-                    // no text — the tooltip carries the old band-chip wording)
-                    <Tooltip title="我 · 锁定">
-                      <span role="img" aria-label="我 · 锁定" style={{ display: 'inline-flex', flex: 'none', marginLeft: 4, fontSize: 14, color: token.colorWarning }}>
-                        <LockOutlined />
-                      </span>
-                    </Tooltip>
-                  ) : undefined}
                   expanded={!!expandedItems[row.orderId]}
                   onToggleItems={() => setExpandedItems((prev) => ({ ...prev, [row.orderId]: !prev[row.orderId] }))}
                 />
@@ -1252,6 +1250,7 @@ export default function UsReportPage() {
           patientUid={currentRow?.patientUid}
           patientName={currentRow?.patientSnapshot?.name ?? undefined}
           orderId={orderIdNum}
+          refreshTrigger={`${instance?.status ?? ''}:${savedAt?.getTime() ?? 0}:${reportImages.length}`}
           className="side-list wb-card"
         />
 

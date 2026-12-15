@@ -1,11 +1,14 @@
 package org.birdbro.lumen.us.report.dto;
 
 import java.util.Date;
+import java.util.List;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import org.birdbro.lumen.core.exam.entity.OperationFieldChange;
 
 /**
  * One operation-log row on the order timeline (user ruling 2026-12-08 - the
@@ -29,6 +32,9 @@ public class OrderOperationItem {
 
     /** The free-form detail (the recall's previous status, the capture file name, ...). */
     private String detail;
+
+    /** Structured before/after field diffs (null for actions without field diffs or legacy rows). */
+    private List<OperationFieldChange> changes;
 
     /** The operator's display name (null when the directory read degrades). */
     private String operatorName;

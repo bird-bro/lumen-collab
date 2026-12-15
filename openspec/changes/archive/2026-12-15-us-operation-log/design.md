@@ -7,14 +7,13 @@ The backend log is fully landed (user ruling 2026-12-08): `us_order_operation_lo
 ## Goals / Non-Goals
 
 **Goals:**
-- Wire the 操作记录 drawer to the existing read; timeline rows = action display name + operator + time, detail as secondary note.
-- Record the AMEND field diff in the existing `detail varchar(255)`.
+- Beautify and fix the 操作记录 drawer UX: non-modal side-rail drawers (`mask={false}`), unified mutually-exclusive rail toggle + active highlight, loading/refresh/filter controls, no clear-on-close flicker, and card-style semantic timeline with expandable before→after field diffs.
+- Record real report-content diffs (`findingsText`, `impression`, `sections[].measures[].value`) and AMEND field diffs as structured `changes` (`[{field, before, after}]`) + concise `detail` summaries.
 
 **Non-Goals:**
-- No structured (jsonb) diff storage or expandable before/after UI — the compact text satisfies the 2026-12-14 ruling.
 - No dict-table for action labels (system tokens, frontend constant map).
 - No permission change (the endpoint's `us:report:enter` gate already covers the report page surface).
-- No backfill of historical AMEND rows (they stay `detail = null`).
+- No backfill of historical rows (they stay `changes = null` and render `detail` when present).
 
 ## Decisions
 

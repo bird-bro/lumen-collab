@@ -20,6 +20,7 @@ import org.birdbro.common.utils.SecurityUtils;
 import org.birdbro.lumen.core.exam.entity.ExamOrder;
 import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
 import org.birdbro.lumen.core.exam.entity.ExamExecution;
+import org.birdbro.lumen.core.exam.entity.OperationFieldChange;
 import org.birdbro.lumen.core.exam.entity.OrderOperationLog;
 import org.birdbro.lumen.core.exam.mapper.ExamExecutionMapper;
 import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
@@ -190,9 +191,11 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
                     "报告实例不存在或状态已变化: " + orderId);
         }
         ReportInstance instance = readInstanceOrNull(orderId);
-        // detail is user-facing: the prior status reads in Chinese, never a raw enum token
+        // detail is user-facing: the prior status reads in Chinese, never a raw enum token;
+        // snapshot preserves the pre-reopen content so re-sign SUBMIT computes the net edit diff
         logOperation(orderId, instance == null ? null : instance.getId(), "REOPEN",
-                prevStatus == ExamOrderStatus.COMPLETED ? "已诊断" : "已打印");
+                prevStatus == ExamOrderStatus.COMPLETED ? "已诊断" : "已打印",
+                null, instance == null ? null : instance.getContent());
         return buildView(orderId);
     }
 
@@ -232,7 +235,10 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
             reportInstanceMapper.recordAppliedTemplate(orderId, operatorUid,
                     content.getRepTempId());
         }
-        logOperation(orderId, prior == null ? null : prior.getId(), "SAVE_DRAFT", null);
+        List<OperationFieldChange> draftChanges = UsOperationDiffs.diffReportContent(stored, content);
+        logOperation(orderId, prior == null ? null : prior.getId(), "SAVE_DRAFT",
+                UsOperationDiffs.summarizeChanges("修改内容", draftChanges),
+                draftChanges, null);
         ReportInstanceView view = buildView(orderId);
         return ReportDraftResult.builder()
                 .report(view)
@@ -261,8 +267,23 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
         // must not block another doctor's enter (the recall edge re-opens freely)
         reportInstanceMapper.releaseOnSubmit(orderId, operatorUid);
         ReportInstance signedInstance = readInstanceOrNull(orderId);
+        ReportContent signedContent = signedInstance == null ? null : signedInstance.getContent();
+        OrderOperationLog priorAnchor = orderOperationLogMapper.selectOne(
+                new LambdaQueryWrapper<OrderOperationLog>()
+                        .eq(OrderOperationLog::getOrderId, orderId)
+                        .isNotNull(OrderOperationLog::getSnapshot)
+                        .orderByDesc(OrderOperationLog::getId)
+                        .last("LIMIT 1"));
+        List<OperationFieldChange> signChanges = null;
+        String signDetail = null;
+        if (priorAnchor != null && priorAnchor.getSnapshot() != null) {
+            signChanges = UsOperationDiffs.diffReportContent(priorAnchor.getSnapshot(), signedContent);
+            signDetail = signChanges != null
+                    ? UsOperationDiffs.summarizeChanges("重开后修改", signChanges)
+                    : "重开签发（报告内容未变更）";
+        }
         logOperation(orderId, signedInstance == null ? null : signedInstance.getId(),
-                "SUBMIT", null);
+                "SUBMIT", signDetail, signChanges, signedContent);
         // the versioned PDF archive (report-pdf-at-complete, design D1/D2): the
         // PENDING row inserts INSIDE the sign transaction (the report lock is held -
         // no concurrent sign exists on the instance); the pipeline runs AFTER COMMIT
@@ -332,11 +353,18 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
      * the insert joins the caller's transaction (a refusal rolls the row back - a
      * refused operation never leaves a log line). */
     private void logOperation(Integer orderId, Integer reportId, String action, String detail) {
+        logOperation(orderId, reportId, action, detail, null, null);
+    }
+
+    private void logOperation(Integer orderId, Integer reportId, String action, String detail,
+            List<OperationFieldChange> changes, ReportContent snapshot) {
         orderOperationLogMapper.insert(OrderOperationLog.builder()
                 .orderId(orderId)
                 .reportId(reportId)
                 .action(action)
                 .detail(detail)
+                .changes(changes == null || changes.isEmpty() ? null : changes)
+                .snapshot(snapshot)
                 .operateTime(new Date())
                 .build());
     }
@@ -373,6 +401,7 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
                         .id(log.getId())
                         .action(log.getAction())
                         .detail(log.getDetail())
+                        .changes(log.getChanges())
                         .operatorName(log.getCreateBy() == null
                                 ? null : names.get(log.getCreateBy()))
                         .operateTime(log.getOperateTime())

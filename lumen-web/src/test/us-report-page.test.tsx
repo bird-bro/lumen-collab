@@ -868,12 +868,87 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const amend = within(drawer).getByText('信息修改')
     const enter = within(drawer).getByText('进入诊断')
     expect(amend.compareDocumentPosition(enter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // the detail-bearing row shows its note as a secondary line
+    // legacy AMEND detail parses into structured field diff rows
     const amendRow = amend.closest('[data-operation-id]') as HTMLElement
-    within(amendRow).getByText('姓名: 张三→李四；申请医生: 王五→赵六')
+    within(amendRow).getByText('姓名')
+    within(amendRow).getByText('张三')
+    within(amendRow).getByText('李四')
+    within(amendRow).getByText('申请医生')
+    within(amendRow).getByText('王五')
+    within(amendRow).getByText('赵六')
+    // the date sits once on the collapsible date group header, cards render HH:mm only
+    expect(within(drawer).getByText('2026-12-14')).toBeInTheDocument()
     // the detail-less row: unresolved operator = BLANK slot, no dash/placeholder word
     const enterRow = enter.closest('[data-operation-id]') as HTMLElement
-    expect(enterRow.textContent).toMatch(/^进入诊断 · 2026-12-14 15:00$/)
+    expect(enterRow.textContent).toBe('进入诊断15:00')
+  })
+
+  it('renders structured report changes with expandable before/after diff and supports rail toggle + filters', async () => {
+    vi.mocked(usReportApi.listReportOperations).mockResolvedValue([
+      {
+        id: 32,
+        action: 'SUBMIT',
+        detail: '重开后修改：影像学所见、心脏 · 主动脉根部内径',
+        changes: [
+          {
+            field: '影像学所见',
+            before: '原始超声检查所见描述文本：肝脏形态大小正常，包膜光滑。',
+            after: '复查超声检查所见描述文本：肝右叶见约 1.2cm 囊肿，边界清。',
+          },
+          { field: '心脏 · 主动脉根部内径', before: '34.5 mm', after: '36.0 mm' },
+        ],
+        operatorName: '王医生',
+        operateTime: '2026-12-15 10:00:00',
+      },
+      {
+        id: 31,
+        action: 'SAVE_DRAFT',
+        detail: '修改内容：影像学意见',
+        changes: [
+          {
+            field: '影像学意见',
+            before: '原始意见文本内容：肝脏回声尚均匀，未见明显占位性病变，请结合临床随访。',
+            after: '修改后意见文本内容：肝右叶囊肿可能，建议半年后超声复查对比大小变化。',
+          },
+        ],
+        operatorName: '王医生',
+        operateTime: '2026-12-15 09:58:00',
+      },
+      { id: 30, action: 'ENTER', detail: null, operatorName: '王医生', operateTime: '2026-12-15 09:55:00' },
+    ])
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const logBtn = screen.getByRole('button', { name: '操作记录' })
+    await userEvent.click(logBtn)
+    expect(logBtn).toHaveClass('on')
+
+    const drawer = (await screen.findByText('操作记录')).closest('.ant-drawer') as HTMLElement
+    // re-sign SUBMIT defaults expanded for long diff so before/after is visible right away
+    expect(within(drawer).getByText(/原始超声检查所见描述文本/)).toBeInTheDocument()
+    expect(within(drawer).getByText(/肝右叶见约 1.2cm 囊肿/)).toBeInTheDocument()
+    expect(within(drawer).getByText('34.5 mm')).toBeInTheDocument()
+    expect(within(drawer).getByText('36.0 mm')).toBeInTheDocument()
+
+    // SAVE_DRAFT long diff starts collapsed and expands on click
+    const draftToggle = within(drawer).getByRole('button', { name: /查看修改前后对比（影像学意见）/ })
+    await userEvent.click(draftToggle)
+    expect(within(drawer).getByText(/修改后意见文本内容：肝右叶囊肿可能/)).toBeInTheDocument()
+
+    // Filter to 关键节点 hides ENTER and SAVE_DRAFT
+    await userEvent.click(within(drawer).getByText('关键节点'))
+    expect(drawer.querySelectorAll('[data-operation-id]')).toHaveLength(1)
+
+    // Clicking another rail button switches directly and updates active highlight; re-clicking toggles closed
+    const historyBtn = screen.getByRole('button', { name: '历史检查' })
+    await userEvent.click(historyBtn)
+    expect(historyBtn).toHaveClass('on')
+    expect(logBtn).not.toHaveClass('on')
+    await userEvent.click(historyBtn)
+    expect(historyBtn).not.toHaveClass('on')
   })
 
   it('collapses a run of same-operator no-op entries but never across operators', async () => {
@@ -896,7 +971,8 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const folded = [...drawer.querySelectorAll('[data-operation-id]')]
       .find((el) => el.textContent?.includes('×2')) as HTMLElement
     expect(folded.textContent).toContain('张医生')
-    expect(folded.textContent).toContain('2026-12-14 16:10')
+    expect(folded.textContent).toContain('16:10')
+    expect(folded.textContent).not.toContain('2026-12-14')
     expect(folded.textContent).not.toContain('15:30')
     // the neighboring operator's entry never merges
     const liRow = [...drawer.querySelectorAll('[data-operation-id]')]
@@ -932,10 +1008,36 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const row = (await screen.findByText('FUTURE_THING')).closest('[data-operation-id]') as HTMLElement
     expect(row).not.toBeNull()
     expect(row.textContent).toContain('李医生')
-    expect(row.textContent).toContain('2026-12-14 09:00')
+    expect(row.textContent).toContain('09:00')
   })
 
-  it('renders the queue rail slots: 1032 chips + 呼叫 + 我·锁定 + the room dropdown', async () => {
+  it('groups operations by date, expands only the latest day by default, and toggles older dates on click', async () => {
+    vi.mocked(usReportApi.listReportOperations).mockResolvedValue([
+      { id: 52, action: 'PRINT', detail: null, operatorName: '王医生', operateTime: '2026-12-15 10:10:00' },
+      { id: 51, action: 'SUBMIT', detail: null, operatorName: '王医生', operateTime: '2026-12-15 10:05:00' },
+      { id: 50, action: 'REGISTER', detail: 'WALK_IN', operatorName: '前台', operateTime: '2026-12-13 08:30:00' },
+    ])
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('button', { name: '操作记录' }))
+    const drawer = (await screen.findByText('操作记录')).closest('.ant-drawer') as HTMLElement
+
+    // latest day (2026-12-15) expanded by default; older day (2026-12-13) collapsed
+    expect(within(drawer).getByText('打印')).toBeInTheDocument()
+    expect(within(drawer).getByText('签发')).toBeInTheDocument()
+    expect(within(drawer).queryByText('登记')).not.toBeInTheDocument()
+
+    // clicking the collapsed 2026-12-13 header reveals its timeline card
+    await userEvent.click(within(drawer).getByRole('button', { name: /2026-12-13/ }))
+    expect(within(drawer).getByText('登记')).toBeInTheDocument()
+    expect(within(drawer).getByText(/08:30/)).toBeInTheDocument()
+  })
+
+  it('renders the queue rail slots: 1032 chips + 我·锁定 + the room dropdown', async () => {
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
@@ -960,8 +1062,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect((await screen.findAllByLabelText('检查室条件')).length).toBeGreaterThanOrEqual(1)
     // the queue cards share the station anatomy with the report slots
     expect(await screen.findAllByText('张三')).toBeTruthy()
-    expect(screen.getByLabelText('呼叫')).toBeInTheDocument()
-    // the lock mark rides the name row as an icon (2026-12-08 ruling)
+    // the lock mark rides the name row's right action slot as an icon
     expect(await screen.findByLabelText('我 · 锁定')).toBeInTheDocument()
   })
 

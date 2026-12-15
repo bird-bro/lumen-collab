@@ -232,6 +232,51 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
     }
 
     @Test
+    void reopenEditAndResignRecordStructuredContentDiffs() throws Exception {
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter", null,
+                operatorAToken()));
+        parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
+                DRAFT_JSON, operatorAToken()));
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/submit", null,
+                operatorAToken()));
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/reopen", null,
+                operatorAToken()));
+
+        String editedDraft = DRAFT_JSON
+                .replace("USRPT 第一次所见文本", "复查所见：肝右叶见 1.2cm 囊肿")
+                .replace("USRPT 意见", "肝囊肿可能，建议定期复查")
+                .replace("\"value\":\"34.5\"", "\"value\":\"36.0\"");
+        parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
+                editedDraft, operatorAToken()));
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/submit", null,
+                operatorAToken()));
+
+        JsonNode timeline = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + orderId + "/operations", null, operatorAToken()));
+        JsonNode items = timeline.path("data");
+        // newest item = re-sign SUBMIT carrying net diff against pre-reopen content
+        JsonNode resign = items.get(0);
+        assertEquals("SUBMIT", resign.path("action").asText());
+        assertTrue(resign.path("detail").asText().contains("影像学所见"),
+                "re-sign SUBMIT detail summarizes modified sections: " + resign);
+        JsonNode resignChanges = resign.path("changes");
+        assertEquals(3, resignChanges.size(),
+                "re-sign SUBMIT captures findings, impression, and measure diffs: " + resignChanges);
+        assertEquals("影像学所见", resignChanges.get(0).path("field").asText());
+        assertEquals("USRPT 第一次所见文本", resignChanges.get(0).path("before").asText());
+        assertEquals("复查所见：肝右叶见 1.2cm 囊肿", resignChanges.get(0).path("after").asText());
+        assertEquals("心脏 · 主动脉根部内径", resignChanges.get(2).path("field").asText());
+        assertEquals("34.5 mm", resignChanges.get(2).path("before").asText());
+        assertEquals("36.0 mm", resignChanges.get(2).path("after").asText());
+
+        // the SAVE_DRAFT item right below SUBMIT also carries its changes
+        JsonNode draftRow = items.get(1);
+        assertEquals("SAVE_DRAFT", draftRow.path("action").asText());
+        assertEquals(3, draftRow.path("changes").size());
+    }
+
+    @Test
     void enterAcquiresLockStartsExamAndInitializesTheSkeleton() throws Exception {        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
 
         JsonNode response = parse(exchangeJson(HttpMethod.POST,

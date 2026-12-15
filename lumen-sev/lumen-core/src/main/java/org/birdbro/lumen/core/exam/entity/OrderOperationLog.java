@@ -1,8 +1,10 @@
 package org.birdbro.lumen.core.exam.entity;
 
 import java.util.Date;
+import java.util.List;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 
@@ -14,6 +16,9 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 
 import org.birdbro.common.core.base.EntityBase;
+import org.birdbro.lumen.core.exam.mapper.KernelJsonbTypeHandler;
+import org.birdbro.lumen.core.exam.mapper.OperationFieldChangeListJsonbTypeHandler;
+import org.birdbro.lumen.core.report.entity.ReportContent;
 
 /**
  * One order-aggregate operation record - the order's FULL-LIFECYCLE LOG (user ruling
@@ -39,7 +44,7 @@ import org.birdbro.common.core.base.EntityBase;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
 @ToString(callSuper = true)
-@TableName("us_order_operation_log")
+@TableName(value = "us_order_operation_log", autoResultMap = true)
 public class OrderOperationLog extends EntityBase {
 
     /** Primary key, database auto-increment. */
@@ -57,6 +62,14 @@ public class OrderOperationLog extends EntityBase {
 
     /** The free-form detail (the recall's previous status, the capture file name, ...). */
     private String detail;
+
+    /** Structured before/after field diffs (untruncated). */
+    @TableField(typeHandler = OperationFieldChangeListJsonbTypeHandler.class)
+    private List<OperationFieldChange> changes;
+
+    /** Internal pre-reopen/signed report snapshot for net-diff computation across REOPEN -> SUBMIT. */
+    @TableField(typeHandler = KernelJsonbTypeHandler.class)
+    private ReportContent snapshot;
 
     /** The operation wall-clock moment. */
     private Date operateTime;

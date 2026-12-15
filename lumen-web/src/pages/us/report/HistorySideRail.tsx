@@ -1,8 +1,27 @@
-import { Badge, Button, Checkbox, Drawer, Empty, theme, Timeline } from 'antd'
+import {
+  CameraOutlined,
+  CheckCircleOutlined,
+  CloseCircleOutlined,
+  DownOutlined,
+  EditOutlined,
+  FileAddOutlined,
+  HistoryOutlined,
+  LoginOutlined,
+  PictureOutlined,
+  PrinterOutlined,
+  ReloadOutlined,
+  RightOutlined,
+  RollbackOutlined,
+  SaveOutlined,
+} from '@ant-design/icons'
+import { Badge, Button, Checkbox, Drawer, Empty, Segmented, Spin, Tag, Timeline, Tooltip, theme } from 'antd'
 import dayjs from 'dayjs'
-import { useEffect, useState, type SVGProps } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SVGProps } from 'react'
 import * as reportApi from '@/api/us-report'
-import type { OrderOperationItem, ReportHistoryDetail, ReportHistoryItem } from '@/api/us-report'
+import type { OperationFieldChange, OrderOperationItem, ReportHistoryDetail, ReportHistoryItem } from '@/api/us-report'
+
+type RailPanel = 'history' | 'sameName' | 'log'
+type LogFilter = 'all' | 'key' | 'changes'
 
 /** The fixed action display names (system tokens, not dict rows — unknown tokens fall back to the raw token). */
 const OPERATION_ACTION_LABELS: Record<string, string> = {
@@ -11,13 +30,32 @@ const OPERATION_ACTION_LABELS: Record<string, string> = {
   REORDER: '贴图排序', CAPTURE: '采集影像', DELETE_CAPTURE: '删除采集', PRINT: '打印',
 }
 
-/**
- * The far-right icon rail (us-report-workflow-web task 4.4 — the RCP
- * side-list 同构): 历史检查 / 同名检查 / 多人对比(占位) / 操作记录.
- * Every rail entry opens a right-side drawer (2026-12-14 ruling — rail
- * popups unified to drawers); the history entries' row checks drive the
- * compare drawer (read-only content + images, lock-free).
- */
+interface ActionVisual {
+  tagColor: string
+  icon: ReactNode
+  accent: 'primary' | 'success' | 'warning' | 'error' | 'default'
+}
+
+const ACTION_VISUALS: Record<string, ActionVisual> = {
+  REGISTER: { tagColor: 'blue', icon: <FileAddOutlined />, accent: 'primary' },
+  AMEND: { tagColor: 'orange', icon: <EditOutlined />, accent: 'warning' },
+  CANCEL: { tagColor: 'red', icon: <CloseCircleOutlined />, accent: 'error' },
+  ENTER: { tagColor: 'default', icon: <LoginOutlined />, accent: 'default' },
+  REOPEN: { tagColor: 'orange', icon: <RollbackOutlined />, accent: 'warning' },
+  SAVE_DRAFT: { tagColor: 'cyan', icon: <SaveOutlined />, accent: 'primary' },
+  SUBMIT: { tagColor: 'green', icon: <CheckCircleOutlined />, accent: 'success' },
+  ABANDON: { tagColor: 'red', icon: <CloseCircleOutlined />, accent: 'error' },
+  PASTE: { tagColor: 'geekblue', icon: <PictureOutlined />, accent: 'primary' },
+  UNPIN: { tagColor: 'volcano', icon: <PictureOutlined />, accent: 'error' },
+  REORDER: { tagColor: 'blue', icon: <PictureOutlined />, accent: 'primary' },
+  CAPTURE: { tagColor: 'blue', icon: <CameraOutlined />, accent: 'primary' },
+  DELETE_CAPTURE: { tagColor: 'volcano', icon: <CameraOutlined />, accent: 'error' },
+  PRINT: { tagColor: 'purple', icon: <PrinterOutlined />, accent: 'primary' },
+}
+
+const NOISE_ACTIONS = new Set(['ENTER', 'SAVE_DRAFT'])
+const CHANGE_ACTIONS = new Set(['AMEND', 'REOPEN', 'PASTE', 'UNPIN', 'REORDER'])
+
 /** The prototype `us-diagnosis-workbench.html` side-rail glyphs, verbatim (thin-stroke line icons — antd icons read too heavy here). */
 function RailSvg(props: SVGProps<SVGSVGElement>) {
   return (
@@ -67,50 +105,245 @@ function RailLogIcon(props: SVGProps<SVGSVGElement>) {
   )
 }
 
-export function HistorySideRail({ patientUid, patientName, orderId, className }: { patientUid?: number; patientName?: string; orderId?: number; className?: string }) {
+/** Parses legacy `字段: 旧→新；…` detail strings when structured `changes` is absent. */
+function parseLegacyAmendDetail(detail: string): OperationFieldChange[] | null {
+  if (!detail.includes('→')) return null
+  const parts = detail.split('；').map((s) => s.trim()).filter(Boolean)
+  const parsed: OperationFieldChange[] = []
+  for (const part of parts) {
+    const colonIdx = part.indexOf(':')
+    const arrowIdx = part.indexOf('→')
+    if (colonIdx <= 0 || arrowIdx <= colonIdx) return null
+    parsed.push({
+      field: part.slice(0, colonIdx).trim(),
+      before: part.slice(colonIdx + 1, arrowIdx).trim() || null,
+      after: part.slice(arrowIdx + 1).trim() || null,
+    })
+  }
+  return parsed.length > 0 ? parsed : null
+}
+
+function isLongDiff(change: OperationFieldChange): boolean {
+  const b = change.before ?? ''
+  const a = change.after ?? ''
+  return b.includes('\n') || a.includes('\n') || b.length > 28 || a.length > 28
+}
+
+function OperationChangesBlock({
+  changes,
+  defaultExpanded = false,
+}: {
+  changes: OperationFieldChange[]
+  defaultExpanded?: boolean
+}) {
   const { token } = theme.useToken()
-  const [open, setOpen] = useState<'history' | 'sameName' | null>(null)
+  const [expanded, setExpanded] = useState(defaultExpanded)
+  const longChanges = changes.filter(isLongDiff)
+  const shortChanges = changes.filter((c) => !isLongDiff(c))
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+      {shortChanges.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {shortChanges.map((c, idx) => (
+            <div
+              key={`${c.field}-${idx}`}
+              style={{
+                display: 'flex',
+                alignItems: 'baseline',
+                flexWrap: 'wrap',
+                gap: 6,
+                fontSize: 12.5,
+                lineHeight: 1.5,
+                padding: '4px 8px',
+                borderRadius: token.borderRadiusSM,
+                background: token.colorFillQuaternary,
+              }}
+            >
+              <span style={{ fontWeight: 600, color: token.colorTextSecondary }}>{c.field}</span>
+              <span
+                style={{
+                  color: token.colorTextTertiary,
+                  textDecoration: c.before ? 'line-through' : undefined,
+                }}
+              >
+                {c.before || '（空）'}
+              </span>
+              <span style={{ color: token.colorTextTertiary }}>→</span>
+              <span style={{ color: token.colorPrimary, fontWeight: 500 }}>
+                {c.after || '（空）'}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {longChanges.length > 0 && (
+        <div
+          style={{
+            border: `1px solid ${token.colorBorderSecondary}`,
+            borderRadius: token.borderRadiusSM,
+            background: token.colorFillQuaternary,
+            overflow: 'hidden',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            style={{
+              width: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 8,
+              padding: '6px 10px',
+              border: 'none',
+              background: 'transparent',
+              cursor: 'pointer',
+              fontSize: 12.5,
+              fontWeight: 500,
+              color: token.colorPrimary,
+              textAlign: 'left',
+            }}
+          >
+            <span>
+              {expanded ? '收起修改前后对比' : `查看修改前后对比（${longChanges.map((c) => c.field).join('、')}）`}
+            </span>
+            {expanded ? <DownOutlined style={{ fontSize: 11 }} /> : <RightOutlined style={{ fontSize: 11 }} />}
+          </button>
+
+          {expanded && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                padding: '8px 10px 10px',
+                borderTop: `1px solid ${token.colorBorderSecondary}`,
+                background: token.colorBgContainer,
+              }}
+            >
+              {longChanges.map((c, idx) => (
+                <div key={`${c.field}-long-${idx}`} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 600, color: token.colorText }}>{c.field}</div>
+                  <div
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: token.borderRadiusSM,
+                      background: token.colorErrorBg,
+                      border: `1px solid ${token.colorErrorBorder}`,
+                      fontSize: 12.5,
+                      color: token.colorTextSecondary,
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    <span style={{ fontWeight: 600, color: token.colorError, marginRight: 6 }}>修改前</span>
+                    {c.before || '（空）'}
+                  </div>
+                  <div
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: token.borderRadiusSM,
+                      background: token.colorSuccessBg,
+                      border: `1px solid ${token.colorSuccessBorder}`,
+                      fontSize: 12.5,
+                      color: token.colorText,
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                    }}
+                  >
+                    <span style={{ fontWeight: 600, color: token.colorSuccess, marginRight: 6 }}>修改后</span>
+                    {c.after || '（空）'}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function HistorySideRail({
+  patientUid,
+  patientName,
+  orderId,
+  refreshTrigger,
+  className,
+}: {
+  patientUid?: number
+  patientName?: string
+  orderId?: number
+  refreshTrigger?: string | number
+  className?: string
+}) {
+  const { token } = theme.useToken()
+  const [activePanel, setActivePanel] = useState<RailPanel | null>(null)
   const [history, setHistory] = useState<ReportHistoryItem[]>([])
   const [sameName, setSameName] = useState<ReportHistoryItem[]>([])
   const [checked, setChecked] = useState<Set<number>>(new Set())
   const [drawerReports, setDrawerReports] = useState<ReportHistoryDetail[]>([])
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [logOpen, setLogOpen] = useState(false)
-  // null = this open's fetch still in flight (rows render once resolved)
   const [operations, setOperations] = useState<OrderOperationItem[] | null>(null)
+  const [logLoading, setLogLoading] = useState(false)
+  const [logFilter, setLogFilter] = useState<LogFilter>('all')
+  const [toggledDates, setToggledDates] = useState<Record<string, boolean>>({})
+  const fetchedOrderIdRef = useRef<number | undefined>(undefined)
 
-  useEffect(() => {
-    if (!logOpen) return
+  const togglePanel = (panel: RailPanel) => {
+    setActivePanel((prev) => (prev === panel ? null : panel))
+  }
+
+  const fetchOperations = useCallback((targetOrderId?: number) => {
+    if (targetOrderId == null || !Number.isFinite(targetOrderId)) {
+      fetchedOrderIdRef.current = targetOrderId
+      setOperations([])
+      setLogLoading(false)
+      return () => undefined
+    }
     let alive = true
-    // fetch per open — the log grows while the workbench sits open, so unlike
-    // the history buckets above there is no cache
-    setOperations(null)
-    const request = orderId != null && Number.isFinite(orderId)
-      ? reportApi.listReportOperations(orderId)
-      : Promise.resolve([])
-    request
+    setLogLoading(true)
+    reportApi.listReportOperations(targetOrderId)
       .then((rows) => {
-        if (alive) setOperations(rows)
+        if (!alive) return
+        fetchedOrderIdRef.current = targetOrderId
+        setOperations(rows)
       })
       .catch(() => {
-        if (alive) setOperations([])
+        if (!alive) return
+        if (fetchedOrderIdRef.current !== targetOrderId) setOperations([])
+      })
+      .finally(() => {
+        if (alive) setLogLoading(false)
       })
     return () => {
       alive = false
     }
-  }, [logOpen, orderId])
+  }, [])
+
+  // Clear stale rows only when orderId actually switches (avoid close/reopen flicker for the same order)
+  useEffect(() => {
+    if (fetchedOrderIdRef.current !== undefined && fetchedOrderIdRef.current !== orderId) {
+      setOperations(null)
+      setToggledDates({})
+    }
+  }, [orderId])
 
   useEffect(() => {
-    if (!open) return
+    if (activePanel !== 'log') return undefined
+    return fetchOperations(orderId)
+  }, [activePanel, orderId, refreshTrigger, fetchOperations])
+
+  useEffect(() => {
+    if (activePanel !== 'history' && activePanel !== 'sameName') return undefined
     let alive = true
-    // cache: a loaded list survives the popover close/reopen (the effect
-    // only fires while the matching bucket is empty — no refetch churn that
-    // would re-render the rail while the popover layer is open)
-    if ((open === 'history' && history.length > 0) || (open === 'sameName' && sameName.length > 0)) {
+    if ((activePanel === 'history' && history.length > 0) || (activePanel === 'sameName' && sameName.length > 0)) {
       return undefined
     }
     const request =
-      open === 'history'
+      activePanel === 'history'
         ? patientUid != null
           ? reportApi.listReportHistory({ patUid: patientUid })
           : Promise.resolve([])
@@ -120,21 +353,21 @@ export function HistorySideRail({ patientUid, patientName, orderId, className }:
     request
       .then((rows) => {
         if (!alive) return
-        if (open === 'history') setHistory(rows)
+        if (activePanel === 'history') setHistory(rows)
         else setSameName(rows)
       })
       .catch(() => {
         if (alive) {
-          if (open === 'history') setHistory([])
+          if (activePanel === 'history') setHistory([])
           else setSameName([])
         }
       })
     return () => {
       alive = false
     }
-  }, [open, patientUid, patientName, history.length, sameName.length])
+  }, [activePanel, patientUid, patientName, history.length, sameName.length])
 
-  const rows = open === 'history' ? history : sameName
+  const rows = activePanel === 'history' ? history : sameName
   const toggleCheck = (id: number) => {
     setChecked((prev) => {
       const next = new Set(prev)
@@ -153,17 +386,9 @@ export function HistorySideRail({ patientUid, patientName, orderId, className }:
       }),
     )
     setDrawerReports(details)
-    setOpen(null)
+    setActivePanel(null)
     setDrawerOpen(true)
   }
-
-  const railButton = (label: string, icon: React.ReactNode, badge?: number, onClick?: () => void) => (
-    <span role="button" aria-label={label} title={label} className="side-item" onClick={onClick}>
-      <Badge count={badge} size="small" offset={[2, -2]}>
-        {icon}
-      </Badge>
-    </span>
-  )
 
   const listBody = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -197,40 +422,320 @@ export function HistorySideRail({ patientUid, patientName, orderId, className }:
     </div>
   )
 
-  // collapse runs of same-operator ENTER rows with nothing between —
-  // re-opening without acting is browsing noise (×N + the most recent
-  // time); different operators never merge (lock preemption stays visible)
-  const displayOps: { op: OrderOperationItem; count: number }[] = []
-  if (operations) {
+  // Collapse runs of same-operator ENTER rows with nothing between —
+  // re-opening without acting is browsing noise (×N + the most recent time)
+  const displayOps = useMemo(() => {
+    const folded: { op: OrderOperationItem; count: number }[] = []
+    if (!operations) return folded
     for (const op of operations) {
-      const prev = displayOps[displayOps.length - 1]
-      if (op.action === 'ENTER' && prev?.op.action === 'ENTER' && prev.op.operatorName === op.operatorName) prev.count += 1
-      else displayOps.push({ op, count: 1 })
+      const prev = folded[folded.length - 1]
+      if (op.action === 'ENTER' && prev?.op.action === 'ENTER' && prev.op.operatorName === op.operatorName) {
+        prev.count += 1
+      } else {
+        folded.push({ op, count: 1 })
+      }
     }
+    return folded
+  }, [operations])
+
+  const filteredOps = useMemo(() => {
+    if (logFilter === 'all') return displayOps
+    if (logFilter === 'key') {
+      return displayOps.filter(({ op }) => !NOISE_ACTIONS.has(op.action))
+    }
+    return displayOps.filter(
+      ({ op }) => (op.changes && op.changes.length > 0) || CHANGE_ACTIONS.has(op.action),
+    )
+  }, [displayOps, logFilter])
+
+  const dateGroups = useMemo(() => {
+    const groups: { dateKey: string; items: { op: OrderOperationItem; count: number }[] }[] = []
+    const byDate = new Map<string, { op: OrderOperationItem; count: number }[]>()
+    for (const entry of filteredOps) {
+      const parsed = dayjs(entry.op.operateTime)
+      const dateKey = parsed.isValid() ? parsed.format('YYYY-MM-DD') : '未知日期'
+      let bucket = byDate.get(dateKey)
+      if (!bucket) {
+        bucket = []
+        byDate.set(dateKey, bucket)
+        groups.push({ dateKey, items: bucket })
+      }
+      bucket.push(entry)
+    }
+    return groups
+  }, [filteredOps])
+
+  const todayKey = dayjs().format('YYYY-MM-DD')
+  const yesterdayKey = dayjs().subtract(1, 'day').format('YYYY-MM-DD')
+  const dateBadgeText = (dateKey: string) => {
+    if (dateKey === todayKey) return '今天'
+    if (dateKey === yesterdayKey) return '昨天'
+    return null
   }
 
-  const logBody = operations === null ? null : operations.length === 0 ? (
-    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无操作记录" style={{ margin: '16px 0' }} />
+  const accentColor = (accent: ActionVisual['accent']) => {
+    if (accent === 'primary') return token.colorPrimary
+    if (accent === 'success') return token.colorSuccess
+    if (accent === 'warning') return token.colorWarning
+    if (accent === 'error') return token.colorError
+    return token.colorTextTertiary
+  }
+
+  const accentBg = (accent: ActionVisual['accent']) => {
+    if (accent === 'primary') return token.colorPrimaryBg
+    if (accent === 'success') return token.colorSuccessBg
+    if (accent === 'warning') return token.colorWarningBg
+    if (accent === 'error') return token.colorErrorBg
+    return token.colorBgContainer
+  }
+
+  const foldedCount = operations ? operations.length - displayOps.length : 0
+
+  const logBody = operations === null ? (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '56px 16px' }}>
+      <Spin />
+      <span style={{ fontSize: 12.5, color: token.colorTextTertiary }}>加载操作记录…</span>
+    </div>
+  ) : operations.length === 0 ? (
+    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无操作记录" style={{ margin: '40px 16px' }} />
   ) : (
-    <Timeline
-      items={displayOps.map(({ op, count }) => ({
-        children: (
-          <div key={op.id} data-operation-id={op.id} style={{ paddingBottom: 4 }}>
-            <div style={{ fontSize: 16, fontWeight: 600, color: token.colorText }}>
-              {OPERATION_ACTION_LABELS[op.action] ?? op.action}
-              {count > 1 ? ` ×${count}` : ''}
-            </div>
-            {/* an unresolved operator renders as a blank slot — never a dash or placeholder */}
-            <div style={{ fontSize: 14, color: token.colorTextTertiary }}>
-              {op.operatorName} · {dayjs(op.operateTime).format('YYYY-MM-DD HH:mm')}
-            </div>
-            {op.detail && (
-              <div style={{ fontSize: 14, color: token.colorTextSecondary }}>{op.detail}</div>
-            )}
+    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100%' }}>
+      <div
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 2,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          padding: '10px 16px',
+          background: token.colorBgContainer,
+          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+        }}
+      >
+        <Segmented<LogFilter>
+          size="middle"
+          value={logFilter}
+          onChange={(next) => {
+            setLogFilter(next)
+            setToggledDates({})
+          }}
+          options={[
+            { label: '全部', value: 'all' },
+            { label: '关键节点', value: 'key' },
+            { label: '仅改内容', value: 'changes' },
+          ]}
+        />
+        <Tooltip
+          title={foldedCount > 0 ? `原始 ${operations.length} 条记录，已合并 ${foldedCount} 次重复进入诊断` : undefined}
+        >
+          <span style={{ fontSize: 12.5, color: token.colorTextTertiary, whiteSpace: 'nowrap' }}>
+            共 <span style={{ color: token.colorTextSecondary, fontWeight: 500 }}>{filteredOps.length}</span> 项
+          </span>
+        </Tooltip>
+      </div>
+
+      <div style={{ padding: '16px 16px 20px' }}>
+        {filteredOps.length === 0 ? (
+        <Empty
+          image={Empty.PRESENTED_IMAGE_SIMPLE}
+          description="当前筛选条件下暂无记录"
+          style={{ margin: '24px 0' }}
+        >
+          <Button size="small" onClick={() => setLogFilter('all')}>查看全部</Button>
+        </Empty>
+      ) : (
+        <>
+          <style>{`
+            .us-oplog-timeline .ant-timeline-item { padding-bottom: 0; margin-bottom: 12px; }
+            .us-oplog-timeline .ant-timeline-item:last-child { margin-bottom: 0; }
+            .us-oplog-timeline .ant-timeline-item-content { inset-block-start: 0; min-height: 0; margin-inline-start: 36px; }
+            .us-oplog-timeline .ant-timeline-item-head-custom { background: transparent; padding-block: 0; inset-block-start: 50%; inset-inline-start: 12px; transform: translate(-50%, -50%); }
+            .us-oplog-timeline .ant-timeline-item-tail { inset-inline-start: 11px; }
+            .us-oplog-timeline .ant-timeline-item:first-child:not(:last-child) > .ant-timeline-item-tail { inset-block-start: 50%; height: calc(50% + 12px); }
+            .us-oplog-timeline .ant-timeline-item:not(:first-child):not(:last-child) > .ant-timeline-item-tail { inset-block-start: 0; height: calc(100% + 12px); }
+            .us-oplog-timeline .ant-timeline-item:last-child:not(:first-child) > .ant-timeline-item-tail { display: block; inset-block-start: 0; height: 50%; }
+            .us-oplog-timeline .ant-timeline-item:only-child > .ant-timeline-item-tail { display: none; }
+          `}</style>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {dateGroups.map(({ dateKey, items }, groupIndex) => {
+              const expanded = toggledDates[dateKey] ?? (groupIndex === 0)
+              const relBadge = dateBadgeText(dateKey)
+              return (
+                <div key={dateKey} data-operation-date={dateKey} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    onClick={() => setToggledDates((prev) => ({ ...prev, [dateKey]: !expanded }))}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      width: '100%',
+                      padding: '7px 12px',
+                      borderRadius: token.borderRadiusLG,
+                      border: `1px solid ${token.colorBorderSecondary}`,
+                      background: token.colorBgContainer,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      {expanded
+                        ? <DownOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />
+                        : <RightOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />}
+                      <span style={{ fontSize: 13, fontWeight: 600, fontFamily: 'monospace', color: token.colorText }}>
+                        {dateKey}
+                      </span>
+                      {relBadge && (
+                        <Tag color="blue" style={{ margin: 0, fontSize: 11.5, lineHeight: '18px' }}>
+                          {relBadge}
+                        </Tag>
+                      )}
+                    </span>
+                    <span style={{ fontSize: 12, color: token.colorTextTertiary }}>
+                      {items.length} 项
+                    </span>
+                  </button>
+
+                  {expanded && (
+                    <Timeline
+                      className="us-oplog-timeline"
+                      style={{ paddingTop: 2 }}
+                      items={items.map(({ op, count }) => {
+                        const visual = ACTION_VISUALS[op.action] ?? {
+                          tagColor: 'default',
+                          icon: <HistoryOutlined />,
+                          accent: 'default' as const,
+                        }
+                        const dotFg = accentColor(visual.accent)
+                        const dotFill = accentBg(visual.accent)
+                        const structuredChanges =
+                          op.changes && op.changes.length > 0
+                            ? op.changes
+                            : op.detail
+                              ? parseLegacyAmendDetail(op.detail)
+                              : null
+                        const showPlainDetail = Boolean(op.detail && (!structuredChanges || op.action !== 'AMEND'))
+                        const detailText =
+                          op.action === 'REOPEN' && (op.detail === '已诊断' || op.detail === '已打印')
+                            ? `重开前状态：${op.detail}`
+                            : op.detail
+
+                        return {
+                          dot: (
+                            <span
+                              style={{
+                                width: 24,
+                                height: 24,
+                                borderRadius: '50%',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                background: token.colorBgContainer,
+                              }}
+                            >
+                              <span
+                                style={{
+                                  width: 24,
+                                  height: 24,
+                                  borderRadius: '50%',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontSize: 12,
+                                  color: dotFg,
+                                  background: dotFill,
+                                  border: `1px solid ${token.colorBorderSecondary}`,
+                                }}
+                              >
+                                {visual.icon}
+                              </span>
+                            </span>
+                          ),
+                          children: (
+                            <div
+                              key={op.id}
+                              data-operation-id={op.id}
+                              style={{
+                                padding: '10px 12px',
+                                borderRadius: token.borderRadiusLG,
+                                background: token.colorBgContainer,
+                                border: `1px solid ${token.colorBorderSecondary}`,
+                                borderLeft: `3px solid ${dotFg}`,
+                                boxShadow: token.boxShadowTertiary,
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 8,
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                                  <Tag
+                                    color={visual.tagColor}
+                                    style={{ margin: 0, fontWeight: 600, fontSize: 13, lineHeight: '20px' }}
+                                  >
+                                    {OPERATION_ACTION_LABELS[op.action] ?? op.action}
+                                  </Tag>
+                                  {count > 1 && (
+                                    <Tag style={{ margin: 0, fontSize: 12 }}>×{count}</Tag>
+                                  )}
+                                </div>
+                                <div style={{ fontSize: 12.5, color: token.colorTextTertiary }}>
+                                  {op.operatorName ? (
+                                    <>
+                                      <span style={{ color: token.colorTextSecondary, fontWeight: 500 }}>
+                                        {op.operatorName}
+                                      </span>
+                                      {' · '}
+                                    </>
+                                  ) : null}
+                                  <span style={{ fontFamily: 'monospace' }}>
+                                    {dayjs(op.operateTime).format('HH:mm')}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {showPlainDetail && detailText && (
+                                <div
+                                  style={{
+                                    marginTop: 6,
+                                    fontSize: 13,
+                                    lineHeight: 1.55,
+                                    color: token.colorTextSecondary,
+                                  }}
+                                >
+                                  {detailText}
+                                </div>
+                              )}
+
+                              {structuredChanges && structuredChanges.length > 0 && (
+                                <OperationChangesBlock
+                                  changes={structuredChanges}
+                                  defaultExpanded={op.action === 'SUBMIT'}
+                                />
+                              )}
+                            </div>
+                          ),
+                        }
+                      })}
+                    />
+                  )}
+                </div>
+              )
+            })}
           </div>
-        ),
-      }))}
-    />
+        </>
+        )}
+      </div>
+    </div>
   )
 
   return (
@@ -248,8 +753,8 @@ export function HistorySideRail({ patientUid, patientName, orderId, className }:
           role="button"
           aria-label="历史检查"
           title="历史检查"
-          className={open === 'history' ? 'side-item on' : 'side-item'}
-          onClick={() => setOpen(open === 'history' ? null : 'history')}
+          className={activePanel === 'history' ? 'side-item on' : 'side-item'}
+          onClick={() => togglePanel('history')}
         >
           <Badge count={history.length || undefined} size="small" offset={[2, -2]}>
             <RailHistoryIcon />
@@ -259,15 +764,31 @@ export function HistorySideRail({ patientUid, patientName, orderId, className }:
           role="button"
           aria-label="同名检查"
           title="同名检查"
-          className={open === 'sameName' ? 'side-item on' : 'side-item'}
-          onClick={() => setOpen(open === 'sameName' ? null : 'sameName')}
+          className={activePanel === 'sameName' ? 'side-item on' : 'side-item'}
+          onClick={() => togglePanel('sameName')}
         >
           <Badge count={sameName.length || undefined} size="small" offset={[2, -2]}>
             <RailSameNameIcon />
           </Badge>
         </span>
-        {railButton('多人对比', <RailCompareIcon />, undefined, () => undefined)}
-        {railButton('操作记录', <RailLogIcon />, undefined, () => setLogOpen(true))}
+        <span
+          role="button"
+          aria-label="多人对比"
+          title="多人对比"
+          className="side-item"
+          onClick={() => undefined}
+        >
+          <RailCompareIcon />
+        </span>
+        <span
+          role="button"
+          aria-label="操作记录"
+          title="操作记录"
+          className={activePanel === 'log' ? 'side-item on' : 'side-item'}
+          onClick={() => togglePanel('log')}
+        >
+          <RailLogIcon />
+        </span>
       </nav>
 
       <Drawer
@@ -305,42 +826,49 @@ export function HistorySideRail({ patientUid, patientName, orderId, className }:
       </Drawer>
 
       <Drawer
-        open={open === 'history'}
+        open={activePanel === 'history'}
         title="历史检查"
         placement="right"
-        width={320}
-        onClose={() => setOpen(null)}
-        maskClosable={false}
+        width={340}
+        mask={false}
+        onClose={() => setActivePanel(null)}
         closable={{ placement: 'end' }}
       >
         {listBody}
       </Drawer>
 
       <Drawer
-        open={open === 'sameName'}
+        open={activePanel === 'sameName'}
         title="同名检查"
         placement="right"
-        width={320}
-        onClose={() => setOpen(null)}
-        maskClosable={false}
+        width={340}
+        mask={false}
+        onClose={() => setActivePanel(null)}
         closable={{ placement: 'end' }}
       >
         {listBody}
       </Drawer>
 
       <Drawer
-        open={logOpen}
+        open={activePanel === 'log'}
         title="操作记录"
         placement="right"
-        width={560}
-        // clear synchronously on close — the fetch effect's own reset runs
-        // after paint, which would flash the previous open's rows on reopen
-        onClose={() => {
-          setLogOpen(false)
-          setOperations(null)
-        }}
-        maskClosable={false}
+        width={540}
+        mask={false}
+        onClose={() => setActivePanel(null)}
         closable={{ placement: 'end' }}
+        extra={(
+          <Tooltip title="刷新">
+            <Button
+              type="text"
+              size="small"
+              aria-label="刷新操作记录"
+              icon={<ReloadOutlined spin={logLoading} />}
+              onClick={() => void fetchOperations(orderId)}
+            />
+          </Tooltip>
+        )}
+        styles={{ body: { background: token.colorBgLayout, padding: 0 } }}
       >
         {logBody}
       </Drawer>
