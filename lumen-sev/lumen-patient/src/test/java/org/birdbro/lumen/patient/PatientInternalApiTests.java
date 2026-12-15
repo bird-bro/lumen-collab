@@ -301,6 +301,41 @@ class PatientInternalApiTests extends PatientIntegrationTestBase {
         assertNotNull(row.get("pat_id"), "the placeholder row carries the issued pat_id");
     }
 
+    // ---------------- date wire shapes (jackson-date-unify: the 2026-12-15 incident -
+    // the Feign-encoded yyyy-MM-dd HH:mm:ss string 400'd on the vanilla ISO mapper)
+
+    @Test
+    void resolveOrRegisterParsesFormattedAndDateOnlyBirthDateStrings() throws Exception {
+        long ts = stamp();
+        JsonNode withDatetime = parse(exchangeJson(HttpMethod.POST, RESOLVE_OR_REGISTER_URL,
+                "{\"idType\":\"01\",\"idNo\":\"USB2JDU-" + ts + "\","
+                        + "\"name\":\"usb2日期字符串" + ts + "\","
+                        + "\"birthDate\":\"1990-05-20 00:00:00\",\"provisional\":true}",
+                TEST_INTERNAL_KEY));
+        assertEquals("200", withDatetime.path("code").asText(),
+                "the Feign re-encode shape (yyyy-MM-dd HH:mm:ss) must parse: " + withDatetime);
+        int patUid = withDatetime.path("data").path("identity").path("patUid").asInt(-1);
+        assertTrue(patUid > 0, "the created identity carries a pat_uid: " + withDatetime);
+        PatientUsB2Fixtures.registerArchive(patUid);
+        assertEquals("1990-05-20",
+                withDatetime.path("data").path("identity").path("birthDate").asText(null),
+                "the birth date round-trips through the yyyy-MM-dd projection: " + withDatetime);
+
+        JsonNode dateOnly = parse(exchangeJson(HttpMethod.POST, RESOLVE_OR_REGISTER_URL,
+                "{\"idType\":\"01\",\"idNo\":\"USB2JDO-" + ts + "\","
+                        + "\"name\":\"usb2纯日期" + ts + "\","
+                        + "\"birthDate\":\"1991-11-02\",\"provisional\":true}",
+                TEST_INTERNAL_KEY));
+        assertEquals("200", dateOnly.path("code").asText(),
+                "the frontend shape (date-only yyyy-MM-dd) must keep parsing: " + dateOnly);
+        int dateUid = dateOnly.path("data").path("identity").path("patUid").asInt(-1);
+        assertTrue(dateUid > 0, "the created identity carries a pat_uid: " + dateOnly);
+        PatientUsB2Fixtures.registerArchive(dateUid);
+        assertEquals("1991-11-02",
+                dateOnly.path("data").path("identity").path("birthDate").asText(null),
+                "the date-only birth date round-trips unchanged: " + dateOnly);
+    }
+
     @Test
     void conflictingIdNoSurfacesA0715UnchangedThroughTheCreationBackstop() throws Exception {
         long ts = stamp();

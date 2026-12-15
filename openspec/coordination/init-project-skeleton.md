@@ -166,6 +166,23 @@ those services assign them and update this table.
   `UsUserDetailsService` / `PatientUserDetailsService` (main) and lumen-core's
   `TestUserDetailsService` (test) are deleted; the NoOp-pairing incident comment (c214bd1)
   stays verbatim. - 2026-12-04
+- **(15) unified HTTP-JSON date semantics via the Boot mapper**
+  (`framework/config/JacksonDateUnifyConfig.java`, new file; change
+  jackson-date-unify): the copied `SwaggerConfig`'s `@EnableWebMvc` — already
+  documented in (8) for its lost `RequestContextFilter` — ALSO makes MVC converters
+  run a vanilla `Jackson2ObjectMapperBuilder` mapper that never reads
+  `spring.jackson.*`, while Feign's SpringEncoder/Decoder use the Boot
+  `HttpMessageConverters` (Boot mapper, yml date-format GMT+8 live). The split 400'd
+  cross-service date strings (resolve-or-register `birthDate` as
+  `yyyy-MM-dd HH:mm:ss`, 2026-12-15) and kept bare-`Date` MVC responses as epoch
+  numbers (the 2026-11-26 field-patch ruling on `PatientIdentityResponse`). The new
+  file prepends the Boot mapper's converter into the MVC chain
+  (`extendMessageConverters`, `add(0)`) and installs a flexible `DateFormat` on it
+  (house datetime → date-only `yyyy-MM-dd` → ISO-8601, GMT+8 pinned, clone-fresh per
+  use) — a single-pattern yml `SimpleDateFormat` would have rejected the frontend's
+  date-only submissions. MVC + Feign now share ONE mapper and ONE wire contract
+  (data-spec audit-timestamp clause extended to the whole HTTP surface); zero
+  copied-line changes. - 2026-12-15
 - **Package naming: dual root by code origin** - user decision 2026-10-29. groupId
   `org.birdbro` everywhere; copied modules keep `org.birdbro.{framework,common}`; new
   modules use `org.birdbro.lumen.*` (`org.birdbro.lumen.{auth,patient,radiology,us,endo,
