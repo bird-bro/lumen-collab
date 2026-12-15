@@ -103,7 +103,7 @@ public class UsReportImageServiceImpl implements UsReportImageService {
                     .build();
             reportImageMapper.insert(image);
         }
-        logOperation(orderId, instance.getId(), "PASTE", String.valueOf(captureFileId));
+        logOperation(orderId, instance.getId(), "PASTE", null);
         return viewOf(instance);
     }
 
@@ -122,7 +122,7 @@ public class UsReportImageServiceImpl implements UsReportImageService {
         // ONLY the image row - the staged source file stays in the pool
         reportImageMapper.hardDeleteById(imageId);
         UsReportImageNumbering.renumberCompacted(reportImageMapper, instance.getId());
-        logOperation(orderId, instance.getId(), "UNPIN", String.valueOf(imageId));
+        logOperation(orderId, instance.getId(), "UNPIN", null);
         return viewOf(instance);
     }
 

@@ -214,8 +214,8 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertEquals("ENTER", rows.get(3).get("action"),
                 "the view enter logs a plain ENTER (the signed status never moves)");
         assertEquals("REOPEN", rows.get(4).get("action"), "the explicit recall logs REOPEN");
-        assertEquals("COMPLETED", rows.get(4).get("detail"),
-                "the REOPEN detail carries the previous signed status");
+        assertEquals("已诊断", rows.get(4).get("detail"),
+                "the REOPEN detail carries the previous status in Chinese (never a raw enum token)");
         assertNotNull(rows.get(1).get("report_id"), "the report rows carry the instance id");
 
         JsonNode timeline = parse(exchangeJson(HttpMethod.GET,

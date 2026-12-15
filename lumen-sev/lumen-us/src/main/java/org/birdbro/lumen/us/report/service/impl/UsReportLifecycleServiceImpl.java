@@ -190,8 +190,9 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
                     "报告实例不存在或状态已变化: " + orderId);
         }
         ReportInstance instance = readInstanceOrNull(orderId);
+        // detail is user-facing: the prior status reads in Chinese, never a raw enum token
         logOperation(orderId, instance == null ? null : instance.getId(), "REOPEN",
-                prevStatus.name());
+                prevStatus == ExamOrderStatus.COMPLETED ? "已诊断" : "已打印");
         return buildView(orderId);
     }
 

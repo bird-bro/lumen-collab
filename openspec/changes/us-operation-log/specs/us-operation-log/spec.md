@@ -8,7 +8,7 @@ The order aggregate's full-lifecycle operation timeline: every verb across regis
 
 ### Requirement: Operation recording on lifecycle verbs
 
-Every lifecycle verb SHALL stamp exactly one append-only row on the order's operation log with an action token and optional free-form detail: REGISTER (detail WALK_IN or PRE_REGISTERED), CANCEL (detail = cancellation reason), AMEND, ENTER, REOPEN, SAVE_DRAFT, SUBMIT, ABANDON, PASTE, UNPIN, REORDER, CAPTURE (detail = source filename), DELETE_CAPTURE, PRINT. The log MUST have no UPDATE path; a refused operation MUST roll back with its transaction and never leave a row.
+Every lifecycle verb SHALL stamp exactly one append-only row on the order's operation log with an action token and optional free-form detail: REGISTER (detail WALK_IN or PRE_REGISTERED), CANCEL (detail = cancellation reason), AMEND, ENTER, REOPEN (detail = the prior status in Chinese: 已诊断 or 已打印), SAVE_DRAFT, SUBMIT, ABANDON, PASTE, UNPIN, REORDER, CAPTURE (detail = source filename), DELETE_CAPTURE, PRINT — PASTE, UNPIN and DELETE_CAPTURE carry no detail (internal row ids never reach the UI). The log MUST have no UPDATE path; a refused operation MUST roll back with its transaction and never leave a row.
 
 #### Scenario: (characterization) every verb leaves one row
 

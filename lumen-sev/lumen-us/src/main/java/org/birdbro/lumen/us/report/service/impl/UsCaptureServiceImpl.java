@@ -156,8 +156,7 @@ public class UsCaptureServiceImpl implements UsCaptureService {
         for (Integer reportId : affectedReports) {
             UsReportImageNumbering.renumberCompacted(reportImageMapper, reportId);
         }
-        logOperation(capture.getOrderId(), null, "DELETE_CAPTURE",
-                String.valueOf(captureFileId));
+        logOperation(capture.getOrderId(), null, "DELETE_CAPTURE", null);
     }
 
     // ------------------------------------------------------------------ internals
