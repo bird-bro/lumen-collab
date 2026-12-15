@@ -260,15 +260,17 @@ const formatStamp = (value?: string | number | null, fmt = 'HH:mm') => {
 }
 
 /** Birth date -> the age form fields; zero-leading 岁/月 parts render empty.
- *  null leaves the fields untouched (the matched-identity backfill no-ops when
- *  the archive carries no birth date). */
+ *  Under-14s keep the 月/天 detail; adults collapse to the 岁 alone
+ *  (user ruling 2026-12-15). null leaves the fields untouched (the
+ *  matched-identity backfill no-ops when the archive carries no birth date). */
 const ageFieldsFromBirth = (date: Dayjs | null): Partial<RegistrationFormValues> => {
   if (!date) return {}
   const [years, months, days] = diffYmd(date, dayjs())
+  const detailed = years < 14
   return {
     ageYears: years > 0 ? String(years) : '',
-    ageMonths: months > 0 ? String(months) : '',
-    ageDays: String(days),
+    ageMonths: detailed && months > 0 ? String(months) : '',
+    ageDays: detailed ? String(days) : '',
   }
 }
 
@@ -2683,17 +2685,19 @@ export default function UsRegistrationPage() {
                 // it). setFieldsValue (the reset/backfill paths) never fires this
                 // handler — no loop.
                 if (changed.patientSource === '急诊') setEmg(true)
-                // the EIS year-pin (us-registration-birthdate-web design D2): an edited 岁
-                // re-pins the picker's year only (month/day preserved). NO fabricated
-                // dates: an empty picker + age edit is a no-op (invented month/day would
-                // poison the archive); garbage/empty 岁 no-ops. setFieldsValue (backfill)
-                // never fires this - no loop.
+                // the two-way pair (us-registration-birthdate-web D2 + user ruling
+                // 2026-12-15): an edited 岁 re-derives the picker — a SET picker
+                // re-pins its year only (month/day preserved); an EMPTY picker
+                // quick-fills the full birth date as today minus the years (the
+                // operator knows the age, not the birthday). Garbage/empty 岁
+                // no-ops. setFieldsValue (backfill) never fires this - no loop.
                 if (!('ageYears' in changed)) return
                 const years = Number(changed.ageYears)
                 if (!changed.ageYears || !Number.isFinite(years) || years <= 0) return
                 const base = form.getFieldValue('birthDate') as Dayjs | null
-                if (!base) return
-                form.setFieldsValue({ birthDate: base.year(dayjs().year() - years) })
+                form.setFieldsValue({
+                  birthDate: base ? base.year(dayjs().year() - years) : dayjs().subtract(years, 'year'),
+                })
               }}
             >
               <div style={{ padding: '10px 16px 4px', display: 'flex', flexDirection: 'column', flex: 1 }}>
@@ -2763,11 +2767,13 @@ export default function UsRegistrationPage() {
                       </Form.Item>
                     </div>
                   </Field>
-                  <Field label="出生日期">
+                  <Field label="出生日期" required>
                     {/* us-registration-birthdate-web: the EIS-parity conversion pair -
-                        a pick recomputes 岁/月/天 exactly; the reverse (岁 -> year-pin)
-                        rides the Form's onValuesChange. Future dates are refused. */}
-                    <Form.Item name="birthDate" noStyle>
+                        a pick recomputes 岁/月/天 exactly (月/天 only under 14); the
+                        reverse (岁 -> year-pin / quick-fill) rides the Form's
+                        onValuesChange. Future dates are refused. Required since
+                        2026-12-15. */}
+                    <Form.Item name="birthDate" noStyle rules={[{ required: true, message: '请选择出生日期' }]}>
                       <DatePicker
                         aria-label="出生日期"
                         style={{ width: '100%' }}
@@ -3951,18 +3957,19 @@ function RegistrationEditForm({
           disabled={saving}
           style={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column' }}
           onValuesChange={(changed) => {
-            // the EIS year-pin (us-registration-birthdate-web design D2): an edited 岁
-            // re-pins the picker's year only (month/day preserved). NO fabricated
-            // dates: an empty picker + age edit is a no-op (invented month/day would
-            // poison the archive); garbage/empty 岁 no-ops. setFieldsValue (backfill)
-            // never fires this - no loop. (Inert on this surface — the identity
-            // block is locked — carried verbatim from the landed Form.)
+            // the two-way pair (us-registration-birthdate-web D2 + user ruling
+            // 2026-12-15): an edited 岁 re-derives the picker — a SET picker
+            // re-pins its year only (month/day preserved); an EMPTY picker
+            // quick-fills the full birth date as today minus the years.
+            // (Inert on this surface — the identity block is locked — carried
+            // verbatim from the landed Form.)
             if (!('ageYears' in changed)) return
             const years = Number(changed.ageYears)
             if (!changed.ageYears || !Number.isFinite(years) || years <= 0) return
             const base = form.getFieldValue('birthDate') as Dayjs | null
-            if (!base) return
-            form.setFieldsValue({ birthDate: base.year(dayjs().year() - years) })
+            form.setFieldsValue({
+              birthDate: base ? base.year(dayjs().year() - years) : dayjs().subtract(years, 'year'),
+            })
           }}
         >
           <div style={{ padding: '10px 16px 4px', display: 'flex', flexDirection: 'column', flex: 1 }}>

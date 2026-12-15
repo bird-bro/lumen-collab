@@ -1042,11 +1042,11 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
       fireEvent.change(screen.getByLabelText('解析键值'), { target: { value: 'ID-BD-3' } })
       fireEvent.click(screen.getByRole('button', { name: '解析查询' }))
       await screen.findByText(/已匹配档案/)
-      const [y, m, d] = diffYmd(dayjs('1990-05-20'), dayjs())
       expect(birthInput().value).toBe('1990-05-20')
-      expect(ageField('年龄-岁').value).toBe(y > 0 ? String(y) : '')
-      expect(ageField('年龄-月').value).toBe(m > 0 ? String(m) : '')
-      expect(ageField('年龄-天').value).toBe(String(d))
+      expect(ageField('年龄-岁').value).toBe(String(diffYmd(dayjs('1990-05-20'), dayjs())[0]))
+      // adults (>=14) collapse to the 岁 alone
+      expect(ageField('年龄-月').value).toBe('')
+      expect(ageField('年龄-天').value).toBe('')
     })
 
     it('a future or malformed archive birth date no-ops the backfill', async () => {
@@ -1067,15 +1067,31 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
       expect(ageField('年龄-天').value).toBe('')
     })
 
-    it('picker commit converts the age inputs exactly', async () => {
+    it('picker commit converts the age inputs exactly (adults collapse to the 岁)', async () => {
       renderPage()
       await screen.findByText('请检信息')
       commitBirthDate('1990-05-20')
-      const [y, m, d] = diffYmd(dayjs('1990-05-20'), dayjs())
+      expect(ageField('年龄-岁').value).toBe(String(diffYmd(dayjs('1990-05-20'), dayjs())[0]))
+      expect(ageField('年龄-月').value).toBe('')
+      expect(ageField('年龄-天').value).toBe('')
+      expect(birthInput().value).toBe('1990-05-20')
+    })
+
+    it('under-14 picks keep the 月/天 detail', async () => {
+      renderPage()
+      await screen.findByText('请检信息')
+      commitBirthDate('2024-05-20')
+      const [y, m, d] = diffYmd(dayjs('2024-05-20'), dayjs())
       expect(ageField('年龄-岁').value).toBe(y > 0 ? String(y) : '')
       expect(ageField('年龄-月').value).toBe(m > 0 ? String(m) : '')
       expect(ageField('年龄-天').value).toBe(String(d))
-      expect(birthInput().value).toBe('1990-05-20')
+    })
+
+    it('an entered 岁 quick-fills an empty picker as today minus the years', async () => {
+      renderPage()
+      await screen.findByText('请检信息')
+      fireEvent.change(screen.getByLabelText('年龄-岁'), { target: { value: '45' } })
+      expect(birthInput().value).toBe(dayjs().subtract(45, 'year').format('YYYY-MM-DD'))
     })
 
     it('age edit re-pins the picker year, month/day preserved', async () => {
@@ -1116,13 +1132,12 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
       fireEvent.click(screen.getByRole('button', { name: '解析查询' }))
       await screen.findByText(/已匹配档案/)
       expect(birthInput().value).toBe('1991-03-10')
-      const [y, m, d] = diffYmd(dayjs('1991-03-10'), dayjs())
-      expect(ageField('年龄-岁').value).toBe(y > 0 ? String(y) : '')
-      expect(ageField('年龄-月').value).toBe(m > 0 ? String(m) : '')
-      expect(ageField('年龄-天').value).toBe(String(d))
+      expect(ageField('年龄-岁').value).toBe(String(diffYmd(dayjs('1991-03-10'), dayjs())[0]))
+      expect(ageField('年龄-月').value).toBe('')
+      expect(ageField('年龄-天').value).toBe('')
     })
 
-    it('submit posts birthDate as yyyy-MM-dd, unset posts null', async () => {
+    it('submit posts birthDate as yyyy-MM-dd; a cleared picker trips the required rule', async () => {
       renderPage()
       await screen.findByText('请检信息')
       fireEvent.change(screen.getByLabelText('姓名'), { target: { value: '赵生日' } })
@@ -1132,13 +1147,33 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
       fireEvent.click(screen.getByRole('button', { name: '提交登记' }))
       await waitFor(() => expect(usOrdersApi.createOrder).toHaveBeenCalled())
       expect(vi.mocked(usOrdersApi.createOrder).mock.calls[0][0].birthDate).toBe('1990-05-20')
-      // the reset workbench submits null without a picker value
+      // the reset workbench re-fills 岁=3 -> the quick-fill derives the picker
       fireEvent.change(screen.getByLabelText('姓名'), { target: { value: '钱无生日' } })
       fillRequiredDemo()
+      const derived = dayjs().subtract(3, 'year').format('YYYY-MM-DD')
+      expect(birthInput().value).toBe(derived)
       fireEvent.click(screen.getByRole('button', { name: '腹部彩超' }))
       fireEvent.click(screen.getByRole('button', { name: '提交登记' }))
       await waitFor(() => expect(vi.mocked(usOrdersApi.createOrder).mock.calls.length).toBe(2))
-      expect(vi.mocked(usOrdersApi.createOrder).mock.calls[1][0].birthDate).toBeNull()
+      expect(vi.mocked(usOrdersApi.createOrder).mock.calls[1][0].birthDate).toBe(derived)
+      // the success reset empties the workbench again: refill, then clear the
+      // picker (its derived age wipes with it) - the required pair refuses the
+      // submit client-side and nothing posts
+      fireEvent.change(screen.getByLabelText('姓名'), { target: { value: '钱无生日' } })
+      fillRequiredDemo()
+      fireEvent.click(screen.getByRole('button', { name: '腹部彩超' }))
+      fireEvent.mouseEnter(birthInput())
+      const clear = await waitFor(() => {
+        // scoped to the BIRTH picker — the datenav band mounts its own inline
+        // range picker, so a global .ant-picker-clear query grabs the wrong control
+        const el = birthInput().closest('.ant-picker')!.querySelector('.ant-picker-clear')
+        expect(el).not.toBeNull()
+        return el as HTMLElement
+      })
+      fireEvent.click(clear)
+      fireEvent.click(screen.getByRole('button', { name: '提交登记' }))
+      await screen.findByText('请填写年龄')
+      expect(vi.mocked(usOrdersApi.createOrder).mock.calls.length).toBe(2)
     })
   })
 })
