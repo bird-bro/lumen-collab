@@ -868,14 +868,15 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const amend = within(drawer).getByText('信息修改')
     const enter = within(drawer).getByText('进入诊断')
     expect(amend.compareDocumentPosition(enter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // legacy AMEND detail parses into structured field diff rows
+    // legacy AMEND detail parses into structured changes — short values render as list rows
     const amendRow = amend.closest('[data-operation-id]') as HTMLElement
-    within(amendRow).getByText('姓名')
-    within(amendRow).getByText('张三')
-    within(amendRow).getByText('李四')
-    within(amendRow).getByText('申请医生')
-    within(amendRow).getByText('王五')
-    within(amendRow).getByText('赵六')
+    await userEvent.click(within(amendRow).getByRole('button', { name: '查看修改内容' }))
+    const amendModal = document.querySelector('.ant-modal') as HTMLElement
+    expect(within(amendModal).getByText('张三')).toBeInTheDocument()
+    expect(within(amendModal).getByText('李四')).toBeInTheDocument()
+    expect(within(amendModal).getByText('王五')).toBeInTheDocument()
+    expect(within(amendModal).getByText('赵六')).toBeInTheDocument()
+    await userEvent.click(document.querySelector('.ant-modal-close') as HTMLButtonElement)
     // the date sits once on the collapsible date group header, cards render HH:mm only
     expect(within(drawer).getByText('2026-12-14')).toBeInTheDocument()
     // the detail-less row: unresolved operator = BLANK slot, no dash/placeholder word
@@ -911,7 +912,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
             after: '修改后意见文本内容：肝右叶囊肿可能，建议半年后超声复查对比大小变化。',
           },
         ],
-        operatorName: '王医生',
+        operatorName: '李医生',
         operateTime: '2026-12-15 09:58:00',
       },
       { id: 30, action: 'ENTER', detail: null, operatorName: '王医生', operateTime: '2026-12-15 09:55:00' },
@@ -927,16 +928,36 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(logBtn).toHaveClass('on')
 
     const drawer = (await screen.findByText('操作记录')).closest('.ant-drawer') as HTMLElement
-    // re-sign SUBMIT defaults expanded for long diff so before/after is visible right away
-    expect(within(drawer).getByText(/原始超声检查所见描述文本/)).toBeInTheDocument()
-    expect(within(drawer).getByText(/肝右叶见约 1.2cm 囊肿/)).toBeInTheDocument()
-    expect(within(drawer).getByText('34.5 mm')).toBeInTheDocument()
-    expect(within(drawer).getByText('36.0 mm')).toBeInTheDocument()
+    // all changes (long + short) open in the modal — the drawer card shows no inline rows
+    const diffTextOf = (box: Element, part: string) =>
+      Array.from(box.querySelectorAll(`[data-diff="${part}"]`)).map((s) => s.textContent).join('')
+    expect(within(drawer).queryByText('34.5 mm')).not.toBeInTheDocument()
+    // enumeration-style details never render on the card — fields live in the modal
+    expect(within(drawer).queryByText(/重开后修改/)).not.toBeInTheDocument()
 
-    // SAVE_DRAFT long diff starts collapsed and expands on click
-    const draftToggle = within(drawer).getByRole('button', { name: /查看修改前后对比（影像学意见）/ })
+    const submitCard = drawer.querySelector('[data-operation-id="32"]') as HTMLElement
+    const findingsToggle = within(submitCard).getByRole('button', { name: '查看修改内容' })
+    await userEvent.click(findingsToggle)
+    const findingsDiff = Array.from(document.querySelectorAll('[data-diff-text]')).find((el) => el.textContent?.includes('超声检查所见'))
+    expect(findingsDiff).toBeDefined()
+    expect(diffTextOf(findingsDiff!, 'del')).toContain('包膜光滑')
+    expect(diffTextOf(findingsDiff!, 'ins')).toContain('1.2cm')
+    // measure values render as a table ABOVE the findings text (report order)
+    const modalRoot = document.querySelector('.ant-modal') as HTMLElement
+    const measureBefore = within(modalRoot).getByText('34.5 mm')
+    expect(measureBefore.compareDocumentPosition(findingsDiff!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // measure table lists item names only — the 节 prefix is dropped
+    expect(within(modalRoot).getByText('主动脉根部内径')).toBeInTheDocument()
+    await userEvent.click(document.querySelector('.ant-modal-close') as HTMLButtonElement)
+
+    // SAVE_DRAFT long diff opens in the same modal pattern
+    const draftCard = drawer.querySelector('[data-operation-id="31"]') as HTMLElement
+    const draftToggle = within(draftCard).getByRole('button', { name: '查看修改内容' })
     await userEvent.click(draftToggle)
-    expect(within(drawer).getByText(/修改后意见文本内容：肝右叶囊肿可能/)).toBeInTheDocument()
+    const draftDiff = Array.from(document.querySelectorAll('[data-diff-text]')).find((el) => el.textContent?.includes('囊肿可能'))
+    expect(draftDiff).toBeDefined()
+    expect(draftDiff!.textContent).toContain('建议半年后超声复查')
+    expect(diffTextOf(draftDiff!, 'del')).toContain('未见明显占位性病变')
 
     // Filter to 关键节点 hides ENTER and SAVE_DRAFT
     await userEvent.click(within(drawer).getByText('关键节点'))
@@ -978,6 +999,74 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const liRow = [...drawer.querySelectorAll('[data-operation-id]')]
       .find((el) => el.textContent?.includes('李医生')) as HTMLElement
     expect(liRow.textContent).toContain('15:00')
+  })
+
+  it('folds the flush save-draft that immediately precedes its own submit', async () => {
+    vi.mocked(usReportApi.listReportOperations).mockResolvedValue([
+      { id: 25, action: 'SUBMIT', detail: null, operatorName: '王医生', operateTime: '2026-12-15 10:20:00',
+        changes: [{
+          field: '影像学所见',
+          before: '肝内胆管未见扩张，肝实质回声均匀，未见明确占位性病变，门静脉主干不宽。',
+          after: '肝内胆管轻度扩张，较宽处约 0.8cm，肝实质回声均匀，建议复查。',
+        }] },
+      { id: 24, action: 'SAVE_DRAFT', detail: '修改内容：影像学所见', operatorName: '王医生', operateTime: '2026-12-15 10:19:59',
+        changes: [{
+          field: '影像学所见',
+          before: '肝内胆管未见扩张，肝实质回声均匀，未见明确占位性病变，门静脉主干不宽。',
+          after: '肝内胆管轻度扩张，较宽处约 0.8cm，肝实质回声均匀，建议复查。',
+        }] },
+      { id: 23, action: 'SAVE_DRAFT', detail: null, operatorName: '张医生', operateTime: '2026-12-15 09:00:00' },
+    ])
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('button', { name: '操作记录' }))
+    const drawer = (await screen.findByText('操作记录')).closest('.ant-drawer') as HTMLElement
+    // 王医生's flush save vanishes into 签发; 张医生's earlier manual save stays
+    expect(drawer.querySelectorAll('[data-operation-id]')).toHaveLength(2)
+    const submitRow = [...drawer.querySelectorAll('[data-operation-id]')]
+      .find((el) => el.textContent?.includes('签发')) as HTMLElement
+    expect(submitRow.textContent).toContain('10:20')
+    expect(submitRow.textContent).not.toContain('10:19')
+    // backend diffs both rows against the same base — the delta shows exactly ONCE
+    const submitToggle = within(submitRow).getByRole('button', { name: '查看修改内容' })
+    await userEvent.click(submitToggle)
+    const submitDiffs = Array.from(document.querySelectorAll('[data-diff-text]')).filter((el) => el.textContent?.includes('肝内胆管'))
+    expect(submitDiffs).toHaveLength(1)
+    expect(submitDiffs[0].textContent).toContain('轻度扩张')
+    await userEvent.click(document.querySelector('.ant-modal-close') as HTMLButtonElement)
+    expect([...drawer.querySelectorAll('[data-operation-id]')]
+      .find((el) => el.textContent?.includes('张医生'))).toBeDefined()
+  })
+
+  it('adopts the flush row diff when the submit row carries none of its own', async () => {
+    vi.mocked(usReportApi.listReportOperations).mockResolvedValue([
+      { id: 27, action: 'SUBMIT', detail: null, operatorName: '王医生', operateTime: '2026-12-15 11:00:00' },
+      { id: 26, action: 'SAVE_DRAFT', detail: '修改内容：影像学意见', operatorName: '王医生', operateTime: '2026-12-15 10:59:59',
+        changes: [{
+          field: '影像学意见',
+          before: '肝内回声尚均匀，肝右叶未见明显占位性病变，胆囊壁不厚，腔内未见异常回声。',
+          after: '肝右叶可见囊肿声像，大小约 2.5cm，边界清晰，建议超声随访复查。',
+        }] },
+    ])
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('button', { name: '操作记录' }))
+    const drawer = (await screen.findByText('操作记录')).closest('.ant-drawer') as HTMLElement
+    expect(drawer.querySelectorAll('[data-operation-id]')).toHaveLength(1)
+    const submitRow = drawer.querySelector('[data-operation-id="27"]') as HTMLElement
+    await userEvent.click(within(submitRow).getByRole('button', { name: '查看修改内容' }))
+    const diff = Array.from(document.querySelectorAll('[data-diff-text]')).find((el) => el.textContent?.includes('囊肿声像'))
+    expect(diff).toBeDefined()
+    expect(diff!.textContent).toContain('肝内回声尚均匀')
+    await userEvent.click(document.querySelector('.ant-modal-close') as HTMLButtonElement)
   })
 
   it('shows 「暂无操作记录」 and nothing else on an empty log', async () => {

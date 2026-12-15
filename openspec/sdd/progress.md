@@ -1515,3 +1515,7 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 ## Verify (2026-12-15): overall PASS
 - L1 双栈 PASS（backend mvnw compile / web pnpm build）; L3 双栈 PASS（backend 全 reactor exit 0；web 44 文件 743 例绿）; L2 9/9 IMPLEMENTED（证据见 verify.md）
 - 门禁 proposing→applying→verifying 双 PASS；契约重生成（Decision 6 + detail 清理入锁）hash 3d5b92…；loop-state 修正 --update 粘行坑
+## Verify re-run + Archive (2026-12-15): overall PASS → archived
+- 扩 scope 后全量重验：L1 双栈 0/0、L3 backend 全 reactor exit 0 + web 44 文件 745 例、L2 12/12（backend 7/7 + web 5/5，证据见归档 verify.md）
+- 门禁 verifying→archived PASS；openspec archive → archive/2026-12-15-us-operation-log，主 spec openspec/specs/us-operation-log/spec.md 新建 +6 需求（无 delta 头残留）
+- 归档提交（pathspec 隔离，29 文件 +1667/-223）；竞态残留（AMEND 重构为 amendDiffChanges→formatAmendDetail）补跑受影响两类 exit 0 后 amend 入账；工作区仅剩 .agents/

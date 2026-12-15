@@ -14,7 +14,7 @@ import {
   RollbackOutlined,
   SaveOutlined,
 } from '@ant-design/icons'
-import { Badge, Button, Checkbox, Drawer, Empty, Segmented, Spin, Tag, Timeline, Tooltip, theme } from 'antd'
+import { Badge, Button, Checkbox, Drawer, Empty, Modal, Segmented, Spin, Tag, Timeline, Tooltip, theme } from 'antd'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SVGProps } from 'react'
 import * as reportApi from '@/api/us-report'
@@ -123,145 +123,237 @@ function parseLegacyAmendDetail(detail: string): OperationFieldChange[] | null {
   return parsed.length > 0 ? parsed : null
 }
 
-function isLongDiff(change: OperationFieldChange): boolean {
+type DiffSeg = { type: 'same' | 'del' | 'ins'; text: string }
+
+type SegmenterLike = { segment(text: string): Iterable<{ segment: string }> }
+const wordSegmenter = (() => {
+  const Ctor = (Intl as unknown as { Segmenter?: new (locale: string, options: { granularity: string }) => SegmenterLike }).Segmenter
+  try {
+    return Ctor ? new Ctor('zh', { granularity: 'word' }) : null
+  } catch {
+    return null
+  }
+})()
+
+function diffTokens(text: string): string[] {
+  if (!wordSegmenter) return Array.from(text)
+  return Array.from(wordSegmenter.segment(text), (s) => s.segment)
+}
+
+/** Word-level LCS diff (git word-diff); oversized inputs fall back to one del + one ins run. */
+function diffSegments(before: string, after: string): DiffSeg[] {
+  const a = diffTokens(before)
+  const b = diffTokens(after)
+  const n = a.length
+  const m = b.length
+  if (n === 0 || m === 0 || n * m > 4_000_000) {
+    const segs: DiffSeg[] = []
+    if (n > 0) segs.push({ type: 'del', text: before })
+    if (m > 0) segs.push({ type: 'ins', text: after })
+    return segs
+  }
+  const dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1))
+  for (let i = n - 1; i >= 0; i--) {
+    const ai = a[i]
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = ai === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
+    }
+  }
+  const segs: DiffSeg[] = []
+  const push = (type: DiffSeg['type'], text: string) => {
+    const last = segs[segs.length - 1]
+    if (last && last.type === type) last.text += text
+    else segs.push({ type, text })
+  }
+  let i = 0
+  let j = 0
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      push('same', a[i])
+      i += 1
+      j += 1
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      push('del', a[i])
+      i += 1
+    } else {
+      push('ins', b[j])
+      j += 1
+    }
+  }
+  while (i < n) {
+    push('del', a[i])
+    i += 1
+  }
+  while (j < m) {
+    push('ins', b[j])
+    j += 1
+  }
+  return segs
+}
+
+function LongDiffText({ before, after }: { before: string | null; after: string | null }) {
+  const { token } = theme.useToken()
+  const segs = useMemo(() => diffSegments(before ?? '', after ?? ''), [before, after])
+  return (
+    <div
+      data-diff-text=""
+      style={{
+        padding: '6px 8px',
+        borderRadius: token.borderRadiusSM,
+        border: `1px solid ${token.colorBorderSecondary}`,
+        background: token.colorFillQuaternary,
+        fontSize: 16,
+        lineHeight: 1.6,
+        color: token.colorText,
+        whiteSpace: 'pre-wrap',
+        wordBreak: 'break-word',
+      }}
+    >
+      {segs.map((seg, idx) =>
+        seg.type === 'same' ? (
+          <span key={idx}>{seg.text}</span>
+        ) : seg.type === 'del' ? (
+          <span
+            key={idx}
+            data-diff="del"
+            style={{
+              background: token.colorErrorBg,
+              color: token.colorError,
+              textDecoration: 'line-through',
+              padding: '1px 4px',
+              borderRadius: 4,
+              boxDecorationBreak: 'clone',
+              WebkitBoxDecorationBreak: 'clone',
+            }}
+          >
+            {seg.text}
+          </span>
+        ) : (
+          <span
+            key={idx}
+            data-diff="ins"
+            style={{
+              background: token.colorSuccessBg,
+              color: token.colorSuccess,
+              padding: '1px 4px',
+              borderRadius: 4,
+              boxDecorationBreak: 'clone',
+              WebkitBoxDecorationBreak: 'clone',
+            }}
+          >
+            {seg.text}
+          </span>
+        ),
+      )}
+    </div>
+  )
+}
+
+/** Prose sections (所见/意见) render as word diff; short measurement values render as list rows. */
+function isProseChange(change: OperationFieldChange): boolean {
   const b = change.before ?? ''
   const a = change.after ?? ''
   return b.includes('\n') || a.includes('\n') || b.length > 28 || a.length > 28
 }
 
-function OperationChangesBlock({
-  changes,
-  defaultExpanded = false,
-}: {
-  changes: OperationFieldChange[]
-  defaultExpanded?: boolean
-}) {
+function OperationChangesBlock({ changes }: { changes: OperationFieldChange[] }) {
   const { token } = theme.useToken()
-  const [expanded, setExpanded] = useState(defaultExpanded)
-  const longChanges = changes.filter(isLongDiff)
-  const shortChanges = changes.filter((c) => !isLongDiff(c))
+  const [compareOpen, setCompareOpen] = useState(false)
+  // report order: the measure table sits above the findings/impression text sections;
+  // fields are "节 · 项目" — the 节 prefix is dropped, the table lists item names only
+  const measureChanges = changes.filter((c) => !isProseChange(c))
+  const proseChanges = changes.filter(isProseChange)
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
-      {shortChanges.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {shortChanges.map((c, idx) => (
-            <div
-              key={`${c.field}-${idx}`}
-              style={{
-                display: 'flex',
-                alignItems: 'baseline',
-                flexWrap: 'wrap',
-                gap: 6,
-                fontSize: 12.5,
-                lineHeight: 1.5,
-                padding: '4px 8px',
-                borderRadius: token.borderRadiusSM,
-                background: token.colorFillQuaternary,
-              }}
-            >
-              <span style={{ fontWeight: 600, color: token.colorTextSecondary }}>{c.field}</span>
-              <span
-                style={{
-                  color: token.colorTextTertiary,
-                  textDecoration: c.before ? 'line-through' : undefined,
-                }}
-              >
-                {c.before || '（空）'}
-              </span>
-              <span style={{ color: token.colorTextTertiary }}>→</span>
-              <span style={{ color: token.colorPrimary, fontWeight: 500 }}>
-                {c.after || '（空）'}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {longChanges.length > 0 && (
-        <div
+    <div style={{ marginTop: 8 }}>
+      <div
+        style={{
+          border: `1px solid ${token.colorBorderSecondary}`,
+          borderRadius: token.borderRadiusSM,
+          background: token.colorFillQuaternary,
+          overflow: 'hidden',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setCompareOpen(true)}
           style={{
-            border: `1px solid ${token.colorBorderSecondary}`,
-            borderRadius: token.borderRadiusSM,
-            background: token.colorFillQuaternary,
-            overflow: 'hidden',
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            padding: '6px 10px',
+            border: 'none',
+            background: 'transparent',
+            cursor: 'pointer',
+            fontSize: 16,
+            fontWeight: 500,
+            color: token.colorPrimary,
+            textAlign: 'left',
           }}
         >
-          <button
-            type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 8,
-              padding: '6px 10px',
-              border: 'none',
-              background: 'transparent',
-              cursor: 'pointer',
-              fontSize: 12.5,
-              fontWeight: 500,
-              color: token.colorPrimary,
-              textAlign: 'left',
-            }}
-          >
-            <span>
-              {expanded ? '收起修改前后对比' : `查看修改前后对比（${longChanges.map((c) => c.field).join('、')}）`}
-            </span>
-            {expanded ? <DownOutlined style={{ fontSize: 11 }} /> : <RightOutlined style={{ fontSize: 11 }} />}
-          </button>
-
-          {expanded && (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8,
-                padding: '8px 10px 10px',
-                borderTop: `1px solid ${token.colorBorderSecondary}`,
-                background: token.colorBgContainer,
-              }}
-            >
-              {longChanges.map((c, idx) => (
-                <div key={`${c.field}-long-${idx}`} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, color: token.colorText }}>{c.field}</div>
-                  <div
-                    style={{
-                      padding: '6px 8px',
-                      borderRadius: token.borderRadiusSM,
-                      background: token.colorErrorBg,
-                      border: `1px solid ${token.colorErrorBorder}`,
-                      fontSize: 12.5,
-                      color: token.colorTextSecondary,
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                    }}
-                  >
-                    <span style={{ fontWeight: 600, color: token.colorError, marginRight: 6 }}>修改前</span>
-                    {c.before || '（空）'}
-                  </div>
-                  <div
-                    style={{
-                      padding: '6px 8px',
-                      borderRadius: token.borderRadiusSM,
-                      background: token.colorSuccessBg,
-                      border: `1px solid ${token.colorSuccessBorder}`,
-                      fontSize: 12.5,
-                      color: token.colorText,
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                    }}
-                  >
-                    <span style={{ fontWeight: 600, color: token.colorSuccess, marginRight: 6 }}>修改后</span>
-                    {c.after || '（空）'}
-                  </div>
+          <span>查看修改内容</span>
+          <RightOutlined aria-hidden style={{ fontSize: 12 }} />
+        </button>
+      </div>
+      <Modal
+        open={compareOpen}
+        title="修改前后对比"
+        width={760}
+        footer={null}
+        onCancel={() => setCompareOpen(false)}
+        styles={{ body: { maxHeight: '60vh', overflowY: 'auto' } }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {measureChanges.length > 0 && (
+            <div style={{ border: `1px solid ${token.colorBorderSecondary}`, borderRadius: token.borderRadiusSM, overflow: 'hidden', fontSize: 16 }}>
+              {Array.from({ length: Math.ceil(measureChanges.length / 2) }, (_, row) => measureChanges.slice(row * 2, row * 2 + 2)).map((pair, ri) => (
+                <div
+                  key={`m-row-${ri}`}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    borderTop: ri > 0 ? `1px solid ${token.colorBorderSecondary}` : undefined,
+                  }}
+                >
+                  {pair.map((c, ci) => {
+                    const sep = c.field.indexOf(' · ')
+                    const item = sep > 0 ? c.field.slice(sep + 3) : c.field
+                    return (
+                      <div
+                        key={`${c.field}-${ci}`}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'baseline',
+                          flexWrap: 'wrap',
+                          gap: 6,
+                          padding: '6px 10px',
+                          minWidth: 0,
+                          borderLeft: ci > 0 ? `1px solid ${token.colorBorderSecondary}` : undefined,
+                        }}
+                      >
+                        <span style={{ color: token.colorText }}>{item}</span>
+                        <span style={{ color: token.colorTextTertiary, textDecoration: c.before ? 'line-through' : undefined }}>
+                          {c.before || '（空）'}
+                        </span>
+                        <span style={{ color: token.colorTextTertiary }}>→</span>
+                        <span style={{ color: token.colorPrimary, fontWeight: 500 }}>{c.after || '（空）'}</span>
+                      </div>
+                    )
+                  })}
                 </div>
               ))}
             </div>
           )}
+          {proseChanges.map((c, idx) => (
+            <div key={`${c.field}-p-${idx}`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ fontSize: 16, fontWeight: 600, color: token.colorText }}>{c.field}</div>
+              <LongDiffText before={c.before} after={c.after} />
+            </div>
+          ))}
         </div>
-      )}
+      </Modal>
     </div>
   )
 }
@@ -422,8 +514,12 @@ export function HistorySideRail({
     </div>
   )
 
-  // Collapse runs of same-operator ENTER rows with nothing between —
-  // re-opening without acting is browsing noise (×N + the most recent time)
+  // Collapse display noise: runs of same-operator ENTER rows with nothing between
+  // (re-opening without acting is browsing noise, ×N + the most recent time), and a
+  // same-operator SAVE_DRAFT directly under a SUBMIT (newest-first list) — the 完成
+  // flush autosave PUT that signed the just-saved draft. The backend diffs both rows
+  // against the same base, so the 签发 row usually already carries the session delta;
+  // adopt the flush row's changes only when the SUBMIT row has none of its own.
   const displayOps = useMemo(() => {
     const folded: { op: OrderOperationItem; count: number }[] = []
     if (!operations) return folded
@@ -431,6 +527,12 @@ export function HistorySideRail({
       const prev = folded[folded.length - 1]
       if (op.action === 'ENTER' && prev?.op.action === 'ENTER' && prev.op.operatorName === op.operatorName) {
         prev.count += 1
+      } else if (op.action === 'SAVE_DRAFT' && prev?.op.action === 'SUBMIT' && prev.op.operatorName === op.operatorName) {
+        const own = prev.op.changes ?? []
+        folded[folded.length - 1] = {
+          op: { ...prev.op, changes: own.length > 0 ? own : (op.changes ?? []) },
+          count: prev.count,
+        }
       } else {
         folded.push({ op, count: 1 })
       }
@@ -494,7 +596,7 @@ export function HistorySideRail({
   const logBody = operations === null ? (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, padding: '56px 16px' }}>
       <Spin />
-      <span style={{ fontSize: 12.5, color: token.colorTextTertiary }}>加载操作记录…</span>
+      <span style={{ fontSize: 13, color: token.colorTextTertiary }}>加载操作记录…</span>
     </div>
   ) : operations.length === 0 ? (
     <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无操作记录" style={{ margin: '40px 16px' }} />
@@ -528,9 +630,9 @@ export function HistorySideRail({
           ]}
         />
         <Tooltip
-          title={foldedCount > 0 ? `原始 ${operations.length} 条记录，已合并 ${foldedCount} 次重复进入诊断` : undefined}
+          title={foldedCount > 0 ? `原始 ${operations.length} 条记录，已合并 ${foldedCount} 条` : undefined}
         >
-          <span style={{ fontSize: 12.5, color: token.colorTextTertiary, whiteSpace: 'nowrap' }}>
+          <span style={{ fontSize: 13, color: token.colorTextTertiary, whiteSpace: 'nowrap' }}>
             共 <span style={{ color: token.colorTextSecondary, fontWeight: 500 }}>{filteredOps.length}</span> 项
           </span>
         </Tooltip>
@@ -550,9 +652,9 @@ export function HistorySideRail({
           <style>{`
             .us-oplog-timeline .ant-timeline-item { padding-bottom: 0; margin-bottom: 12px; }
             .us-oplog-timeline .ant-timeline-item:last-child { margin-bottom: 0; }
-            .us-oplog-timeline .ant-timeline-item-content { inset-block-start: 0; min-height: 0; margin-inline-start: 36px; }
-            .us-oplog-timeline .ant-timeline-item-head-custom { background: transparent; padding-block: 0; inset-block-start: 50%; inset-inline-start: 12px; transform: translate(-50%, -50%); }
-            .us-oplog-timeline .ant-timeline-item-tail { inset-inline-start: 11px; }
+            .us-oplog-timeline .ant-timeline-item-content { inset-block-start: 0; min-height: 0; margin-inline-start: 40px; }
+            .us-oplog-timeline .ant-timeline-item-head-custom { background: transparent; padding-block: 0; inset-block-start: 50%; inset-inline-start: 14px; transform: translate(-50%, -50%); }
+            .us-oplog-timeline .ant-timeline-item-tail { inset-inline-start: 13px; }
             .us-oplog-timeline .ant-timeline-item:first-child:not(:last-child) > .ant-timeline-item-tail { inset-block-start: 50%; height: calc(50% + 12px); }
             .us-oplog-timeline .ant-timeline-item:not(:first-child):not(:last-child) > .ant-timeline-item-tail { inset-block-start: 0; height: calc(100% + 12px); }
             .us-oplog-timeline .ant-timeline-item:last-child:not(:first-child) > .ant-timeline-item-tail { display: block; inset-block-start: 0; height: 50%; }
@@ -584,18 +686,18 @@ export function HistorySideRail({
                   >
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                       {expanded
-                        ? <DownOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />
-                        : <RightOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />}
-                      <span style={{ fontSize: 13, fontWeight: 600, fontFamily: 'monospace', color: token.colorText }}>
+                        ? <DownOutlined style={{ fontSize: 12, color: token.colorTextTertiary }} />
+                        : <RightOutlined style={{ fontSize: 12, color: token.colorTextTertiary }} />}
+                      <span style={{ fontSize: 16, fontWeight: 600, fontFamily: 'monospace', color: token.colorText }}>
                         {dateKey}
                       </span>
                       {relBadge && (
-                        <Tag color="blue" style={{ margin: 0, fontSize: 11.5, lineHeight: '18px' }}>
+                        <Tag color="blue" style={{ margin: 0, fontSize: 12, lineHeight: '20px' }}>
                           {relBadge}
                         </Tag>
                       )}
                     </span>
-                    <span style={{ fontSize: 12, color: token.colorTextTertiary }}>
+                    <span style={{ fontSize: 12.5, color: token.colorTextTertiary }}>
                       {items.length} 项
                     </span>
                   </button>
@@ -618,7 +720,13 @@ export function HistorySideRail({
                             : op.detail
                               ? parseLegacyAmendDetail(op.detail)
                               : null
-                        const showPlainDetail = Boolean(op.detail && (!structuredChanges || op.action !== 'AMEND'))
+                        // enumeration-style details ("修改内容：…", "重开后修改：…") repeat what the
+                        // diff button already offers — the card keeps only state lines (重开前状态：…)
+                        const showPlainDetail = Boolean(
+                          op.detail
+                          && (!structuredChanges
+                            || (op.action !== 'AMEND' && !/^(修改内容|重开后修改)：/.test(op.detail))),
+                        )
                         const detailText =
                           op.action === 'REOPEN' && (op.detail === '已诊断' || op.detail === '已打印')
                             ? `重开前状态：${op.detail}`
@@ -628,8 +736,8 @@ export function HistorySideRail({
                           dot: (
                             <span
                               style={{
-                                width: 24,
-                                height: 24,
+                                width: 28,
+                                height: 28,
                                 borderRadius: '50%',
                                 display: 'inline-flex',
                                 alignItems: 'center',
@@ -645,7 +753,7 @@ export function HistorySideRail({
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
-                                  fontSize: 12,
+                                  fontSize: 18,
                                   color: dotFg,
                                   background: dotFill,
                                   border: `1px solid ${token.colorBorderSecondary}`,
@@ -680,15 +788,15 @@ export function HistorySideRail({
                                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                                   <Tag
                                     color={visual.tagColor}
-                                    style={{ margin: 0, fontWeight: 600, fontSize: 13, lineHeight: '20px' }}
+                                    style={{ margin: 0, fontWeight: 600, fontSize: 16, lineHeight: '24px' }}
                                   >
                                     {OPERATION_ACTION_LABELS[op.action] ?? op.action}
                                   </Tag>
                                   {count > 1 && (
-                                    <Tag style={{ margin: 0, fontSize: 12 }}>×{count}</Tag>
+                                    <Tag style={{ margin: 0, fontSize: 16 }}>×{count}</Tag>
                                   )}
                                 </div>
-                                <div style={{ fontSize: 12.5, color: token.colorTextTertiary }}>
+                                <div style={{ fontSize: 16, color: token.colorTextTertiary }}>
                                   {op.operatorName ? (
                                     <>
                                       <span style={{ color: token.colorTextSecondary, fontWeight: 500 }}>
@@ -707,7 +815,7 @@ export function HistorySideRail({
                                 <div
                                   style={{
                                     marginTop: 6,
-                                    fontSize: 13,
+                                    fontSize: 16,
                                     lineHeight: 1.55,
                                     color: token.colorTextSecondary,
                                   }}
@@ -717,10 +825,7 @@ export function HistorySideRail({
                               )}
 
                               {structuredChanges && structuredChanges.length > 0 && (
-                                <OperationChangesBlock
-                                  changes={structuredChanges}
-                                  defaultExpanded={op.action === 'SUBMIT'}
-                                />
+                                <OperationChangesBlock changes={structuredChanges} />
                               )}
                             </div>
                           ),
@@ -794,7 +899,7 @@ export function HistorySideRail({
       <Drawer
         open={drawerOpen}
         title="历史对比"
-        width={960}
+        width={540}
         onClose={() => setDrawerOpen(false)}
         styles={{ body: { background: token.colorFillQuaternary } }}
       >
@@ -829,7 +934,7 @@ export function HistorySideRail({
         open={activePanel === 'history'}
         title="历史检查"
         placement="right"
-        width={340}
+        width={540}
         mask={false}
         onClose={() => setActivePanel(null)}
         closable={{ placement: 'end' }}
@@ -841,7 +946,7 @@ export function HistorySideRail({
         open={activePanel === 'sameName'}
         title="同名检查"
         placement="right"
-        width={340}
+        width={540}
         mask={false}
         onClose={() => setActivePanel(null)}
         closable={{ placement: 'end' }}
