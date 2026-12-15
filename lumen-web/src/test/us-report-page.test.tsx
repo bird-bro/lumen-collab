@@ -876,6 +876,34 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(enterRow.textContent).toMatch(/^进入诊断 · 2026-12-14 15:00$/)
   })
 
+  it('collapses a run of same-operator no-op entries but never across operators', async () => {
+    vi.mocked(usReportApi.listReportOperations).mockResolvedValue([
+      { id: 21, action: 'ENTER', detail: null, operatorName: '张医生', operateTime: '2026-12-14 16:10:00' },
+      { id: 20, action: 'ENTER', detail: null, operatorName: '张医生', operateTime: '2026-12-14 15:30:00' },
+      { id: 19, action: 'ENTER', detail: null, operatorName: '李医生', operateTime: '2026-12-14 15:00:00' },
+      { id: 18, action: 'SUBMIT', detail: null, operatorName: '王医生', operateTime: '2026-12-14 14:00:00' },
+    ])
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('button', { name: '操作记录' }))
+    const drawer = (await screen.findByText('操作记录')).closest('.ant-drawer') as HTMLElement
+    // 4 rows → 3 items: the two 张医生 entries fold into ×2, 李医生 stays alone
+    expect(drawer.querySelectorAll('[data-operation-id]')).toHaveLength(3)
+    const folded = [...drawer.querySelectorAll('[data-operation-id]')]
+      .find((el) => el.textContent?.includes('×2')) as HTMLElement
+    expect(folded.textContent).toContain('张医生')
+    expect(folded.textContent).toContain('2026-12-14 16:10')
+    expect(folded.textContent).not.toContain('15:30')
+    // the neighboring operator's entry never merges
+    const liRow = [...drawer.querySelectorAll('[data-operation-id]')]
+      .find((el) => el.textContent?.includes('李医生')) as HTMLElement
+    expect(liRow.textContent).toContain('15:00')
+  })
+
   it('shows 「暂无操作记录」 and nothing else on an empty log', async () => {
     render(
       <ConfigProvider theme={themeConfig}>

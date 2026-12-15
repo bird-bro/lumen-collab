@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, Drawer, Empty, theme } from 'antd'
+import { Badge, Button, Checkbox, Drawer, Empty, theme, Timeline } from 'antd'
 import dayjs from 'dayjs'
 import { useEffect, useState, type SVGProps } from 'react'
 import * as reportApi from '@/api/us-report'
@@ -197,29 +197,40 @@ export function HistorySideRail({ patientUid, patientName, orderId, className }:
     </div>
   )
 
+  // collapse runs of same-operator ENTER rows with nothing between —
+  // re-opening without acting is browsing noise (×N + the most recent
+  // time); different operators never merge (lock preemption stays visible)
+  const displayOps: { op: OrderOperationItem; count: number }[] = []
+  if (operations) {
+    for (const op of operations) {
+      const prev = displayOps[displayOps.length - 1]
+      if (op.action === 'ENTER' && prev?.op.action === 'ENTER' && prev.op.operatorName === op.operatorName) prev.count += 1
+      else displayOps.push({ op, count: 1 })
+    }
+  }
+
   const logBody = operations === null ? null : operations.length === 0 ? (
     <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无操作记录" style={{ margin: '16px 0' }} />
   ) : (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {operations.map((op) => (
-        <div
-          key={op.id}
-          data-operation-id={op.id}
-          style={{ padding: '8px 10px', border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8 }}
-        >
-          <div style={{ fontSize: 13, fontWeight: 600, color: token.colorText }}>
-            {OPERATION_ACTION_LABELS[op.action] ?? op.action}
+    <Timeline
+      items={displayOps.map(({ op, count }) => ({
+        children: (
+          <div key={op.id} data-operation-id={op.id} style={{ paddingBottom: 4 }}>
+            <div style={{ fontSize: 16, fontWeight: 600, color: token.colorText }}>
+              {OPERATION_ACTION_LABELS[op.action] ?? op.action}
+              {count > 1 ? ` ×${count}` : ''}
+            </div>
+            {/* an unresolved operator renders as a blank slot — never a dash or placeholder */}
+            <div style={{ fontSize: 14, color: token.colorTextTertiary }}>
+              {op.operatorName} · {dayjs(op.operateTime).format('YYYY-MM-DD HH:mm')}
+            </div>
+            {op.detail && (
+              <div style={{ fontSize: 14, color: token.colorTextSecondary }}>{op.detail}</div>
+            )}
           </div>
-          {/* an unresolved operator renders as a blank slot — never a dash or placeholder */}
-          <div style={{ fontSize: 12, color: token.colorTextTertiary }}>
-            {op.operatorName} · {dayjs(op.operateTime).format('YYYY-MM-DD HH:mm')}
-          </div>
-          {op.detail && (
-            <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{op.detail}</div>
-          )}
-        </div>
-      ))}
-    </div>
+        ),
+      }))}
+    />
   )
 
   return (
@@ -321,7 +332,7 @@ export function HistorySideRail({ patientUid, patientName, orderId, className }:
         open={logOpen}
         title="操作记录"
         placement="right"
-        width={480}
+        width={560}
         // clear synchronously on close — the fetch effect's own reset runs
         // after paint, which would flash the previous open's rows on reopen
         onClose={() => {
