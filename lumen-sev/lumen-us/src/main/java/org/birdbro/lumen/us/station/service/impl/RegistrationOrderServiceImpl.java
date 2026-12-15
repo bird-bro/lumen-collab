@@ -13,6 +13,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -833,6 +834,10 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         // full-replace (design D4). A refusal anywhere rolls everything back.
         ExamOrder amended = transactionTemplate.execute(tx -> {
             ExamOrder current = examOrderMapper.selectById(orderId);
+            // the AMEND row's diff (us-operation-log D1): read against the STORED row
+            // BEFORE the patch merge / ext upsert below mutate anything
+            String amendDetail = amendDiffText(current, request,
+                    usRegistrationExtMapper.selectById(orderId));
             Date finalAnchor;
             if (request.getBookingTime() == null) {
                 // 清约: the fixed anchor re-stamps the registration moment (the
@@ -893,7 +898,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 examOrderMapper.updateById(snapshotWrite);
             }
             upsertExt(orderId, request.getExt());
-            logOperation(orderId, null, "AMEND", null);
+            logOperation(orderId, null, "AMEND", amendDetail);
             return amendedOrder;
         });
 
@@ -1122,6 +1127,71 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 .detail(detail)
                 .operateTime(new java.util.Date())
                 .build());
+    }
+
+    /** The AMEND row's changed-field diff (us-operation-log D1/D2): the ten dialog
+     *  fields, STORED vs INCOMING - the snapshot patch's nulls IGNORE, the ext block's
+     *  nulls CLEAR (1:1 replace); gender keeps the raw dict code (no label helper here). */
+    private String amendDiffText(ExamOrder stored, RegistrationAmendRequest request,
+            UsRegistrationExt storedExt) {
+        List<String> changed = new ArrayList<>();
+        PatientSnapshot snap = stored.getPatientSnapshot() == null
+                ? new PatientSnapshot() : stored.getPatientSnapshot();
+        UsPatientSnapshotPatch patch = request.getPatientSnapshot();
+        if (patch != null) {
+            diffField(changed, "姓名", snap.getName(), patch.getName(), false);
+            diffField(changed, "性别", snap.getGender(), patch.getGender(), false);
+            diffField(changed, "年龄", snap.getAge(), patch.getAge(), false);
+            diffField(changed, "影像号", snap.getPatId(), patch.getPatId(), false);
+            diffField(changed, "门诊号", snap.getCardNo(), patch.getCardNo(), false);
+            diffField(changed, "住院号", snap.getAdmissionNumber(),
+                    patch.getAdmissionNumber(), false);
+            diffField(changed, "床位号", snap.getBedNumber(), patch.getBedNumber(), false);
+        }
+        UsRegistrationExt ext = request.getExt();
+        if (ext != null) {
+            diffField(changed, "临床诊断", storedExt == null ? null : storedExt.getNote(),
+                    ext.getNote(), true);
+            diffField(changed, "申请科室", storedExt == null ? null : storedExt.getApplyDept(),
+                    ext.getApplyDept(), true);
+            diffField(changed, "申请医生", storedExt == null ? null : storedExt.getApplyDoctor(),
+                    ext.getApplyDoctor(), true);
+        }
+        return joinDiff(changed);
+    }
+
+    /** One `label: 旧→新` entry when the value differs; a null NEW side only diffs
+     *  where the block's replace semantics clear it. */
+    private void diffField(List<String> out, String label, Object oldV, Object newV,
+            boolean nullClears) {
+        if ((newV == null && !nullClears) || Objects.equals(oldV, newV)) {
+            return;
+        }
+        out.add(label + ": " + cap(oldV) + "→" + cap(newV));
+    }
+
+    /** Each diff side caps at 40 chars (… marks the cut); a null side renders blank. */
+    private static String cap(Object value) {
+        String v = value == null ? "" : String.valueOf(value);
+        return v.length() > 40 ? v.substring(0, 40) + "…" : v;
+    }
+
+    /** Entries joined ；, truncated FIELD-BY-FIELD to the 255-char detail column
+     *  (254 + the trailing … keeps the capacity invariant under any input). */
+    private static String joinDiff(List<String> fields) {
+        StringBuilder text = new StringBuilder();
+        int kept = 0;
+        for (; kept < fields.size(); kept++) {
+            String part = (kept == 0 ? "" : "；") + fields.get(kept);
+            if (text.length() + part.length() > 254) {
+                break;
+            }
+            text.append(part);
+        }
+        if (kept < fields.size()) {
+            text.append('…');
+        }
+        return text.length() == 0 ? null : text.toString();
     }
 
     private RoomDetailDto requireValidRoom(Integer roomId) {

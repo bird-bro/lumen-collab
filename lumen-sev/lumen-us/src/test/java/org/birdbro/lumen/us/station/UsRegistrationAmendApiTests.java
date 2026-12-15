@@ -257,6 +257,73 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
         assertNull(cleared.get("device_name"), "an unbound room clears the device name");
     }
 
+    // --------------- Scenario: the AMEND row's detail is the changed-field diff
+
+    @Test
+    void amendLogNamesExactlyTheChangedFields() throws Exception {
+        // us-operation-log "AMEND records changed fields only": the desk edits 姓名
+        // (snapshot patch) + 申请医生 (ext 1:1) and re-sends every other tracked value
+        // equal - the row's detail must name EXACTLY those two fields 旧→新
+        String modality = uniqueModality();
+        seedSlotConfig(modality, 4);
+        String name = "us3日志差异" + stamp();
+        int orderId = createPreRegisteredOrder(name, modality, tomorrowAt(9, 37));
+
+        String body = new AmendBodyBuilder()
+                .items(new String[]{"{\"itemId\":2048,\"itemName\":\"超声复查\","
+                        + "\"modality\":\"" + modality + "\"}"})
+                .roomId(OTHER_ROOM_ID)
+                .bookingTime(tomorrowAt(9, 37))
+                .ext("{\"pregnancyStatus\":\"孕12周\",\"gestationalWeeks\":12,"
+                        + "\"note\":\"us3 预登记 ext\",\"applyDept\":\"门诊内科\","
+                        + "\"applyDoctor\":\"王临床\",\"applyTime\":\"2026-11-24 08:30:00\","
+                        + "\"applyDeptId\":\"HIS-DEP-01\",\"applyDoctorId\":\"HIS-DOC-07\"}")
+                .patientSnapshot("{\"name\":\"张建邦\"}")
+                .build();
+        JsonNode response = parse(exchangeJson(HttpMethod.PUT,
+                ORDERS_URL + "/" + orderId, body, fullPermToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the amend must succeed through the real chain: " + response);
+
+        String detail = jdbcTemplate.queryForObject(
+                "SELECT detail FROM us_order_operation_log WHERE order_id = ? "
+                        + "AND action = 'AMEND'", String.class, orderId);
+        assertEquals("姓名: " + name + "→张建邦；申请医生: 李临床→王临床", detail,
+                "the AMEND row's detail names exactly the two changed fields");
+    }
+
+    @Test
+    void amendWithNoEffectiveChangeLogsNullDetail() throws Exception {
+        // us-operation-log "AMEND with no effective change": every tracked value
+        // re-sent equal to the stored snapshot/ext - the detail stays null
+        String modality = uniqueModality();
+        seedSlotConfig(modality, 4);
+        String name = "us3日志无变化" + stamp();
+        int orderId = createPreRegisteredOrder(name, modality, tomorrowAt(9, 47));
+
+        String body = new AmendBodyBuilder()
+                .items(new String[]{"{\"itemId\":2048,\"itemName\":\"超声复查\","
+                        + "\"modality\":\"" + modality + "\"}"})
+                .roomId(OTHER_ROOM_ID)
+                .bookingTime(tomorrowAt(9, 47))
+                .ext("{\"pregnancyStatus\":\"孕12周\",\"gestationalWeeks\":12,"
+                        + "\"note\":\"us3 预登记 ext\",\"applyDept\":\"门诊内科\","
+                        + "\"applyDoctor\":\"李临床\",\"applyTime\":\"2026-11-24 08:30:00\","
+                        + "\"applyDeptId\":\"HIS-DEP-01\",\"applyDoctorId\":\"HIS-DOC-07\"}")
+                .patientSnapshot("{\"name\":\"" + name + "\",\"gender\":2,"
+                        + "\"patId\":\"US3-AMEND\"}")
+                .build();
+        JsonNode response = parse(exchangeJson(HttpMethod.PUT,
+                ORDERS_URL + "/" + orderId, body, fullPermToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the no-change amend must succeed through the real chain: " + response);
+
+        String detail = jdbcTemplate.queryForObject(
+                "SELECT detail FROM us_order_operation_log WHERE order_id = ? "
+                        + "AND action = 'AMEND'", String.class, orderId);
+        assertNull(detail, "no tracked change -> the AMEND row's detail is null");
+    }
+
     @Test
     void amendInsertsTheExtRowWhenTheOrderHasNone() throws Exception {
         // a walk-in order carries NO us_registration_ext row - the desk fills the ext
