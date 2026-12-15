@@ -791,6 +791,8 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await waitFor(() => expect(screen.getByText('历史对比')).toBeInTheDocument())
     expect(await screen.findByText('历史所见')).toBeInTheDocument()
     expect(usReportApi.readReportHistoryDetail).toHaveBeenCalledWith(701)
+    // pin the no-stack claim: the selection drawer actually loses its open state
+    await waitFor(() => expect(drawer.className).not.toContain('ant-drawer-open'))
   })
 
   it('renders the action bar with the exit tile leftmost and the status-gated enablement matrix', async () => {
