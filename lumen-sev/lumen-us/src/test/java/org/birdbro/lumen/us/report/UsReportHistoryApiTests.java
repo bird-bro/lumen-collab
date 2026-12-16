@@ -252,6 +252,116 @@ class UsReportHistoryApiTests extends UsApiTestBase {
                 "the refusal carries no rows");
     }
 
+    // -------------------------------- the booking-time window (1.1/1.2)
+
+    @Test
+    void sameNameWindowBoundsInclusively() throws Exception {
+        long stamp = stamp();
+        int selfUid = STUB_UID_BASE + 7400;
+        int otherUid = STUB_UID_BASE + 7401;
+        int doctorUid = (int) (runUserId() + 5000);
+        stubUserName(doctorUid, "李历史己");
+
+        seedHistoryOrder(otherUid, "USRPT患者H" + stamp, 1, "40岁",
+                "USRPT-H" + stamp + "-W1", "US", "COMPLETED", doctorUid,
+                "2026-11-30 09:30:00", "2026-11-30 23:00:00");
+        int firstDayOrderId = seedHistoryOrder(otherUid, "USRPT患者H" + stamp, 1, "40岁",
+                "USRPT-H" + stamp + "-W2", "US", "COMPLETED", doctorUid,
+                "2026-12-07 10:00:00", "2026-12-01 08:00:00");
+        int lastDayOrderId = seedHistoryOrder(otherUid, "USRPT患者H" + stamp, 1, "40岁",
+                "USRPT-H" + stamp + "-W3", "US", "COMPLETED", doctorUid,
+                "2026-12-01 09:00:00", "2026-12-07 23:59:59");
+        seedHistoryOrder(otherUid, "USRPT患者H" + stamp, 1, "40岁",
+                "USRPT-H" + stamp + "-W4", "US", "COMPLETED", doctorUid,
+                "2026-12-08 08:00:00", "2026-12-08 00:00:01");
+        // the SELF patient booked inside the window: the window never widens the
+        // mode's scope (the self exclusion rides with the filter)
+        seedHistoryOrder(selfUid, "USRPT患者H" + stamp, 1, "40岁",
+                "USRPT-H" + stamp + "-W5", "US", "COMPLETED", doctorUid,
+                "2026-12-02 09:00:00", "2026-12-02 09:00:00");
+
+        JsonNode response = parse(exchangeJson(HttpMethod.GET,
+                HISTORY_URL + "?name=USRPT患者H" + stamp + "&patUid=" + selfUid
+                        + "&bookingStart=2026-12-01&bookingEnd=2026-12-07", null,
+                historyToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the windowed same-name read must succeed: " + response);
+        JsonNode rows = response.path("data");
+        assertEquals(2, rows.size(),
+                "exactly the in-window reports return - the day-before/day-after "
+                        + "bookings and the self patient stay out");
+        assertEquals(firstDayOrderId, rows.get(0).path("orderId").asInt(-1),
+                "the first-day booking returns (inclusive lower bound)");
+        assertEquals(lastDayOrderId, rows.get(1).path("orderId").asInt(-1),
+                "the booking AT 23:59:59 on the last day returns (inclusive upper "
+                        + "bound)");
+        assertEquals("2026-12-01 08:00:00", rows.get(0).path("bookingTime").asText(),
+                "the same-name row carries the order's 检查时间 (the window's anchor)");
+        assertEquals("2026-12-07 23:59:59", rows.get(1).path("bookingTime").asText(),
+                "the row's 检查时间 round-trips in house datetime shape");
+    }
+
+    @Test
+    void ownModeWindowAppliesModeAgnostically() throws Exception {
+        long stamp = stamp();
+        int patUid = STUB_UID_BASE + 7402;
+        int doctorUid = (int) (runUserId() + 5000);
+        stubUserName(doctorUid, "李历史庚");
+
+        int inWindowOrderId = seedHistoryOrder(patUid, "USRPT患者H" + stamp, 1, "50岁",
+                "USRPT-H" + stamp + "-WO1", "US", "COMPLETED", doctorUid,
+                "2026-11-06 10:00:00", "2026-11-06 09:30:00");
+        seedHistoryOrder(patUid, "USRPT患者H" + stamp, 1, "50岁",
+                "USRPT-H" + stamp + "-WO2", "US", "COMPLETED", doctorUid,
+                "2026-09-01 10:00:00", "2026-09-01 09:30:00");
+
+        JsonNode response = parse(exchangeJson(HttpMethod.GET,
+                HISTORY_URL + "?patUid=" + patUid
+                        + "&bookingStart=2026-11-01&bookingEnd=2026-11-30", null,
+                historyToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the windowed own read must succeed: " + response);
+        JsonNode rows = response.path("data");
+        assertEquals(1, rows.size(),
+                "the window binds the OWN mode too (mode-agnostic predicate)");
+        assertEquals(inWindowOrderId, rows.get(0).path("orderId").asInt(-1),
+                "only the in-window report returns");
+        assertEquals("2026-11-06 09:30:00", rows.get(0).path("bookingTime").asText(),
+                "the history row carries the order's 检查时间 as well");
+    }
+
+    @Test
+    void absentOrLoneBookingParamsKeepTheResultUnbounded() throws Exception {
+        long stamp = stamp();
+        int patUid = STUB_UID_BASE + 7403;
+        int doctorUid = (int) (runUserId() + 5000);
+        stubUserName(doctorUid, "李历史辛");
+
+        int novemberOrderId = seedHistoryOrder(patUid, "USRPT患者H" + stamp, 1, "36岁",
+                "USRPT-H" + stamp + "-WN1", "US", "COMPLETED", doctorUid,
+                "2026-11-06 10:00:00", "2026-11-06 09:30:00");
+        int decemberOrderId = seedHistoryOrder(patUid, "USRPT患者H" + stamp, 1, "36岁",
+                "USRPT-H" + stamp + "-WN2", "US", "COMPLETED", doctorUid,
+                "2026-12-06 10:00:00", "2026-12-06 09:30:00");
+
+        JsonNode unbounded = parse(exchangeJson(HttpMethod.GET,
+                HISTORY_URL + "?patUid=" + patUid, null, historyToken()));
+        assertEquals("200", unbounded.path("code").asText(),
+                "the plain read succeeds: " + unbounded);
+        assertEquals(2, unbounded.path("data").size(),
+                "absent booking params leave the result unbounded (regression)");
+        assertEquals(decemberOrderId, unbounded.path("data").get(0)
+                .path("orderId").asInt(-1), "newest first holds (unchanged)");
+        assertEquals(novemberOrderId, unbounded.path("data").get(1)
+                .path("orderId").asInt(-1), "the older report answers second");
+
+        JsonNode loneStart = parse(exchangeJson(HttpMethod.GET,
+                HISTORY_URL + "?patUid=" + patUid + "&bookingStart=2026-12-01", null,
+                historyToken()));
+        assertEquals(2, loneStart.path("data").size(),
+                "a lone one-sided bookingStart never filters");
+    }
+
     // ----------------------------------------------- 4.4 the history detail read
 
     @Test
@@ -377,15 +487,24 @@ class UsReportHistoryApiTests extends UsApiTestBase {
     private int seedHistoryOrder(int patUid, String name, int gender, String age,
             String accession, String modalityToken, String reportStatus, Integer signedBy,
             String signedAt) {
+        return seedHistoryOrder(patUid, name, gender, age, accession, modalityToken,
+                reportStatus, signedBy, signedAt, null);
+    }
+
+    /** The overload carrying the order's booking_time (the window-query fixtures). */
+    private int seedHistoryOrder(int patUid, String name, int gender, String age,
+            String accession, String modalityToken, String reportStatus, Integer signedBy,
+            String signedAt, String bookingTime) {
         jdbcTemplate.update(
                 "INSERT INTO exam_order (accession_no, status, patient_uid, patient_snapshot,"
-                        + " exam_items, registration_type)"
-                        + " VALUES (?, ?, ?, ?::jsonb, ?::jsonb, 'WALK_IN')",
+                        + " exam_items, registration_type, booking_time)"
+                        + " VALUES (?, ?, ?, ?::jsonb, ?::jsonb, 'WALK_IN', ?)",
                 accession, "COMPLETED", patUid,
                 "{\"patId\":\"USRPT\",\"name\":\"" + name + "\",\"gender\":" + gender
                         + ",\"age\":\"" + age + "\"}",
                 "[{\"itemId\":1024,\"itemName\":\"" + itemLabel(accession, modalityToken)
-                        + "\",\"modality\":\"" + modalityToken + "\"}]");
+                        + "\",\"modality\":\"" + modalityToken + "\"}]",
+                bookingTime == null ? null : Timestamp.valueOf(bookingTime));
         Integer orderId = jdbcTemplate.queryForObject(
                 "SELECT id FROM exam_order WHERE accession_no = ?", Integer.class, accession);
         UsReportFixtures.registerOrder(orderId);

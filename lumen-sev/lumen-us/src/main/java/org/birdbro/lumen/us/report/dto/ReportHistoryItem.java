@@ -56,4 +56,10 @@ public class ReportHistoryItem {
 
     /** 检查号 (exam_order.accession_no). */
     private String accessionNo;
+
+    /**
+     * 检查时间 (exam_order.booking_time - the 检查时间锚; the booking window's filter
+     * anchor, so the drawer's displayed time matches the picked window).
+     */
+    private Date bookingTime;
 }

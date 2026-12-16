@@ -1,7 +1,10 @@
 package org.birdbro.lumen.us.report.service.impl;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -71,6 +74,13 @@ public class UsReportHistoryServiceImpl implements UsReportHistoryService {
     @Override
     @Transactional(readOnly = true)
     public List<ReportHistoryItem> listHistory(Integer patUid, String name) {
+        return listHistory(patUid, name, null, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ReportHistoryItem> listHistory(Integer patUid, String name,
+            LocalDate bookingStart, LocalDate bookingEnd) {
         // the query mode: a name present switches to the same-name OTHER-patients mode
         // (the caller's patUid rides as the self exclusion when supplied); otherwise a
         // patUid present lists the patient's own reports; neither scope refuses
@@ -79,8 +89,18 @@ public class UsReportHistoryServiceImpl implements UsReportHistoryService {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "历史查询缺少范围（patUid 或 name 必填其一）");
         }
-        List<ExamOrder> orders = sameNameMode ? selectSameNameOrders(patUid, name)
-                : selectOwnOrders(patUid);
+        // the window rides only when BOTH days are present (a lone one-sided date
+        // never filters); the day window expands to exactly [00:00:00, 23:59:59] -
+        // never LocalTime.MAX - in the zone booking_time stores in
+        boolean windowed = bookingStart != null && bookingEnd != null;
+        Date windowStart = windowed
+                ? Date.from(bookingStart.atStartOfDay(ZoneId.systemDefault())) : null;
+        Date windowEnd = windowed
+                ? Date.from(bookingEnd.atTime(23, 59, 59).atZone(ZoneId.systemDefault()))
+                : null;
+        List<ExamOrder> orders = sameNameMode
+                ? selectSameNameOrders(patUid, name, windowStart, windowEnd)
+                : selectOwnOrders(patUid, windowStart, windowEnd);
         if (orders.isEmpty()) {
             return Collections.emptyList();
         }
@@ -120,6 +140,7 @@ public class UsReportHistoryServiceImpl implements UsReportHistoryService {
                             : doctorNameByUid.get(instance.getSignedBy()))
                     .signedAt(instance.getSignedAt())
                     .accessionNo(order.getAccessionNo())
+                    .bookingTime(order.getBookingTime())
                     .build());
         }
         return items;
@@ -159,24 +180,41 @@ public class UsReportHistoryServiceImpl implements UsReportHistoryService {
 
     // ------------------------------------------------------------------ internals
 
-    /** The patient's own live orders (any modality - no modality filter, the V1 index). */
-    private List<ExamOrder> selectOwnOrders(Integer patUid) {
-        return examOrderMapper.selectList(new LambdaQueryWrapper<ExamOrder>()
-                .eq(ExamOrder::getPatientUid, patUid));
+    /**
+     * The patient's own live orders (any modality - no modality filter, the V1 index)
+     * under the optional booking window (mode-agnostic with the same-name filter).
+     */
+    private List<ExamOrder> selectOwnOrders(Integer patUid, Date windowStart,
+            Date windowEnd) {
+        LambdaQueryWrapper<ExamOrder> wrapper = new LambdaQueryWrapper<ExamOrder>()
+                .eq(ExamOrder::getPatientUid, patUid);
+        applyBookingWindow(wrapper, windowStart, windowEnd);
+        return examOrderMapper.selectList(wrapper);
     }
 
     /**
      * The same-name OTHER patients' live orders: the snapshot-name equality filter (the
      * V64 expression index) with the caller's uid excluded when supplied (the scenario's
-     * 排除本人 contract - the web drawer always supplies it).
+     * 排除本人 contract - the web drawer always supplies it), under the same optional
+     * booking window.
      */
-    private List<ExamOrder> selectSameNameOrders(Integer selfUid, String name) {
+    private List<ExamOrder> selectSameNameOrders(Integer selfUid, String name,
+            Date windowStart, Date windowEnd) {
         LambdaQueryWrapper<ExamOrder> wrapper = new LambdaQueryWrapper<ExamOrder>()
                 .apply("patient_snapshot->>'name' = {0}", name);
         if (selfUid != null) {
             wrapper.ne(ExamOrder::getPatientUid, selfUid);
         }
+        applyBookingWindow(wrapper, windowStart, windowEnd);
         return examOrderMapper.selectList(wrapper);
+    }
+
+    /** The window predicate on booking_time; a no-op when the window is absent. */
+    private void applyBookingWindow(LambdaQueryWrapper<ExamOrder> wrapper,
+            Date windowStart, Date windowEnd) {
+        if (windowStart != null && windowEnd != null) {
+            wrapper.between(ExamOrder::getBookingTime, windowStart, windowEnd);
+        }
     }
 
     /**

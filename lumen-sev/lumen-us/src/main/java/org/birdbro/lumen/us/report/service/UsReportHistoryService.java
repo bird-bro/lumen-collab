@@ -1,5 +1,6 @@
 package org.birdbro.lumen.us.report.service;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import org.birdbro.lumen.us.report.dto.ReportHistoryDetail;
@@ -44,6 +45,28 @@ public interface UsReportHistoryService {
      *         parameter is present
      */
     List<ReportHistoryItem> listHistory(Integer patUid, String name);
+
+    /**
+     * The booking-window read (us-same-name-date-query 1.1): the same rows as the
+     * two-arg read, additionally bounded when BOTH dates are present - the report's
+     * order {@code booking_time} (检查时间锚) falls within the inclusive window
+     * {@code [bookingStart 00:00:00, bookingEnd 23:59:59]} (day granularity, bounds
+     * expanded server-side). Mode-agnostic: the window binds whichever mode the
+     * request takes; a lone one-sided date or both absent never filters (the
+     * unbounded behavior). The two-arg method delegates here with nulls.
+     *
+     * @param patUid the patient uid (the own-mode scope; the self exclusion in
+     *        same-name mode; nullable in same-name mode)
+     * @param name the patient name (present switches to the same-name OTHER-patients
+     *        mode; blank keeps the own mode)
+     * @param bookingStart the window's first day (yyyy-MM-dd; nullable)
+     * @param bookingEnd the window's last day (yyyy-MM-dd; nullable)
+     * @return the rows newest first (possibly empty, never null)
+     * @throws org.birdbro.common.exception.BusinessException A0400 when neither scope
+     *         parameter is present
+     */
+    List<ReportHistoryItem> listHistory(Integer patUid, String name,
+            LocalDate bookingStart, LocalDate bookingEnd);
 
     /**
      * Reads one COMPLETED report's detail: the content document + the paste list

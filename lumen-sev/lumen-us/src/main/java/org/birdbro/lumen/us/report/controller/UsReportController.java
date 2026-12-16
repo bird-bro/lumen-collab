@@ -1,5 +1,6 @@
 package org.birdbro.lumen.us.report.controller;
 
+import java.time.LocalDate;
 import java.util.List;
 
 import io.swagger.annotations.Api;
@@ -23,6 +24,7 @@ import org.birdbro.lumen.us.report.service.UsReportPdfArchiveService;
 import org.birdbro.lumen.us.report.service.UsReportPrintService;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -234,16 +236,28 @@ public class UsReportController {
      * excluded via {@code patUid}); otherwise {@code patUid} → that patient's ALL
      * COMPLETED reports (any modality order the patient owns). Newest diagnosed
      * first; every row carries the compare-drawer list fields (patient identity, exam
-     * item, 报告医生, 诊断时刻, 检查号). LOCK-FREE (a pure read - no lock check, no
-     * state side effects).
+     * item, 报告医生, 诊断时刻, 检查号) plus the order's 检查时间 (bookingTime). LOCK-FREE
+     * (a pure read - no lock check, no state side effects).
+     *
+     * <p>The optional booking window (us-same-name-date-query 1.1, wire-compatible in
+     * place): both {@code bookingStart}/{@code bookingEnd} ({@code yyyy-MM-dd}) bound
+     * the rows to the order's booking_time within
+     * {@code [start 00:00:00, end 23:59:59]} inclusive, whichever mode the request
+     * takes; absent or one-sided dates leave the result unbounded. Invalid formats
+     * fail param binding into the framework's standard error shape.</p>
      */
-    @ApiOperation("历史对比读取（patUid=本人已诊断报告 / name=同名他人已诊断报告，最新在前）")
+    @ApiOperation("历史对比读取（patUid=本人已诊断报告 / name=同名他人已诊断报告，最新在前；"
+            + "bookingStart/bookingEnd=检查时间窗 yyyy-MM-dd，选填）")
     @PreAuthorize("hasAuthority('us:report:history')")
     @GetMapping("/history")
     public List<ReportHistoryItem> history(
             @RequestParam(required = false) Integer patUid,
-            @RequestParam(required = false) String name) {
-        return usReportHistoryService.listHistory(patUid, name);
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate bookingStart,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate bookingEnd) {
+        return usReportHistoryService.listHistory(patUid, name, bookingStart, bookingEnd);
     }
 
     /**
