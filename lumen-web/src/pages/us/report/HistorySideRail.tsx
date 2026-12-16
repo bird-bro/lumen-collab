@@ -463,6 +463,26 @@ export function HistorySideRail({
   )
 
   const rows = activePanel === 'history' ? historyRows : sameNameRows
+
+  // the compare button counts picks that actually exist in the DISPLAYED rows —
+  // the checked set persists across patient/order switches, and a stale id (or the
+  // current order's own report, filtered out above) must not light it up
+  // (user bug report 2026-12-16)
+  const pickableCount = useMemo(() => {
+    const ids = new Set<number>()
+    for (const item of historyRows) {
+      if (checked.has(item.reportId)) ids.add(item.reportId)
+    }
+    for (const item of sameNameRows) {
+      if (checked.has(item.reportId)) ids.add(item.reportId)
+    }
+    return ids.size
+  }, [historyRows, sameNameRows, checked])
+
+  // clear stale picks when the patient scope switches (the lists refetch per patient)
+  useEffect(() => {
+    setChecked(new Set())
+  }, [patientUid, patientName])
   const toggleCheck = (id: number) => {
     setChecked((prev) => {
       const next = new Set(prev)
@@ -517,8 +537,8 @@ export function HistorySideRail({
           ))
         )}
       </div>
-      <Button type="primary" disabled={checked.size === 0} onClick={() => openCompare()}>
-        对比（{checked.size}）
+      <Button type="primary" disabled={pickableCount === 0} onClick={() => openCompare()}>
+        对比（{pickableCount}）
       </Button>
     </div>
   )

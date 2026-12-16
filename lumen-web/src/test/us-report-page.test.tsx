@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client'
 import { ConfigProvider } from 'antd'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import UsReportPage from '@/pages/us/report'
+import { HistorySideRail } from '@/pages/us/report/HistorySideRail'
 import * as usReportApi from '@/api/us-report'
 import * as usOrdersApi from '@/api/us-orders'
 import * as usCaptureApi from '@/api/us-capture'
@@ -1028,6 +1029,65 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const cmp = screen.getByText('检查对比').closest('.ant-modal') as HTMLElement
     expect(within(cmp).queryByRole('button', { name: /^替\s*换$/ })).not.toBeInTheDocument()
     expect(within(cmp).queryByRole('button', { name: /^插\s*入$/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps the compare button disabled when the only history row is the current order report', async () => {
+    // order 33's own signed report rides the patient's history list — it is the
+    // report being viewed, never a compare pick (user bug report 2026-12-16)
+    vi.mocked(usReportApi.listReportHistory).mockImplementation(((query: { patUid?: number; name?: string }) => {
+      if (query.name) return Promise.resolve([])
+      return Promise.resolve([
+        {
+          reportId: 555, orderId: 33, patUid: 101, patientName: '张三', gender: 1,
+          examItemName: '腹部彩超', signedBy: 1, signedByName: '张医生',
+          signedAt: '2026-12-15 10:00:00', accessionNo: 'US26000033',
+        },
+      ])
+    }) as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    fireEvent.click(screen.getByRole('button', { name: '历史检查' }))
+    const drawer = (await screen.findByText('历史检查')).closest('.ant-drawer') as HTMLElement
+    await waitFor(() => expect(drawer.querySelectorAll('[data-history-id]').length).toBe(0))
+    const compareBtn = screen.getByRole('button', { name: '对比（0）' })
+    expect(compareBtn).toBeDisabled()
+  })
+
+  it('drops stale row checks when the patient scope switches so the button stays disabled', async () => {
+    // the checked set persists across patient switches; the compare button must
+    // count only picks that exist in the DISPLAYED rows (user bug report 2026-12-16)
+    vi.mocked(usReportApi.listReportHistory).mockImplementation(((query: { patUid?: number; name?: string }) => {
+      if (query.name || query.patUid !== 101) return Promise.resolve([])
+      return Promise.resolve([
+        {
+          reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
+          examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+          signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
+        },
+      ])
+    }) as never)
+    const { rerender } = render(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={33} />
+      </ConfigProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '历史检查' }))
+    const row = await screen.findByText('US26000011')
+    await userEvent.click(row.closest('[data-history-id]')!.querySelector('input[type=checkbox]')!)
+    expect(await screen.findByRole('button', { name: '对比（1）' })).toBeEnabled()
+    // switch the patient scope: the lists refetch (empty for 202) while the stale
+    // check would persist — the button must not light up on it
+    rerender(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={202} patientName="李四" orderId={33} />
+      </ConfigProvider>,
+    )
+    await waitFor(() => expect(usReportApi.listReportHistory).toHaveBeenCalledWith({ patUid: 202 }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '对比（0）' })).toBeDisabled())
   })
 
   it('hides the write-back actions when the current report is not editable', async () => {
