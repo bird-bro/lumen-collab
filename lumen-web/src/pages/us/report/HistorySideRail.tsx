@@ -18,7 +18,8 @@ import { Badge, Button, Checkbox, Drawer, Empty, Modal, Segmented, Spin, Tag, Ti
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SVGProps } from 'react'
 import * as reportApi from '@/api/us-report'
-import type { OperationFieldChange, OrderOperationItem, ReportHistoryDetail, ReportHistoryItem } from '@/api/us-report'
+import type { OperationFieldChange, OrderOperationItem, ReportHistoryItem } from '@/api/us-report'
+import { ReportCompareDrawer, type CompareCurrentColumn, type CompareWritePair, type CompareWriteSource } from './ReportCompareDrawer'
 
 type RailPanel = 'history' | 'sameName' | 'log'
 type LogFilter = 'all' | 'key' | 'changes'
@@ -363,12 +364,18 @@ export function HistorySideRail({
   patientName,
   orderId,
   refreshTrigger,
+  compareCurrent,
+  editable,
+  onWriteBack,
   className,
 }: {
   patientUid?: number
   patientName?: string
   orderId?: number
   refreshTrigger?: string | number
+  compareCurrent?: CompareCurrentColumn | null
+  editable?: boolean
+  onWriteBack?: (mode: 'replace' | 'insert', pair: CompareWritePair, source: CompareWriteSource) => void
   className?: string
 }) {
   const { token } = theme.useToken()
@@ -376,8 +383,8 @@ export function HistorySideRail({
   const [history, setHistory] = useState<ReportHistoryItem[]>([])
   const [sameName, setSameName] = useState<ReportHistoryItem[]>([])
   const [checked, setChecked] = useState<Set<number>>(new Set())
-  const [drawerReports, setDrawerReports] = useState<ReportHistoryDetail[]>([])
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [comparePicked, setComparePicked] = useState<ReportHistoryItem[]>([])
+  const [compareOpen, setCompareOpen] = useState(false)
   const [operations, setOperations] = useState<OrderOperationItem[] | null>(null)
   const [logLoading, setLogLoading] = useState(false)
   const [logFilter, setLogFilter] = useState<LogFilter>('all')
@@ -428,7 +435,7 @@ export function HistorySideRail({
     return fetchOperations(orderId)
   }, [activePanel, orderId, refreshTrigger, fetchOperations])
 
-  // Prefetch both lists on page entry so the rail badges carry counts before any drawer opens
+  // Prefetch both lists on page entry so the rail dots are live before any drawer opens
   useEffect(() => {
     let alive = true
     const load = (req: Promise<ReportHistoryItem[]>, set: (rows: ReportHistoryItem[]) => void) => {
@@ -443,7 +450,19 @@ export function HistorySideRail({
     }
   }, [patientUid, patientName])
 
-  const rows = activePanel === 'history' ? history : sameName
+  // the current order's own signed report is the compare drawer's pinned 当前 panel,
+  // never a list row; filtered at render so an order switch re-applies it without
+  // refetching (the prefetch is per patient)
+  const historyRows = useMemo(
+    () => history.filter((row) => row.orderId !== orderId),
+    [history, orderId],
+  )
+  const sameNameRows = useMemo(
+    () => sameName.filter((row) => row.orderId !== orderId),
+    [sameName, orderId],
+  )
+
+  const rows = activePanel === 'history' ? historyRows : sameNameRows
   const toggleCheck = (id: number) => {
     setChecked((prev) => {
       const next = new Set(prev)
@@ -453,17 +472,19 @@ export function HistorySideRail({
     })
   }
 
-  const openCompare = async () => {
-    const ids = [...checked]
-    const details = await Promise.all(
-      ids.map((id) => {
-        const row = [...history, ...sameName].find((item) => item.reportId === id)
-        return reportApi.readReportHistoryDetail(row?.reportId ?? id)
-      }),
-    )
-    setDrawerReports(details)
-    setActivePanel(null)
-    setDrawerOpen(true)
+  // the picked rows ride to the compare modal unresolved — it fetches details
+  // fresh per open (design decision 7). Same-name is a pure name query (user ruling
+  // 2026-12-16), so the two lists can overlap — the id dedupe absorbs it. The
+  // selection panel STAYS open behind the modal (user ruling 2026-12-16) — re-picking
+  // rows and re-comparing happens in place, no reopen.
+  const openCompare = () => {
+    const seen = new Set<number>()
+    setComparePicked([...historyRows, ...sameNameRows].filter((item) => {
+      if (!checked.has(item.reportId) || seen.has(item.reportId)) return false
+      seen.add(item.reportId)
+      return true
+    }))
+    setCompareOpen(true)
   }
 
   const listBody = (
@@ -496,7 +517,7 @@ export function HistorySideRail({
           ))
         )}
       </div>
-      <Button type="primary" disabled={checked.size === 0} onClick={() => void openCompare()}>
+      <Button type="primary" disabled={checked.size === 0} onClick={() => openCompare()}>
         对比（{checked.size}）
       </Button>
     </div>
@@ -849,7 +870,7 @@ export function HistorySideRail({
           className={activePanel === 'history' ? 'side-item on' : 'side-item'}
           onClick={() => togglePanel('history')}
         >
-          <Badge count={history.length || undefined} size="small" offset={[2, -2]}>
+          <Badge dot={historyRows.length > 0} offset={[2, -2]}>
             <RailHistoryIcon />
           </Badge>
         </span>
@@ -860,7 +881,7 @@ export function HistorySideRail({
           className={activePanel === 'sameName' ? 'side-item on' : 'side-item'}
           onClick={() => togglePanel('sameName')}
         >
-          <Badge count={sameName.length || undefined} size="small" offset={[2, -2]}>
+          <Badge dot={sameNameRows.length > 0} offset={[2, -2]}>
             <RailSameNameIcon />
           </Badge>
         </span>
@@ -884,40 +905,14 @@ export function HistorySideRail({
         </span>
       </nav>
 
-      <Modal
-        open={drawerOpen}
-        title="历史对比"
-        width={760}
-        footer={null}
-        onCancel={() => setDrawerOpen(false)}
-        styles={{ body: { maxHeight: '60vh', overflowY: 'auto' } }}
-      >
-        <div style={{ display: 'grid', gridTemplateColumns: drawerReports.length > 1 ? '1fr 1fr' : '1fr', gap: 12 }}>
-          {drawerReports.map((detail) => (
-            <div
-              key={detail.reportId}
-              style={{ border: `1px solid ${token.colorBorderSecondary}`, borderRadius: token.borderRadiusLG, padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}
-            >
-              <div style={{ fontSize: 16, fontWeight: 600, color: token.colorText }}>报告 #{detail.reportId} · 单 {detail.orderId}</div>
-              <div>
-                <div style={{ fontSize: 16, fontWeight: 600, color: token.colorText, marginBottom: 4 }}>影像学所见</div>
-                <div style={{ fontSize: 16, whiteSpace: 'pre-wrap', color: token.colorText }}>{detail.content.findingsText}</div>
-              </div>
-              <div>
-                <div style={{ fontSize: 16, fontWeight: 600, color: token.colorText, marginBottom: 4 }}>影像学意见</div>
-                <div style={{ fontSize: 16, whiteSpace: 'pre-wrap', color: token.colorText }}>{detail.content.impression}</div>
-              </div>
-              {detail.images.length > 0 && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 8 }}>
-                  {detail.images.map((image) => (
-                    <img key={image.id} src={image.url} alt={`贴图 ${image.numberNo}`} style={{ width: '100%', height: 72, objectFit: 'cover', borderRadius: 6 }} />
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </Modal>
+      <ReportCompareDrawer
+        open={compareOpen}
+        onClose={() => setCompareOpen(false)}
+        picked={comparePicked}
+        current={compareCurrent ?? null}
+        editable={!!editable}
+        onWriteBack={onWriteBack ?? (() => undefined)}
+      />
 
       <Drawer
         open={activePanel === 'history'}

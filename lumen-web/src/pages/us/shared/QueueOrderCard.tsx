@@ -98,6 +98,9 @@ export function QueueOrderCard({ row, genderItems, statusHue, statusChip, action
         position: 'relative', overflow: 'hidden',
         flexShrink: 0,
         border: `1px solid ${!cancelled && row.emgFlag === 1 ? token.colorError : line}`,
+        // the stripe rides flush at the card edge — the left border segment drops
+        // under a visible stripe (no hairline between stripe and outside)
+        borderLeft: stripe === 'transparent' ? undefined : 'none',
         borderRadius: 8, background: token.colorBgContainer,
         padding: '9px 12px 11px 14px',
         opacity: cancelled ? 0.55 : undefined,

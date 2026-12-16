@@ -28,6 +28,8 @@ import { CaptureFloatWindow } from './CaptureFloatWindow'
 import { ImagePanel } from './ImagePanel'
 import { TemplatePanel } from './TemplatePanel'
 import { HistorySideRail } from './HistorySideRail'
+import type { CompareWritePair, CompareWriteSource } from './ReportCompareDrawer'
+import { useAuthStore } from '@/stores/auth'
 import PrintPreviewDialog from './print-preview-dialog'
 import { runDirectPrint } from './direct-print'
 
@@ -95,6 +97,8 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
      card's inline chrome wins the cascade — the page-scoped !important, the
      .m-num idiom) */
   .usrp [data-ocard-cur] .us-ocard { border-color: ${v.primary} !important; background: ${v.primaryWeak} !important; }
+  /* the rail card hover fill — the registration CardListContainer tr:hover grammar mirrored */
+  .usrp .rail-cards .us-ocard:hover { background: ${v.primaryWeak} !important; }
 
   /* ── center bench ── */
   .usrp .bench { flex: 1; min-width: 0; }
@@ -740,6 +744,39 @@ export default function UsReportPage() {
   // PRINTED reprint reuses the same tiles with the chip unchanged)
   const signed = instance?.status === 'COMPLETED' || instance?.status === 'PRINTED'
 
+  // the compare drawer's current-column snapshot source (报告医生 resolves from
+  // the session profile — the lock owner is the signer in practice)
+  const profile = useAuthStore((s) => s.profile)
+  // the compare write-back seam (us-report-compare-redesign): the page is the
+  // single content writer — 插入 appends (the onAppend newline-concat merge),
+  // 替换 overwrites both prose fields behind a confirm naming the source report;
+  // both schedule the autosave so the merged document persists (spec scenario)
+  const handleCompareWriteBack = (mode: 'replace' | 'insert', pair: CompareWritePair, source: CompareWriteSource) => {
+    if (!editable || !content || !pair) return
+    if (mode === 'insert') {
+      const merged = {
+        ...content,
+        findingsText: [content.findingsText, pair.findingsText].filter(Boolean).join('\n'),
+        impression: [content.impression, pair.impression].filter(Boolean).join('\n'),
+      }
+      scheduleAutosave(merged)
+      setContent(merged)
+      return
+    }
+    const src = [source.accessionNo, source.examItemName].filter(Boolean).join(' · ')
+    Modal.confirm({
+      title: '替换自历史报告',
+      content: `将用报告${src ? `（${src}）` : ''}的影像学所见/影像学意见覆盖当前内容。`,
+      okText: '替换',
+      cancelText: '取消',
+      onOk: () => {
+        const next = { ...content, findingsText: pair.findingsText ?? '', impression: pair.impression ?? '' }
+        scheduleAutosave(next)
+        setContent(next)
+      },
+    })
+  }
+
   const [editorFontSize, setEditorFontSize] = useState(EDITOR_FONT_DEFAULT)
   // the mount read lands before the first editor paint in practice; a brief
   // flash at the 14 default is accepted (the spec's noted trade)
@@ -1273,6 +1310,20 @@ export default function UsReportPage() {
           patientName={currentRow?.patientSnapshot?.name ?? undefined}
           orderId={orderIdNum}
           refreshTrigger={`${instance?.status ?? ''}:${savedAt?.getTime() ?? 0}:${reportImages.length}`}
+          compareCurrent={currentRow && content
+            ? {
+                accessionNo: currentRow.accessionNo,
+                examItemName: currentRow.examItems.map((item) => item.itemName).join('、'),
+                patientName: currentRow.patientSnapshot?.name ?? null,
+                gender: currentRow.patientSnapshot?.gender ?? null,
+                signedAt: instance?.signedAt ?? null,
+                signedByName: instance?.signedAt ? (profile?.name ?? null) : null,
+                content,
+                images: reportImages,
+              }
+            : null}
+          editable={editable}
+          onWriteBack={handleCompareWriteBack}
           className="side-list wb-card"
         />
 

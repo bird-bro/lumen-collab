@@ -761,7 +761,35 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(screen.queryByRole('dialog', { name: '套用模板' })).not.toBeInTheDocument()
   })
 
-  it('opens the history drawer and drives the compare drawer from row checks', async () => {
+  it('opens the compare drawer in the version-compare form with the current report pinned first', async () => {
+    vi.mocked(usReportApi.listReportHistory).mockImplementation(((query: { patUid?: number; name?: string }) => {
+      // the same-name mode excludes the current patient (contract) — an empty
+      // roster here keeps the two list modes realistic
+      if (query.name) return Promise.resolve([])
+      return Promise.resolve([
+        {
+          reportId: 702, orderId: 42, patUid: 101, patientName: '张三', gender: 1,
+          examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
+          signedAt: '2026-12-14 09:00:00', accessionNo: 'US26000012',
+        },
+        {
+          reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
+          examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+          signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
+        },
+      ])
+    }) as never)
+    vi.mocked(usReportApi.readReportHistoryDetail)
+      .mockResolvedValueOnce({
+        reportId: 702, orderId: 42,
+        content: { version: 1, sections: [], findingsText: '血管彩超所见', impression: '血管彩超意见' },
+        images: [],
+      })
+      .mockResolvedValueOnce({
+        reportId: 701, orderId: 41,
+        content: { version: 1, sections: [], findingsText: '历史所见', impression: '历史意见' },
+        images: [],
+      })
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
@@ -769,47 +797,308 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     await screen.findByText('心腔')
     // the far-right icon rail carries the history entry
-    const historyBtn = screen.getByRole('button', { name: '历史检查' })
-    // the drawer mounts with a slide-in motion — fireEvent avoids
-    // userEvent's pointer-event mismatch on the trigger
-    fireEvent.click(historyBtn)
-    // the drawer title also names the rail button's aria-label — scope by
-    // the title text node, then walk up to the drawer wrapper
+    fireEvent.click(screen.getByRole('button', { name: '历史检查' }))
     const drawer = (await screen.findByText('历史检查')).closest('.ant-drawer') as HTMLElement
-    expect(drawer.textContent).toContain('US26000011')
-    const row = drawer.querySelector('[data-history-id]') as HTMLElement
-    expect(row).not.toBeNull()
-    // checking a row enables the compare action (scoped to the history row —
-    // the staging pool's 转贴图 checkboxes share the role)
-    const check = within(row).getByRole('checkbox')
-    await userEvent.click(check)
-    const compareBtn = await screen.findByRole('button', { name: '对比（1）' })
-    await userEvent.click(compareBtn)
-    // the compare drawer renders the picked report's read-only content; the
-    // selection drawer closes so the two drawers never stack (antd portals
-    // the dialog — find it by its visible title text)
-    await waitFor(() => expect(screen.getByText('历史对比')).toBeInTheDocument())
-    expect(await screen.findByText('历史所见')).toBeInTheDocument()
+    const rows = drawer.querySelectorAll('[data-history-id]')
+    expect(rows.length).toBe(2)
+    await userEvent.click(within(rows[0] as HTMLElement).getByRole('checkbox'))
+    await userEvent.click(within(rows[1] as HTMLElement).getByRole('checkbox'))
+    await userEvent.click(await screen.findByRole('button', { name: '对比（2）' }))
+    // the compare drawer: one panel per report — the current report pinned
+    // first carrying the 当前 tag, picked panels follow newest first
+    expect(await screen.findByText('检查对比')).toBeInTheDocument()
+    const panels = Array.from(document.querySelectorAll('[data-compare-panel]'))
+    expect(panels.map((p) => p.getAttribute('data-compare-panel'))).toEqual(['current', '702', '701'])
+    // the picked details resolve through the history detail read
+    expect(usReportApi.readReportHistoryDetail).toHaveBeenCalledWith(702)
     expect(usReportApi.readReportHistoryDetail).toHaveBeenCalledWith(701)
-    // pin the no-stack claim: the selection drawer actually loses its open state
-    await waitFor(() => expect(drawer.className).not.toContain('ant-drawer-open'))
+    // the picked prose renders inside its panel
+    expect(await screen.findByText('历史所见')).toBeInTheDocument()
+    // the compare renders as a centered modal ABOVE the selection popover —
+    // the 历史 drawer stays open behind it (re-pick in place, no reopen)
+    expect(document.querySelector('.ant-modal .ant-modal-content')).toBeTruthy()
+    await waitFor(() => expect(drawer.className).toContain('ant-drawer-open'))
   })
 
-  it('shows the history and same-name badge counts on page entry, before any drawer opens', async () => {
+  /** Shared preamble: render the page, check every history row, open the compare drawer. */
+  async function openCompareWithAllRows() {
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    // both lists prefetch on mount (patUid + name) — the rail badges carry the
-    // counts with no drawer ever opened
+    fireEvent.click(screen.getByRole('button', { name: '历史检查' }))
+    const drawer = (await screen.findByText('历史检查')).closest('.ant-drawer') as HTMLElement
+    const rows = Array.from(drawer.querySelectorAll('[data-history-id]')) as HTMLElement[]
+    for (const row of rows) {
+      await userEvent.click(within(row).getByRole('checkbox'))
+    }
+    await userEvent.click(await screen.findByRole('button', { name: `对比（${rows.length}）` }))
+    await screen.findByText('检查对比')
+    // the panels render only after the picked details resolve — wait out the load
+    await waitFor(() => expect(document.querySelector('.ant-spin-spinning')).toBeNull())
+    return drawer
+  }
+
+  it('hides and restores report panels keeping at least one', async () => {
+    await openCompareWithAllRows()
+    const panel701 = () => document.querySelector('[data-compare-panel="701"]') as HTMLElement | null
+    // hiding a panel removes it and surfaces a restore chip
+    await userEvent.click(within(panel701() as HTMLElement).getByRole('button', { name: '移出对比' }))
+    await waitFor(() => expect(panel701()).toBeNull())
+    const chip = await screen.findByRole('button', { name: /恢复/ })
+    await userEvent.click(chip)
+    await waitFor(() => expect(panel701()).not.toBeNull())
+    // the last remaining panel cannot be hidden
+    await userEvent.click(within(panel701() as HTMLElement).getByRole('button', { name: '移出对比' }))
+    await waitFor(() => expect(panel701()).toBeNull())
+    // the current panel never carries a hide control — the last panel is
+    // kept structurally (hide lives on non-current panels only)
+    expect(within(document.querySelector('[data-compare-panel="current"]') as HTMLElement).queryByRole('button', { name: '移出对比' })).not.toBeInTheDocument()
+  })
+
+  it('renders panel headers with the report meta and draft blanks', async () => {
+    vi.mocked(usReportApi.listReportHistory).mockImplementation(((query: { patUid?: number; name?: string }) => {
+      if (query.name) return Promise.resolve([])
+      return Promise.resolve([
+        {
+          reportId: 702, orderId: 42, patUid: 101, patientName: '张三', gender: 1,
+          examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
+          signedAt: '2026-12-14 09:00:00', accessionNo: 'US26000012',
+        },
+        {
+          reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
+          examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+          signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
+        },
+      ])
+    }) as never)
+    vi.mocked(usReportApi.readReportHistoryDetail)
+      .mockResolvedValueOnce({
+        reportId: 702, orderId: 42,
+        content: { version: 1, sections: [], findingsText: '血管彩超所见', impression: '血管彩超意见' },
+        images: [],
+      })
+      .mockResolvedValueOnce({
+        reportId: 701, orderId: 41,
+        content: { version: 1, sections: [], findingsText: '历史所见', impression: '历史意见' },
+        images: [],
+      })
+    await openCompareWithAllRows()
+    const metaOf = (key: string, sel: string) =>
+      document.querySelector(`[data-compare-panel="${key}"] [data-meta="${sel}"]`)?.textContent ?? null
+    // field per panel header; the draft current panel leaves 签发时间/报告医生 blank
+    expect(metaOf('current', 'exam')).toBe('腹部彩超')
+    expect(metaOf('current', 'acc')).toBe('US26000001')
+    expect(metaOf('current', 'signedAt')).toBe('')
+    expect(metaOf('current', 'doctor')).toBe('')
+    expect(metaOf('702', 'exam')).toBe('颈部血管超声')
+    expect(metaOf('702', 'acc')).toBe('US26000012')
+    expect(metaOf('702', 'signedAt')).toBe('2026-12-14 09:00:00')
+    expect(metaOf('702', 'doctor')).toBe('王医生')
+    expect(metaOf('701', 'acc')).toBe('US26000011')
+  })
+
+  it('renders each panel its own measure sections without a cross-report union', async () => {
+    vi.mocked(usReportApi.listReportHistory).mockImplementation(((query: { patUid?: number; name?: string }) => {
+      if (query.name) return Promise.resolve([])
+      return Promise.resolve([
+        {
+          reportId: 702, orderId: 42, patUid: 101, patientName: '张三', gender: 1,
+          examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
+          signedAt: '2026-12-14 09:00:00', accessionNo: 'US26000012',
+        },
+        {
+          reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
+          examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+          signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
+        },
+      ])
+    }) as never)
+    vi.mocked(usReportApi.readReportHistoryDetail)
+      .mockResolvedValueOnce({
+        reportId: 702, orderId: 42,
+        content: {
+          version: 1,
+          sections: [
+            { name: '心腔', measures: [
+              { code: 'LA', label: '左房内径（LA）', unit: 'mm', normal: { kind: 'range', min: 19, max: 40, text: null }, value: '36' },
+              { code: 'IVS', label: '室间隔厚度（IVS）', unit: 'mm', normal: { kind: 'range', min: 7, max: 11, text: null }, value: '9' },
+            ] },
+          ],
+          findingsText: '血管彩超所见', impression: '血管彩超意见',
+        },
+        images: [],
+      })
+      .mockResolvedValueOnce({
+        reportId: 701, orderId: 41,
+        content: { version: 1, sections: [], findingsText: '历史所见', impression: '历史意见' },
+        images: [],
+      })
+    await openCompareWithAllRows()
+    const panel = (key: string) => document.querySelector(`[data-compare-panel="${key}"]`) as HTMLElement
+    // each panel mirrors its OWN stored skeleton — no union across panels
+    const sectionsOf = (key: string) =>
+      Array.from(panel(key).querySelectorAll('[data-compare-section]')).map((el) => el.textContent)
+    const valuesOf = (key: string) =>
+      Array.from(panel(key).querySelectorAll('[data-mv]')).map((el) => el.textContent)
+    expect(sectionsOf('current')).toEqual(['心腔', '心功能'])
+    expect(valuesOf('current')).toEqual(['34', '32', '58'])
+    expect(sectionsOf('702')).toEqual(['心腔'])
+    expect(valuesOf('702')).toEqual(['36', '9'])
+    // a report without sections renders no measure block
+    expect(sectionsOf('701')).toEqual([])
+    expect(valuesOf('701')).toEqual([])
+  })
+
+  it('renders per-panel 贴图 thumbnails with preview and leaves imageless panels blank', async () => {
+    vi.mocked(usReportApi.readReportHistoryDetail).mockResolvedValueOnce({
+      reportId: 701, orderId: 41,
+      content: { version: 1, sections: [], findingsText: '历史所见', impression: '历史意见' },
+      images: [{ id: 801, captureFileId: 201, url: '/profile/h701.png', numberNo: 1 }],
+    })
+    await openCompareWithAllRows()
+    const picked = document.querySelector('[data-compare-panel="701"]') as HTMLElement
+    const current = document.querySelector('[data-compare-panel="current"]') as HTMLElement
+    // the picked panel's thumbnail renders in paste order; the imageless
+    // current panel renders no image content
+    const thumbs = within(picked).getAllByRole('img', { name: '贴图 1' })
+    expect(thumbs).toHaveLength(1)
+    expect(thumbs[0]).toHaveAttribute('src', '/profile/h701.png')
+    expect(within(current).queryByRole('img', { name: '贴图 1' })).not.toBeInTheDocument()
+    // clicking a thumbnail opens the image preview
+    await userEvent.click(thumbs[0])
+    await waitFor(() => {
+      expect(document.querySelector('.ant-image-preview-wrap, .ant-image-preview-root')).toBeTruthy()
+    })
+  })
+
+  it('插入 appends the picked report\'s prose pair onto the current fields', async () => {
+    await openCompareWithAllRows()
+    const cmp = screen.getByText('检查对比').closest('.ant-modal') as HTMLElement
+    // only the picked column carries the write-back actions (never the current one)
+    expect(within(cmp).getAllByRole('button', { name: /^替\s*换$/ })).toHaveLength(1)
+    await userEvent.click(within(cmp).getByRole('button', { name: /^插\s*入$/ }))
+    expect((screen.getByLabelText('影像学所见') as HTMLTextAreaElement).value)
+      .toBe('左房增大。二尖瓣回声纤细，CDFI 未见明显反流。\n历史所见')
+    expect((screen.getByLabelText('影像学意见') as HTMLTextAreaElement).value)
+      .toBe('心功能未见明显异常，建议随访复查。\n历史意见')
+  })
+
+  it('替换 overwrites both prose fields behind a confirm naming the source report', async () => {
+    await openCompareWithAllRows()
+    const cmp = screen.getByText('检查对比').closest('.ant-modal') as HTMLElement
+    await userEvent.click(within(cmp).getByRole('button', { name: /^替\s*换$/ }))
+    // antd's static confirm renders the title twice (modal header + confirm
+    // header) — scope every in-dialog assert to ONE confirm container; after a
+    // close the root persists, so a reopened confirm is the LAST container
+    const confirmAt = async () => {
+      const el = await waitFor(() => {
+        const boxes = document.querySelectorAll('.ant-modal-confirm')
+        expect(boxes.length).toBeGreaterThan(0)
+        return boxes[boxes.length - 1] as HTMLElement
+      })
+      return el
+    }
+    let dialog = await confirmAt()
+    // title + source naming live in the confirm header/content nodes (the
+    // container also carries a duplicate aria title node — class-scoped asserts)
+    expect(dialog.querySelector('.ant-modal-confirm-title')).toHaveTextContent('替换自历史报告')
+    expect(dialog.querySelector('.ant-modal-confirm-content')).toHaveTextContent('将用报告（US26000011 · 腹部彩超）的影像学所见/影像学意见覆盖当前内容。')
+    // cancel keeps the current prose untouched
+    await userEvent.click(within(dialog).getByRole('button', { name: /^取\s*消$/ }))
+    expect((screen.getByLabelText('影像学所见') as HTMLTextAreaElement).value)
+      .toBe('左房增大。二尖瓣回声纤细，CDFI 未见明显反流。')
+    // confirm overwrites both prose fields with the picked pair
+    await userEvent.click(within(cmp).getByRole('button', { name: /^替\s*换$/ }))
+    dialog = await confirmAt()
+    await userEvent.click(within(dialog).getByRole('button', { name: /^替\s*换$/ }))
+    expect((screen.getByLabelText('影像学所见') as HTMLTextAreaElement).value).toBe('历史所见')
+    expect((screen.getByLabelText('影像学意见') as HTMLTextAreaElement).value).toBe('历史意见')
+  })
+
+  it('hides the write-back actions when the pair is empty on both sides', async () => {
+    vi.mocked(usReportApi.readReportHistoryDetail).mockResolvedValueOnce({
+      reportId: 701, orderId: 41,
+      content: { version: 1, sections: [], findingsText: '', impression: '' },
+      images: [],
+    })
+    await openCompareWithAllRows()
+    const cmp = screen.getByText('检查对比').closest('.ant-modal') as HTMLElement
+    expect(within(cmp).queryByRole('button', { name: /^替\s*换$/ })).not.toBeInTheDocument()
+    expect(within(cmp).queryByRole('button', { name: /^插\s*入$/ })).not.toBeInTheDocument()
+  })
+
+  it('hides the write-back actions when the current report is not editable', async () => {
+    // a signed report is a VIEW — the editing surface unlocks only in IN_DIAGNOSIS
+    vi.mocked(usReportApi.enterReport).mockResolvedValueOnce({
+      id: 90, orderId: 33, status: 'COMPLETED', lockOwnerUid: null, lockAt: null,
+      signedBy: 1, signedAt: '2026-12-15 10:00:00',
+      content: {
+        version: 1,
+        sections: [
+          { name: '心腔', measures: [
+            { code: 'LA', label: '左房内径（LA）', unit: 'mm', normal: { kind: 'range', min: 19, max: 40, text: null }, value: '34' },
+          ] },
+        ],
+        findingsText: '已签所见', impression: '已签意见',
+      },
+      images: [], captures: [],
+    } as never)
+    await openCompareWithAllRows()
+    const cmp = screen.getByText('检查对比').closest('.ant-modal') as HTMLElement
+    expect(within(cmp).queryByRole('button', { name: /^替\s*换$/ })).not.toBeInTheDocument()
+    expect(within(cmp).queryByRole('button', { name: /^插\s*入$/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the history and same-name rail dots on page entry, before any drawer opens', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    // both lists prefetch on mount (history by patUid, same-name by name) — the rail
+    // dots go live with no drawer ever opened; no counts (user ruling 2026-12-16)
     const historyBtn = screen.getByRole('button', { name: '历史检查' })
     const sameNameBtn = screen.getByRole('button', { name: '同名检查' })
-    await waitFor(() => expect(historyBtn).toHaveTextContent('1'))
-    await waitFor(() => expect(sameNameBtn).toHaveTextContent('1'))
+    await waitFor(() => expect(historyBtn.querySelector('.ant-badge-dot')).not.toBeNull())
+    await waitFor(() => expect(sameNameBtn.querySelector('.ant-badge-dot')).not.toBeNull())
     expect(usReportApi.listReportHistory).toHaveBeenCalledWith({ patUid: 101 })
     expect(usReportApi.listReportHistory).toHaveBeenCalledWith({ name: '张三' })
+  })
+
+  it('excludes the current order from the 历史检查 rail dot and list', async () => {
+    vi.mocked(usReportApi.listReportHistory).mockImplementation(((query: { patUid?: number; name?: string }) => {
+      if (query.name) return Promise.resolve([])
+      return Promise.resolve([
+        // the current order's own signed report (orderId 33) rides the history
+        // endpoint per contract — the rail filters it out at render
+        {
+          reportId: 703, orderId: 33, patUid: 101, patientName: '张三', gender: 1,
+          examItemName: '本次彩超', signedBy: 9, signedByName: '王医生',
+          signedAt: '2026-12-16 08:00:00', accessionNo: 'US26000013',
+        },
+        {
+          reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
+          examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+          signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
+        },
+      ])
+    }) as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const historyBtn = screen.getByRole('button', { name: '历史检查' })
+    await waitFor(() => expect(historyBtn.querySelector('.ant-badge-dot')).not.toBeNull())
+    await userEvent.click(historyBtn)
+    const drawer = screen.getByText('历史检查').closest('.ant-drawer') as HTMLElement
+    expect(within(drawer).getByText('腹部彩超')).toBeInTheDocument()
+    expect(within(drawer).queryByText('本次彩超')).not.toBeInTheDocument()
   })
 
   it('renders the action bar with the exit tile leftmost and the status-gated enablement matrix', async () => {
@@ -888,7 +1177,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     // legacy AMEND detail parses into structured changes — short values render as list rows
     const amendRow = amend.closest('[data-operation-id]') as HTMLElement
     await userEvent.click(within(amendRow).getByRole('button', { name: '查看修改内容' }))
-    const amendModal = document.querySelector('.ant-modal') as HTMLElement
+    // the newest .ant-modal — stale static-confirm roots from earlier tests
+    // stay mounted (antd never unmounts them), so first-match is wrong
+    const amendModal = [...document.querySelectorAll('.ant-modal')].pop() as HTMLElement
     expect(within(amendModal).getByText('张三')).toBeInTheDocument()
     expect(within(amendModal).getByText('李四')).toBeInTheDocument()
     expect(within(amendModal).getByText('王五')).toBeInTheDocument()
@@ -960,7 +1251,8 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(diffTextOf(findingsDiff!, 'del')).toContain('包膜光滑')
     expect(diffTextOf(findingsDiff!, 'ins')).toContain('1.2cm')
     // measure values render as a table ABOVE the findings text (report order)
-    const modalRoot = document.querySelector('.ant-modal') as HTMLElement
+    // newest .ant-modal — see the stale-root note above
+    const modalRoot = [...document.querySelectorAll('.ant-modal')].pop() as HTMLElement
     const measureBefore = within(modalRoot).getByText('34.5 mm')
     expect(measureBefore.compareDocumentPosition(findingsDiff!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // measure table lists item names only — the 节 prefix is dropped

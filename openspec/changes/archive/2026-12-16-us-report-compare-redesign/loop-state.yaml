@@ -1,8 +1,8 @@
 # Per-change workflow state (parallel-safe: each change owns its own file).
-phase: proposing
+phase: archived
 change: us-report-compare-redesign
 execution_mode: batch-inline
 tasks_total: 12
 tasks_done: 12
 workflow_mode: full
-artifacts_hash: 09862e5bc7c430ef4b2d35ddad0e1c2e43744cab336d532d0efbb2c0f16f90ee
+artifacts_hash: eef22a3622120ac89df85d887aa6d67054ddec529cec5c1353010e647b0900e9
