@@ -382,7 +382,14 @@ export function HistorySideRail({
   const [activePanel, setActivePanel] = useState<RailPanel | null>(null)
   const [history, setHistory] = useState<ReportHistoryItem[]>([])
   const [sameName, setSameName] = useState<ReportHistoryItem[]>([])
-  const [checked, setChecked] = useState<Set<number>>(new Set())
+  // per-tab selection sets (user ruling 2026-12-16): 历史 and 同名 keep INDEPENDENT
+  // picks — the pure-name same-name list includes the patient's own reports, so the
+  // same reportId can render in both popovers and must never carry its checked
+  // state across tabs; the compare acts on the ACTIVE tab's selection
+  const [historyChecked, setHistoryChecked] = useState<Set<number>>(new Set())
+  const [sameNameChecked, setSameNameChecked] = useState<Set<number>>(new Set())
+  const checked = activePanel === 'sameName' ? sameNameChecked : historyChecked
+  const setChecked = activePanel === 'sameName' ? setSameNameChecked : setHistoryChecked
   const [comparePicked, setComparePicked] = useState<ReportHistoryItem[]>([])
   const [compareOpen, setCompareOpen] = useState(false)
   const [operations, setOperations] = useState<OrderOperationItem[] | null>(null)
@@ -468,20 +475,15 @@ export function HistorySideRail({
   // the checked set persists across patient/order switches, and a stale id (or the
   // current order's own report, filtered out above) must not light it up
   // (user bug report 2026-12-16)
-  const pickableCount = useMemo(() => {
-    const ids = new Set<number>()
-    for (const item of historyRows) {
-      if (checked.has(item.reportId)) ids.add(item.reportId)
-    }
-    for (const item of sameNameRows) {
-      if (checked.has(item.reportId)) ids.add(item.reportId)
-    }
-    return ids.size
-  }, [historyRows, sameNameRows, checked])
+  const pickableCount = useMemo(
+    () => rows.filter((item) => checked.has(item.reportId)).length,
+    [rows, checked],
+  )
 
   // clear stale picks when the patient scope switches (the lists refetch per patient)
   useEffect(() => {
-    setChecked(new Set())
+    setHistoryChecked(new Set())
+    setSameNameChecked(new Set())
   }, [patientUid, patientName])
   const toggleCheck = (id: number) => {
     setChecked((prev) => {
@@ -499,7 +501,7 @@ export function HistorySideRail({
   // rows and re-comparing happens in place, no reopen.
   const openCompare = () => {
     const seen = new Set<number>()
-    setComparePicked([...historyRows, ...sameNameRows].filter((item) => {
+    setComparePicked(rows.filter((item) => {
       if (!checked.has(item.reportId) || seen.has(item.reportId)) return false
       seen.add(item.reportId)
       return true

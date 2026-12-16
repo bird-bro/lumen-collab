@@ -1031,6 +1031,39 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(within(cmp).queryByRole('button', { name: /^插\s*入$/ })).not.toBeInTheDocument()
   })
 
+  it('keeps the two popover selections independent even for the same report', async () => {
+    // the same-name popover is a pure-name query — the patient's own report rides
+    // BOTH lists; a 历史 pick must not light the same row in 同名 (user ruling
+    // 2026-12-16: per-tab selection, never carried across)
+    const sharedRows = [{
+      reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
+      examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+      signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
+    }]
+    vi.mocked(usReportApi.listReportHistory).mockImplementation((() => Promise.resolve(sharedRows)) as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={33} />
+      </ConfigProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '历史检查' }))
+    const historyRow = await screen.findByText('US26000011')
+    await userEvent.click(historyRow.closest('[data-history-id]')!.querySelector('input[type=checkbox]')!)
+    expect(await screen.findByRole('button', { name: '对比（1）' })).toBeEnabled()
+    // switch to the 同名检查 popover: the same report renders there UNCHECKED
+    fireEvent.click(screen.getByRole('button', { name: '历史检查' }))
+    fireEvent.click(screen.getByRole('button', { name: '同名检查' }))
+    // the closed 历史 drawer keeps its DOM — scope to the OPEN one
+    const openDrawer = await screen.findByText('同名检查').then(() => {
+      const drawers = Array.from(document.querySelectorAll('.ant-drawer-open'))
+      return drawers[drawers.length - 1] as HTMLElement
+    })
+    const sameNameRow = await within(openDrawer).findByText('US26000011')
+    const checkbox = sameNameRow.closest('[data-history-id]')!.querySelector('input[type=checkbox]') as HTMLInputElement
+    expect(checkbox.checked).toBe(false)
+    expect(within(openDrawer).getByRole('button', { name: '对比（0）' })).toBeDisabled()
+  })
+
   it('keeps the compare button disabled when the only history row is the current order report', async () => {
     // order 33's own signed report rides the patient's history list — it is the
     // report being viewed, never a compare pick (user bug report 2026-12-16)
