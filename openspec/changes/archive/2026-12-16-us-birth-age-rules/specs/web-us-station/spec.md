@@ -1,6 +1,8 @@
 # Delta: web-us-station
 
-## MODIFIED Requirement: Birth Date Field
+## MODIFIED Requirements
+
+### Requirement: Birth Date Field
 
 The registration form SHALL offer an editable 出生日期 DatePicker in the
 患者信息 section next to 年龄, with two-way conversion — picking a date
