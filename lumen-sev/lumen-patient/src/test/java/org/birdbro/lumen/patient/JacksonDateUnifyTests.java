@@ -35,7 +35,7 @@ class JacksonDateUnifyTests {
         return Jackson2ObjectMapperBuilder.json()
                 .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .timeZone(GMT8)
-                .customizer(builder -> builder.dateFormat(new JacksonDateUnifyConfig.FlexibleDateFormat()))
+                .dateFormat(new JacksonDateUnifyConfig.FlexibleDateFormat())
                 .build();
     }
 
