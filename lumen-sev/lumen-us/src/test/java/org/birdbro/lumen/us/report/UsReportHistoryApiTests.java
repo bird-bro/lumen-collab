@@ -262,9 +262,11 @@ class UsReportHistoryApiTests extends UsApiTestBase {
         int doctorUid = (int) (runUserId() + 5000);
         stubUserName(doctorUid, "李历史己");
 
+        // W1: the booking sits outside the window while the SIGN moment sits inside -
+        // its absence pins the filter anchor to booking_time, never signed_at
         seedHistoryOrder(otherUid, "USRPT患者H" + stamp, 1, "40岁",
                 "USRPT-H" + stamp + "-W1", "US", "COMPLETED", doctorUid,
-                "2026-11-30 09:30:00", "2026-11-30 23:00:00");
+                "2026-12-03 10:00:00", "2026-11-30 23:00:00");
         int firstDayOrderId = seedHistoryOrder(otherUid, "USRPT患者H" + stamp, 1, "40岁",
                 "USRPT-H" + stamp + "-W2", "US", "COMPLETED", doctorUid,
                 "2026-12-07 10:00:00", "2026-12-01 08:00:00");
@@ -288,8 +290,9 @@ class UsReportHistoryApiTests extends UsApiTestBase {
                 "the windowed same-name read must succeed: " + response);
         JsonNode rows = response.path("data");
         assertEquals(2, rows.size(),
-                "exactly the in-window reports return - the day-before/day-after "
-                        + "bookings and the self patient stay out");
+                "exactly the in-window bookings return - W1 signed INSIDE the window "
+                        + "stays out (the window anchors booking_time, never signed_at), "
+                        + "as do the day-after booking and the self patient");
         assertEquals(firstDayOrderId, rows.get(0).path("orderId").asInt(-1),
                 "the first-day booking returns (inclusive lower bound)");
         assertEquals(lastDayOrderId, rows.get(1).path("orderId").asInt(-1),
@@ -360,6 +363,20 @@ class UsReportHistoryApiTests extends UsApiTestBase {
                 historyToken()));
         assertEquals(2, loneStart.path("data").size(),
                 "a lone one-sided bookingStart never filters");
+    }
+
+    @Test
+    void aMalformedBookingDateRefusesTheFrameworkBindingShape() throws Exception {
+        // bookingStart=not-a-date fails LocalDate binding BEFORE the controller body
+        // (the scope params never participate) - the framework's standard A0421
+        // type-mismatch envelope, no dedicated code (D2)
+        JsonNode response = parse(exchangeJson(HttpMethod.GET,
+                HISTORY_URL + "?bookingStart=not-a-date", null, historyToken()));
+        assertEquals("A0421", response.path("code").asText(),
+                "a malformed booking date answers the framework binding shape: "
+                        + response);
+        assertEquals("参数格式不匹配", response.path("msg").asText(),
+                "the refusal carries the standard type-mismatch message");
     }
 
     // ----------------------------------------------- 4.4 the history detail read
