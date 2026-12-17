@@ -13,6 +13,8 @@ import * as usReportTemplateApi from '@/api/us-report-template'
 import * as userPrefApi from '@/api/user-pref'
 import type { UsOrderView } from '@/api/us-orders'
 import * as dictsApi from '@/api/dicts'
+import * as captureRetryDb from '@/utils/capture-retry-db'
+import type { PendingVideoUpload } from '@/utils/capture-retry-db'
 import { invalidateDictItemsCache } from '@/utils/dict-items'
 import { useAuthStore } from '@/stores/auth'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -34,6 +36,15 @@ vi.mock('@/api/us-capture')
 vi.mock('@/api/us-report-template')
 vi.mock('@/api/user-pref')
 vi.mock('@/api/dicts')
+vi.mock('@/utils/capture-retry-db', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/capture-retry-db')>()
+  return {
+    ...actual,
+    putPendingVideo: vi.fn(),
+    listPendingVideos: vi.fn(),
+    deletePendingVideo: vi.fn(),
+  }
+})
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
   useNavigate: vi.fn(),
@@ -161,6 +172,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       impression: '模板意见回填',
     })
     vi.mocked(usCaptureApi.uploadCapture).mockResolvedValue({ id: 203, url: '/profile/c203.png', mime: 'image/png', fileName: 'c203.png' })
+    vi.mocked(captureRetryDb.putPendingVideo).mockResolvedValue(undefined)
+    vi.mocked(captureRetryDb.listPendingVideos).mockResolvedValue([])
+    vi.mocked(captureRetryDb.deletePendingVideo).mockResolvedValue(undefined)
     vi.mocked(usReportApi.readReport).mockResolvedValue({
       id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
       signedBy: null, signedAt: null,
@@ -744,6 +758,211 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     fireEvent.pointerDown(maximize, { pointerId: 1, clientX: 100, clientY: 100 })
     fireEvent.pointerMove(header, { pointerId: 1, clientX: 260, clientY: 340 })
     expect(parseFloat(win.style.left)).toBeCloseTo(left0 + 60)
+  })
+
+  it('records a WebM on stop and uploads it into the capture pool', async () => {
+    class MockMediaRecorder {
+      static isTypeSupported = vi.fn(() => true)
+      ondataavailable: ((event: { data: Blob }) => void) | null = null
+      onstop: (() => void) | null = null
+      state = 'inactive'
+      start = vi.fn(() => { this.state = 'recording' })
+      stop = vi.fn(() => {
+        this.state = 'inactive'
+        this.ondataavailable?.({ data: new Blob(['video-chunk'], { type: 'video/webm' }) })
+        this.onstop?.()
+      })
+      constructor(public stream: MediaStream, public options: MediaRecorderOptions) {}
+    }
+    vi.stubGlobal('MediaRecorder', MockMediaRecorder)
+    Object.defineProperty(window.navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [] } as unknown as MediaStream)) },
+    })
+
+    try {
+      render(
+        <ConfigProvider theme={themeConfig}>
+          <UsReportPage />
+        </ConfigProvider>,
+      )
+      const win = await screen.findByRole('dialog', { name: '影像采集浮窗' })
+      await waitFor(() => expect(screen.getByRole('button', { name: '开始录像' })).toBeEnabled())
+      await userEvent.click(screen.getByRole('button', { name: '开始录像' }))
+      expect(win.textContent).toContain('录制中')
+      await userEvent.click(screen.getByRole('button', { name: '停止录像' }))
+      await waitFor(() => expect(usCaptureApi.uploadCapture).toHaveBeenCalledTimes(1))
+      const uploaded = vi.mocked(usCaptureApi.uploadCapture).mock.calls[0]
+      expect(uploaded[0]).toBe(33)
+      expect(uploaded[1].type).toBe('video/webm')
+      expect(uploaded[1].name).toMatch(/^record-\d+\.webm$/)
+      const pending = vi.mocked(captureRetryDb.putPendingVideo).mock.calls[0][0]
+      expect(uploaded[2]).toBe(pending.uploadId)
+      expect(pending.orderId).toBe(33)
+      expect(pending.mime).toBe('video/webm')
+      expect(pending.blob.size).toBeGreaterThan(0)
+      await waitFor(() => expect(captureRetryDb.deletePendingVideo).toHaveBeenCalledWith(pending.uploadId))
+      await waitFor(() => expect(screen.getByRole('button', { name: '开始录像' })).toBeInTheDocument())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('does not grab a photo while recording is active', async () => {
+    class MockMediaRecorder {
+      static isTypeSupported = vi.fn(() => true)
+      ondataavailable: ((event: { data: Blob }) => void) | null = null
+      onstop: (() => void) | null = null
+      state = 'inactive'
+      start = vi.fn(() => { this.state = 'recording' })
+      stop = vi.fn(() => {
+        this.state = 'inactive'
+        this.ondataavailable?.({ data: new Blob(['video-chunk'], { type: 'video/webm' }) })
+        this.onstop?.()
+      })
+      constructor(public stream: MediaStream, public options: MediaRecorderOptions) {}
+    }
+    vi.stubGlobal('MediaRecorder', MockMediaRecorder)
+    Object.defineProperty(window.navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [] } as unknown as MediaStream)) },
+    })
+
+    try {
+      render(
+        <ConfigProvider theme={themeConfig}>
+          <UsReportPage />
+        </ConfigProvider>,
+      )
+      const win = await screen.findByRole('dialog', { name: '影像采集浮窗' })
+      await waitFor(() => expect(screen.getByRole('button', { name: '开始录像' })).toBeEnabled())
+      await userEvent.click(screen.getByRole('button', { name: '开始录像' }))
+      expect(within(win).getByRole('button', { name: '采集影像' })).toBeDisabled()
+      fireEvent.keyDown(document, { key: 'F7' })
+      expect(usCaptureApi.uploadCapture).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('caches a failed recording and retries it with the same uploadId', async () => {
+    class MockMediaRecorder {
+      static isTypeSupported = vi.fn(() => true)
+      ondataavailable: ((event: { data: Blob }) => void) | null = null
+      onstop: (() => void) | null = null
+      state = 'inactive'
+      start = vi.fn(() => { this.state = 'recording' })
+      stop = vi.fn(() => {
+        this.state = 'inactive'
+        this.ondataavailable?.({ data: new Blob(['video-chunk'], { type: 'video/webm' }) })
+        this.onstop?.()
+      })
+      constructor(public stream: MediaStream, public options: MediaRecorderOptions) {}
+    }
+    vi.stubGlobal('MediaRecorder', MockMediaRecorder)
+    Object.defineProperty(window.navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [] } as unknown as MediaStream)) },
+    })
+    const pending = new Map<string, PendingVideoUpload>()
+    vi.mocked(captureRetryDb.putPendingVideo).mockImplementation(async (record) => {
+      pending.set(record.uploadId, record)
+    })
+    vi.mocked(captureRetryDb.listPendingVideos).mockImplementation(async (orderId) => (
+      [...pending.values()].filter((row) => row.orderId === orderId)
+    ))
+    vi.mocked(captureRetryDb.deletePendingVideo).mockImplementation(async (uploadId) => {
+      pending.delete(uploadId)
+    })
+    vi.mocked(usCaptureApi.uploadCapture)
+      .mockRejectedValueOnce(new ApiError('B0001', 'network lost'))
+      .mockResolvedValueOnce({ id: 204, url: '/profile/c204.webm', mime: 'video/webm', fileName: 'c204.webm' })
+
+    try {
+      render(
+        <ConfigProvider theme={themeConfig}>
+          <UsReportPage />
+        </ConfigProvider>,
+      )
+      await screen.findByRole('dialog', { name: '影像采集浮窗' })
+      await waitFor(() => expect(screen.getByRole('button', { name: '开始录像' })).toBeEnabled())
+      await userEvent.click(screen.getByRole('button', { name: '开始录像' }))
+      await userEvent.click(screen.getByRole('button', { name: '停止录像' }))
+      await waitFor(() => expect(captureRetryDb.putPendingVideo).toHaveBeenCalledTimes(1))
+      const uploadId = vi.mocked(captureRetryDb.putPendingVideo).mock.calls[0][0].uploadId
+      await waitFor(() => expect(usCaptureApi.uploadCapture).toHaveBeenCalledWith(
+        33, expect.any(File), uploadId,
+      ))
+
+      await userEvent.click(screen.getByRole('tab', { name: /视频/ }))
+      const retry = await screen.findByRole('button', { name: /重传视频 record-\d+\.webm/ })
+      await userEvent.click(retry)
+      await waitFor(() => expect(usCaptureApi.uploadCapture).toHaveBeenCalledTimes(2))
+      expect(usCaptureApi.uploadCapture).toHaveBeenLastCalledWith(33, expect.any(File), uploadId)
+      await waitFor(() => expect(captureRetryDb.deletePendingVideo).toHaveBeenCalledWith(uploadId))
+      await waitFor(() => expect(screen.queryByRole('button', { name: /重传视频 record-/ })).not.toBeInTheDocument())
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('renders video captures in a non-pasteable video tab', async () => {
+    vi.mocked(usCaptureApi.listCaptures).mockResolvedValue([
+      { id: 201, url: '/profile/c201.png', mime: 'image/png', fileName: 'c201.png' },
+      { id: 202, url: '/profile/c202.webm', mime: 'video/webm', fileName: 'c202.webm' },
+    ])
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('tab', { name: /视频/ }))
+    const tile = await screen.findByLabelText('播放视频 c202.webm')
+    expect(screen.queryByRole('button', { name: '贴图视频 c202.webm' })).not.toBeInTheDocument()
+    await userEvent.dblClick(tile)
+    expect(usReportApi.pasteImage).not.toHaveBeenCalled()
+    expect(await screen.findByRole('dialog', { name: '视频播放' })).toBeInTheDocument()
+  })
+
+  it('minimizes capture while video playback opens and restores it on close', async () => {
+    vi.mocked(usCaptureApi.listCaptures).mockResolvedValue([
+      { id: 201, url: '/profile/c201.png', mime: 'image/png', fileName: 'c201.png' },
+      { id: 202, url: '/profile/c202.webm', mime: 'video/webm', fileName: 'c202.webm' },
+    ])
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('tab', { name: /视频/ }))
+    await userEvent.click(await screen.findByLabelText('播放视频 c202.webm'))
+    expect(screen.queryByRole('dialog', { name: '影像采集浮窗' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '影像采集 · 已最小化' })).toBeInTheDocument()
+    expect(await screen.findByRole('dialog', { name: '视频播放' })).toBeInTheDocument()
+
+    fireEvent.click(document.querySelector('.ant-modal-close') as HTMLElement)
+    const restored = await screen.findByRole('dialog', { name: '影像采集浮窗' })
+    expect(restored).toBeInTheDocument()
+    expect(within(restored).getByRole('button', { name: '采集影像' })).toBeInTheDocument()
+  })
+
+  it('deletes a video pool asset without touching the report paste set', async () => {
+    vi.mocked(usCaptureApi.listCaptures).mockResolvedValue([
+      { id: 202, url: '/profile/c202.webm', mime: 'video/webm', fileName: 'c202.webm' },
+    ])
+    vi.mocked(usCaptureApi.deleteCapture).mockResolvedValue(undefined)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('tab', { name: /视频/ }))
+    await userEvent.click(await screen.findByRole('button', { name: '删除视频 c202.webm' }))
+    await waitFor(() => expect(usCaptureApi.deleteCapture).toHaveBeenCalledWith(202))
+    expect(usReportApi.unpinImage).not.toHaveBeenCalled()
   })
 
   it('renders the two-stage image panel: staging pool and the paste list', async () => {

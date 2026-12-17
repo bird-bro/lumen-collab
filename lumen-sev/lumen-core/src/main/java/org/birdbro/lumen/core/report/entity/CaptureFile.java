@@ -43,9 +43,12 @@ public class CaptureFile extends EntityBase {
     /** The fetch url of the staged frame/upload. */
     private String url;
 
-    /** The mime type (image/png or image/jpeg - the endpoint's accepted set). */
+    /** The mime type (image/png, image/jpeg, or video/webm). */
     private String mime;
 
     /** The original display name. */
     private String fileName;
+
+    /** The client retry key for a recorded Blob; null for ordinary image uploads. */
+    private String uploadId;
 }

@@ -31,9 +31,10 @@ spring:
     multipart:
       # Transport ceiling only (the org-logo-upload shape copied 1:1) - the capture
       # upload's business validation lives in UsCaptureServiceImpl (extension
-      # whitelist; the endpoint's contract pins no size cap, so no business cap).
-      max-file-size: 5MB
-      max-request-size: 10MB
+      # whitelist; the recording transport needs the video ceiling below - there is
+      # no additional business cap).
+      max-file-size: 100MB
+      max-request-size: 120MB
   jackson:
     time-zone: GMT+8
     date-format: yyyy-MM-dd HH:mm:ss    # data spec: audit timestamps serialize GMT+8

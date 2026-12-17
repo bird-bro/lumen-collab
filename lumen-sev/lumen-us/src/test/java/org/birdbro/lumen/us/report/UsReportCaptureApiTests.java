@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -39,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The capture staging pool proof (us-report-workflow-sev batch 3, task 3.1; specs/
  * exam-report "Capture Staging Pool" - the two WHEN/THEN scenarios ARE the acceptance
  * gate), REAL HTTP multipart through the real security chain: the upload
- * ({@code POST /api/v1/us/captures}, PNG/JPG with the orderId) stores the bytes on the
+ * ({@code POST /api/v1/us/captures}, PNG/JPG/WebM with the orderId) stores the bytes on the
  * org-logo-upload storage convention (FileUtils under {@code upload.home}, the returned
  * {@code /profile/captures/...} value served anonymously) and persists the pool row;
  * the per-order list and the single delete complete the surface. The acceptance
@@ -67,7 +68,7 @@ class UsReportCaptureApiTests extends UsApiTestBase {
 
     /** The stored value shape: the upload.capture prefix + yyyy/MM/dd + uuid.ext. */
     private static final Pattern RETURNED_URL = Pattern.compile(
-            "^/profile/captures/\\d{4}/\\d{2}/\\d{2}/[0-9a-f-]{36}\\.(png|jpg|jpeg)$");
+            "^/profile/captures/\\d{4}/\\d{2}/\\d{2}/[0-9a-f-]{36}\\.(png|jpg|jpeg|webm)$");
 
     /**
      * Operator C's run-scoped identity: the {@code itus3c_} family (distinct from the
@@ -159,6 +160,69 @@ class UsReportCaptureApiTests extends UsApiTestBase {
     }
 
     @Test
+    void webmUploadCarriesTheVideoMime() throws Exception {
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        Path recording = writeTemp("usrpt-record.webm", content(256, (byte) 8));
+
+        JsonNode response = parse(postCapture(recording, orderId, operatorAToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the WebM upload must succeed through the real chain: " + response);
+        JsonNode item = response.path("data");
+        int captureId = item.path("id").asInt(-1);
+        assertTrue(captureId > 0, "the video pool row id rides the upload response: " + item);
+        String url = item.path("url").asText("");
+        assertTrue(RETURNED_URL.matcher(url).matches(),
+                "the WebM value keeps the capture-pool URL shape: " + url);
+        assertEquals("video/webm", item.path("mime").asText(),
+                "the WebM extension maps to video/webm");
+        assertEquals("usrpt-record.webm", item.path("fileName").asText(),
+                "the original display name is kept");
+
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+                "SELECT order_id, url, mime, file_name FROM us_capture_file WHERE id = ?",
+                captureId);
+        assertEquals(orderId, ((Number) row.get("order_id")).intValue(),
+                "the video row anchors the order");
+        assertEquals("video/webm", row.get("mime"), "the mime column carries video/webm");
+        Path onDisk = Path.of(uploadHome).resolve(url.substring(1));
+        assertTrue(Files.exists(onDisk), "the video bytes must exist: " + onDisk);
+        assertEquals(256, Files.size(onDisk), "the stored file keeps the posted size");
+    }
+
+    @Test
+    void recordingUploadIdIsIdempotentAcrossRetries() throws Exception {
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        String uploadId = UUID.randomUUID().toString();
+        Path first = writeTemp("usrpt-rec-first.webm", content(128, (byte) 9));
+        Path retry = writeTemp("usrpt-rec-retry.webm", content(96, (byte) 10));
+
+        JsonNode created = parse(postCapture(first, orderId, operatorAToken(), uploadId));
+        assertEquals("200", created.path("code").asText(),
+                "the first recording upload must succeed: " + created);
+        JsonNode item = created.path("data");
+        int captureId = item.path("id").asInt(-1);
+        String url = item.path("url").asText("");
+        assertEquals(uploadId, item.path("uploadId").asText(""),
+                "the response carries the retry key");
+        assertEquals("video/webm", item.path("mime").asText(), "the recording maps to WebM");
+
+        JsonNode retried = parse(postCapture(retry, orderId, operatorAToken(), uploadId));
+        assertEquals("200", retried.path("code").asText(),
+                "a response-lost retry is a no-op, never A0400/5xx: " + retried);
+        JsonNode retriedItem = retried.path("data");
+        assertEquals(captureId, retriedItem.path("id").asInt(-1),
+                "the retry returns the original pool row");
+        assertEquals(url, retriedItem.path("url").asText(), "the retry does not create a second URL");
+        assertEquals("usrpt-rec-first.webm", retriedItem.path("fileName").asText(),
+                "the original row is authoritative");
+
+        Integer rows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_capture_file WHERE order_id = ? AND upload_id = ?",
+                Integer.class, orderId, uploadId);
+        assertEquals(Integer.valueOf(1), rows, "upload_id deduplicates exactly one row");
+    }
+
+    @Test
     void uploadRefusesNonPngJpgExtensionsAndEmptyFiles() throws Exception {
         int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
         Integer before = poolCount(orderId);
@@ -166,7 +230,7 @@ class UsReportCaptureApiTests extends UsApiTestBase {
         Path gif = writeTemp("usrpt-cap.gif", content(64, (byte) 1));
         JsonNode refused = parse(postCapture(gif, orderId, operatorAToken()));
         assertEquals("A0400", refused.path("code").asText(),
-                "an extension outside png/jpg/jpeg must be rejected: " + refused);
+                "an extension outside png/jpg/jpeg/webm must be rejected: " + refused);
         assertTrue(refused.path("msg").asText().contains("png/jpg"),
                 "the refusal names the accepted set: " + refused);
 
@@ -459,6 +523,11 @@ class UsReportCaptureApiTests extends UsApiTestBase {
     }
 
     private ResponseEntity<String> postCapture(Path file, Integer orderId, String token) {
+        return postCapture(file, orderId, token, null);
+    }
+
+    private ResponseEntity<String> postCapture(Path file, Integer orderId, String token,
+            String uploadId) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
         if (token != null) {
@@ -469,6 +538,9 @@ class UsReportCaptureApiTests extends UsApiTestBase {
         body.add("file", new FileSystemResource(file));
         if (orderId != null) {
             body.add("orderId", orderId);
+        }
+        if (uploadId != null) {
+            body.add("uploadId", uploadId);
         }
         return restTemplate.exchange(CAPTURES_URL, HttpMethod.POST,
                 new HttpEntity<>(body, headers), String.class);

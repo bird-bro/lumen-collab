@@ -126,6 +126,17 @@ final class UsReportFixtures {
         return id;
     }
 
+    /** Seeds a WebM capture row for the non-pasteable video guard proof. */
+    static int seedVideoCaptureFile(JdbcTemplate jdbcTemplate, int orderId, long marker) {
+        Integer id = jdbcTemplate.queryForObject(
+                "INSERT INTO us_capture_file (order_id, url, mime, file_name)"
+                        + " VALUES (?, ?, 'video/webm', ?) RETURNING id",
+                Integer.class, orderId,
+                "http://integration/us/captures/usrpt-" + marker + ".webm",
+                "usrpt-" + marker + ".webm");
+        return id;
+    }
+
     /** Seeds one pasted report image for the order's report row (the formal set). */
     static void seedPastedImage(JdbcTemplate jdbcTemplate, int reportId, int captureFileId,
             int numberNo, long marker) {

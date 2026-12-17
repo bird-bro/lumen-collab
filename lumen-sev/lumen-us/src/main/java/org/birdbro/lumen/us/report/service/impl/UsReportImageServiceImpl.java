@@ -93,6 +93,9 @@ public class UsReportImageServiceImpl implements UsReportImageService {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "采图不属于该检查单: capture " + captureFileId);
         }
+        if (capture.getMime() == null || !capture.getMime().startsWith("image/")) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400, "视频不参与报告贴图");
+        }
         List<ReportImage> existing = reportImageMapper.selectList(
                 new LambdaQueryWrapper<ReportImage>()
                         .eq(ReportImage::getReportId, instance.getId())

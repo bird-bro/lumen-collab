@@ -142,6 +142,26 @@ class UsReportImageApiTests extends UsApiTestBase {
     }
 
     @Test
+    void pasteRefusesAVideoCapture() throws Exception {
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        int videoCaptureId = UsReportFixtures.seedVideoCaptureFile(jdbcTemplate, orderId, stamp());
+        parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter", null,
+                operatorAToken()));
+
+        JsonNode refused = parse(postJson(REPORTS_URL + "/" + orderId + "/images",
+                "{\"captureFileId\":" + videoCaptureId + "}", operatorAToken()));
+        assertEquals("A0400", refused.path("code").asText(),
+                "a video staging file cannot enter the formal image set: " + refused);
+        assertTrue(refused.path("msg").asText().contains("视频不参与报告贴图"),
+                "the refusal names the video boundary: " + refused);
+
+        Integer rows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM us_report_image WHERE capture_file_id = ?",
+                Integer.class, videoCaptureId);
+        assertEquals(Integer.valueOf(0), rows, "the refused paste persisted NOTHING");
+    }
+
+    @Test
     void pasteRechecksTheGuardAfterTheSerializationRowLockHardens() throws Exception {
         // the check-then-act pin (image review Important#1): the owner+stage guard must
         // read AFTER the FOR UPDATE serialization point - a paste in flight across a

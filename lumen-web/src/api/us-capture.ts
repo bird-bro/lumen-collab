@@ -12,12 +12,15 @@ export interface CaptureFileItem {
   url: string;
   mime: string;
   fileName: string;
+  /** the retry key for recorded WebM; omitted for ordinary image uploads */
+  uploadId?: string;
 }
 
 /** Uploads one PNG/JPG frame or manual file into the order's staging pool
  * (the floating-window grab and the manual upload share the one endpoint). */
-export function uploadCapture(orderId: number, file: File): Promise<CaptureFileItem> {
-  return apiUpload<CaptureFileItem>(`/us/captures?orderId=${orderId}`, file);
+export function uploadCapture(orderId: number, file: File, uploadId?: string): Promise<CaptureFileItem> {
+  const retryQuery = uploadId ? `&uploadId=${encodeURIComponent(uploadId)}` : '';
+  return apiUpload<CaptureFileItem>(`/us/captures?orderId=${orderId}${retryQuery}`, file);
 }
 
 export function listCaptures(orderId: number): Promise<CaptureFileItem[]> {

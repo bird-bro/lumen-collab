@@ -24,9 +24,12 @@ public class CaptureFileItem {
     /** The fetch url of the staged frame/upload. */
     private String url;
 
-    /** The mime type (image/png or image/jpeg). */
+    /** The mime type (image/png, image/jpeg, or video/webm). */
     private String mime;
 
     /** The original display name. */
     private String fileName;
+
+    /** The client retry key; null for an upload that did not opt into idempotency. */
+    private String uploadId;
 }

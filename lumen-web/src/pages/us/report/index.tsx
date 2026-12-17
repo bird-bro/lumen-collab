@@ -25,14 +25,18 @@ import {
 } from '@/utils/dict-items'
 import { useDictItems } from '@/hooks/use-dict-items'
 import { resolveDictLabel } from '@/utils/dict-items'
+import * as captureRetryDb from '@/utils/capture-retry-db'
+import type { PendingVideoUpload } from '@/utils/capture-retry-db'
 import { CaptureFloatWindow } from './CaptureFloatWindow'
-import { ImagePanel } from './ImagePanel'
+import { ImagePanel, type PendingVideoPoolItem } from './ImagePanel'
 import { TemplatePanel } from './TemplatePanel'
 import { HistorySideRail } from './HistorySideRail'
 import type { CompareWritePair, CompareWriteSource } from './ReportCompareDrawer'
 import { useAuthStore } from '@/stores/auth'
 import PrintPreviewDialog from './print-preview-dialog'
 import { runDirectPrint } from './direct-print'
+
+type PendingVideoUploadWithUrl = PendingVideoUpload & { url: string }
 
 /**
  * The US report workbench (us-report-workflow-web; the EIS three-column
@@ -367,6 +371,7 @@ export default function UsReportPage() {
   const [savedAt, setSavedAt] = useState<Date | null>(null)
   const [captureOpen, setCaptureOpen] = useState(false)
   const captureAutoOpenedRef = useRef<number | null>(null)
+  const captureRestoreAfterVideoRef = useRef(false)
   const [criticalReported, setCriticalReported] = useState(false)
   const dirtyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingSave = useRef<Promise<unknown> | null>(null)
@@ -537,6 +542,9 @@ export default function UsReportPage() {
   const [captures, setCaptures] = useState<CaptureFileItem[]>([])
   const [reportImages, setReportImages] = useState<ReportImageItem[]>([])
   const [dragIndex, setDragIndex] = useState<number | null>(null)
+  const [pendingUploads, setPendingUploads] = useState<PendingVideoUploadWithUrl[]>([])
+  const pendingUrlRef = useRef<string[]>([])
+  const [retryingPendingIds, setRetryingPendingIds] = useState<Set<string>>(new Set())
 
   useEffect(() => {
     let alive = true
@@ -601,6 +609,78 @@ export default function UsReportPage() {
     captureApi.listCaptures(orderIdNum).then(setCaptures).catch(() => undefined)
   }, [orderIdNum])
 
+  const createBlobUrl = (blob: Blob) => (
+    typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+      ? URL.createObjectURL(blob)
+      : ''
+  )
+
+  const refreshPendingUploads = useCallback(() => {
+    if (!Number.isFinite(orderIdNum)) return
+    captureRetryDb
+      .listPendingVideos(orderIdNum)
+      .then((rows) => {
+        pendingUrlRef.current.forEach((url) => {
+          if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+            URL.revokeObjectURL(url)
+          }
+        })
+        const hydrated = rows.map((row) => ({ ...row, url: createBlobUrl(row.blob) }))
+        pendingUrlRef.current = hydrated.map((row) => row.url)
+        setPendingUploads(hydrated)
+      })
+      .catch(() => setPendingUploads([]))
+  }, [orderIdNum])
+
+  useEffect(() => {
+    refreshPendingUploads()
+  }, [refreshPendingUploads])
+
+  const uploadVideoWithRetry = useCallback(async (file: File, uploadId: string) => {
+    const record: PendingVideoUpload = {
+      uploadId,
+      orderId: orderIdNum,
+      mime: 'video/webm',
+      fileName: file.name,
+      createdAt: Date.now(),
+      blob: file,
+    }
+    await captureRetryDb.putPendingVideo(record).catch(() => undefined)
+    try {
+      await captureApi.uploadCapture(orderIdNum, file, uploadId)
+      await captureRetryDb.deletePendingVideo(uploadId)
+      refreshCaptures()
+      refreshPendingUploads()
+    } catch (error) {
+      refreshPendingUploads()
+      throw error
+    }
+  }, [orderIdNum, refreshCaptures, refreshPendingUploads])
+
+  const retryPendingVideo = useCallback((item: PendingVideoPoolItem) => {
+    if (retryingPendingIds.has(item.uploadId)) return
+    setRetryingPendingIds((prev) => new Set(prev).add(item.uploadId))
+    const file = new File([item.blob], item.fileName, { type: item.mime })
+    void uploadVideoWithRetry(file, item.uploadId)
+      .catch(() => undefined)
+      .finally(() => {
+        setRetryingPendingIds((prev) => {
+          const next = new Set(prev)
+          next.delete(item.uploadId)
+          return next
+        })
+      })
+  }, [retryingPendingIds, uploadVideoWithRetry])
+
+  useEffect(() => () => {
+    pendingUrlRef.current.forEach((url) => {
+      if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(url)
+      }
+    })
+    pendingUrlRef.current = []
+  }, [])
+
   const pasteImage = (captureFileId: number) => {
     void usReportApi
       .pasteImage(orderIdNum, captureFileId)
@@ -630,6 +710,29 @@ export default function UsReportPage() {
   }
 
   // the pool's checked-tile set (a staging file rides at most one pasted image)
+  const minimizeCaptureForVideo = () => {
+    captureRestoreAfterVideoRef.current = captureOpen
+    if (captureOpen) {
+      setCaptureOpen(false)
+      setCaptureMinimized(true)
+    }
+  }
+
+  const restoreCaptureAfterVideo = () => {
+    if (captureRestoreAfterVideoRef.current) {
+      setCaptureOpen(true)
+      setCaptureMinimized(false)
+    }
+    captureRestoreAfterVideoRef.current = false
+  }
+
+  const deletePoolFile = (captureFileId: number) => {
+    void captureApi.deleteCapture(captureFileId).then(() => {
+      setReportImages((prev) => prev.filter((item) => item.captureFileId !== captureFileId))
+      refreshCaptures()
+    }).catch(() => undefined)
+  }
+
   const pastedCaptureIds = new Set(reportImages.map((item) => item.captureFileId))
   // the strip's big-image browser state (single click on a pinned image opens it)
   const [stripPreview, setStripPreview] = useState<{ open: boolean; index: number }>({ open: false, index: 0 })
@@ -1500,7 +1603,22 @@ export default function UsReportPage() {
                 </Button>
               </span>
             </div>
-            <ImagePanel captures={captures} pastedIds={pastedCaptureIds} readOnly={!editable} onPaste={pasteImage} />
+            <ImagePanel
+              captures={captures}
+              pastedIds={pastedCaptureIds}
+              readOnly={!editable}
+              onPaste={pasteImage}
+              onDelete={deletePoolFile}
+              onVideoOpen={minimizeCaptureForVideo}
+              onVideoClose={restoreCaptureAfterVideo}
+              pendingVideos={pendingUploads.map((item, index) => ({
+                ...item,
+                id: -1 - index,
+                url: item.url ?? createBlobUrl(item.blob),
+              }))}
+              onRetryPending={retryPendingVideo}
+              retryingPendingIds={retryingPendingIds}
+            />
           </div>
         </aside>
 
@@ -1628,6 +1746,7 @@ export default function UsReportPage() {
             onClose={() => { setCaptureOpen(false); setCaptureMinimized(true) }}
             getMediaStream={captureTestStream}
             onCaptured={refreshCaptures}
+            onVideoUpload={uploadVideoWithRetry}
           />
         )}
       </div>

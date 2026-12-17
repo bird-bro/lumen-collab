@@ -4,13 +4,11 @@ import { useEffect, useRef, useState } from 'react'
 import * as captureApi from '@/api/us-capture'
 
 /**
- * The capture floating window (us-report-workflow-web task 4.1 — the EIS
- * YmCamera equivalent: draggable, maximizable to 600×480, the window-settings
- * persisted to localStorage, minimized back to the page's 采集 button (the
- * merged restore affordance, 2026-12-08 ruling). The capture
- * action = the 采集影像 button + the configurable F7 shortcut (document-level,
- * debounced, canvas-grab into a PNG upload — the staging pool is the only
- * destination; the report images arrive through paste, never direct upload).
+ * The capture floating window (the EIS YmCamera equivalent: draggable,
+ * maximizable to 600×480, layout state persisted to localStorage, minimized back
+ * to the page's 采集 button). Photo capture rides the configurable F7 shortcut;
+ * EIS-style WebM recording rides MediaRecorder; the page owns the retry cache and
+ * idempotent upload. Report images arrive through paste, never direct upload.
  */
 export interface CaptureFloatWindowProps {
   orderId: number
@@ -22,6 +20,15 @@ export interface CaptureFloatWindowProps {
   shortcutKey?: string
   /** fired after each frame upload resolves — the page refreshes the pool */
   onCaptured?: () => void
+  /** completes a recorded Blob through the page's IndexedDB/idempotent-upload flow */
+  onVideoUpload?: (file: File, uploadId: string) => Promise<unknown> | unknown
+}
+
+const createUploadId = () => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `upload-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
 }
 
 const WINDOW_STORAGE_KEY = 'us-capture.window'
@@ -35,11 +42,15 @@ export function CaptureFloatWindow({
   getMediaStream,
   shortcutKey: shortcutKeyProp,
   onCaptured,
+  onVideoUpload,
 }: CaptureFloatWindowProps) {
   const { token } = theme.useToken()
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const grabTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const recorderRef = useRef<MediaRecorder | null>(null)
+  const recorderChunksRef = useRef<Blob[]>([])
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const [shortcutKey, setShortcutKey] = useState(
     () => shortcutKeyProp ?? localStorage.getItem(SHORTCUT_STORAGE_KEY) ?? 'F7',
   )
@@ -63,6 +74,10 @@ export function CaptureFloatWindow({
     return { left: 0, top: 0 }
   })
   const [grabbing, setGrabbing] = useState(false)
+  const [streamReady, setStreamReady] = useState(false)
+  const [recording, setRecording] = useState(false)
+  const [recordSeconds, setRecordSeconds] = useState(0)
+  const [recordBusy, setRecordBusy] = useState(false)
 
   // the camera lifecycle: open the stream on mount, release it on unmount
   useEffect(() => {
@@ -76,6 +91,7 @@ export function CaptureFloatWindow({
           return
         }
         streamRef.current = stream
+        setStreamReady(true)
         if (videoRef.current) {
           videoRef.current.srcObject = stream
           void videoRef.current.play().catch(() => undefined)
@@ -90,7 +106,15 @@ export function CaptureFloatWindow({
       alive = false
       streamRef.current?.getTracks().forEach((track) => track.stop())
       streamRef.current = null
+      setStreamReady(false)
       if (grabTimer.current) clearTimeout(grabTimer.current)
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current)
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        recorderRef.current.onstop = null
+        recorderRef.current.stop()
+      }
+      recorderRef.current = null
+      recorderChunksRef.current = []
     }
   }, [getMediaStream])
 
@@ -109,8 +133,51 @@ export function CaptureFloatWindow({
   }, [shortcutKey])
 
   // the canvas grab (debounced — repeated F7 presses coalesce into one upload)
+  const startRecording = () => {
+    const stream = streamRef.current
+    if (!stream || recording || recordBusy) return
+    if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported('video/webm')) return
+    recorderChunksRef.current = []
+    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm' })
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) recorderChunksRef.current.push(event.data)
+    }
+    recorder.onstop = () => {
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current)
+      recordTimerRef.current = null
+      const chunks = recorderChunksRef.current
+      recorderChunksRef.current = []
+      recorderRef.current = null
+      if (!chunks.length) {
+        setRecordBusy(false)
+        return
+      }
+      const blob = new Blob(chunks, { type: 'video/webm' })
+      const file = new File([blob], `record-${Date.now()}.webm`, { type: 'video/webm' })
+      const uploadId = createUploadId()
+      Promise.resolve(onVideoUpload?.(file, uploadId))
+        .catch(() => undefined)
+        .finally(() => setRecordBusy(false))
+    }
+    recorder.start()
+    recorderRef.current = recorder
+    setRecording(true)
+    setRecordSeconds(0)
+    recordTimerRef.current = setInterval(() => setRecordSeconds((prev) => prev + 1), 1000)
+  }
+
+  const stopRecording = () => {
+    const recorder = recorderRef.current
+    if (!recorder || recorder.state === 'inactive') return
+    if (recordTimerRef.current) clearInterval(recordTimerRef.current)
+    recordTimerRef.current = null
+    setRecording(false)
+    setRecordBusy(true)
+    recorder.stop()
+  }
+
   const grabFrame = () => {
-    if (grabbing) return
+    if (grabbing || recording || recordBusy) return
     setGrabbing(true)
     if (grabTimer.current) clearTimeout(grabTimer.current)
     grabTimer.current = setTimeout(() => {
@@ -149,6 +216,7 @@ export function CaptureFloatWindow({
   // the document-level shortcut (the YmCamera contract)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (recording || recordBusy) return
       if (event.key === shortcutKey || event.code === shortcutKey) {
         event.preventDefault()
         grabFrame()
@@ -240,6 +308,7 @@ export function CaptureFloatWindow({
           size="small"
           type="text"
           aria-label="最小化"
+          disabled={recording || recordBusy}
           icon={<MinusOutlined style={{ color: token.colorTextLightSolid }} />}
           onClick={() => onClose?.()}
         />
@@ -259,7 +328,31 @@ export function CaptureFloatWindow({
         <video ref={videoRef} muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderTop: `1px solid ${token.colorBorderSecondary}` }}>
-        <Button type="primary" size="small" aria-label="采集影像" loading={grabbing} onClick={grabFrame} style={{ fontSize: 12 }}>
+        <Button
+          type={recording ? 'default' : 'primary'}
+          size="small"
+          aria-label={recording ? '停止录像' : recordBusy ? '上传录像' : '开始录像'}
+          loading={recordBusy}
+          disabled={!recording && (recordBusy || !streamReady)}
+          onClick={recording ? stopRecording : startRecording}
+          style={{ fontSize: 12 }}
+        >
+          {recording ? '停止录像' : recordBusy ? '上传录像' : '开始录像'}
+        </Button>
+        {recording && (
+          <span style={{ fontSize: 12, color: token.colorTextSecondary }} aria-live="polite">
+            录制中 {Math.floor(recordSeconds / 60)}:{String(recordSeconds % 60).padStart(2, '0')}
+          </span>
+        )}
+        <Button
+          type="primary"
+          size="small"
+          aria-label="采集影像"
+          loading={grabbing}
+          disabled={recording || recordBusy}
+          onClick={grabFrame}
+          style={{ marginLeft: 'auto', fontSize: 12 }}
+        >
           采集影像（{shortcutKey}）
         </Button>
       </div>

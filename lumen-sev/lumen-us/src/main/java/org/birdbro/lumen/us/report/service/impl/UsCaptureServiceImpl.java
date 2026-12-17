@@ -15,6 +15,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -60,7 +61,7 @@ public class UsCaptureServiceImpl implements UsCaptureService {
     private String uploadHome;
 
     /** Accepted extensions, decided case-insensitively on the original filename. */
-    private static final Set<String> ALLOWED_EXTENSIONS = Set.of("png", "jpg", "jpeg");
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of("png", "jpg", "jpeg", "webm");
 
     private final CaptureFileMapper captureFileMapper;
 
@@ -86,6 +87,11 @@ public class UsCaptureServiceImpl implements UsCaptureService {
 
     @Override
     public CaptureFileItem upload(Integer orderId, MultipartFile file) {
+        return upload(orderId, null, file);
+    }
+
+    @Override
+    public CaptureFileItem upload(Integer orderId, String uploadId, MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "文件不能为空");
         }
@@ -94,10 +100,23 @@ public class UsCaptureServiceImpl implements UsCaptureService {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "检查单不存在: " + orderId);
         }
+        String retryId = uploadId == null || uploadId.isBlank() ? null : uploadId.trim();
+        if (retryId != null && retryId.length() > 64) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400, "上传标识过长");
+        }
+        if (retryId != null) {
+            CaptureFile existing = captureFileMapper.selectOne(new LambdaQueryWrapper<CaptureFile>()
+                    .eq(CaptureFile::getOrderId, orderId)
+                    .eq(CaptureFile::getUploadId, retryId)
+                    .last("LIMIT 1"));
+            if (existing != null) {
+                return toItem(existing);
+            }
+        }
         String extension = FileUtil.extName(file.getOriginalFilename());
         if (extension == null || !ALLOWED_EXTENSIONS.contains(extension.toLowerCase(Locale.ROOT))) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "仅支持 png/jpg 图片");
+                    "仅支持 png/jpg 图片或 webm 视频");
         }
 
         String path;
@@ -118,8 +137,22 @@ public class UsCaptureServiceImpl implements UsCaptureService {
                 .url(path)
                 .mime(mimeOf(extension))
                 .fileName(file.getOriginalFilename())
+                .uploadId(retryId)
                 .build();
-        captureFileMapper.insert(capture);
+        try {
+            captureFileMapper.insert(capture);
+        } catch (DuplicateKeyException e) {
+            // Two concurrent retries share one client Blob key; the partial unique index
+            // makes the first inserted row authoritative.
+            CaptureFile existing = captureFileMapper.selectOne(new LambdaQueryWrapper<CaptureFile>()
+                    .eq(CaptureFile::getOrderId, orderId)
+                    .eq(CaptureFile::getUploadId, retryId)
+                    .last("LIMIT 1"));
+            if (existing == null) {
+                throw e;
+            }
+            return toItem(existing);
+        }
         logOperation(orderId, null, "CAPTURE", file.getOriginalFilename());
         return toItem(capture);
     }
@@ -176,6 +209,9 @@ public class UsCaptureServiceImpl implements UsCaptureService {
 
     /** The extension &rarr; mime mapping (the endpoint's accepted set). */
     private static String mimeOf(String extension) {
+        if ("webm".equalsIgnoreCase(extension)) {
+            return "video/webm";
+        }
         return "png".equalsIgnoreCase(extension) ? "image/png" : "image/jpeg";
     }
 
@@ -185,6 +221,7 @@ public class UsCaptureServiceImpl implements UsCaptureService {
                 .url(capture.getUrl())
                 .mime(capture.getMime())
                 .fileName(capture.getFileName())
+                .uploadId(capture.getUploadId())
                 .build();
     }
 }

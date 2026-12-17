@@ -22,8 +22,8 @@ import org.springframework.web.multipart.MultipartFile;
 /**
  * The capture staging pool HTTP surface (us-report-workflow-sev batch 3, task 3.1;
  * specs/exam-report "Capture Staging Pool", coordination contract
- * {@code /api/v1/us/captures/**}): the upload (PNG/JPG multipart - the floating-window
- * frames and the manual uploads share the ONE endpoint, user ruling #4 两段式), the
+ * {@code /api/v1/us/captures/**}): the upload (PNG/JPG frames and WebM recordings share
+ * the ONE endpoint, user ruling #4 两段式; videos stay non-pasteable pool assets), the
  * per-order list and the single delete. The whole surface rides the 免锁旁路: NO lock
  * check anywhere - the pre-registration capture path works from the queue before any
  * enter, and the delete's image cascade runs whatever the report lock says (the
@@ -47,16 +47,17 @@ public class UsCaptureController {
     }
 
     /**
-     * Uploads a capture frame/upload for the order (multipart {@code file} +
-     * {@code orderId}): PNG/JPG only, the pool row persists, the returned
+     * Uploads a capture frame/recording for the order (multipart {@code file} +
+     * {@code orderId}): PNG/JPG/WebM only, the pool row persists, the returned
      * {@code url} serves anonymously via {@code /profile/**}.
      */
-    @ApiOperation("采图上传（PNG/JPG；浮窗抓帧与手动上传同源同端点；免锁旁路）")
+    @ApiOperation("采图上传（PNG/JPG/WebM；录像可带 uploadId 幂等重试；免锁旁路）")
     @PreAuthorize("hasAuthority('us:report:capture')")
     @PostMapping
     public CaptureFileItem upload(@RequestParam("orderId") Integer orderId,
+            @RequestParam(value = "uploadId", required = false) String uploadId,
             @RequestPart("file") MultipartFile file) {
-        return usCaptureService.upload(orderId, file);
+        return usCaptureService.upload(orderId, uploadId, file);
     }
 
     /**
