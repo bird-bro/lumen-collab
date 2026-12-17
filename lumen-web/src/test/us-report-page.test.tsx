@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import dayjs from 'dayjs'
 import { ApiError } from '@/api/client'
 import { ConfigProvider } from 'antd'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -1186,6 +1187,28 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(await within(drawer).findByText('该时间段内无同名检查')).toBeInTheDocument()
     expect(drawer.querySelectorAll('[data-history-id]').length).toBe(0)
     expect(within(drawer).queryByRole('button', { name: /对\s*比/ })).not.toBeInTheDocument()
+  })
+
+  it('presets fill the window so 查询 sends the shortcut range', async () => {
+    vi.mocked(usReportApi.listReportHistory).mockResolvedValue([])
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={33} />
+      </ConfigProvider>,
+    )
+    const drawer = await openSameNameDrawer()
+    const [fromInput] = Array.from(drawer.querySelectorAll<HTMLInputElement>('.ant-picker .ant-picker-input > input'))
+    await userEvent.click(fromInput)
+    // preset clicks apply the window and enable the manual 查询 (2026-12-17 ruling)
+    await userEvent.click(screen.getByText('最近7天'))
+    const queryBtn = within(drawer).getByRole('button', { name: /查\s*询/ })
+    expect(queryBtn).toBeEnabled()
+    await userEvent.click(queryBtn)
+    await waitFor(() => expect(usReportApi.listReportHistory).toHaveBeenCalledWith({
+      name: '张三',
+      bookingStart: dayjs().subtract(6, 'day').format('YYYY-MM-DD'),
+      bookingEnd: dayjs().format('YYYY-MM-DD'),
+    }))
   })
 
   it('resets the same-name panel to the unqueried state on a patient switch', async () => {

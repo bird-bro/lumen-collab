@@ -611,13 +611,23 @@ export function HistorySideRail({
   )
 
   const sameNameReady = !!sameNameRange?.[0] && !!sameNameRange?.[1]
+  // 最近7天 is the 7 days INCLUDING today (user ruling 2026-12-17)
+  const sameNamePresets = [
+    { label: '今天', value: [dayjs(), dayjs()] as [Dayjs, Dayjs] },
+    { label: '昨天', value: [dayjs().subtract(1, 'day'), dayjs().subtract(1, 'day')] as [Dayjs, Dayjs] },
+    { label: '最近7天', value: [dayjs().subtract(6, 'day'), dayjs()] as [Dayjs, Dayjs] },
+  ]
   const sameNameBody = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'flex', gap: 8 }}>
+      <div style={{
+        display: 'flex', gap: 8, padding: 8, borderRadius: token.borderRadiusLG,
+        background: token.colorFillQuaternary,
+      }}>
         <RangePicker
           value={sameNameRange}
           onChange={(range) => setSameNameRange(range)}
           format="YYYY-MM-DD"
+          presets={sameNamePresets}
         />
         <Button type="primary" loading={sameNameLoading} disabled={!sameNameReady} onClick={querySameName}>
           查询
@@ -1049,6 +1059,7 @@ export function HistorySideRail({
         mask={false}
         onClose={() => setActivePanel(null)}
         closable={{ placement: 'end' }}
+        styles={{ body: { padding: 6 } }}
       >
         {sameNameBody}
       </Drawer>
