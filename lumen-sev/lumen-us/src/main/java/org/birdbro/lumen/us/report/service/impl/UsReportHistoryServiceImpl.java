@@ -134,6 +134,7 @@ public class UsReportHistoryServiceImpl implements UsReportHistoryService {
                     .patUid(order.getPatientUid())
                     .patientName(snapshot == null ? null : snapshot.getName())
                     .gender(snapshot == null ? null : snapshot.getGender())
+                    .patId(snapshot == null ? null : snapshot.getPatId())
                     .examItemName(examItemNames(order))
                     .signedBy(instance.getSignedBy())
                     .signedByName(instance.getSignedBy() == null ? null

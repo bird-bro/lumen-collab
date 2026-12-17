@@ -57,6 +57,7 @@ export function ReportCompareDrawer({
   picked,
   current,
   editable,
+  detailReader,
   onWriteBack,
 }: {
   open: boolean
@@ -64,6 +65,8 @@ export function ReportCompareDrawer({
   picked: ReportHistoryItem[]
   current: CompareCurrentColumn | null
   editable: boolean
+  /** Optional read seam; absent keeps the history/same-name contract unchanged. */
+  detailReader?: (reportId: number) => Promise<import('@/api/us-report').ReportHistoryDetail>
   onWriteBack: (mode: 'replace' | 'insert', pair: CompareWritePair, source: CompareWriteSource) => void
 }) {
   const { token } = theme.useToken()
@@ -80,7 +83,8 @@ export function ReportCompareDrawer({
     setLoading(true)
     Promise.all(
       picked.map(async (row) => {
-        const detail = await reportApi.readReportHistoryDetail(row.reportId)
+        const read = detailReader ?? reportApi.readReportHistoryDetail
+        const detail = await read(row.reportId)
         return {
           key: String(row.reportId),
           source: 'picked' as const,
@@ -108,7 +112,7 @@ export function ReportCompareDrawer({
     return () => {
       alive = false
     }
-  }, [open, picked])
+  }, [open, picked, detailReader])
 
   const columns = useMemo<CompareColumn[]>(() => {
     const base: CompareColumn[] = current ? [{ key: 'current', source: 'current', ...current }] : []

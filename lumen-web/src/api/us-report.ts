@@ -98,6 +98,8 @@ export interface ReportHistoryItem {
   patUid: number;
   patientName: string;
   gender: number | null;
+  /** 影像号 (exam_order.patient_snapshot.patId) — the compare card's identity row. */
+  patId: string | null;
   examItemName: string | null;
   signedBy: number | null;
   signedByName: string | null;
@@ -113,6 +115,30 @@ export interface ReportHistoryDetail {
   orderId: number;
   content: ReportContent;
   images: ReportImageItem[];
+}
+
+/** One multi-report compare candidate row (us-multi-report-compare-sev). */
+export interface ReportCompareCandidate extends ReportHistoryItem {
+  status: 'COMPLETED' | 'PRINTED';
+}
+
+/** The backend's paged multi-report compare candidate face. */
+export interface ReportCompareCandidatePage {
+  records: ReportCompareCandidate[];
+  total: number;
+  size: number;
+  current: number;
+  pages: number;
+}
+
+export interface ReportCompareCandidateQuery {
+  [key: string]: string | number | boolean | null | undefined;
+  keyword?: string;
+  examItemName?: string;
+  bookingStart?: string;
+  bookingEnd?: string;
+  pageNum?: number;
+  pageSize?: number;
 }
 
 /** The enter response envelope (the controller returns the instance view
@@ -217,6 +243,21 @@ export function listReportHistory(query: {
 /** The picked history report's detail (content + images, lock-free). */
 export function readReportHistoryDetail(reportId: number): Promise<ReportHistoryDetail> {
   return apiRequest<ReportHistoryDetail>(`/us/reports/history/${reportId}`, { method: 'GET' });
+}
+
+/** The multi-report compare candidate search (signed reports across patients/orders). */
+export function listCompareCandidates(
+  query: ReportCompareCandidateQuery,
+): Promise<ReportCompareCandidatePage> {
+  return apiRequest<ReportCompareCandidatePage>('/us/reports/compare/candidates', {
+    method: 'GET',
+    query,
+  });
+}
+
+/** The picked multi-report compare detail (COMPLETED/PRINTED, lock-free). */
+export function readReportCompareDetail(reportId: number): Promise<ReportHistoryDetail> {
+  return apiRequest<ReportHistoryDetail>(`/us/reports/compare/${reportId}`, { method: 'GET' });
 }
 
 /** One structured before/after field diff carried on an operation log entry. */

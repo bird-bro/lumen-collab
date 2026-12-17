@@ -130,6 +130,8 @@ class UsReportHistoryApiTests extends UsApiTestBase {
                 "the row carries the reportId anchor of the detail read");
         assertEquals("USRPT-H" + stamp + "-B", first.path("accessionNo").asText(),
                 "the 检查号 rides the row");
+        assertEquals("USRPT", first.path("patId").asText(),
+                "the 影像号 rides the order snapshot for the compare card");
         assertEquals("李历史甲", first.path("signedByName").asText(),
                 "the 报告医生 resolves through the system user directory");
         assertEquals(doctorUid, first.path("signedBy").asInt(-1),
@@ -208,6 +210,8 @@ class UsReportHistoryApiTests extends UsApiTestBase {
         assertEquals(2, rows.get(0).path("gender").asInt(-1),
                 "the exam-time gender rides the order snapshot (the drawer's identity "
                         + "column)");
+        assertEquals("USRPT", rows.get(0).path("patId").asText(),
+                "the 影像号 rides the order snapshot for the compare card");
     }
 
     @Test

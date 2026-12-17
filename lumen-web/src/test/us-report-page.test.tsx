@@ -142,7 +142,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     vi.mocked(usReportApi.listReportHistory).mockResolvedValue([
       {
         reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
-        examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+        patId: 'P00000101', examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
         signedAt: '2026-11-20 10:31:00', bookingTime: null, accessionNo: 'US26000011',
       },
     ])
@@ -1110,12 +1110,12 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       return Promise.resolve([
         {
           reportId: 702, orderId: 42, patUid: 101, patientName: '张三', gender: 1,
-          examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
+          patId: 'P00000101', examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
           signedAt: '2026-12-14 09:00:00', accessionNo: 'US26000012',
         },
         {
           reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
-          examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+          patId: 'P00000101', examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
           signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
         },
       ])
@@ -1142,6 +1142,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const drawer = (await screen.findByText('历史检查')).closest('.ant-drawer') as HTMLElement
     const rows = drawer.querySelectorAll('[data-history-id]')
     expect(rows.length).toBe(2)
+    expect(within(drawer).getAllByText('P00000101')).toHaveLength(2)
     await userEvent.click(within(rows[0] as HTMLElement).getByRole('checkbox'))
     await userEvent.click(within(rows[1] as HTMLElement).getByRole('checkbox'))
     await userEvent.click(await screen.findByRole('button', { name: '对比（2）' }))
@@ -1159,6 +1160,126 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     // the 历史 drawer stays open behind it (re-pick in place, no reopen)
     expect(document.querySelector('.ant-modal .ant-modal-content')).toBeTruthy()
     await waitFor(() => expect(drawer.className).toContain('ant-drawer-open'))
+  })
+
+  it('opens the multi-compare panel and searches signed candidates on 查询', async () => {
+    vi.mocked(usReportApi.listCompareCandidates).mockResolvedValue({
+      records: [{
+        reportId: 801, orderId: 81, patUid: 201, patientName: '李多人', gender: 2,
+        patId: 'P00000801', examItemName: '甲状腺超声', signedBy: 9, signedByName: '王医生',
+        signedAt: '2026-12-14 09:00:00', accessionNo: 'US26000081',
+        bookingTime: '2026-12-13 08:00:00', status: 'PRINTED',
+      }],
+      total: 1, size: 10, current: 1, pages: 1,
+    })
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={33} />
+      </ConfigProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '多人对比' }))
+    const drawer = (await screen.findByText('多人对比')).closest('.ant-drawer') as HTMLElement
+    await userEvent.type(within(drawer).getByLabelText('关键字'), '李多人')
+    await userEvent.type(within(drawer).getByLabelText('检查项目'), '甲状腺')
+    await userEvent.click(within(drawer).getByRole('button', { name: /查\s*询/ }))
+    await waitFor(() => expect(usReportApi.listCompareCandidates).toHaveBeenCalledWith({
+      keyword: '李多人', examItemName: '甲状腺', pageNum: 1, pageSize: 10,
+    }))
+    const row = await within(drawer).findByText('US26000081')
+    expect(drawer.textContent).not.toContain('李多人')
+    expect(within(drawer).getByText('甲状腺超声')).toBeInTheDocument()
+    expect(within(drawer).getByText('已打印')).toBeInTheDocument()
+    expect(drawer.textContent).toContain('2026-12-13 08:00')
+    expect(row).toBeInTheDocument()
+  })
+
+  it('keeps multi picks across pages and opens the compare modal', async () => {
+    vi.mocked(usReportApi.listCompareCandidates)
+      .mockResolvedValueOnce({
+        records: [
+          { reportId: 801, orderId: 81, patUid: 201, patientName: '张多人', gender: 1, patId: 'P00000801', examItemName: '甲状腺超声', signedBy: 9, signedByName: '王医生', signedAt: '2026-12-14 09:00:00', accessionNo: 'US26000081', bookingTime: '2026-12-13 08:00:00', status: 'PRINTED' },
+        ],
+        total: 2, size: 1, current: 1, pages: 2,
+      })
+      .mockResolvedValueOnce({
+        records: [
+          { reportId: 802, orderId: 82, patUid: 202, patientName: '李多人', gender: 2, patId: 'P00000802', examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生', signedAt: '2026-12-15 09:00:00', accessionNo: 'US26000082', bookingTime: '2026-12-14 08:00:00', status: 'COMPLETED' },
+        ],
+        total: 2, size: 1, current: 2, pages: 2,
+      })
+    vi.mocked(usReportApi.readReportCompareDetail)
+      .mockResolvedValueOnce({ reportId: 801, orderId: 81, content: { version: 1, sections: [], findingsText: '多人所见一', impression: '多人意见一' }, images: [] })
+      .mockResolvedValueOnce({ reportId: 802, orderId: 82, content: { version: 1, sections: [], findingsText: '多人所见二', impression: '多人意见二' }, images: [] })
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={33} compareCurrent={{
+          accessionNo: 'US26000001', examItemName: '腹部彩超', patientName: '张三', gender: 1,
+          signedAt: null, signedByName: null,
+          content: { version: 1, sections: [], findingsText: '', impression: '' }, images: [],
+        }} editable />
+      </ConfigProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '多人对比' }))
+    const drawer = (await screen.findByText('多人对比')).closest('.ant-drawer') as HTMLElement
+    await userEvent.click(within(drawer).getByRole('button', { name: /查\s*询/ }))
+    const firstRow = await within(drawer).findByText('US26000081')
+    await userEvent.click(firstRow.closest('[data-multi-id]')!.querySelector('input[type=checkbox]')!)
+    await userEvent.click(within(drawer).getByRole('button', { name: '下一页' }))
+    const secondRow = await within(drawer).findByText('US26000082')
+    await userEvent.click(secondRow.closest('[data-multi-id]')!.querySelector('input[type=checkbox]')!)
+    await userEvent.click(await within(drawer).findByRole('button', { name: '对比（2）' }))
+    await screen.findByText('检查对比')
+    await waitFor(() => expect(document.querySelector('.ant-spin-spinning')).toBeNull())
+    expect(usReportApi.readReportCompareDetail).toHaveBeenCalledWith(801)
+    expect(usReportApi.readReportCompareDetail).toHaveBeenCalledWith(802)
+    expect(usReportApi.readReportHistoryDetail).not.toHaveBeenCalled()
+    expect(document.querySelector('.ant-modal .ant-modal-content')).toBeTruthy()
+  })
+
+  it('filters the current order out of multi candidates', async () => {
+    vi.mocked(usReportApi.listCompareCandidates).mockResolvedValue({
+      records: [
+        { reportId: 803, orderId: 33, patUid: 101, patientName: '张三', gender: 1, patId: 'P00000101', examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生', signedAt: '2026-12-16 09:00:00', accessionNo: 'US26000001', bookingTime: '2026-12-15 08:00:00', status: 'COMPLETED' },
+        { reportId: 804, orderId: 84, patUid: 202, patientName: '李多人', gender: 2, patId: 'P00000804', examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生', signedAt: '2026-12-15 09:00:00', accessionNo: 'US26000084', bookingTime: '2026-12-14 08:00:00', status: 'PRINTED' },
+      ],
+      total: 2, size: 10, current: 1, pages: 1,
+    })
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={33} />
+      </ConfigProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '多人对比' }))
+    const drawer = (await screen.findByText('多人对比')).closest('.ant-drawer') as HTMLElement
+    await userEvent.click(within(drawer).getByRole('button', { name: /查\s*询/ }))
+    await within(drawer).findByText('US26000084')
+    expect(within(drawer).queryByText('US26000001')).not.toBeInTheDocument()
+    expect(drawer.querySelectorAll('[data-multi-id]')).toHaveLength(1)
+  })
+
+  it('resets multi picks when the workbench switches order', async () => {
+    vi.mocked(usReportApi.listCompareCandidates).mockResolvedValue({
+      records: [{ reportId: 805, orderId: 85, patUid: 203, patientName: '王多人', gender: 1, patId: 'P00000805', examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生', signedAt: '2026-12-16 09:00:00', accessionNo: 'US26000085', bookingTime: '2026-12-15 08:00:00', status: 'COMPLETED' }],
+      total: 1, size: 10, current: 1, pages: 1,
+    })
+    const { rerender } = render(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={33} />
+      </ConfigProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '多人对比' }))
+    const drawer = (await screen.findByText('多人对比')).closest('.ant-drawer') as HTMLElement
+    await userEvent.click(within(drawer).getByRole('button', { name: /查\s*询/ }))
+    const row = await within(drawer).findByText('US26000085')
+    await userEvent.click(row.closest('[data-multi-id]')!.querySelector('input[type=checkbox]')!)
+    expect(await within(drawer).findByRole('button', { name: '对比（1）' })).toBeEnabled()
+    rerender(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={34} />
+      </ConfigProvider>,
+    )
+    expect(within(drawer).queryByRole('button', { name: /对\s*比/ })).not.toBeInTheDocument()
+    expect(within(drawer).getByRole('checkbox')).not.toBeChecked()
   })
 
   /** Shared preamble: render the page, check every history row, open the compare drawer. */
@@ -1205,12 +1326,12 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       return Promise.resolve([
         {
           reportId: 702, orderId: 42, patUid: 101, patientName: '张三', gender: 1,
-          examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
+          patId: 'P00000101', examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
           signedAt: '2026-12-14 09:00:00', accessionNo: 'US26000012',
         },
         {
           reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
-          examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+          patId: 'P00000101', examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
           signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
         },
       ])
@@ -1247,12 +1368,12 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       return Promise.resolve([
         {
           reportId: 702, orderId: 42, patUid: 101, patientName: '张三', gender: 1,
-          examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
+          patId: 'P00000101', examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
           signedAt: '2026-12-14 09:00:00', accessionNo: 'US26000012',
         },
         {
           reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
-          examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+          patId: 'P00000101', examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
           signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
         },
       ])
@@ -1440,13 +1561,13 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       if (query.name) {
         return Promise.resolve([{
           reportId: 702, orderId: 42, patUid: 999, patientName: '张三', gender: 2,
-          examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
+          patId: 'P00000999', examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
           signedAt: '2026-12-05 10:31:00', bookingTime: '2026-12-03 09:00:00', accessionNo: 'US26000012',
         }])
       }
       return Promise.resolve([{
         reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
-        examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+        patId: 'P00000101', examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
         signedAt: '2026-11-20 10:31:00', bookingTime: null, accessionNo: 'US26000011',
       }])
     }) as never)
@@ -1463,13 +1584,14 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     }))
     // the rows anchor to 检查时间 (the filter anchor) — 诊断时刻 stays on the 历史 panel
     expect(await within(drawer).findByText('US26000012')).toBeInTheDocument()
+    expect(within(drawer).getByText('P00000999')).toBeInTheDocument()
     expect(within(drawer).getByText('检查时间')).toBeInTheDocument()
-    expect(within(drawer).getByText('2026-12-03 09:00:00')).toBeInTheDocument()
+    expect(within(drawer).getAllByText('2026-12-03 09:00:00')).toHaveLength(1)
     expect(within(drawer).queryByText('诊断时刻')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '同名检查' }))
     fireEvent.click(screen.getByRole('button', { name: '历史检查' }))
     const historyDrawer = (await screen.findByText('历史检查')).closest('.ant-drawer') as HTMLElement
-    expect(within(historyDrawer).getByText('诊断时刻')).toBeInTheDocument()
+    expect(within(historyDrawer).getByText('诊断时间')).toBeInTheDocument()
   })
 
   it('shows the plain empty-result message when the window query returns nothing', async () => {
@@ -1520,7 +1642,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       if (query.name) {
         return Promise.resolve([{
           reportId: 702, orderId: 42, patUid: 999, patientName: '张三', gender: 2,
-          examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
+          patId: 'P00000999', examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
           signedAt: '2026-12-05 10:31:00', bookingTime: '2026-12-03 09:00:00', accessionNo: 'US26000012',
         }])
       }
@@ -1620,7 +1742,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       return Promise.resolve([
         {
           reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
-          examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+          patId: 'P00000101', examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
           signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
         },
       ])
@@ -1698,7 +1820,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
         },
         {
           reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
-          examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+          patId: 'P00000101', examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
           signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
         },
       ])

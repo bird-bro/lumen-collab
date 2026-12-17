@@ -42,6 +42,9 @@ public class ReportHistoryItem {
     /** 检查时性别 (the order snapshot - the drawer's identity column). */
     private Integer gender;
 
+    /** 影像号 (the order snapshot's patId - the compare card's identity row). */
+    private String patId;
+
     /** 检查项目 (the order's exam_items item-name snapshots, distinct, in order). */
     private String examItemName;
 

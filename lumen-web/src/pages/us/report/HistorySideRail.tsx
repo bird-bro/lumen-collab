@@ -14,17 +14,29 @@ import {
   RollbackOutlined,
   SaveOutlined,
 } from '@ant-design/icons'
-import { Badge, Button, Checkbox, DatePicker, Drawer, Empty, Modal, Segmented, Spin, Tag, Timeline, Tooltip, theme } from 'antd'
+import { Badge, Button, Checkbox, DatePicker, Drawer, Empty, Input, Modal, Segmented, Spin, Tag, Timeline, Tooltip, theme } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SVGProps } from 'react'
 import * as reportApi from '@/api/us-report'
+import { QueueOrderCard } from '../shared/QueueOrderCard'
 import { rangePresets } from '@/utils/date-presets'
-import type { OperationFieldChange, OrderOperationItem, ReportHistoryItem } from '@/api/us-report'
+import {
+  US_REPORT_STATUS_DICT_ID,
+  reportStatusFallbackLabels,
+  reportStatusChipIndex,
+  reportStatusLabels,
+  type ReportStatusLabel,
+} from '@/utils/dict-items'
+import { GENDER_DICT_ID } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
+import { hueChipColors } from '../shared/chip-colors'
+import type { OperationFieldChange, OrderOperationItem, ReportCompareCandidate, ReportHistoryItem } from '@/api/us-report'
+import type { UsOrderStatus, UsOrderView } from '@/api/us-orders'
 import { ReportCompareDrawer, type CompareCurrentColumn, type CompareWritePair, type CompareWriteSource } from './ReportCompareDrawer'
 
 const { RangePicker } = DatePicker
 
-type RailPanel = 'history' | 'sameName' | 'log'
+type RailPanel = 'history' | 'sameName' | 'multi' | 'log'
 type LogFilter = 'all' | 'key' | 'changes'
 
 /** The fixed action display names (system tokens, not dict rows — unknown tokens fall back to the raw token). */
@@ -383,6 +395,35 @@ export function HistorySideRail({
 }) {
   const { token } = theme.useToken()
   const [activePanel, setActivePanel] = useState<RailPanel | null>(null)
+  const [statusLabels, setStatusLabels] = useState<ReportStatusLabel[]>(() =>
+    reportStatusFallbackLabels(US_REPORT_STATUS_DICT_ID))
+  const chipIndex = useMemo(() => reportStatusChipIndex(statusLabels), [statusLabels])
+  const dicts = useDictItems([GENDER_DICT_ID])
+  const genderItems = dicts[GENDER_DICT_ID]
+  const statusHue = (status: UsOrderStatus) => chipIndex.get(status)?.hue ?? null
+  const reportStatusChip = (status: UsOrderStatus) => {
+    const pair = hueChipColors(statusHue(status), token)
+    return (
+      <span
+        data-status-hue={statusHue(status)}
+        style={{
+          display: 'inline-flex', alignItems: 'center', padding: '6px 12px', lineHeight: 1,
+          borderRadius: 999, whiteSpace: 'nowrap', fontWeight: 500, fontSize: 16,
+          border: `1px solid ${pair.color}`, background: pair.background, color: token.colorText,
+        }}
+      >
+        {chipIndex.get(status)?.label ?? status}
+      </span>
+    )
+  }
+
+  useEffect(() => {
+    let alive = true
+    reportStatusLabels(US_REPORT_STATUS_DICT_ID)
+      .then((labels) => { if (alive) setStatusLabels(labels) })
+      .catch(() => { if (alive) setStatusLabels(reportStatusFallbackLabels(US_REPORT_STATUS_DICT_ID)) })
+    return () => { alive = false }
+  }, [])
   const [history, setHistory] = useState<ReportHistoryItem[]>([])
   const [sameName, setSameName] = useState<ReportHistoryItem[]>([])
   // per-tab selection sets (user ruling 2026-12-16): 历史 and 同名 keep INDEPENDENT
@@ -403,6 +444,23 @@ export function HistorySideRail({
   const sameNameQueryTokenRef = useRef(0)
   const [comparePicked, setComparePicked] = useState<ReportHistoryItem[]>([])
   const [compareOpen, setCompareOpen] = useState(false)
+  const [compareSource, setCompareSource] = useState<'history' | 'multi'>('history')
+
+  // multi compare state is ORDER-scoped and independent of history/same-name
+  // picks; checked rows survive pagination via the selected row map
+  const [multiKeyword, setMultiKeyword] = useState('')
+  const [multiExamItem, setMultiExamItem] = useState('')
+  const [multiRange, setMultiRange] = useState<[Dayjs | null, Dayjs | null] | null>(null)
+  const [multiPage, setMultiPage] = useState(1)
+  const [multiTotal, setMultiTotal] = useState(0)
+  const [multiPages, setMultiPages] = useState(1)
+  const [multiRows, setMultiRows] = useState<ReportCompareCandidate[]>([])
+  const [multiQueried, setMultiQueried] = useState(false)
+  const [multiLoading, setMultiLoading] = useState(false)
+  const [multiSelected, setMultiSelected] = useState<Record<number, ReportCompareCandidate>>({})
+  const multiQueryTokenRef = useRef(0)
+  const [multiExpanded, setMultiExpanded] = useState<Record<number, boolean>>({})
+  const [cardExpanded, setCardExpanded] = useState<Record<string, boolean>>({})
   const [operations, setOperations] = useState<OrderOperationItem[] | null>(null)
   const [logLoading, setLogLoading] = useState(false)
   const [logFilter, setLogFilter] = useState<LogFilter>('all')
@@ -508,6 +566,14 @@ export function HistorySideRail({
     setSameNameQueried(false)
     setSameNameRange(null)
   }, [patientUid, patientName])
+
+  // the multi picker follows the current report: a new order invalidates both the
+  // checked candidate rows and the unresolved modal picks
+  useEffect(() => {
+    setMultiSelected({})
+    setComparePicked([])
+    setCompareOpen(false)
+  }, [orderId])
   const toggleCheck = (id: number) => {
     setChecked((prev) => {
       const next = new Set(prev)
@@ -561,6 +627,7 @@ export function HistorySideRail({
   // selection panel STAYS open behind the modal (user ruling 2026-12-16) — re-picking
   // rows and re-comparing happens in place, no reopen.
   const openCompare = () => {
+    setCompareSource('history')
     const seen = new Set<number>()
     setComparePicked(rows.filter((item) => {
       if (!checked.has(item.reportId) || seen.has(item.reportId)) return false
@@ -570,43 +637,220 @@ export function HistorySideRail({
     setCompareOpen(true)
   }
 
-  // the per-panel time column (design decisions 4/6): history rows label 诊断时刻
-  // (signedAt), same-name rows label 检查时间 (bookingTime — the filter anchor the
-  // doctor picked); a null time renders no segment (no-data-no-display)
-  const sameNamePanel = activePanel === 'sameName'
+  const queryMulti = (page = 1) => {
+    const token = ++multiQueryTokenRef.current
+    setMultiLoading(true)
+    const [start, end] = multiRange ?? [null, null]
+    reportApi.listCompareCandidates({
+      keyword: multiKeyword || undefined,
+      examItemName: multiExamItem || undefined,
+      bookingStart: start && end ? start.format('YYYY-MM-DD') : undefined,
+      bookingEnd: start && end ? end.format('YYYY-MM-DD') : undefined,
+      pageNum: page,
+      pageSize: 10,
+    })
+      .then((result) => {
+        if (multiQueryTokenRef.current !== token) return
+        setMultiRows(result.records ?? [])
+        setMultiTotal(result.total ?? 0)
+        setMultiPages(result.pages ?? Math.max(1, Math.ceil((result.total ?? 0) / 10)))
+        setMultiPage(result.current ?? page)
+        setMultiQueried(true)
+      })
+      .catch(() => {
+        if (multiQueryTokenRef.current !== token) return
+        setMultiRows([])
+        setMultiTotal(0)
+        setMultiQueried(true)
+      })
+      .finally(() => {
+        if (multiQueryTokenRef.current === token) setMultiLoading(false)
+      })
+  }
 
-  const renderRow = (row: ReportHistoryItem) => (
-    <label
-      key={row.reportId}
-      data-history-id={row.reportId}
-      style={{
-        display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px',
-        border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, cursor: 'pointer',
-      }}
-    >
-      <Checkbox checked={checked.has(row.reportId)} onChange={() => toggleCheck(row.reportId)} />
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 16, fontWeight: 600, color: token.colorText }}>{row.examItemName}</span>
-        <span style={{ display: 'block', fontSize: 16, color: token.colorTextTertiary }}>
-          <span style={{ fontFamily: 'monospace' }}>{row.accessionNo}</span>
-          {' · '}
-          <span style={{ color: token.colorTextSecondary, fontWeight: 500 }}>{row.signedByName}</span>
-          {(sameNamePanel ? row.bookingTime : row.signedAt) && (
-            <>
-              {' · '}
-              <span style={{ color: token.colorTextSecondary, fontWeight: 500 }}>
-                {sameNamePanel ? '检查时间' : '诊断时刻'}
-                {' '}
-                <span style={{ fontFamily: 'monospace' }}>{sameNamePanel ? row.bookingTime : row.signedAt}</span>
-              </span>
-            </>
+  const toggleMulti = (row: ReportCompareCandidate) => {
+    setMultiSelected((prev) => {
+      const next = { ...prev }
+      if (next[row.reportId]) delete next[row.reportId]
+      else next[row.reportId] = row
+      return next
+    })
+  }
+
+  const openMultiCompare = () => {
+    const rows = Object.values(multiSelected).filter((row) => row.orderId !== orderId)
+    setComparePicked(rows)
+    setCompareSource('multi')
+    setCompareOpen(true)
+  }
+
+  const multiRowsShown = multiRows.filter((row) => row.orderId !== orderId)
+  const multiPickableCount = Object.values(multiSelected)
+    .filter((row) => row.orderId !== orderId).length
+  const rowToQueueOrder = (row: ReportHistoryItem, status: UsOrderStatus = "COMPLETED"): UsOrderView => ({
+    orderId: row.orderId,
+    accessionNo: row.accessionNo ?? '',
+    status,
+    patientUid: row.patUid,
+    patientSnapshot: { name: row.patientName, gender: row.gender, patId: row.patId ?? null, cardNo: null },
+    examItems: (row.examItemName ?? '').split('、').filter(Boolean).map((itemName, index) => ({
+      itemId: index + 1,
+      itemName,
+    })),
+    emgFlag: 0,
+    cancelReason: null,
+    createTime: row.signedAt ?? '',
+    createBy: null,
+    registrarName: null,
+    registrationType: null,
+    bookingTime: null,
+    roomId: null,
+    roomName: null,
+    deviceId: null,
+    deviceName: null,
+    pregnancyStatus: null,
+    gestationalWeeks: null,
+    note: null,
+    applyDept: null,
+    applyDoctor: null,
+    applyTime: null,
+    applyDeptId: null,
+    applyDoctorId: null,
+    examType: null,
+    examBody: null,
+  })
+
+  const renderMultiRow = (row: ReportCompareCandidate) => {
+    const selected = Boolean(multiSelected[row.reportId])
+    return (
+      <div
+        key={row.reportId}
+        data-multi-id={row.reportId}
+        onClick={(event) => {
+          if ((event.target as HTMLElement).closest('button')) return
+          toggleMulti(row)
+        }}
+        style={{
+          cursor: 'pointer', borderRadius: 8, transition: 'background 0.2s',
+          background: selected ? token.colorPrimaryBg : 'transparent',
+        }}
+      >
+        <QueueOrderCard
+          row={rowToQueueOrder(row, row.status)}
+          genderItems={genderItems}
+          statusHue={statusHue}
+          actions={<></>}
+          leadingChip={(
+            <Checkbox
+              aria-label={`选择报告 ${row.accessionNo ?? row.reportId}`}
+              checked={selected}
+              onClick={(event) => event.stopPropagation()}
+              onChange={() => toggleMulti(row)}
+            />
           )}
-        </span>
-      </span>
-    </label>
+          statusChip={() => reportStatusChip(row.status)}
+          expanded={Boolean(multiExpanded[row.reportId])}
+          showIdentity={false}
+          timeLabel="诊断时间"
+          timeFormat="YYYY-MM-DD HH:mm:ss"
+          secondaryTimeLabel="检查时间"
+          secondaryTime={row.bookingTime}
+          onToggleItems={() => setMultiExpanded((prev) => ({ ...prev, [row.reportId]: !prev[row.reportId] }))}
+        />
+      </div>
+    )
+  }
+
+  const multiBody = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <Input aria-label="关键字" placeholder="姓名 / 检查号 / 影像号" value={multiKeyword}
+        onChange={(event) => setMultiKeyword(event.target.value)} />
+      <Input aria-label="检查项目" placeholder="检查项目" value={multiExamItem}
+        onChange={(event) => setMultiExamItem(event.target.value)} />
+      <RangePicker value={multiRange} onChange={setMultiRange} format="YYYY-MM-DD" presets={rangePresets()} style={{ width: '100%' }} />
+      <Button type="primary" loading={multiLoading} onClick={() => queryMulti(1)}>查询</Button>
+      {!multiQueried ? (
+        <div style={{ padding: '12px 0', fontSize: 16, color: token.colorTextTertiary }}>
+          输入条件查询已签发报告
+        </div>
+      ) : multiRowsShown.length === 0 ? (
+        <div style={{ padding: '12px 0', fontSize: 16, color: token.colorTextTertiary }}>
+          无符合条件的已签发报告
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <style>{`.us-ocard:hover { background: ${token.colorPrimaryBg} !important; }`}</style>
+          {multiRowsShown.map(renderMultiRow)}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: 13, color: token.colorTextTertiary }}>共 {multiTotal} 条</span>
+            <span style={{ display: 'inline-flex', gap: 6 }}>
+              <Button size="small" disabled={multiPage <= 1} onClick={() => queryMulti(multiPage - 1)}>上一页</Button>
+              <span style={{ fontSize: 13, lineHeight: '24px' }}>{multiPage} / {multiPages}</span>
+              <Button size="small" disabled={multiPage >= multiPages}
+                onClick={() => queryMulti(multiPage + 1)}>下一页</Button>
+            </span>
+          </div>
+          {multiPickableCount > 0 && (
+            <Button type="primary" onClick={openMultiCompare}>对比（{multiPickableCount}）</Button>
+          )}
+        </div>
+      )}
+    </div>
   )
 
-  const rowsBlock = <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>{rows.map(renderRow)}</div>
+  // The compare cards show both report moments (诊断时间 + 检查时间), unlike the
+  // queue cards; a null booking time renders no secondary band (no-data-no-display).
+  const sameNamePanel = activePanel === 'sameName'
+
+  const renderRow = (row: ReportHistoryItem) => {
+    const mode = sameNamePanel ? 'sameName' : 'history'
+    const selected = checked.has(row.reportId)
+    const expandedKey = `${mode}:${row.reportId}`
+    return (
+      <div
+        key={row.reportId}
+        data-history-id={row.reportId}
+        onClick={(event) => {
+          if ((event.target as HTMLElement).closest('button')) return
+          toggleCheck(row.reportId)
+        }}
+        style={{
+          cursor: 'pointer', borderRadius: 8, transition: 'background 0.2s',
+          background: selected ? token.colorPrimaryBg : 'transparent',
+        }}
+      >
+        <QueueOrderCard
+          row={rowToQueueOrder(row, 'COMPLETED')}
+          genderItems={genderItems}
+          statusHue={statusHue}
+          actions={<></>}
+          leadingChip={(
+            <Checkbox
+              aria-label={`选择报告 ${row.accessionNo ?? row.reportId}`}
+              checked={selected}
+              onClick={(event) => event.stopPropagation()}
+              onChange={() => toggleCheck(row.reportId)}
+            />
+          )}
+          statusChip={() => reportStatusChip('COMPLETED')}
+          expanded={Boolean(cardExpanded[expandedKey])}
+          showIdentity={false}
+          timeLabel="诊断时间"
+          timeFormat="YYYY-MM-DD HH:mm:ss"
+          secondaryTimeLabel="检查时间"
+          secondaryTime={row.bookingTime}
+          onToggleItems={() => setCardExpanded((prev) => ({ ...prev, [expandedKey]: !prev[expandedKey] }))}
+        />
+      </div>
+    )
+  }
+
+  const rowsBlock = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <style>{`.us-ocard:hover { background: ${token.colorPrimaryBg} !important; }`}</style>
+      {rows.map(renderRow)}
+    </div>
+  )
   const compareButton = (
     <Button type="primary" disabled={pickableCount === 0} onClick={() => openCompare()}>
       对比（{pickableCount}）
@@ -1020,8 +1264,8 @@ export function HistorySideRail({
           role="button"
           aria-label="多人对比"
           title="多人对比"
-          className="side-item"
-          onClick={() => undefined}
+          className={activePanel === 'multi' ? 'side-item on' : 'side-item'}
+          onClick={() => togglePanel('multi')}
         >
           <RailCompareIcon />
         </span>
@@ -1042,6 +1286,7 @@ export function HistorySideRail({
         picked={comparePicked}
         current={compareCurrent ?? null}
         editable={!!editable}
+        detailReader={compareSource === 'multi' ? reportApi.readReportCompareDetail : undefined}
         onWriteBack={onWriteBack ?? (() => undefined)}
       />
 
@@ -1068,6 +1313,19 @@ export function HistorySideRail({
         styles={{ body: { padding: 6 } }}
       >
         {sameNameBody}
+      </Drawer>
+
+      <Drawer
+        open={activePanel === 'multi'}
+        title="多人对比"
+        placement="right"
+        width={540}
+        mask={false}
+        onClose={() => setActivePanel(null)}
+        closable={{ placement: 'end' }}
+        styles={{ body: { padding: 6 } }}
+      >
+        {multiBody}
       </Drawer>
 
       <Drawer

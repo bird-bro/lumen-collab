@@ -34,6 +34,17 @@ export interface QueueOrderCardProps {
   nameFontSize?: number
   /** the multi-item chevron state for THIS row (the page owns the keyed map) */
   expanded: boolean
+  /** Overrides the time row's semantic label (the history drawer uses 诊断时间). */
+  timeLabel?: string
+  /** Overrides the time row's display precision (the compare drawers retain seconds). */
+  timeFormat?: string
+  /** Compare cards hide patient identity: the doctor already knows the compare context. */
+  showIdentity?: boolean
+  /** A leading control pinned to the card's top-left (compare rows carry the checkbox). */
+  leadingChip?: ReactNode
+  /** An optional second time band; the compare drawers show 诊断时间 + 检查时间. */
+  secondaryTimeLabel?: string
+  secondaryTime?: string | null
   onToggleItems: () => void
   /** the host's card-switch verb (the report workbench opens that order's
    * report; registration passes none) */
@@ -73,7 +84,7 @@ const sourceTag = (source: string | null | undefined, size: number | undefined, 
   )
 }
 
-export function QueueOrderCard({ row, genderItems, statusHue, statusChip, actions, bandChip, nameFontSize, expanded, onToggleItems, onDoubleClick }: QueueOrderCardProps) {
+export function QueueOrderCard({ row, genderItems, statusHue, statusChip, actions, bandChip, nameFontSize, expanded, timeLabel, timeFormat, showIdentity = true, leadingChip, secondaryTimeLabel, secondaryTime, onToggleItems, onDoubleClick }: QueueOrderCardProps) {
   const { token } = theme.useToken()
   const line = token.colorBorderSecondary
   const snap = row.patientSnapshot
@@ -108,12 +119,22 @@ export function QueueOrderCard({ row, genderItems, statusHue, statusChip, action
       onDoubleClick={onDoubleClick}
     >
       <span aria-hidden data-stripe style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, background: stripe }} />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        {leadingChip && (
+          <span style={{ display: 'inline-flex', flex: 'none' }}>{leadingChip}</span>
+        )}
         <span style={{ display: 'flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-          <span style={{ fontSize: nameFontSize ?? 20, fontWeight: 500, ...ellipsis }} title={row.patientSnapshot?.name ?? '无名氏'}>
-            {row.patientSnapshot?.name ?? '无名氏'}
-          </span>
-          {genderAge && <span style={{ flex: 'none', marginLeft: 8, fontSize: 16, fontWeight: 500, color: token.colorText, whiteSpace: 'nowrap' }}>{genderAge}</span>}
+          {showIdentity && (
+            <span style={{ fontSize: nameFontSize ?? 20, fontWeight: 500, ...ellipsis }} title={row.patientSnapshot?.name ?? '无名氏'}>
+              {row.patientSnapshot?.name ?? '无名氏'}
+            </span>
+          )}
+          {showIdentity && genderAge && <span style={{ flex: 'none', marginLeft: 8, fontSize: 16, fontWeight: 500, color: token.colorText, whiteSpace: 'nowrap' }}>{genderAge}</span>}
+          {!showIdentity && (
+            <span style={{ fontSize: 16, fontWeight: 600, color: token.colorText, ...ellipsis }} title={rowItemsText(row) || undefined}>
+              {rowItemsText(row) || '未命名检查'}
+            </span>
+          )}
           {bandChip}
           {rowPregnancy(row) && <span style={{ flex: 'none', fontSize: 16, color: token.colorInfo }}> · {rowPregnancy(row)}</span>}
         </span>
@@ -122,35 +143,37 @@ export function QueueOrderCard({ row, genderItems, statusHue, statusChip, action
         </span>
       </div>
       <div style={{ height: 1, background: line, marginTop: 7 }} />
-      <div style={{ marginTop: 7, display: 'flex', alignItems: 'flex-start', gap: 2 }}>
-        <div
-          style={{
-            flex: 1, minWidth: 0, fontSize: 14, color: token.colorTextSecondary, lineHeight: 1.5,
-            ...(expanded ? {} : {
-              display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 1,
-              overflow: 'hidden',
-            }),
-          }}
-        >
-          {rowItemsText(row) || ''}
+      {showIdentity && (
+        <div style={{ marginTop: 7, display: 'flex', alignItems: 'flex-start', gap: 2 }}>
+          <div
+            style={{
+              flex: 1, minWidth: 0, fontSize: 14, color: token.colorTextSecondary, lineHeight: 1.5,
+              ...(expanded ? {} : {
+                display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 1,
+                overflow: 'hidden',
+              }),
+            }}
+          >
+            {rowItemsText(row) || ''}
+          </div>
+          {row.examItems.length > 1 && (
+            <Tooltip title={expanded ? '收起项目' : '展开项目'}>
+              <Button
+                type="text"
+                size="small"
+                aria-label={expanded ? '收起项目' : '展开项目'}
+                aria-expanded={!!expanded}
+                icon={expanded
+                  ? <UpOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />
+                  : <DownOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />}
+                onClick={onToggleItems}
+                onDoubleClick={(event) => event.stopPropagation()}
+                style={{ flex: 'none', width: 22, height: 22, minWidth: 22, padding: 0 }}
+              />
+            </Tooltip>
+          )}
         </div>
-        {row.examItems.length > 1 && (
-          <Tooltip title={expanded ? '收起项目' : '展开项目'}>
-            <Button
-              type="text"
-              size="small"
-              aria-label={expanded ? '收起项目' : '展开项目'}
-              aria-expanded={!!expanded}
-              icon={expanded
-                ? <UpOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />
-                : <DownOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />}
-              onClick={onToggleItems}
-              onDoubleClick={(event) => event.stopPropagation()}
-              style={{ flex: 'none', width: 22, height: 22, minWidth: 22, padding: 0 }}
-            />
-          </Tooltip>
-        )}
-      </div>
+      )}
       <div style={{ fontSize: 16, color: token.colorTextTertiary, marginTop: 6, display: 'flex', alignItems: 'center', gap: 10, fontFamily: 'monospace' }}>
         {sourceTag(snap?.patientSource, 16, token.colorError, token.colorTextTertiary)}
         {snap?.patId ? (
@@ -167,16 +190,32 @@ export function QueueOrderCard({ row, genderItems, statusHue, statusChip, action
           <span style={{ marginLeft: 'auto', flex: 'none', fontSize: 16, fontWeight: 500, color: token.colorError, whiteSpace: 'nowrap' }}>急</span>
         )}
       </div>
+      {secondaryTimeLabel != null && (
+        <div style={{ fontSize: 16, color: token.colorText, marginTop: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span
+            role="img"
+            aria-label={secondaryTimeLabel}
+            style={{ display: 'inline-flex', alignItems: 'center', flex: 'none', gap: 4, color: token.colorTextTertiary }}
+          >
+            <ClockCircleOutlined style={{ fontSize: 16 }} />
+            <span>{secondaryTimeLabel}</span>
+          </span>
+          <span style={{ fontFamily: 'monospace', flex: 'none' }}>
+            {formatStamp(secondaryTime, timeFormat ?? 'YYYY-MM-DD HH:mm')}
+          </span>
+        </div>
+      )}
       <div style={{ fontSize: 16, color: token.colorText, marginTop: 7, display: 'flex', alignItems: 'center', gap: 6 }}>
         <span
           role="img"
-          aria-label="检查时间"
-          style={{ display: 'inline-flex', alignItems: 'center', flex: 'none', color: token.colorTextTertiary }}
+          aria-label={timeLabel ?? '检查时间'}
+          style={{ display: 'inline-flex', alignItems: 'center', flex: 'none', gap: 4, color: token.colorTextTertiary }}
         >
           <ClockCircleOutlined style={{ fontSize: 16 }} />
+          {timeLabel != null && <span>{timeLabel}</span>}
         </span>
         <span style={{ fontFamily: 'monospace', flex: 'none' }}>
-          {formatStamp(timeIsBooking ? row.bookingTime : row.createTime, 'YYYY-MM-DD HH:mm')}
+          {formatStamp(timeIsBooking ? row.bookingTime : row.createTime, timeFormat ?? 'YYYY-MM-DD HH:mm')}
         </span>
         {row.roomName && (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, minWidth: 0 }}>

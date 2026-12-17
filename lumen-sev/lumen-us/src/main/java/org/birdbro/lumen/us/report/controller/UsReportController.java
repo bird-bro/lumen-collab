@@ -13,6 +13,8 @@ import org.birdbro.lumen.core.report.entity.ReportContent;
 import org.birdbro.lumen.us.report.dto.OrderOperationItem;
 import org.birdbro.lumen.us.report.dto.RecordDoctorOption;
 import org.birdbro.lumen.us.report.dto.ReportDraftResult;
+import org.birdbro.lumen.us.report.dto.ReportCompareCandidate;
+import org.birdbro.lumen.us.report.dto.ReportCompareCandidateQuery;
 import org.birdbro.lumen.us.report.dto.ReportHistoryDetail;
 import org.birdbro.lumen.us.report.dto.ReportHistoryItem;
 import org.birdbro.lumen.us.report.dto.ReportImagePasteRequest;
@@ -21,6 +23,9 @@ import org.birdbro.lumen.us.report.dto.ReportPdfVersionLatest;
 import org.birdbro.lumen.us.report.dto.ReportPrintLogView;
 import org.birdbro.lumen.us.report.dto.ReportPrintView;
 import org.birdbro.lumen.us.report.dto.UpdateRecordDoctorRequest;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+
+import org.birdbro.lumen.us.report.service.UsReportCompareService;
 import org.birdbro.lumen.us.report.service.UsReportHistoryService;
 import org.birdbro.lumen.us.report.service.UsReportImageService;
 import org.birdbro.lumen.us.report.service.UsReportLifecycleService;
@@ -79,6 +84,14 @@ public class UsReportController {
      */
     @Autowired
     private UsReportHistoryService usReportHistoryService;
+
+    /**
+     * The multi-report compare read service (us-multi-report-compare-sev) - the
+     * ADDITIVE-DI field form: the existing constructor and history contract stay
+     * byte-identical.
+     */
+    @Autowired
+    private UsReportCompareService usReportCompareService;
 
     /**
      * The print surface service (report-print-template batch 3, tasks 3.2/3.3) - the
@@ -299,6 +312,29 @@ public class UsReportController {
     @GetMapping("/history/{reportId}")
     public ReportHistoryDetail historyDetail(@PathVariable Integer reportId) {
         return usReportHistoryService.readDetail(reportId);
+    }
+
+    /**
+     * The multi-report compare candidates (us-multi-report-compare-sev): paged signed
+     * reports across patients/orders for the 多人对比 picker. READ-ONLY and gated by the
+     * same compare-read permission as the history surface.
+     */
+    @ApiOperation("多人对比候选（跨患者已签发报告分页搜索；无锁无状态副作用）")
+    @PreAuthorize("hasAuthority('us:report:history')")
+    @GetMapping("/compare/candidates")
+    public IPage<ReportCompareCandidate> compareCandidates(ReportCompareCandidateQuery query) {
+        return usReportCompareService.search(query);
+    }
+
+    /**
+     * The picked multi-report compare detail (us-multi-report-compare-sev): one signed
+     * report's content/images with NO lock surface and NO state side effects.
+     */
+    @ApiOperation("多人对比报告详情（COMPLETED/PRINTED content + 贴图；无锁无状态副作用）")
+    @PreAuthorize("hasAuthority('us:report:history')")
+    @GetMapping("/compare/{reportId}")
+    public ReportHistoryDetail compareDetail(@PathVariable Integer reportId) {
+        return usReportCompareService.readDetail(reportId);
     }
 
     /**

@@ -19,6 +19,7 @@ import {
 } from '@/api/dicts'
 import { listLogs } from '@/api/logs'
 import { amendOrder, listStationRooms } from '@/api/us-orders'
+import { listCompareCandidates, readReportCompareDetail } from '@/api/us-report'
 
 /**
  * Typed per-resource clients (batch 4 of web-foundation-auth-console, task
@@ -788,5 +789,26 @@ describe('us order amendment client (us-order-edit-web task 1.1)', () => {
     const forbidden = ['cardNo', 'name', 'gender', 'idNo', 'idType', 'patientSource', 'age', 'phone', 'birthDate']
     for (const key of forbidden) expect(sent).not.toHaveProperty(key)
     expect(view).toEqual(VIEW)
+  })
+})
+
+describe('us multi-report compare client', () => {
+  it('lists compare candidates from the compare candidate endpoint', async () => {
+    const fetchMock = stubOk({ records: [], total: 0, size: 10, current: 1, pages: 0 })
+    const rows = await listCompareCandidates({ keyword: '张三', examItemName: '腹部', bookingStart: '2026-12-01', bookingEnd: '2026-12-07', pageNum: 2, pageSize: 10 })
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/us/reports/compare/candidates?keyword=%E5%BC%A0%E4%B8%89&examItemName=%E8%85%B9%E9%83%A8&bookingStart=2026-12-01&bookingEnd=2026-12-07&pageNum=2&pageSize=10')
+    expect(init.method).toBe('GET')
+    expect(rows).toEqual({ records: [], total: 0, size: 10, current: 1, pages: 0 })
+  })
+
+  it('reads a compare report from the compare detail endpoint', async () => {
+    const detail = { reportId: 801, orderId: 81, content: { version: 1, sections: [], findingsText: '', impression: '' }, images: [] }
+    const fetchMock = stubOk(detail)
+    await readReportCompareDetail(801)
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/us/reports/compare/801')
+    expect(init.method).toBe('GET')
+    expect(detail.reportId).toBe(801)
   })
 })
