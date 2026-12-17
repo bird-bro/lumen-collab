@@ -500,6 +500,9 @@ export function HistorySideRail({
     // row picks all return to the unqueried state; the token bump orphans an
     // in-flight 查询 response from the old patient
     sameNameQueryTokenRef.current += 1
+    // the orphaned response's finally skips on the token mismatch - loading must
+    // release here or the 查询 button spins forever (review finding 2026-12-17)
+    setSameNameLoading(false)
     setSameName([])
     setSameNameQueried(false)
     setSameNameRange(null)

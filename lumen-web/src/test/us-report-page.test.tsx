@@ -86,6 +86,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // the desktop dock: jsdom's 1024 default would dock the queue out of the
+    // shell — every test pins the wide viewport (the narrow-dock test overrides)
+    Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true })
     vi.mocked(useNavigate).mockReturnValue(navigateFn)
     vi.mocked(useParams).mockReturnValue({ orderId: '33' })
     // the editors' font preference: no stored row -> the 14 default applies
@@ -238,6 +241,38 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(usReportApi.enterReport).toHaveBeenCalled()
     // the device snapshot rides the strip (检查室 · 设备, 2026-12-08 ruling)
     expect(await screen.findByText('超声 2 室 · US-2 号机')).toBeInTheDocument()
+  })
+
+  it('docks the queue out into a floating drawer on a narrow viewport and re-docks on resize', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1100, configurable: true })
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    // the inline rail is gone; the bench-top carries the drawer opener
+    expect(screen.queryByRole('complementary', { name: '诊断队列' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '打开诊断队列' }))
+    // the drawer rides the SAME card-flow rail body (the shared anchors —
+    // never a simplified surface)
+    const drawer = await screen.findByRole('dialog')
+    expect(within(drawer).getByText('诊断队列')).toBeInTheDocument()
+    expect(await within(drawer).findByLabelText('快速查询')).toBeInTheDocument()
+    expect(within(drawer).getByLabelText('自动刷新')).toBeInTheDocument()
+    // the low-freq tail collapses into the 更多操作 dropdown (the EIS ≤1440
+    // idiom): the four-tile group is gone, the shell verbs stay inline
+    expect(screen.queryByRole('button', { name: '危急值' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '更多操作' }))
+    // the menuitem accessible name carries the icon's aria-label — regex idiom
+    expect(await screen.findByRole('menuitem', { name: /危急值/ })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /信息修改/ })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: /存模板/ })).toBeInTheDocument()
+    // re-docking on resize closes the drawer and restores the inline rail
+    Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true })
+    window.dispatchEvent(new Event('resize'))
+    expect(await screen.findByRole('complementary', { name: '诊断队列' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '更多操作' })).not.toBeInTheDocument()
   })
 
   it('renders the frosted lock-conflict mask with the owner identity and the exit-only control', async () => {
@@ -1189,6 +1224,45 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(within(drawer).getByRole('button', { name: /查\s*询/ })).toBeDisabled()
     expect(within(drawer).queryByText('US26000012')).not.toBeInTheDocument()
     expect(within(drawer).queryByRole('button', { name: /对\s*比/ })).not.toBeInTheDocument()
+  })
+
+  it('releases the 查询 loading state when a patient switch orphans the in-flight query', async () => {
+    let resolveQuery: (rows: unknown[]) => void = () => undefined
+    vi.mocked(usReportApi.listReportHistory).mockImplementation(((query: { patUid?: number; name?: string }) => {
+      if (query.name) {
+        return new Promise((resolve) => {
+          resolveQuery = resolve
+        })
+      }
+      return Promise.resolve([])
+    }) as never)
+    const { rerender } = render(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={33} />
+      </ConfigProvider>,
+    )
+    const drawer = await openSameNameDrawer()
+    await pickSameNameWindow(drawer, '2026-12-01', '2026-12-07')
+    await userEvent.click(within(drawer).getByRole('button', { name: /查\s*询/ }))
+    expect(within(drawer).getByRole('button', { name: /查\s*询/ })).toHaveClass('ant-btn-loading')
+    // the response must never un-orphan the panel: the switch bumps the token,
+    // so resolving the old query afterwards must not leave the button loading
+    rerender(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={202} patientName="李四" orderId={33} />
+      </ConfigProvider>,
+    )
+    const queryBtn = within(drawer).getByRole('button', { name: /查\s*询/ })
+    await act(async () => {
+      resolveQuery([{
+        reportId: 702, orderId: 42, patUid: 999, patientName: '张三', gender: 2,
+        examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
+        signedAt: '2026-12-05 10:31:00', bookingTime: '2026-12-03 09:00:00', accessionNo: 'US26000012',
+      }])
+    })
+    expect(queryBtn).not.toHaveClass('ant-btn-loading')
+    expect(within(drawer).getByText('选择检查时间范围后查询同名检查')).toBeInTheDocument()
+    expect(within(drawer).queryByText('US26000012')).not.toBeInTheDocument()
   })
 
   it('keeps the compare button disabled when the only history row is the current order report', async () => {
