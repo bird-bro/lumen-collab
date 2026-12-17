@@ -25,6 +25,8 @@ export interface CaptureFloatWindowProps {
 }
 
 const WINDOW_STORAGE_KEY = 'us-capture.window'
+const MAXIMIZED_STORAGE_KEY = 'us-capture.maximized'
+const MAXIMIZED_POSITION_STORAGE_KEY = 'us-capture.maximizedPosition'
 const SHORTCUT_STORAGE_KEY = 'us-capture.shortcutKey'
 
 export function CaptureFloatWindow({
@@ -50,7 +52,16 @@ export function CaptureFloatWindow({
     }
     return { left: 120, top: 90, width: 480, height: 360 }
   })
-  const [maximized, setMaximized] = useState(false)
+  const [maximized, setMaximized] = useState(() => localStorage.getItem(MAXIMIZED_STORAGE_KEY) === 'true')
+  const [maximizedPosition, setMaximizedPosition] = useState(() => {
+    try {
+      const stored = localStorage.getItem(MAXIMIZED_POSITION_STORAGE_KEY)
+      if (stored) return JSON.parse(stored) as { left: number; top: number }
+    } catch {
+      // fall through to the default maximized anchor
+    }
+    return { left: 0, top: 0 }
+  })
   const [grabbing, setGrabbing] = useState(false)
 
   // the camera lifecycle: open the stream on mount, release it on unmount
@@ -87,6 +98,12 @@ export function CaptureFloatWindow({
   useEffect(() => {
     localStorage.setItem(WINDOW_STORAGE_KEY, JSON.stringify(windowBox))
   }, [windowBox])
+  useEffect(() => {
+    localStorage.setItem(MAXIMIZED_STORAGE_KEY, String(maximized))
+  }, [maximized])
+  useEffect(() => {
+    localStorage.setItem(MAXIMIZED_POSITION_STORAGE_KEY, JSON.stringify(maximizedPosition))
+  }, [maximizedPosition])
   useEffect(() => {
     localStorage.setItem(SHORTCUT_STORAGE_KEY, shortcutKey)
   }, [shortcutKey])
@@ -144,37 +161,37 @@ export function CaptureFloatWindow({
 
   // the drag handler (pointer events — the EIS floating-window idiom). Capture
   // rides the header itself (currentTarget survives re-renders; event.target
-  // does not); dragging a maximized window restores it and follows the pointer
-  // (2026-12-08 ruling — the maximized pin made the drag feel dead).
-  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; originLeft: number; originTop: number; fromMaximized: boolean } | null>(null)
+  // does not). A maximized window keeps its 600×480 size while its own anchor
+  // follows the pointer (user ruling 2026-12-17 — drag must not restore it).
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; originLeft: number; originTop: number; maximized: boolean } | null>(null)
   const onDragPointerDown = (event: React.PointerEvent) => {
     if ((event.target as HTMLElement).closest('button')) return
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX, startY: event.clientY,
-      originLeft: maximized ? 0 : windowBox.left,
-      originTop: maximized ? 0 : windowBox.top,
-      fromMaximized: maximized,
+      originLeft: maximized ? maximizedPosition.left : windowBox.left,
+      originTop: maximized ? maximizedPosition.top : windowBox.top,
+      maximized,
     }
     try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* jsdom lacks pointer capture */ }
   }
   const onDragPointerMove = (event: React.PointerEvent) => {
     const drag = dragRef.current
     if (!drag || event.pointerId !== drag.pointerId) return
-    if (drag.fromMaximized) {
-      drag.fromMaximized = false
-      setMaximized(false)
-    }
     const left = drag.originLeft + (event.clientX - drag.startX)
     const top = drag.originTop + (event.clientY - drag.startY)
-    setWindowBox((prev) => ({ ...prev, left, top }))
+    if (drag.maximized) {
+      setMaximizedPosition({ left, top })
+    } else {
+      setWindowBox((prev) => ({ ...prev, left, top }))
+    }
   }
   const onDragPointerEnd = (event: React.PointerEvent) => {
     if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null
   }
 
   const box = maximized
-    ? { left: 0, top: 0, width: 600, height: 480 }
+    ? { ...maximizedPosition, width: 600, height: 480 }
     : windowBox
 
   return (

@@ -269,7 +269,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await userEvent.click(screen.getByRole('button', { name: '打开诊断队列' }))
     // the drawer rides the SAME card-flow rail body (the shared anchors —
     // never a simplified surface)
-    const drawer = await screen.findByRole('dialog')
+    const drawer = await screen.findByRole('dialog', { name: '诊断队列' })
     expect(within(drawer).getByText('诊断队列')).toBeInTheDocument()
     expect(await within(drawer).findByLabelText('快速查询')).toBeInTheDocument()
     expect(within(drawer).getByLabelText('自动刷新')).toBeInTheDocument()
@@ -285,7 +285,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true })
     window.dispatchEvent(new Event('resize'))
     expect(await screen.findByRole('complementary', { name: '诊断队列' })).toBeInTheDocument()
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: '诊断队列' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '更多操作' })).not.toBeInTheDocument()
   })
 
@@ -601,6 +601,60 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     }
   })
 
+  it('auto-opens capture for an in-diagnosis report but not a completed report', async () => {
+    localStorage.removeItem('us-capture.maximized')
+    const first = render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const win = await screen.findByRole('dialog', { name: '影像采集浮窗' })
+    expect(parseFloat(win.style.width)).toBe(480)
+    first.unmount()
+
+    vi.mocked(usReportApi.enterReport).mockResolvedValueOnce({
+      id: 90, orderId: 33, status: 'PRINTED', lockOwnerUid: null, lockAt: null,
+      signedBy: 5, signedAt: '2026-12-17 10:00:00',
+      content: { version: 1, sections: [], findingsText: '已签所见', impression: '' },
+      images: [], captures: [],
+    } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('已签所见')
+    expect(screen.queryByRole('dialog', { name: '影像采集浮窗' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '采集影像' })).toBeInTheDocument()
+  })
+
+  it('remembers the browser maximize/restore choice for a later diagnostic entry', async () => {
+    localStorage.removeItem('us-capture.maximized')
+    const first = render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const win = await screen.findByRole('dialog', { name: '影像采集浮窗' })
+    expect(parseFloat(win.style.width)).toBe(480)
+    await userEvent.click(screen.getByRole('button', { name: '最大化' }))
+    expect(localStorage.getItem('us-capture.maximized')).toBe('true')
+    first.unmount()
+
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    const restored = await screen.findByRole('dialog', { name: '影像采集浮窗' })
+    expect(parseFloat(restored.style.width)).toBe(600)
+    expect(screen.getByRole('button', { name: '还原' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '还原' }))
+    expect(localStorage.getItem('us-capture.maximized')).toBe('false')
+  })
+
   it('opens the capture floating window and grabs a frame on F7', async () => {
     // the fake stream carries a video element with real dimensions (jsdom
     // has no camera; the canvas guard would otherwise skip the upload)
@@ -622,8 +676,6 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    const openBtn = await screen.findByRole('button', { name: '采集影像' })
-    await userEvent.click(openBtn)
     expect(await screen.findByRole('dialog', { name: '影像采集浮窗' })).toBeInTheDocument()
     fireEvent.keyDown(document, { key: 'F7' })
     // the debounced grab lands the upload (the apiUpload seam posts the file)
@@ -637,7 +689,6 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    await userEvent.click(await screen.findByRole('button', { name: '采集影像' }))
     const win = await screen.findByRole('dialog', { name: '影像采集浮窗' })
     const minimize = screen.getByRole('button', { name: '最小化' })
     await userEvent.click(minimize)
@@ -650,14 +701,35 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(await screen.findByRole('dialog', { name: '影像采集浮窗' })).toBeInTheDocument()
   })
 
-  it('drags the capture window by its title bar (capture on the header, buttons excluded)', async () => {
+  it('keeps a maximized capture window maximized while dragging', async () => {
+    localStorage.removeItem('us-capture.maximized')
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    await userEvent.click(await screen.findByRole('button', { name: '采集影像' }))
+    const win = await screen.findByRole('dialog', { name: '影像采集浮窗' })
+    await userEvent.click(screen.getByRole('button', { name: '最大化' }))
+    const header = win.firstElementChild as HTMLElement
+    fireEvent.pointerDown(header, { pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(header, { pointerId: 1, clientX: 260, clientY: 340 })
+    fireEvent.pointerUp(header, { pointerId: 1 })
+    expect(parseFloat(win.style.width)).toBe(600)
+    expect(parseFloat(win.style.left)).toBe(160)
+    expect(parseFloat(win.style.top)).toBe(240)
+    expect(localStorage.getItem('us-capture.maximized')).toBe('true')
+    expect(JSON.parse(localStorage.getItem('us-capture.maximizedPosition')!)).toEqual({ left: 160, top: 240 })
+  })
+
+  it('drags the capture window by its title bar (capture on the header, buttons excluded)', async () => {
+    localStorage.removeItem('us-capture.maximized')
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
     const win = await screen.findByRole('dialog', { name: '影像采集浮窗' })
     const header = win.firstElementChild as HTMLElement
     const left0 = parseFloat(win.style.left)

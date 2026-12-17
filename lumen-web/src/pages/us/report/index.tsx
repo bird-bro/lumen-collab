@@ -366,6 +366,7 @@ export default function UsReportPage() {
   const [recordDoctorBusy, setRecordDoctorBusy] = useState(false)
   const [savedAt, setSavedAt] = useState<Date | null>(null)
   const [captureOpen, setCaptureOpen] = useState(false)
+  const captureAutoOpenedRef = useRef<number | null>(null)
   const [criticalReported, setCriticalReported] = useState(false)
   const dirtyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingSave = useRef<Promise<unknown> | null>(null)
@@ -560,6 +561,15 @@ export default function UsReportPage() {
       alive = false
     }
   }, [orderIdNum])
+
+  // the entry default (EIS idiom): an in-diagnosis report opens capture ONCE;
+  // signed reports stay read-only without a camera window in the way.
+  useEffect(() => {
+    if (instance?.status !== 'IN_DIAGNOSIS' || captureAutoOpenedRef.current === orderIdNum) return
+    captureAutoOpenedRef.current = orderIdNum
+    setCaptureOpen(true)
+    setCaptureMinimized(false)
+  }, [instance?.status, orderIdNum])
 
   useEffect(() => {
     let alive = true
