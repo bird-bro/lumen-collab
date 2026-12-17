@@ -1,5 +1,5 @@
 # Per-change workflow state (parallel-safe: each change owns its own file).
-phase: applying
+phase: archived
 retry_count: 0
 change: us-same-name-date-query
 execution_mode: SDD

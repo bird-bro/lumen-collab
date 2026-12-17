@@ -1201,13 +1201,28 @@ content and the prose pair, the client owns the confirmation; backfill per rep-t
   skeleton (values cleared), findingsText/impression carry the template's pair, and the next
   autosave persists the rebuilt content
 
+<!-- synced from: us-same-name-date-query 2026-12-17 -->
 ### Requirement: History Compare Side Rail
 
-The far-right icon rail SHALL carry 历史检查 / 同名检查 (with a red-dot badge when results
-exist) / 多人对比 (placeholder panel — scope settled at apply) / 操作记录 (moved off the
-action bar, ruling #14); clicking an icon toggles its leftward popover. The 历史/同名
-popovers list the cross-order completed reports (report-domain history endpoint) with
-whole-row checkboxes feeding a per-panel 对比（n） button. The compare opens as a
+The far-right icon rail SHALL carry 历史检查 (with a red-dot badge when results exist) /
+同名检查 (no badge — same-name hits carry no signal, user ruling 2026-12-16) / 多人对比
+(placeholder panel — scope settled at apply) / 操作记录 (moved off the action bar, ruling
+#14); clicking an icon toggles its leftward popover. The 历史 popover lists the cross-order
+completed reports (report-domain history endpoint) with whole-row checkboxes feeding a
+per-panel 对比（n） button. The 同名 popover is a MANUAL date-window query (user ruling
+2026-12-16): it opens on an empty unqueried state — no request fires on open — and carries
+a day-granularity date range control carrying the house preset family
+今天 / 昨天 / 近7天 / 近30天 (近7天/近30天 are the N days INCLUDING today; the presets are
+one shared source for every date query control, user ruling 2026-12-17). A COMPLETED
+range — picked manually or via preset — fires the query immediately with no separate
+查询 click (pick-and-go, user ruling 2026-12-17), fetching the same-name completed
+reports whose 检查时间 falls in the picked inclusive window (report-domain history
+endpoint, bookingStart/bookingEnd); clearing the picker returns the panel to the
+unqueried state.
+Same-name rows display 检查时间 (bookingTime, the filter anchor) where history rows keep
+诊断时刻; an empty result shows 「该时间段内无同名检查」; switching patients resets the
+panel to the unqueried state (results, picked dates, and row picks cleared). The compare
+opens as a standalone centered modal above the still-open 历史/同名 selection popover
 standalone centered modal above the still-open 历史/同名 selection popover (user ruling
 2026-12-16: closing the compare must not close the selection — re-picking rows and
 re-comparing happens in place, no drawer reopen; the panel form per 方案 A, prototype
@@ -1276,6 +1291,32 @@ report (ruling #9 — the writing surface owns confirm-before-overwrite).
 - **WHEN** the current report is not editable (signed, printed, or viewing a completed
   report)
 - **THEN** no panel exposes 替换/插入 ops and the compare drawer stays fully readable
+
+#### Scenario: Same-name opens without querying
+
+- **WHEN** the operator opens the 同名检查 drawer (and the page never prefetched a
+  same-name list)
+- **THEN** the drawer shows the unqueried empty state with the date range control, and
+  NO history request carries the name-only same-name query
+
+#### Scenario: Picking the window fires the query
+
+- **WHEN** the operator picks 2026-12-01 through 2026-12-07 (manually or via preset)
+- **THEN** the same-name list requests the history endpoint with the patient name and
+  bookingStart=2026-12-01&bookingEnd=2026-12-07 with no separate 查询 click, and the
+  rows render with 检查时间 (bookingTime)
+
+#### Scenario: Same-name empty result
+
+- **WHEN** a manual same-name query returns no rows
+- **THEN** the drawer shows 「该时间段内无同名检查」 and no rows
+
+#### Scenario: Patient switch resets the same-name panel
+
+- **WHEN** the workbench switches to another patient while the same-name panel holds
+  results, picked dates, or row picks
+- **THEN** the panel returns to the unqueried empty state (results cleared, dates
+  cleared, picks cleared)
 
 ### Requirement: Action Bar and Autosave
 
