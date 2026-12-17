@@ -39,4 +39,14 @@ public interface SystemUserApi {
      */
     @GetMapping("/api/v1/system/internal/users/list")
     R<List<UserInternalSummary>> listInternalByIds(@RequestParam("ids") List<Integer> ids);
+
+    /**
+     * Lists enabled live users as the slim report-picker projection
+     * (us-report-record-doctor-sev task 2.1). The fallback's honest empty answer keeps
+     * the picker empty during a directory outage; it never fabricates options.
+     *
+     * @return the envelope carrying {@code data} = the enabled user rows
+     */
+    @GetMapping("/api/v1/system/internal/users/enabled")
+    R<List<UserInternalSummary>> listInternalEnabled();
 }

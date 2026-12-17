@@ -98,7 +98,10 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     // the deep-link default: no carry state (the worklist 诊断 action supplies it)
     vi.mocked(useLocation).mockReturnValue({ pathname: '/us/report/33', search: '', hash: '', state: null, key: 'test' } as never)
     invalidateDictItemsCache()
-    useAuthStore.getState().setSession({ perms: REPORT_PERMS })
+    useAuthStore.getState().setSession({
+      perms: REPORT_PERMS,
+      profile: { uid: 5, username: 'doctor', name: '王医生', enable: 1, mustChangePassword: 0, roles: [] },
+    })
     vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
       1032: [
         // the 1032 报告状态 catalog: the merged 待诊断 chip owns REGISTERED+IN_EXAM
@@ -138,6 +141,16 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       images: [],
     })
     // the operation log default: an empty payload (only the log-drawer tests override it)
+    vi.mocked(usReportApi.listRecordDoctorOptions).mockResolvedValue([
+      { uid: 5, name: '王医生' },
+      { uid: 9, name: '李医生' },
+    ])
+    vi.mocked(usReportApi.updateRecordDoctor).mockResolvedValue({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null, recordBy: 9, recordByName: '李医生', signedByName: null,
+      content: { version: 1, sections: [], findingsText: '', impression: '' },
+      images: [], captures: [],
+    } as never)
     vi.mocked(usReportApi.listReportOperations).mockResolvedValue([])
     vi.mocked(usReportTemplateApi.applyReportTemplate).mockResolvedValue({
       version: 1,
@@ -2136,6 +2149,70 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(screen.getByRole('button', { name: /^打印/ })).not.toBeDisabled()
   })
 
+  it('the record doctor picker loads options and persists the picked uid', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    expect(usReportApi.listRecordDoctorOptions).toHaveBeenCalledTimes(1)
+    const picker = screen.getByRole('combobox', { name: '记录医生' })
+    expect(picker).toBeEnabled()
+    const unsignedStrip = document.querySelector('.sign-strip') as HTMLElement
+    expect(within(unsignedStrip).getAllByText('王医生').length).toBeGreaterThan(0)
+    expect(within(unsignedStrip).getByText('未签署')).toBeInTheDocument()
+    expect(unsignedStrip.textContent).not.toContain('提交即签')
+    expect(unsignedStrip.textContent).not.toContain('完成报告后写入')
+    fireEvent.mouseDown(picker)
+    await userEvent.click(await pickRecordOption('李医生'))
+    expect(usReportApi.updateRecordDoctor).toHaveBeenCalledWith(33, 9)
+    await waitFor(() => {
+      expect(document.querySelector('.sign-strip')?.textContent).toContain('李医生')
+    })
+    expect(vi.mocked(usReportApi.saveDraft)).not.toHaveBeenCalled()
+  })
+
+  it('a refused record doctor update keeps the prior selection and surfaces the refusal', async () => {
+    vi.mocked(usReportApi.updateRecordDoctor).mockRejectedValueOnce(
+      new ApiError('A0400', '记录医生不存在或未启用: 9'),
+    )
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '记录医生' }))
+    await userEvent.click(await pickRecordOption('李医生'))
+    expect(await screen.findByText('记录医生不存在或未启用: 9')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(document.querySelector('.sign-strip')?.textContent).toContain('王医生')
+    })
+    expect(document.querySelector('.sign-strip')?.textContent).not.toContain('李医生')
+  })
+
+  it('the signed strip renders backend identities read-only', async () => {
+    vi.mocked(usReportApi.enterReport).mockResolvedValueOnce({
+      id: 90, orderId: 33, status: 'COMPLETED', lockOwnerUid: null, lockAt: null,
+      signedBy: 5, signedAt: '2026-12-17 10:22:33',
+      recordBy: 9, recordByName: '李医生', signedByName: '王医生',
+      content: { version: 1, sections: [], findingsText: '签发所见', impression: '' },
+      images: [], captures: [],
+    } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('签发所见')
+    const strip = document.querySelector('.sign-strip') as HTMLElement
+    expect(within(strip).getByText('李医生')).toBeInTheDocument()
+    expect(within(strip).getByText('王医生')).toBeInTheDocument()
+    expect(within(strip).getByText('2026-12-17 10:22:33')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '记录医生' })).toBeDisabled()
+  })
+
   // ── batch 6 task 6.3: the editors' shared A−/A+ steppers (ladder 13/15/16/18,
   // unstored default 14; bounds hold WITHOUT preference writes) ──
   it('steps the editors from the unstored default: A+ renders 15px and persists the preference', async () => {
@@ -2205,3 +2282,12 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(userPrefApi.putUserPref).toHaveBeenCalledTimes(writes)
   })
 })
+
+/** The report-page combobox option picker (the shared rc-select jsdom recipe). */
+async function pickRecordOption(title: string): Promise<HTMLElement> {
+  return waitFor(() => {
+    const els = Array.from(document.querySelectorAll(`.ant-select-item-option[title="${title}"]`))
+    if (els.length === 0) throw new Error(`option ${title} not found`)
+    return els.at(-1) as HTMLElement
+  })
+}

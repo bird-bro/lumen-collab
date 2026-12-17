@@ -25,4 +25,9 @@ public class SystemUserApiFallback implements SystemUserApi {
     public R<List<UserInternalSummary>> listInternalByIds(List<Integer> ids) {
         return R.ofSuccess(Collections.emptyList());
     }
+
+    @Override
+    public R<List<UserInternalSummary>> listInternalEnabled() {
+        return R.ofSuccess(Collections.emptyList());
+    }
 }

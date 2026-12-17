@@ -11,7 +11,7 @@ import * as captureApi from '@/api/us-capture'
 import type { CaptureFileItem } from '@/api/us-capture'
 import { ApiError } from '@/api/client'
 import { getUserPref, putUserPref } from '@/api/user-pref'
-import type { ReportImageItem, ReportInstanceView, ReportOverRangeFlag, ReportStatus } from '@/api/us-report'
+import type { RecordDoctorOption, ReportImageItem, ReportInstanceView, ReportOverRangeFlag, ReportStatus } from '@/api/us-report'
 import { QueueOrderCard } from '../shared/QueueOrderCard'
 import { AutoRefreshSwitch, QuickSearchInput, RAIL_MAX_WIDTH_DEFAULT, RAIL_MIN_WIDTH } from '../shared/QueueRail'
 import { hueChipColors } from '../shared/chip-colors'
@@ -207,6 +207,7 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .sign-strip .sig-slot { display: inline-flex; align-items: center; gap: 8px; }
   .usrp .sign-strip .sig-slot .k { color: ${v.ink3}; margin-right: 2px; }
   .usrp .echo-txt { color: ${v.ink3}; font-size: 14px; }
+  .usrp .mini-select { width: 132px; }
   .usrp .mini-sel { height: 32px; padding: 0 10px; display: inline-flex; align-items: center;
     justify-content: space-between; gap: 6px; min-width: 128px; font-size: 13.5px; color: ${v.ink};
     background: ${WHITE_BG}; border: 1px solid ${v.lineStrong}; border-radius: 6px; cursor: pointer; }
@@ -361,6 +362,8 @@ export default function UsReportPage() {
   const [enterError, setEnterError] = useState<ApiError | null>(null)
   const [content, setContent] = useState<ReportInstanceView['content'] | null>(null)
   const [overRangeFlags, setOverRangeFlags] = useState<ReportOverRangeFlag[]>([])
+  const [recordDoctorOptions, setRecordDoctorOptions] = useState<RecordDoctorOption[]>([])
+  const [recordDoctorBusy, setRecordDoctorBusy] = useState(false)
   const [savedAt, setSavedAt] = useState<Date | null>(null)
   const [captureOpen, setCaptureOpen] = useState(false)
   const [criticalReported, setCriticalReported] = useState(false)
@@ -557,6 +560,19 @@ export default function UsReportPage() {
       alive = false
     }
   }, [orderIdNum])
+
+  useEffect(() => {
+    let alive = true
+    usReportApi
+      .listRecordDoctorOptions()
+      .then((options) => {
+        if (alive) setRecordDoctorOptions(options)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -807,9 +823,44 @@ export default function UsReportPage() {
   // PRINTED reprint reuses the same tiles with the chip unchanged)
   const signed = instance?.status === 'COMPLETED' || instance?.status === 'PRINTED'
 
-  // the compare drawer's current-column snapshot source (报告医生 resolves from
-  // the session profile — the lock owner is the signer in practice)
+  // the compare drawer's current-column snapshot source; signed identity is backend
+  // truth, while the picker only uses the session profile as the unsigned default
   const profile = useAuthStore((s) => s.profile)
+  // the picker value is instance truth when selected; an unsigned NULL defaults to the
+  // session operator VISUALLY only (submit's backend fallback owns the persistence)
+  const recordDoctorValue = signed
+    ? instance?.recordBy ?? undefined
+    : instance?.recordBy ?? profile?.uid ?? undefined
+  const doctorOptions: RecordDoctorOption[] = (() => {
+    const options = [...recordDoctorOptions]
+    if (recordDoctorValue != null && !options.some((option) => option.uid === recordDoctorValue)) {
+      options.unshift({
+        uid: recordDoctorValue,
+        name: signed
+          ? instance?.recordByName ?? `UID ${recordDoctorValue}`
+          : profile?.name ?? `UID ${recordDoctorValue}`,
+      })
+    }
+    return options
+  })()
+
+  const applyRecordDoctor = async (uid: number) => {
+    if (!editable || recordDoctorBusy || !Number.isFinite(orderIdNum)) return
+    setRecordDoctorBusy(true)
+    try {
+      const view = await usReportApi.updateRecordDoctor(orderIdNum, uid)
+      setInstance(view)
+      setContent(view.content)
+      setReportImages(view.images ?? [])
+    }
+    catch (error) {
+      if (error instanceof ApiError) messageApi.error(error.msg)
+      else messageApi.error('记录医生保存失败')
+    }
+    finally {
+      setRecordDoctorBusy(false)
+    }
+  }
   // the compare write-back seam (us-report-compare-redesign): the page is the
   // single content writer — 插入 appends (the onAppend newline-concat merge),
   // 替换 overwrites both prose fields behind a confirm naming the source report;
@@ -1357,9 +1408,33 @@ export default function UsReportPage() {
 
                   {/* the signature strip */}
                   <div className="sign-strip">
-                    <span className="sig-slot"><span className="k">记录医生</span><span className="mini-sel">—<span className="caret">▾</span></span></span>
-                    <span className="sig-slot"><span className="k">诊断医生</span><span className="echo-txt">提交即签</span></span>
-                    <span className="sig-slot"><span className="k">诊断时间</span><span className="echo-txt">完成报告后写入</span></span>
+                    <span className="sig-slot">
+                      <span className="k">记录医生</span>
+                      <Select<number>
+                        aria-label="记录医生"
+                        className="mini-select"
+                        size="small"
+                        showSearch
+                        optionFilterProp="label"
+                        value={recordDoctorValue}
+                        loading={recordDoctorBusy}
+                        disabled={!editable || recordDoctorBusy}
+                        placeholder="未选择"
+                        options={doctorOptions.map((option) => ({
+                          value: option.uid,
+                          label: option.name,
+                        }))}
+                        onChange={(uid: number) => { void applyRecordDoctor(uid) }}
+                      />
+                    </span>
+                    <span className="sig-slot">
+                      <span className="k">诊断医生</span>
+                      <span className="echo-txt">{signed ? (instance?.signedByName || '—') : (profile?.name || '当前医生')}</span>
+                    </span>
+                    <span className="sig-slot">
+                      <span className="k">诊断时间</span>
+                      <span className="echo-txt">{signed ? (instance?.signedAt || '—') : '未签署'}</span>
+                    </span>
                   </div>
                 </>
               ) : (
@@ -1432,7 +1507,7 @@ export default function UsReportPage() {
                 patientName: currentRow.patientSnapshot?.name ?? null,
                 gender: currentRow.patientSnapshot?.gender ?? null,
                 signedAt: instance?.signedAt ?? null,
-                signedByName: instance?.signedAt ? (profile?.name ?? null) : null,
+                signedByName: instance?.signedByName ?? null,
                 content,
                 images: reportImages,
               }

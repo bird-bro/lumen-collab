@@ -62,6 +62,10 @@ public class UsReportImageServiceImpl implements UsReportImageService {
     @org.springframework.beans.factory.annotation.Autowired
     private org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper orderOperationLogMapper;
 
+    /** The doctor display-name resolver for image-response instance views. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
+
     public UsReportImageServiceImpl(ReportInstanceMapper reportInstanceMapper,
             ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper) {
         this.reportInstanceMapper = reportInstanceMapper;
@@ -209,6 +213,7 @@ public class UsReportImageServiceImpl implements UsReportImageService {
 
     /** The response face: the shared view assembly (paste list numberNo ascending). */
     private ReportInstanceView viewOf(ReportInstance instance) {
-        return UsReportViews.assemble(instance, reportImageMapper, captureFileMapper);
+        return UsReportViews.assemble(instance, reportImageMapper, captureFileMapper,
+                systemUserApi);
     }
 }

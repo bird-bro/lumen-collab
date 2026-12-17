@@ -1519,3 +1519,66 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 - 扩 scope 后全量重验：L1 双栈 0/0、L3 backend 全 reactor exit 0 + web 44 文件 745 例、L2 12/12（backend 7/7 + web 5/5，证据见归档 verify.md）
 - 门禁 verifying→archived PASS；openspec archive → archive/2026-12-15-us-operation-log，主 spec openspec/specs/us-operation-log/spec.md 新建 +6 需求（无 delta 头残留）
 - 归档提交（pathspec 隔离，29 文件 +1667/-223）；竞态残留（AMEND 重构为 amendDiffChanges→formatAmendDetail）补跑受影响两类 exit 0 后 amend 入账；工作区仅剩 .agents/
+
+## Change: us-same-name-date-query
+## Execution Mode: SDD
+## Started: 2026-12-16
+## Base: 2f81604 (branch: dev-US)
+
+### Batch 1: backend booking window + bookingTime (tasks 1.1-1.2)
+- Status: In progress (implementer dispatched, brief us-same-name-date-query-backend.md)
+- Status: implementer DONE_WITH_CONCERNS (commit aed5ba4); reviewer Approved, 0 Critical/Important, 3 Minor
+- Deviation accepted: no mapper statement exists (read = two LambdaQueryWrapper in service impl); window predicate rides both wrappers via applyBookingWindow helper — D2/D3/D5 intent held
+- Minor fixes in flight (test-file only): 1) fixture anchor-column discrimination (signed_at in-window vs booking_time out), 2) malformed bookingStart binding-shape assert; Minor 3 (sub-second 23:59:59 bound) record-only
+- Tests pending user IDEA run: UsReportHistoryApiTests (3 new cases + full-class regression)
+- Minor fixes committed: 829f5d0 (W1 signed_at in-window vs booking_time out — anchor pinned; malformed bookingStart asserts framework binding envelope; Minor 3 noted in report)
+- Status: batch 1 code-complete (aed5ba4 + 829f5d0), awaiting user IDEA run of UsReportHistoryApiTests
+- Compile fix 1 (user IDEA run): Date.from(ZonedDateTime) type error in window bounds — .toInstant() added (be36613); ExamOrder.bookingTime is java.util.Date
+- User authorized agent-run tests (2026-12-17): UsReportHistoryApiTests 13/13 green exit=0 via ./mvnw -pl lumen-us -am test (JDK 11, shared test PG up); batch 1 COMPLETE, tasks 1.1+1.2 done
+
+### Batch 2: frontend manual same-name query (tasks 2.1-2.3)
+- Status: In progress (implementer dispatched, brief us-same-name-date-query-frontend.md)
+- Status: implementer DONE (commit aa04547, selectively staged to exclude parallel session's uncommitted dock-feature hunks in index.tsx/test file); TDD RED 6f/56p -> GREEN 62/62; full suite 768/768 (known unrelated worker-race flake cleared via credential protocol single-file + --no-file-parallelism); reviewer dispatched
+- Review verdict: Approved; Important fixed in-coordinator (patient-switch during in-flight query bricked the 查询 spinner — setSameNameLoading(false) added to the reset effect; RED test 'releases the 查询 loading state...' reproduced the brick first, then GREEN); Minor (catch->empty wording) left per house catch->[] precedent
+- Post-fix: file 63/63; pnpm build exit 0; full suite 769/769 exit 0. Batch 2 COMPLETE (commits aa04547 + loading-release fix), tasks 2.1-2.3 done
+- Mid-flight additions (user ruling 2026-12-17): RangePicker presets 今天/昨天/最近7天 (最近7天 = incl. today, preset fills only — manual 查询 ruling intact; RED->GREEN case added), query strip styled as a token toolbar band, same-name drawer body padding 6px (历史 untouched, offered dual apply). Commit "presets and styled query bar" + artifacts commit; contract hash refreshed (2abdb6f1). tasks 6/7 done (2.4 added)
+- Unification round (user rulings 2026-12-17): shared src/utils/date-presets.ts rangePresets() (今天/昨天/近7天/近30天, incl-today, function not module const — dayjs must recompute per render); 4 pages re-pointed (registration/worklist/logs converged from 今日+本月 outlier, report) + rail; same-name drawer = pick-and-go (auto-query on completed range, 查询 button removed, loading = Spin in the query band); tests rewritten (197/197 across us-report/logs/registration; build exit 0 after dropping logs' unused dayjs import)
+- Open question to user: does pick-and-go also roll out to the other pages' date controls (currently only presets are shared; their 查询 buttons stay)
+- Rollout done (user confirmed 2026-12-17): registration/worklist already auto-query on filters (effects) — verified, zero change; logs wired pick-and-go via runQueryWith (complete/clear both fire; RED 2 failed -> GREEN 10/10; build exit 0); new delta web-system-console Uniform Date Query Controls; task 3.1 user-confirmed [x]; scope grew into the same change per user approval, artifacts hash refreshed (1fbb1319)
+
+## Change: us-report-record-doctor-sev
+## Execution Mode: SDD
+## Started: 2026-12-17
+## Base: 829f5d0 (branch: dev-US)
+
+### Batch 1: backend record doctor (tasks 1.1-3.2)
+- Status: code-complete, awaiting user IDEA run
+- Landed: V72 record_by; three new owner/stage-pinned mapper verbs (selection, submit fallback,
+  abandon clear); internal enabled-user directory provider + Feign method/fallback; record-doctor
+  options + update endpoints; view identity fields + resolver-aware assembly; SET_RECORD_DOCTOR
+  operation log; print signing recordDoctor/recordDoctorSig
+- Notes: v1 picker eligibility = all enabled live users (no record-doctor role/config yet); names
+  never persist or come from the browser; directory outage degrades to empty/null, not a guess
+- Tests written: UsReportRecordDoctorApiTests (options, owner selection, non-owner/signed refusals,
+  submit fallback, abandon clear/reopen preserve, print payload); regression list in change tasks
+- Tests pending user IDEA run: UsReportRecordDoctorApiTests + listed regressions
+- Verify (2026-12-17): L1 both PASS; L2 18/18 IMPLEMENTED; L3 web serial 770/770 exit 0 (first parallel run 1 known pollution flake, isolated-green); L3 backend full reactor 830 tests — ONLY failing class = foreign UNTRACKED UsReportRecordDoctorApiTests (parallel session's record-doctor WIP, 3 failures); every committed class green incl. UsReportHistoryApiTests 13/13. verify.md overall=FAIL with foreign-WIP attribution. Archive pending user decision: (a) wait for parallel commit + re-verify, or (b) exclude foreign class + scoped archive commit
+
+### Batch 2: web record doctor (us-report-record-doctor-web tasks 1.1-3.2)
+- Status: code-complete; build/full vitest green; awaiting real-backend browser pass
+- Landed: typed options/update clients; instance identity fields; searchable record-doctor Select;
+  immediate PUT + response refresh; failure keeps prior value; unsigned default = session operator;
+  signed strip uses backend recordByName/signedByName/signedAt and is read-only
+- Compare current signedByName switched from session-profile inference to backend truth
+- Verification: pnpm build exit 0; pnpm test 44 files / 773 tests exit 0
+- User ruling 2026-12-17: unsigned strip previews the current operator as 诊断医生 and shows
+  诊断时间 = 未签署 (backend 提交即签 semantics unchanged); spec delta + tests updated
+- Verification rerun: pnpm build exit 0; full vitest 44 files / 773 tests exit 0
+- Browser pass confirmed 2026-12-17: record doctor picker persists; unsigned strip previews the
+  current operator with 诊断时间=未签署; signed strip stays read-only
+- Backend targeted Maven run exit 0: 76 tests / 0 failures / 0 errors (RecordDoctor 5, Lifecycle 21,
+  Image 19, Print 11, PrintSchema 11, Schema 7, SystemUserFallback 2)
+- Fixes during verification: null-safe doctor-name list for the first picker write; V73 widens
+  operation-log action to varchar(32) so SET_RECORD_DOCTOR fits; signed-refusal test pins the
+  explicit choice before submit
+- Both record-doctor changes verified PASS; ready to batch-archive

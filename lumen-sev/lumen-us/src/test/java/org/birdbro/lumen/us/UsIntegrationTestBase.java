@@ -198,6 +198,16 @@ public abstract class UsIntegrationTestBase {
                         org.birdbro.lumen.feign.number.NumberIssueResponse.builder()
                                 .number(STUB_ACCESSION_PREFIX + seq.incrementAndGet())
                                 .build()));
+        // the system user seam default (us-report-record-doctor-sev): the HONEST EMPTY
+        // directory (both the picker source and name-resolution read) - name joins
+        // degrade to null names, never a fabricated identity
+        org.mockito.Mockito.when(systemUserApi.listInternalEnabled())
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        java.util.Collections.emptyList()));
+        org.mockito.Mockito.when(systemUserApi.listInternalByIds(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        java.util.Collections.emptyList()));
         // the system rooms seam defaults (us-order-exam-room-sev): a VALID room for
         // any id (did 307 = the suite's station binding below, enable 1 - the create
         // gate passes for bodies carrying roomId) and an EMPTY directory (the page's

@@ -54,6 +54,15 @@ public class ReportInstanceView {
     /** 诊断时间 (the submit moment). */
     private Date signedAt;
 
+    /** 记录医生 uid (NULL = no explicit pick before submit). */
+    private Integer recordBy;
+
+    /** 记录医生 display name (backend-resolved; a directory outage answers null). */
+    private String recordByName;
+
+    /** 报告医师 display name (backend-resolved; a directory outage answers null). */
+    private String signedByName;
+
     /** The applied writing-template id (the print-resolution chain's input; null =
      *  free-written - the print resolution falls to the default template). */
     private Integer repTempId;

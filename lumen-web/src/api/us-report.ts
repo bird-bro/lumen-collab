@@ -75,6 +75,12 @@ export interface ReportInstanceView {
   lockAt: string | null;
   signedBy: number | null;
   signedAt: string | null;
+  /** 记录医生 uid (null = no explicit picker selection before submit). */
+  recordBy?: number | null;
+  /** 记录医生 display name (backend-resolved, null on a directory degrade). */
+  recordByName?: string | null;
+  /** 报告医师 display name (backend-resolved, null on a directory degrade). */
+  signedByName?: string | null;
   /** The paste list, numberNo ascending (the paper strip and the panel share it). */
   images: ReportImageItem[];
   /** The staging pool (the capture files available for pasting). */
@@ -130,6 +136,27 @@ export function readReport(orderId: number): Promise<ReportInstanceView> {
  * per-measure over-range verdicts (flags only — never a blocker). */
 export function saveDraft(orderId: number, content: ReportContent): Promise<ReportDraftResult> {
   return apiRequest<ReportDraftResult>(`/us/reports/${orderId}/draft`, { method: 'PUT', body: content });
+}
+
+/** One report workbench record-doctor picker option (uid only on the wire value). */
+export interface RecordDoctorOption {
+  uid: number;
+  name: string;
+}
+
+/** The report workbench's record-doctor options: enabled users from the report-domain
+ * read (never the console user-management surface). */
+export function listRecordDoctorOptions(): Promise<RecordDoctorOption[]> {
+  return apiRequest<RecordDoctorOption[]>('/us/reports/record-doctor-options', { method: 'GET' });
+}
+
+/** Persists the selected record doctor immediately; returns the refreshed instance
+ * with backend-resolved record/report doctor names. */
+export function updateRecordDoctor(orderId: number, recordBy: number): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/record-doctor`, {
+    method: 'PUT',
+    body: { recordBy },
+  });
 }
 
 /** 提交即签: the lock owner signs (报告医师 = submitter, 诊断时间 = submit moment). */

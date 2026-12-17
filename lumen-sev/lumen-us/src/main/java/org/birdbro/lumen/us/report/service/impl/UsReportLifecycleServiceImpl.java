@@ -37,6 +37,7 @@ import org.birdbro.lumen.core.report.service.ReportContentValidator;
 import org.birdbro.lumen.core.exam.service.ExamOrderStateMachineService;
 
 import org.birdbro.lumen.us.report.dto.OrderOperationItem;
+import org.birdbro.lumen.us.report.dto.RecordDoctorOption;
 import org.birdbro.lumen.us.report.dto.ReportDraftResult;
 import org.birdbro.lumen.us.report.dto.ReportInstanceView;
 import org.birdbro.lumen.us.report.service.UsReportLifecycleService;
@@ -257,7 +258,7 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
     @Transactional
     public ReportInstanceView submit(Integer orderId, String triggerSource) {
         Integer operatorUid = currentUid();
-        int signed = reportInstanceMapper.signOnSubmit(orderId, operatorUid);
+        int signed = reportInstanceMapper.signOnSubmitWithRecordDoctor(orderId, operatorUid);
         if (signed == 0) {
             throw lockConflict(orderId, operatorUid, "提交报告");
         }
@@ -323,7 +324,7 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
     @Transactional
     public ReportInstanceView abandon(Integer orderId) {
         Integer operatorUid = currentUid();
-        int released = reportInstanceMapper.releaseOnAbandon(orderId, operatorUid);
+        int released = reportInstanceMapper.releaseOnAbandonClearingRecordDoctor(orderId, operatorUid);
         if (released == 0) {
             throw lockConflict(orderId, operatorUid, "放弃报告");
         }
@@ -367,6 +368,63 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
                 .snapshot(snapshot)
                 .operateTime(new Date())
                 .build());
+    }
+
+    @Override
+    public List<RecordDoctorOption> listRecordDoctorOptions() {
+        org.birdbro.common.core.R<List<org.birdbro.lumen.feign.system.UserInternalSummary>>
+                answer = systemUserApi.listInternalEnabled();
+        if (answer == null || answer.getData() == null) {
+            return java.util.Collections.emptyList();
+        }
+        return answer.getData().stream()
+                .filter(java.util.Objects::nonNull)
+                .map(user -> RecordDoctorOption.builder()
+                        .uid(user.getId())
+                        .name(user.getName())
+                        .build())
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView updateRecordDoctor(Integer orderId, Integer recordBy) {
+        Integer operatorUid = currentUid();
+        ReportInstance instance = readInstanceOrNull(orderId);
+        if (instance == null) {
+            throw UsReportRefusals.missingInstance(orderId);
+        }
+        boolean ownerInDiagnosis = operatorUid.equals(instance.getLockOwnerUid())
+                && ExamOrderStatus.IN_DIAGNOSIS.name().equals(instance.getStatus());
+        if (!ownerInDiagnosis) {
+            throw UsReportRefusals.conflict(instance, operatorUid, "选择记录医生");
+        }
+        if (recordBy.equals(instance.getRecordBy())) {
+            return buildView(orderId);
+        }
+        assertRecordDoctorEnabled(recordBy);
+        int selected = reportInstanceMapper.setRecordDoctorLocked(orderId, operatorUid,
+                recordBy);
+        if (selected == 0) {
+            throw lockConflict(orderId, operatorUid, "选择记录医生");
+        }
+        Map<Integer, String> names = doctorNames(java.util.stream.Stream
+                .of(instance.getRecordBy(), recordBy)
+                .collect(java.util.stream.Collectors.toList()));
+        String before = instance.getRecordBy() == null
+                ? null : names.get(instance.getRecordBy());
+        String after = names.get(recordBy);
+        List<OperationFieldChange> changes = java.util.Collections.singletonList(
+                OperationFieldChange.builder()
+                        .field("记录医生")
+                        .before(before)
+                        .after(after)
+                        .build());
+        logOperation(orderId, instance.getId(), "SET_RECORD_DOCTOR",
+                "记录医生 " + (before == null ? "未选择" : before)
+                        + " → " + (after == null ? String.valueOf(recordBy) : after),
+                changes, null);
+        return buildView(orderId);
     }
 
     @Override
@@ -500,6 +558,46 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
      * {@link UsReportRefusals} shapes since batch 3 (the image writes answer the
      * IDENTICAL family; one source of truth for the response face).
      */
+    /** The picker's fail-closed validation: only an enabled directory row may persist. */
+    private void assertRecordDoctorEnabled(Integer recordBy) {
+        org.birdbro.common.core.R<List<org.birdbro.lumen.feign.system.UserInternalSummary>>
+                answer = systemUserApi.listInternalEnabled();
+        boolean enabled = answer != null && answer.getData() != null
+                && answer.getData().stream().anyMatch(user -> user != null
+                        && recordBy.equals(user.getId()));
+        if (!enabled) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "记录医生不存在或未启用: " + recordBy);
+        }
+    }
+
+    /** One batched doctor-name read; an outage answers null names, never a guess. */
+    private Map<Integer, String> doctorNames(List<Integer> uids) {
+        List<Integer> live = uids.stream()
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .collect(java.util.stream.Collectors.toList());
+        if (live.isEmpty()) {
+            return java.util.Collections.emptyMap();
+        }
+        try {
+            org.birdbro.common.core.R<List<org.birdbro.lumen.feign.system.UserInternalSummary>>
+                    answer = systemUserApi.listInternalByIds(live);
+            if (answer == null || answer.getData() == null) {
+                return java.util.Collections.emptyMap();
+            }
+            return answer.getData().stream()
+                    .filter(user -> user != null && user.getId() != null)
+                    .collect(java.util.stream.Collectors.toMap(
+                            org.birdbro.lumen.feign.system.UserInternalSummary::getId,
+                            org.birdbro.lumen.feign.system.UserInternalSummary::getName,
+                            (first, second) -> first));
+        }
+        catch (RuntimeException outage) {
+            return java.util.Collections.emptyMap();
+        }
+    }
+
     private BusinessException lockConflict(Integer orderId, Integer callerUid,
             String action) {
         ReportInstance instance = readInstanceOrNull(orderId);
@@ -566,7 +664,8 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
      * creation order, id ascending).
      */
     private ReportInstanceView toView(ReportInstance instance) {
-        return UsReportViews.assemble(instance, reportImageMapper, captureFileMapper);
+        return UsReportViews.assemble(instance, reportImageMapper, captureFileMapper,
+                systemUserApi);
     }
 
     /** Serializes the content document through the app mapper (the NON_NULL face). */

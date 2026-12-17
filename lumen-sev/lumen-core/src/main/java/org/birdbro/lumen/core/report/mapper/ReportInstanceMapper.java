@@ -81,6 +81,25 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
             @Param("contentJson") String contentJson);
 
     /**
+     * RECORD DOCTOR: the explicit picker write, riding the same owner+stage predicate as the
+     * draft (us-report-record-doctor-sev D3). The write is immediate but never crosses a stage
+     * or owner boundary; a 0-row answer is the caller's lock-conflict/wrong-stage signal. The
+     * service validates the uid against the directory before calling this.
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the caller (must be the lock owner)
+     * @param recordBy    the selected record doctor uid
+     * @return 1 selected, 0 refused
+     */
+    @Update("UPDATE us_report SET record_by = #{recordBy},"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int setRecordDoctorLocked(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid,
+            @Param("recordBy") Integer recordBy);
+
+    /**
      * SUBMIT: the sign stamp (提交即签 - 报告医师 = the submitting operator, 诊断时间 =
      * the submit moment) riding the SAME owner+stage predicate as the draft - the row
      * signs only when the caller holds the lock AND the report stands in IN_DIAGNOSIS.
@@ -97,6 +116,25 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
             + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
     int signOnSubmit(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid);
+
+    /**
+     * SUBMIT WITH RECORD DOCTOR FALLBACK (us-report-record-doctor-sev D3): the sign stamp keeps
+     * an explicit record doctor; a NULL selection falls back to the submitting operator so every
+     * signed report has one. The owner+stage predicate is identical to
+     * {@link #signOnSubmit(Integer, Integer)}; this NEW method leaves that existing statement
+     * untouched.
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the submitting operator (must be the lock owner)
+     * @return 1 signed, 0 refused
+     */
+    @Update("UPDATE us_report SET status = 'COMPLETED', signed_by = #{operatorUid},"
+            + " signed_at = NOW(), record_by = COALESCE(record_by, #{operatorUid}),"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int signOnSubmitWithRecordDoctor(@Param("orderId") Integer orderId,
             @Param("operatorUid") Integer operatorUid);
 
     /**
@@ -153,6 +191,24 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
             + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
     int releaseOnAbandon(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid);
+
+    /**
+     * ABANDON WITH RECORD DOCTOR CLEAR (us-report-record-doctor-sev D3): the backward release
+     * also clears the explicit picker choice - a new operator may pick up the abandoned report.
+     * The predicate mirrors {@link #releaseOnAbandon(Integer, Integer)}; the existing statement
+     * stays untouched.
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the abandoning operator (must be the lock owner)
+     * @return 1 released, 0 refused
+     */
+    @Update("UPDATE us_report SET lock_owner_uid = NULL, lock_at = NULL,"
+            + " status = 'REGISTERED', record_by = NULL,"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int releaseOnAbandonClearingRecordDoctor(@Param("orderId") Integer orderId,
             @Param("operatorUid") Integer operatorUid);
 
     /**

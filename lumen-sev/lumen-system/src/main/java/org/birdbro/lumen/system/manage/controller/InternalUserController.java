@@ -40,4 +40,17 @@ public class InternalUserController {
     public List<UserInternalSummary> list(@RequestParam("ids") List<Integer> ids) {
         return userInfoService.listInternalByIds(ids);
     }
+
+    /**
+     * The enabled user directory (us-report-record-doctor-sev task 2.1): the report
+     * workbench's picker source. Stays behind the SAME X-Internal-Key gate as the
+     * by-id resolution; the console user endpoints are untouched.
+     *
+     * @return enabled users ordered by id
+     */
+    @ApiOperation("启用用户目录（内部服务专用，X-Internal-Key 门控）")
+    @GetMapping("/enabled")
+    public List<UserInternalSummary> listEnabled() {
+        return userInfoService.listInternalEnabled();
+    }
 }

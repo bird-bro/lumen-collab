@@ -4,6 +4,6 @@ retry_count: 0
 change: us-same-name-date-query
 execution_mode: SDD
 tasks_total: 9
-tasks_done: 8
+tasks_done: 9
 workflow_mode: full
 artifacts_hash: 1fbb131986fccfa50ddc68b1d94409072ac50d4b01fff830344ce4df1a5c51c4

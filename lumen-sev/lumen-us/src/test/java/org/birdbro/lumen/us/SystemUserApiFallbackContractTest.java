@@ -24,6 +24,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SystemUserApiFallbackContractTest {
 
     @Test
+    void enabledDirectoryFallbackAnswersTheHonestEmptyList() {
+        SystemUserApi fallback = new SystemUserApiFallback();
+        List<UserInternalSummary> users = fallback.listInternalEnabled().getData();
+        assertNotNull(users, "the fallback data must be a list, never null");
+        assertTrue(users.isEmpty(),
+                "the picker directory read degrades to the empty list - the picker stays "
+                + "empty instead of fabricating options");
+    }
+
+    @Test
     void fallbackAnswersTheHonestEmptyList() {
         SystemUserApi fallback = new SystemUserApiFallback();
         List<UserInternalSummary> users = fallback.listInternalByIds(List.of(1, 2)).getData();

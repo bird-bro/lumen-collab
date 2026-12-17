@@ -6,9 +6,12 @@ import java.util.List;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 
+import javax.validation.Valid;
+
 import org.birdbro.lumen.core.report.entity.ReportContent;
 
 import org.birdbro.lumen.us.report.dto.OrderOperationItem;
+import org.birdbro.lumen.us.report.dto.RecordDoctorOption;
 import org.birdbro.lumen.us.report.dto.ReportDraftResult;
 import org.birdbro.lumen.us.report.dto.ReportHistoryDetail;
 import org.birdbro.lumen.us.report.dto.ReportHistoryItem;
@@ -17,6 +20,7 @@ import org.birdbro.lumen.us.report.dto.ReportInstanceView;
 import org.birdbro.lumen.us.report.dto.ReportPdfVersionLatest;
 import org.birdbro.lumen.us.report.dto.ReportPrintLogView;
 import org.birdbro.lumen.us.report.dto.ReportPrintView;
+import org.birdbro.lumen.us.report.dto.UpdateRecordDoctorRequest;
 import org.birdbro.lumen.us.report.service.UsReportHistoryService;
 import org.birdbro.lumen.us.report.service.UsReportImageService;
 import org.birdbro.lumen.us.report.service.UsReportLifecycleService;
@@ -122,6 +126,30 @@ public class UsReportController {
     public ReportDraftResult draft(@PathVariable Integer orderId,
             @RequestBody ReportContent content) {
         return usReportLifecycleService.saveDraft(orderId, content);
+    }
+
+    /**
+     * The record-doctor picker source (us-report-record-doctor-sev task 2.3): the
+     * workbench reads its own directory projection, never the console user-management
+     * surface. Gated by the report page's enter perm.
+     */
+    @ApiOperation("记录医生选项（报告工作台启用用户目录）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping("/record-doctor-options")
+    public List<RecordDoctorOption> recordDoctorOptions() {
+        return usReportLifecycleService.listRecordDoctorOptions();
+    }
+
+    /**
+     * Persists the explicit record doctor immediately (us-report-record-doctor-sev
+     * task 2.3): owner + IN_DIAGNOSIS only, backend-valid uid, dedicated operation row.
+     */
+    @ApiOperation("选择记录医生（诊断中锁内立即可写，操作日志留痕）")
+    @PreAuthorize("hasAuthority('us:report:draft')")
+    @PutMapping("/{orderId}/record-doctor")
+    public ReportInstanceView recordDoctor(@PathVariable Integer orderId,
+            @Valid @RequestBody UpdateRecordDoctorRequest request) {
+        return usReportLifecycleService.updateRecordDoctor(orderId, request.getRecordBy());
     }
 
     /**

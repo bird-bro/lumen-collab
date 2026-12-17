@@ -417,4 +417,24 @@ public class UserInfoServiceImpl implements UserInfoService {
                         .build())
                 .collect(Collectors.toList());
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UserInternalSummary> listInternalEnabled() {
+        // us-report-record-doctor-sev task 2.1: the workbench picker's v1 source - every
+        // enabled live user. The slim projection carries no password; @TableLogic appends
+        // deleted = 0.
+        List<UserInfo> users = userInfoMapper.selectList(
+                new LambdaQueryWrapper<UserInfo>()
+                        .select(UserInfo::getId, UserInfo::getName, UserInfo::getSignature)
+                        .eq(UserInfo::getEnable, 1)
+                        .orderByAsc(UserInfo::getId));
+        return users.stream()
+                .map(user -> UserInternalSummary.builder()
+                        .id(user.getId())
+                        .name(user.getName())
+                        .signature(user.getSignature())
+                        .build())
+                .collect(Collectors.toList());
+    }
 }

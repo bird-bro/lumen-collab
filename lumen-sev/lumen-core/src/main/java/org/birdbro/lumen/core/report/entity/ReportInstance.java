@@ -75,6 +75,10 @@ public class ReportInstance extends EntityBase {
     /** 报告医师 uid (the submitting operator - submit = sign, 提交即签). */
     private Integer signedBy;
 
+    /** 记录医生 uid (the explicit report-workbench selection; NULL = no explicit pick,
+     * submit falls back to the submitting operator, abandon clears it). */
+    private Integer recordBy;
+
     /** 诊断时间 (the submit moment). */
     private Date signedAt;
 

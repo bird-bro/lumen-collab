@@ -177,20 +177,22 @@ public final class UsReportPrintData {
 
     /**
      * The pendant's signing fields (the configurator's selectable candidates:
-     * 报告医生/记录医生/检查医生/审核医生/报告时间/检查时间/审核时间). 记录医生/检查医生
+     * 报告医生/记录医生/检查医生/审核医生/报告时间/检查时间/审核时间). 检查医生
      * (exam-performer domain pending) /审核医生+审核时间 (no audit chain) ride null -
-     * 空值渲染空白; 检查时间 rides the worklist's D7 anchor (bookingTime else createTime).
+     * 空值渲染空白; 记录医生 rides the explicit picker (submit falls back to the operator);
+     * 检查时间 rides the worklist's D7 anchor (bookingTime else createTime).
      */
     private static Map<String, Object> signing(ExamOrder order, ReportInstance instance,
             SystemUserApi users) {
         Map<String, Object> signing = new LinkedHashMap<>();
         UserInternalSummary signer = userSummary(instance.getSignedBy(), users);
+        UserInternalSummary recorder = userSummary(instance.getRecordBy(), users);
         signing.put("reportDoctor", signer == null ? null : signer.getName());
         // the report-signature image path (renders the handwritten sign strip;
         // null degrades to the plain name text - the reference-report ruling)
         signing.put("reportDoctorSig", signer == null ? null : signer.getSignature());
-        signing.put("recordDoctor", null);
-        signing.put("recordDoctorSig", null);
+        signing.put("recordDoctor", recorder == null ? null : recorder.getName());
+        signing.put("recordDoctorSig", recorder == null ? null : recorder.getSignature());
         signing.put("examDoctor", null);
         signing.put("examDoctorSig", null);
         signing.put("auditDoctor", null);

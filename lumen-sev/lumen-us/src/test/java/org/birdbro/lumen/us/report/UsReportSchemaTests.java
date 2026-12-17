@@ -36,8 +36,8 @@ class UsReportSchemaTests extends UsIntegrationTestBase {
             "deleted", "create_by", "create_time", "update_by", "update_time");
 
     /** The per-table business columns beyond id + the audit block, in physical order.
-     *  rep_temp_id rides APPENDED LAST - the V65 device-pair precedent (the ALTER
-     *  ADD COLUMN appends, never a table rebuild). */
+     *  rep_temp_id and record_by ride APPENDED LAST - the V65 device-pair precedent
+     *  (the ALTER ADD COLUMN appends, never a table rebuild). */
     private static final List<String> US_REPORT_COLUMNS = Arrays.asList(
             "order_id", "content", "status", "lock_owner_uid", "lock_at",
             "signed_by", "signed_at");
@@ -65,8 +65,8 @@ class UsReportSchemaTests extends UsIntegrationTestBase {
     @Test
     void everyTableCarriesBusinessColumnsAndAuditBlockExactly() {
         assertColumns("us_report", US_REPORT_COLUMNS,
-                // the print-resolution anchor rides APPENDED LAST (the ALTER shape)
-                "rep_temp_id");
+                // the additive anchors ride APPENDED LAST (the ALTER shape)
+                "rep_temp_id", "record_by");
         assertColumns("us_report_image", US_REPORT_IMAGE_COLUMNS);
         assertColumns("us_capture_file", US_CAPTURE_FILE_COLUMNS);
     }

@@ -119,4 +119,14 @@ public interface UserInfoService {
      * @return the slim rows for the resolvable ids (empty when none resolve)
      */
     List<UserInternalSummary> listInternalByIds(List<Integer> ids);
+
+    /**
+     * Lists enabled live users as the slim machine-facing projection
+     * (us-report-record-doctor-sev task 2.1): the report workbench's picker source.
+     * A v1 policy has no separate record-doctor role; every enabled live user is
+     * selectable. Missing password data never rides this projection.
+     *
+     * @return enabled users ordered by id (empty when none)
+     */
+    List<UserInternalSummary> listInternalEnabled();
 }

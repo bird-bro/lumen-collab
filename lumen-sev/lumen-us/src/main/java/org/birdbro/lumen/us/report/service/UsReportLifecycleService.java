@@ -164,4 +164,27 @@ public interface UsReportLifecycleService {
      * @return the instance view (content + paste list numberNo ascending + pool)
      */
     ReportInstanceView readInstance(Integer orderId);
+
+    /**
+     * The record-doctor picker source (us-report-record-doctor-sev task 2.3): the
+     * enabled users eligible for the report workbench, read-only and independent of any
+     * report lock. A directory outage answers the honest empty list, never fabricated
+     * options.
+     *
+     * @return enabled user options ordered by uid
+     */
+    List<org.birdbro.lumen.us.report.dto.RecordDoctorOption> listRecordDoctorOptions();
+
+    /**
+     * RECORD DOCTOR: persists the explicit picker uid on the IN_DIAGNOSIS report owned
+     * by the caller (us-report-record-doctor-sev task 2.3), validates the selected user
+     * against the enabled directory, and appends a dedicated operation-log row. A
+     * same-uid selection is a no-op view read; a non-owner, wrong-stage, disabled, or
+     * missing user refuses and changes nothing.
+     *
+     * @param orderId  the order id whose report is being edited
+     * @param recordBy the selected record doctor uid
+     * @return the refreshed instance view with backend-resolved names
+     */
+    ReportInstanceView updateRecordDoctor(Integer orderId, Integer recordBy);
 }
