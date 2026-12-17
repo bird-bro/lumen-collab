@@ -13,6 +13,8 @@
 - [x] 2.4 Same-name picker carries the house preset family (今天/昨天/近7天/近30天, 近N天 = N days including today) via the SHARED `src/utils/date-presets.ts` source; the four existing page-local `rangePresets` consts (registration/worklist/logs/report) re-point to it, logs converges from its 今日+本月 outlier (user ruling: all date query controls share ONE set); query strip styled as a filled toolbar band (design tokens); same-name drawer body padding 6px (历史 drawer untouched). Verify: preset RED→GREEN case; 197/197 across us-report/logs/registration suites; `pnpm build` exit 0.
 - [x] 2.5 Pick-and-go: a COMPLETED range (manual or preset) fires the query immediately; 查询 button removed (loading = spinner in the query band); clearing the picker returns the panel to unqueried; patient-switch loading-release guard re-verified on the Spin marker. Verify: rewritten vitest cases; file suite green; `pnpm build` exit 0.
 
+- [x] 2.6 Logs pick-and-go rollout: the log page's date range fires `runQueryWith` on completion AND clear (preset or manual), `runQuery` extracted; 类别/账号 keep the 查询 button; registration/worklist verified already auto-querying on `filters` (no change). Delta `specs/web-system-console/spec.md` (ADDED Uniform Date Query Controls). Verify: logs preset/clear tests without the button click (RED 2 failed → GREEN 10/10); `pnpm build` exit 0.
+
 ## 3. Cross-stack verification
 
-- [ ] 3.1 Real-backend pass (pnpm dev proxy, no mock layer): open 同名检查 → empty state, no auto request; query a window → rows fall inside it and show 检查时间; 历史 drawer unchanged. Verify: user confirms in browser.
+- [x] 3.1 Real-backend pass (pnpm dev proxy, no mock layer): open 同名检查 → empty state, no auto request; query a window → rows fall inside it and show 检查时间; 历史 drawer unchanged. Verify: user confirms in browser.

@@ -20,7 +20,8 @@ The same-name drawer auto-queries ALL same-name reports on page entry (pure name
 <!-- AI: summarize the above into 1-2 sentences -->
 - **In scope**:
 - Backend `lumen-us`: history read gains optional `bookingStart`/`bookingEnd` window params (mode-agnostic, inclusive day bounds on `booking_time`) + additive `bookingTime` row field.
-- Frontend `lumen-web`: same-name rail button loses its red dot; same-name name-prefetch deleted; drawer becomes manual date-window query (unqueried empty state, 查询 button, `bookingTime` rows, patient-switch reset).
+- Frontend `lumen-web`: same-name rail button loses its red dot; same-name name-prefetch deleted; drawer becomes a pick-and-go date-window query (unqueried empty state, house preset family, `bookingTime` rows, patient-switch reset).
+- Frontend rollout (user ruling 2026-12-17): shared `date-presets.ts` preset family re-points registration/worklist/logs/report; logs gains date pick-and-go (registration/worklist already fired on filter change — no code change there).
 
 - **Out of scope**:
 - Pagination on the same-name list; date control on the 历史 drawer; changes to same-name panel scope (pure-name query incl. own patient's other reports) or compare/selection mechanics; pre-existing spec tension on own-report exclusion.

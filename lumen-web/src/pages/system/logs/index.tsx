@@ -95,13 +95,15 @@ export default function LogsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, pageSize])
 
-  const runQuery = () => {
-    setApplied(draft)
+  const runQueryWith = (filters: Filters) => {
+    setApplied(filters)
     setPage(1)
     // Explicit reload: when page is already 1 no state flips, so the
-    // page/pageSize effect would not fire - the click must query now.
-    void reload(1, pageSize, draft)
+    // page/pageSize effect would not fire - the query must run now.
+    void reload(1, pageSize, filters)
   }
+
+  const runQuery = () => runQueryWith(draft)
 
   const reset = () => {
     setDraft(EMPTY_FILTERS)
@@ -195,12 +197,17 @@ export default function LogsPage() {
             placeholder={['开始日期', '结束日期']}
             value={draft.dateRange}
             presets={rangePresets()}
-            onChange={(dates) =>
-              setDraft((prev) => ({
-                ...prev,
+            onChange={(dates) => {
+              const next: Filters = {
+                ...draft,
                 dateRange: dates && dates[0] && dates[1] ? [dates[0], dates[1]] : null,
-              }))
-            }
+              }
+              setDraft(next)
+              // pick-and-go (user ruling 2026-12-17): the date range IS the query
+              // trigger both ways - completing it re-queries with the bounds,
+              // clearing re-queries without them; type/account keep the 查询 click
+              runQueryWith(next)
+            }}
           />
           <ConsoleQueryButton onClick={runQuery} />
           <Button onClick={reset}>重置</Button>

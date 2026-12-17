@@ -192,7 +192,6 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
       return el as HTMLElement
     })
     await user.click(await within(pickerDropdown).findByText('今天'))
-    await user.click(screen.getByRole('button', { name: /查询/ }))
     const todayIso = dayjs().format('YYYY-MM-DD')
     await waitFor(() =>
       expect(logsApi.listLogs).toHaveBeenCalledWith(
@@ -217,7 +216,6 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
       return el as HTMLElement
     })
     await user.click(await within(pickerDropdown).findByText('近7天'))
-    await user.click(screen.getByRole('button', { name: /查询/ }))
     await waitFor(() =>
       expect(logsApi.listLogs).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -247,7 +245,6 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
       return el as HTMLElement
     })
     await user.click(clearIcon)
-    await user.click(screen.getByRole('button', { name: /查询/ }))
     await waitFor(() =>
       expect(logsApi.listLogs).toHaveBeenLastCalledWith(
         expect.not.objectContaining({ beginDate: expect.anything() }),
@@ -286,7 +283,6 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
     renderPage()
     await screen.findByText('2026-11-04 10:00:00')
     await user.type(screen.getByLabelText('账号'), 'admin')
-    await user.click(screen.getByRole('button', { name: /查询/ }))
     await user.click(screen.getByRole('button', { name: /重\s*置/ }))
     await waitFor(() =>
       expect(logsApi.listLogs).toHaveBeenLastCalledWith(

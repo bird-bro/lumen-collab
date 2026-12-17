@@ -21,7 +21,8 @@ The same-name drawer auto-queries ALL same-name reports on page entry (pure name
 ### Modified Capabilities
 
 - `exam-report`: Cross-Order History Read — optional booking-time window params on the history read (both modes) and `bookingTime` in the returned rows.
-- `web-us-station`: History Compare Side Rail — same-name button without red dot; same-name panel becomes manual date-range query (default empty state).
+- `web-us-station`: History Compare Side Rail — same-name button without red dot; same-name panel becomes a pick-and-go date-range query (default empty state, house preset family).
+- `web-system-console`: Uniform Date Query Controls — the log page's date control joins the house preset family and fires on completion/clear (pick-and-go).
 
 ## Impact
 
