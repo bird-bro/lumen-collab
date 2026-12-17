@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { Navigate, createBrowserRouter } from 'react-router-dom'
+import { Navigate, createBrowserRouter, useParams } from 'react-router-dom'
 import type { RouteObject } from 'react-router-dom'
 import { Result } from 'antd'
 import { RequireAuth, SessionBoot } from '@/components'
@@ -53,6 +53,15 @@ const UsWorklistPage = lazy(() => import('@/pages/us/worklist'))
 const UsReportPage = lazy(() => import('@/pages/us/report'))
 
 /**
+ * The report workbench holds order-scoped state; the route key makes every
+ * `:orderId` change a fresh mount instead of a param-only update.
+ */
+function UsReportRoute() {
+  const { orderId } = useParams()
+  return <UsReportPage key={orderId} />
+}
+
+/**
  * The `/` index child: redirect to the first menu route the session's tree
  * grants (design D6 - the admin fixture lands on /system/orgs). An account
  * with no navigable menu gets an explicit no-menu state instead of a redirect
@@ -84,7 +93,7 @@ export const appRoutes: RouteObject[] = [
     path: '/us/report/:orderId',
     element: (
       <RequireAuth>
-        <UsReportPage />
+        <UsReportRoute />
       </RequireAuth>
     ),
   },
