@@ -11,7 +11,9 @@ The far-right icon rail SHALL carry 历史检查 (with a red-dot badge when resu
 completed reports (report-domain history endpoint) with whole-row checkboxes feeding a
 per-panel 对比（n） button. The 同名 popover is a MANUAL date-window query (user ruling
 2026-12-16): it opens on an empty unqueried state — no request fires on open — and carries
-a day-granularity date range control plus a 查询 button (disabled until both days are
+a day-granularity date range control (with the quick presets 今天 / 昨天 / 最近7天 —
+最近7天 is the 7 days including today — filling the control without firing a request)
+plus a 查询 button (disabled until both days are
 picked); clicking 查询 fetches the same-name completed reports whose 检查时间 falls in the
 picked inclusive window (report-domain history endpoint, bookingStart/bookingEnd).
 Same-name rows display 检查时间 (bookingTime, the filter anchor) where history rows keep

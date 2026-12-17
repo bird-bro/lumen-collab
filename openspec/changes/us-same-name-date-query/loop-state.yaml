@@ -1,0 +1,9 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: applying
+retry_count: 0
+change: us-same-name-date-query
+execution_mode: SDD
+tasks_total: 7
+tasks_done: 6
+workflow_mode: full
+artifacts_hash: 2abdb6f1748521e6e570113dbb895b3a2a67c4fb284136ca84930ecc36c86f56
