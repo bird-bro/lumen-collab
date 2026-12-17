@@ -97,6 +97,9 @@ export interface ReportHistoryItem {
   signedByName: string | null;
   signedAt: string | null;
   accessionNo: string | null;
+  /** The order's 检查时间 anchor (booking-time-fixed-exam-anchor: never null on
+   * exam orders) — the same-name panel's filter anchor and display column. */
+  bookingTime: string | null;
 }
 
 export interface ReportHistoryDetail {
@@ -171,9 +174,16 @@ export function reorderImages(orderId: number, imageIds: number[]): Promise<Repo
   })
 }
 
-/** The history-compare read: patUid = this patient's COMPLETED reports,
- * name = same-name OTHER patients' COMPLETED reports — newest first. */
-export function listReportHistory(query: { patUid?: number; name?: string }): Promise<ReportHistoryItem[]> {
+/** The history-compare read: patUid = this patient's COMPLETED reports, name =
+ * same-name OTHER patients' COMPLETED reports — newest first. bookingStart/
+ * bookingEnd (`yyyy-MM-dd`, inclusive) optionally bound the rows to the
+ * 检查时间 window (the 同名 manual query — when present, restrict, mode-agnostic). */
+export function listReportHistory(query: {
+  patUid?: number;
+  name?: string;
+  bookingStart?: string;
+  bookingEnd?: string;
+}): Promise<ReportHistoryItem[]> {
   return apiRequest<ReportHistoryItem[]>('/us/reports/history', { method: 'GET', query });
 }
 

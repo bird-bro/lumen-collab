@@ -125,7 +125,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       {
         reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
         examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
-        signedAt: '2026-11-20 10:31:00', accessionNo: 'US26000011',
+        signedAt: '2026-11-20 10:31:00', bookingTime: null, accessionNo: 'US26000011',
       },
     ])
     vi.mocked(usReportApi.readReportHistoryDetail).mockResolvedValue({
@@ -1031,6 +1031,26 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(within(cmp).queryByRole('button', { name: /^插\s*入$/ })).not.toBeInTheDocument()
   })
 
+  /** Opens the 同名检查 popover and returns the open drawer element (the title
+   * anchors to the drawer root — aria-labels don't reach the drawer wrapper). */
+  async function openSameNameDrawer() {
+    fireEvent.click(screen.getByRole('button', { name: '同名检查' }))
+    const title = await screen.findByText('同名检查')
+    return title.closest('.ant-drawer') as HTMLElement
+  }
+
+  /** Drives the 同名 RangePicker by typing both days and committing via Enter
+   * (the house picker idiom — portal cell clicks are unstable under jsdom). */
+  async function pickSameNameWindow(drawer: HTMLElement, start: string, end: string) {
+    const [fromInput, toInput] = Array.from(drawer.querySelectorAll<HTMLInputElement>('.ant-picker .ant-picker-input > input'))
+    await userEvent.click(fromInput)
+    fireEvent.change(fromInput, { target: { value: start } })
+    fireEvent.keyDown(fromInput, { key: 'Enter' })
+    await userEvent.click(toInput)
+    fireEvent.change(toInput, { target: { value: end } })
+    fireEvent.keyDown(toInput, { key: 'Enter' })
+  }
+
   it('keeps the two popover selections independent even for the same report', async () => {
     // the same-name popover is a pure-name query — the patient's own report rides
     // BOTH lists; a 历史 pick must not light the same row in 同名 (user ruling
@@ -1050,18 +1070,125 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const historyRow = await screen.findByText('US26000011')
     await userEvent.click(historyRow.closest('[data-history-id]')!.querySelector('input[type=checkbox]')!)
     expect(await screen.findByRole('button', { name: '对比（1）' })).toBeEnabled()
-    // switch to the 同名检查 popover: the same report renders there UNCHECKED
+    // switch to the 同名检查 popover: the manual window query rides first (the
+    // panel fetches on 查询 only), then the same report renders there UNCHECKED
     fireEvent.click(screen.getByRole('button', { name: '历史检查' }))
-    fireEvent.click(screen.getByRole('button', { name: '同名检查' }))
-    // the closed 历史 drawer keeps its DOM — scope to the OPEN one
-    const openDrawer = await screen.findByText('同名检查').then(() => {
-      const drawers = Array.from(document.querySelectorAll('.ant-drawer-open'))
-      return drawers[drawers.length - 1] as HTMLElement
-    })
+    const openDrawer = await openSameNameDrawer()
+    await pickSameNameWindow(openDrawer, '2026-11-01', '2026-11-30')
+    await userEvent.click(within(openDrawer).getByRole('button', { name: /查\s*询/ }))
     const sameNameRow = await within(openDrawer).findByText('US26000011')
     const checkbox = sameNameRow.closest('[data-history-id]')!.querySelector('input[type=checkbox]') as HTMLInputElement
     expect(checkbox.checked).toBe(false)
     expect(within(openDrawer).getByRole('button', { name: '对比（0）' })).toBeDisabled()
+  })
+
+  it('opens the 同名检查 drawer on the unqueried empty state firing no request', async () => {
+    // the manual date-window query (user ruling 2026-12-16): opening fetches
+    // nothing and renders the hint + picker with 查询 disabled until both days
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={33} />
+      </ConfigProvider>,
+    )
+    const drawer = await openSameNameDrawer()
+    expect(usReportApi.listReportHistory).not.toHaveBeenCalledWith({ name: '张三' })
+    expect(within(drawer).getByText('选择检查时间范围后查询同名检查')).toBeInTheDocument()
+    expect(drawer.querySelector('.ant-picker')).not.toBeNull()
+    expect(within(drawer).getByRole('button', { name: /查\s*询/ })).toBeDisabled()
+  })
+
+  it('queries the picked window on 查询 and shows same-name rows with 检查时间', async () => {
+    vi.mocked(usReportApi.listReportHistory).mockImplementation(((query: { patUid?: number; name?: string }) => {
+      if (query.name) {
+        return Promise.resolve([{
+          reportId: 702, orderId: 42, patUid: 999, patientName: '张三', gender: 2,
+          examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
+          signedAt: '2026-12-05 10:31:00', bookingTime: '2026-12-03 09:00:00', accessionNo: 'US26000012',
+        }])
+      }
+      return Promise.resolve([{
+        reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
+        examItemName: '腹部彩超', signedBy: 9, signedByName: '王医生',
+        signedAt: '2026-11-20 10:31:00', bookingTime: null, accessionNo: 'US26000011',
+      }])
+    }) as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={33} />
+      </ConfigProvider>,
+    )
+    const drawer = await openSameNameDrawer()
+    await pickSameNameWindow(drawer, '2026-12-01', '2026-12-07')
+    const queryBtn = within(drawer).getByRole('button', { name: /查\s*询/ })
+    await waitFor(() => expect(queryBtn).toBeEnabled())
+    await userEvent.click(queryBtn)
+    // the request carries the picked inclusive window with the patient name
+    await waitFor(() => expect(usReportApi.listReportHistory).toHaveBeenCalledWith({
+      name: '张三', bookingStart: '2026-12-01', bookingEnd: '2026-12-07',
+    }))
+    // the rows anchor to 检查时间 (the filter anchor) — 诊断时刻 stays on the 历史 panel
+    expect(await within(drawer).findByText('US26000012')).toBeInTheDocument()
+    expect(within(drawer).getByText('检查时间')).toBeInTheDocument()
+    expect(within(drawer).getByText('2026-12-03 09:00:00')).toBeInTheDocument()
+    expect(within(drawer).queryByText('诊断时刻')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '同名检查' }))
+    fireEvent.click(screen.getByRole('button', { name: '历史检查' }))
+    const historyDrawer = (await screen.findByText('历史检查')).closest('.ant-drawer') as HTMLElement
+    expect(within(historyDrawer).getByText('诊断时刻')).toBeInTheDocument()
+  })
+
+  it('shows the plain empty-result message when the window query returns nothing', async () => {
+    vi.mocked(usReportApi.listReportHistory).mockResolvedValue([])
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={33} />
+      </ConfigProvider>,
+    )
+    const drawer = await openSameNameDrawer()
+    await pickSameNameWindow(drawer, '2026-12-01', '2026-12-07')
+    await userEvent.click(within(drawer).getByRole('button', { name: /查\s*询/ }))
+    // no-data-no-display: the bare sentence — no decorative empty state, no rows
+    expect(await within(drawer).findByText('该时间段内无同名检查')).toBeInTheDocument()
+    expect(drawer.querySelectorAll('[data-history-id]').length).toBe(0)
+    expect(within(drawer).queryByRole('button', { name: /对\s*比/ })).not.toBeInTheDocument()
+  })
+
+  it('resets the same-name panel to the unqueried state on a patient switch', async () => {
+    vi.mocked(usReportApi.listReportHistory).mockImplementation(((query: { patUid?: number; name?: string }) => {
+      if (query.name) {
+        return Promise.resolve([{
+          reportId: 702, orderId: 42, patUid: 999, patientName: '张三', gender: 2,
+          examItemName: '颈部血管超声', signedBy: 9, signedByName: '王医生',
+          signedAt: '2026-12-05 10:31:00', bookingTime: '2026-12-03 09:00:00', accessionNo: 'US26000012',
+        }])
+      }
+      return Promise.resolve([])
+    }) as never)
+    const { rerender } = render(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={101} patientName="张三" orderId={33} />
+      </ConfigProvider>,
+    )
+    const drawer = await openSameNameDrawer()
+    await pickSameNameWindow(drawer, '2026-12-01', '2026-12-07')
+    const queryBtn = within(drawer).getByRole('button', { name: /查\s*询/ })
+    await waitFor(() => expect(queryBtn).toBeEnabled())
+    await userEvent.click(queryBtn)
+    const row = await within(drawer).findByText('US26000012')
+    await userEvent.click(row.closest('[data-history-id]')!.querySelector('input[type=checkbox]')!)
+    expect(await within(drawer).findByRole('button', { name: '对比（1）' })).toBeEnabled()
+    // switch the patient scope: results, picked dates, and row picks all clear —
+    // the panel returns to unqueried with no fetch for the new patient
+    rerender(
+      <ConfigProvider theme={themeConfig}>
+        <HistorySideRail patientUid={202} patientName="李四" orderId={33} />
+      </ConfigProvider>,
+    )
+    expect(usReportApi.listReportHistory).not.toHaveBeenCalledWith({ name: '李四' })
+    expect(within(drawer).getByText('选择检查时间范围后查询同名检查')).toBeInTheDocument()
+    expect(within(drawer).getByRole('button', { name: /查\s*询/ })).toBeDisabled()
+    expect(within(drawer).queryByText('US26000012')).not.toBeInTheDocument()
+    expect(within(drawer).queryByRole('button', { name: /对\s*比/ })).not.toBeInTheDocument()
   })
 
   it('keeps the compare button disabled when the only history row is the current order report', async () => {
@@ -1145,21 +1272,22 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(within(cmp).queryByRole('button', { name: /^插\s*入$/ })).not.toBeInTheDocument()
   })
 
-  it('shows the history and same-name rail dots on page entry, before any drawer opens', async () => {
+  it('keeps the history rail dot on page entry and never prefetches the same-name list', async () => {
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    // both lists prefetch on mount (history by patUid, same-name by name) — the rail
-    // dots go live with no drawer ever opened; no counts (user ruling 2026-12-16)
+    // the 历史 list prefetches on mount (by patUid) — its dot goes live with no
+    // drawer ever opened; the 同名 entry carries no dot (user ruling 2026-12-16:
+    // same-name hits carry no signal) and its manual query fires on 查询 only
     const historyBtn = screen.getByRole('button', { name: '历史检查' })
     const sameNameBtn = screen.getByRole('button', { name: '同名检查' })
     await waitFor(() => expect(historyBtn.querySelector('.ant-badge-dot')).not.toBeNull())
-    await waitFor(() => expect(sameNameBtn.querySelector('.ant-badge-dot')).not.toBeNull())
+    expect(sameNameBtn.querySelector('.ant-badge-dot')).toBeNull()
     expect(usReportApi.listReportHistory).toHaveBeenCalledWith({ patUid: 101 })
-    expect(usReportApi.listReportHistory).toHaveBeenCalledWith({ name: '张三' })
+    expect(usReportApi.listReportHistory).not.toHaveBeenCalledWith({ name: '张三' })
   })
 
   it('excludes the current order from the 历史检查 rail dot and list', async () => {

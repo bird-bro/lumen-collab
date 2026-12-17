@@ -14,12 +14,14 @@ import {
   RollbackOutlined,
   SaveOutlined,
 } from '@ant-design/icons'
-import { Badge, Button, Checkbox, Drawer, Empty, Modal, Segmented, Spin, Tag, Timeline, Tooltip, theme } from 'antd'
-import dayjs from 'dayjs'
+import { Badge, Button, Checkbox, DatePicker, Drawer, Empty, Modal, Segmented, Spin, Tag, Timeline, Tooltip, theme } from 'antd'
+import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SVGProps } from 'react'
 import * as reportApi from '@/api/us-report'
 import type { OperationFieldChange, OrderOperationItem, ReportHistoryItem } from '@/api/us-report'
 import { ReportCompareDrawer, type CompareCurrentColumn, type CompareWritePair, type CompareWriteSource } from './ReportCompareDrawer'
+
+const { RangePicker } = DatePicker
 
 type RailPanel = 'history' | 'sameName' | 'log'
 type LogFilter = 'all' | 'key' | 'changes'
@@ -390,6 +392,14 @@ export function HistorySideRail({
   const [sameNameChecked, setSameNameChecked] = useState<Set<number>>(new Set())
   const checked = activePanel === 'sameName' ? sameNameChecked : historyChecked
   const setChecked = activePanel === 'sameName' ? setSameNameChecked : setHistoryChecked
+  // the manual same-name window query (user ruling 2026-12-16): the panel opens
+  // on an empty unqueried state and only 查询 fires the name+window request —
+  // no prefetch, no rail dot (same-name hits carry no signal)
+  const [sameNameRange, setSameNameRange] = useState<[Dayjs | null, Dayjs | null] | null>(null)
+  const [sameNameQueried, setSameNameQueried] = useState(false)
+  const [sameNameLoading, setSameNameLoading] = useState(false)
+  // bumps on patient switch to orphan a late query response from the old patient
+  const sameNameQueryTokenRef = useRef(0)
   const [comparePicked, setComparePicked] = useState<ReportHistoryItem[]>([])
   const [compareOpen, setCompareOpen] = useState(false)
   const [operations, setOperations] = useState<OrderOperationItem[] | null>(null)
@@ -442,20 +452,22 @@ export function HistorySideRail({
     return fetchOperations(orderId)
   }, [activePanel, orderId, refreshTrigger, fetchOperations])
 
-  // Prefetch both lists on page entry so the rail dots are live before any drawer opens
+  // Prefetch the patient's history on page entry so the rail dot is live before
+  // any drawer opens; the 同名 panel is a manual date-window query — it fetches
+  // on 查询 only (no prefetch, no dot)
   useEffect(() => {
     let alive = true
-    const load = (req: Promise<ReportHistoryItem[]>, set: (rows: ReportHistoryItem[]) => void) => {
-      req.then((rows) => { if (alive) set(rows) }).catch(() => { if (alive) set([]) })
+    if (patientUid != null) {
+      reportApi.listReportHistory({ patUid: patientUid })
+        .then((rows) => { if (alive) setHistory(rows) })
+        .catch(() => { if (alive) setHistory([]) })
+    } else {
+      setHistory([])
     }
-    if (patientUid != null) load(reportApi.listReportHistory({ patUid: patientUid }), setHistory)
-    else setHistory([])
-    if (patientName) load(reportApi.listReportHistory({ name: patientName }), setSameName)
-    else setSameName([])
     return () => {
       alive = false
     }
-  }, [patientUid, patientName])
+  }, [patientUid])
 
   // the current order's own signed report is the compare drawer's pinned 当前 panel,
   // never a list row; filtered at render so an order switch re-applies it without
@@ -484,6 +496,13 @@ export function HistorySideRail({
   useEffect(() => {
     setHistoryChecked(new Set())
     setSameNameChecked(new Set())
+    // the manual query's scope ends with the patient: results, picked dates, and
+    // row picks all return to the unqueried state; the token bump orphans an
+    // in-flight 查询 response from the old patient
+    sameNameQueryTokenRef.current += 1
+    setSameName([])
+    setSameNameQueried(false)
+    setSameNameRange(null)
   }, [patientUid, patientName])
   const toggleCheck = (id: number) => {
     setChecked((prev) => {
@@ -492,6 +511,31 @@ export function HistorySideRail({
       else next.add(id)
       return next
     })
+  }
+
+  const querySameName = () => {
+    const [start, end] = sameNameRange ?? []
+    if (!patientName || !start || !end) return
+    const token = ++sameNameQueryTokenRef.current
+    setSameNameLoading(true)
+    reportApi.listReportHistory({
+      name: patientName,
+      bookingStart: start.format('YYYY-MM-DD'),
+      bookingEnd: end.format('YYYY-MM-DD'),
+    })
+      .then((rows) => {
+        if (sameNameQueryTokenRef.current !== token) return
+        setSameName(rows)
+        setSameNameQueried(true)
+      })
+      .catch(() => {
+        if (sameNameQueryTokenRef.current !== token) return
+        setSameName([])
+        setSameNameQueried(true)
+      })
+      .finally(() => {
+        if (sameNameQueryTokenRef.current === token) setSameNameLoading(false)
+      })
   }
 
   // the picked rows ride to the compare modal unresolved — it fetches details
@@ -509,39 +553,87 @@ export function HistorySideRail({
     setCompareOpen(true)
   }
 
+  // the per-panel time column (design decisions 4/6): history rows label 诊断时刻
+  // (signedAt), same-name rows label 检查时间 (bookingTime — the filter anchor the
+  // doctor picked); a null time renders no segment (no-data-no-display)
+  const sameNamePanel = activePanel === 'sameName'
+
+  const renderRow = (row: ReportHistoryItem) => (
+    <label
+      key={row.reportId}
+      data-history-id={row.reportId}
+      style={{
+        display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px',
+        border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, cursor: 'pointer',
+      }}
+    >
+      <Checkbox checked={checked.has(row.reportId)} onChange={() => toggleCheck(row.reportId)} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: 'block', fontSize: 16, fontWeight: 600, color: token.colorText }}>{row.examItemName}</span>
+        <span style={{ display: 'block', fontSize: 16, color: token.colorTextTertiary }}>
+          <span style={{ fontFamily: 'monospace' }}>{row.accessionNo}</span>
+          {' · '}
+          <span style={{ color: token.colorTextSecondary, fontWeight: 500 }}>{row.signedByName}</span>
+          {(sameNamePanel ? row.bookingTime : row.signedAt) && (
+            <>
+              {' · '}
+              <span style={{ color: token.colorTextSecondary, fontWeight: 500 }}>
+                {sameNamePanel ? '检查时间' : '诊断时刻'}
+                {' '}
+                <span style={{ fontFamily: 'monospace' }}>{sameNamePanel ? row.bookingTime : row.signedAt}</span>
+              </span>
+            </>
+          )}
+        </span>
+      </span>
+    </label>
+  )
+
+  const rowsBlock = <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>{rows.map(renderRow)}</div>
+  const compareButton = (
+    <Button type="primary" disabled={pickableCount === 0} onClick={() => openCompare()}>
+      对比（{pickableCount}）
+    </Button>
+  )
+
   const listBody = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {rows.length === 0 ? (
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无报告" style={{ margin: '12px 0' }} />
-        ) : (
-          rows.map((row) => (
-            <label
-              key={row.reportId}
-              data-history-id={row.reportId}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px',
-                border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 8, cursor: 'pointer',
-              }}
-            >
-              <Checkbox checked={checked.has(row.reportId)} onChange={() => toggleCheck(row.reportId)} />
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', fontSize: 16, fontWeight: 600, color: token.colorText }}>{row.examItemName}</span>
-                <span style={{ display: 'block', fontSize: 16, color: token.colorTextTertiary }}>
-                  <span style={{ fontFamily: 'monospace' }}>{row.accessionNo}</span>
-                  {' · '}
-                  <span style={{ color: token.colorTextSecondary, fontWeight: 500 }}>{row.signedByName}</span>
-                  {' · '}
-                  <span style={{ fontFamily: 'monospace' }}>{row.signedAt}</span>
-                </span>
-              </span>
-            </label>
-          ))
-        )}
+      {historyRows.length === 0 ? (
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无报告" style={{ margin: '12px 0' }} />
+      ) : (
+        rowsBlock
+      )}
+      {compareButton}
+    </div>
+  )
+
+  const sameNameReady = !!sameNameRange?.[0] && !!sameNameRange?.[1]
+  const sameNameBody = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <RangePicker
+          value={sameNameRange}
+          onChange={(range) => setSameNameRange(range)}
+          format="YYYY-MM-DD"
+        />
+        <Button type="primary" loading={sameNameLoading} disabled={!sameNameReady} onClick={querySameName}>
+          查询
+        </Button>
       </div>
-      <Button type="primary" disabled={pickableCount === 0} onClick={() => openCompare()}>
-        对比（{pickableCount}）
-      </Button>
+      {!sameNameQueried ? (
+        <div style={{ padding: '12px 0', fontSize: 16, color: token.colorTextTertiary }}>
+          选择检查时间范围后查询同名检查
+        </div>
+      ) : rows.length === 0 ? (
+        <div style={{ padding: '12px 0', fontSize: 16, color: token.colorTextTertiary }}>
+          该时间段内无同名检查
+        </div>
+      ) : (
+        <>
+          {rowsBlock}
+          {compareButton}
+        </>
+      )}
     </div>
   )
 
@@ -903,9 +995,7 @@ export function HistorySideRail({
           className={activePanel === 'sameName' ? 'side-item on' : 'side-item'}
           onClick={() => togglePanel('sameName')}
         >
-          <Badge dot={sameNameRows.length > 0} offset={[2, -2]}>
-            <RailSameNameIcon />
-          </Badge>
+          <RailSameNameIcon />
         </span>
         <span
           role="button"
@@ -957,7 +1047,7 @@ export function HistorySideRail({
         onClose={() => setActivePanel(null)}
         closable={{ placement: 'end' }}
       >
-        {listBody}
+        {sameNameBody}
       </Drawer>
 
       <Drawer
