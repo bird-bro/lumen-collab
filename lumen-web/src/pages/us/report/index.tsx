@@ -1,7 +1,8 @@
-import { AlertOutlined, CameraOutlined, CheckOutlined, CloseOutlined, EditOutlined, EyeOutlined, FileTextOutlined, FormOutlined, LeftOutlined, LockOutlined, PrinterOutlined, RightOutlined, SaveOutlined, StarOutlined } from '@ant-design/icons'
-import { Button, DatePicker, Form, Image, Input, InputNumber, message, Modal, Select, theme, Tooltip } from 'antd'
+import { AlertOutlined, CameraOutlined, CheckOutlined, CloseOutlined, EditOutlined, EyeOutlined, FileTextOutlined, FormOutlined, LeftOutlined, LockOutlined, MenuUnfoldOutlined, MoreOutlined, PrinterOutlined, RightOutlined, SaveOutlined, StarOutlined } from '@ant-design/icons'
+import { Button, DatePicker, Drawer, Dropdown, Form, Image, Input, InputNumber, message, Modal, Select, theme, Tooltip } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { rangePresets } from '@/utils/date-presets'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import * as usOrdersApi from '@/api/us-orders'
 import type { UsOrderStatus, UsOrderView } from '@/api/us-orders'
@@ -77,7 +78,7 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
     fontSize: `${token.fontSize}px`,
   }
   return `
-  .usrp { padding: 0px; height: 100vh; min-height: 0; box-sizing: border-box;
+  .usrp { padding: 0px; height: 100vh; min-height: 0; box-sizing: border-box; position: relative;
     background: ${v.pageBg}; }
   .usrp * { box-sizing: border-box; }
   .usrp .workbench { display: flex; gap: 4px; align-items: stretch; height: 100%; min-height: 0; }
@@ -101,10 +102,10 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .rail-cards .us-ocard:hover { background: ${v.primaryWeak} !important; }
 
   /* ── center bench ── */
-  .usrp .bench { flex: 1; min-width: 0; }
-  .usrp .bench-top { display: flex; align-items: center; gap: 4px;
+  .usrp .bench { flex: 1; min-width: 600px; }
+  .usrp .bench-top { display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
     padding: 4px; border-bottom: 1px solid ${v.line}; background: ${v.grayWeak}; }
-  .usrp .tilegrp { display: flex; gap: 3px; padding: 3px; background: ${v.card};
+  .usrp .tilegrp { display: flex; gap: 3px; padding: 3px; background: ${v.card}; flex-wrap: wrap;
     border: 1px solid ${v.line}; border-radius: 8px; }
   .usrp .tilegrp .tilegrp-inner { display: flex; gap: 3px; }
   .usrp .tile { width: 76px; height: 56px; border: none; background: transparent; border-radius: 6px;
@@ -289,6 +290,13 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   /* ── the measure InputNumber over-range wrapper ── */
   .usrp .m-num.over { border-color: ${v.danger} !important; }
   .usrp .m-num.over input { color: ${v.danger} !important; }
+
+  /* ── narrow-viewport tile shrink (the EIS ≤1740 header idiom: the button
+     box narrows first, the 16px label holds; the 4-char tiles floor at 68) ── */
+  @media screen and (max-width: 1740px) {
+    .usrp .tile { width: 68px; }
+    .usrp .tile svg { width: 18px; height: 18px; }
+  }
 `
 }
 
@@ -308,6 +316,17 @@ const captureTestStream: (() => Promise<MediaStream>) | undefined =
 const EDITOR_FONT_KEY = 'us.report.editorFontSize'
 const EDITOR_FONT_LADDER = [13, 15, 16, 18]
 const EDITOR_FONT_DEFAULT = 14
+
+/**
+ * The narrow-viewport dock (2026-12-16 ruling, the EIS report-page idiom):
+ * below this width the diagnosis queue docks OUT of the inline row — the
+ * bench-top 队列 tile opens it as a floating drawer riding the SAME card-flow
+ * rail body (never a simplified surface). The bound derives from the workbench
+ * arithmetic: rail 400 + side 400 + icon rail 52 + gaps 12 + the bench's 600px
+ * floor ≈ 1464 — below it the docked rail would squash the bench (the
+ * 2026-12-17 deform report).
+ */
+const RAIL_DOCK_BELOW = 1500
 
 /**
  * The worklist→workbench carry (the 诊断 action's history state, user ruling
@@ -381,6 +400,54 @@ export default function UsReportPage() {
     const id = setInterval(() => setTick((t) => t + 1), 30000)
     return () => clearInterval(id)
   }, [autoRefresh])
+
+  // the dock state: the queue rides the inline row only at/above the
+  // breakpoint; re-docking closes the drawer (the EIS judgeExpand behavior)
+  const [railDocked, setRailDocked] = useState(() => window.innerWidth >= RAIL_DOCK_BELOW)
+  const [queueDrawerOpen, setQueueDrawerOpen] = useState(false)
+  useEffect(() => {
+    const onResize = () => {
+      const docked = window.innerWidth >= RAIL_DOCK_BELOW
+      setRailDocked(docked)
+      if (docked) setQueueDrawerOpen(false)
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  // the bench-top tail folds into 更多操作 whenever the toolbar would wrap —
+  // measured (natural single-row width vs available), never a fixed band
+  // (2026-12-17 ruling); the dock state ORs in the <1500 band where the rail
+  // leaves, and the no-layout guard keeps jsdom deterministic
+  const benchTopRef = useRef<HTMLDivElement | null>(null)
+  const tailNaturalRef = useRef(0)
+  const [benchTailCollapsed, setBenchTailCollapsed] = useState(false)
+  const tailCollapsed = !railDocked || benchTailCollapsed
+  useLayoutEffect(() => {
+    const el = benchTopRef.current
+    if (!el) return undefined
+    const check = () => {
+      if (!el.clientWidth) return
+      const kids = Array.from(el.children) as HTMLElement[]
+      // the 4px bench-top column gap; the horizontal padding rides clientWidth
+      const natural = kids.reduce((sum, k) => sum + k.offsetWidth, 0) + Math.max(kids.length - 1, 0) * 4
+      const tail = el.querySelector<HTMLElement>('[data-tail-grp]')
+      const tailW = tail?.offsetWidth ?? 0
+      if (!tailCollapsed) {
+        // record the tail's expanded width while it is on screen — the
+        // re-expand decision needs it once the collapsed tile replaces it
+        tailNaturalRef.current = tailW
+        if (natural > el.clientWidth) setBenchTailCollapsed(true)
+      } else if (natural - tailW + tailNaturalRef.current <= el.clientWidth) {
+        setBenchTailCollapsed(false)
+      }
+    }
+    check()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [tailCollapsed])
 
   const dicts = useDictItems([GENDER_DICT_ID])
   const genderItems = dicts[GENDER_DICT_ID]
@@ -683,12 +750,6 @@ export default function UsReportPage() {
   }
   // the datenav preset group (the registration twin, re-derived per render so a
   // midnight rollover never serves stale anchors)
-  const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
-    { label: '今天', value: [dayjs(), dayjs()] },
-    { label: '昨天', value: [dayjs().subtract(1, 'day'), dayjs().subtract(1, 'day')] },
-    { label: '近7天', value: [dayjs().subtract(6, 'day'), dayjs()] },
-    { label: '近30天', value: [dayjs().subtract(29, 'day'), dayjs()] },
-  ]
   const shiftDate = (days: number) => {
     setExamRange((prev) => {
       const start = (prev?.[0] ?? dayjs()).add(days, 'day')
@@ -715,6 +776,8 @@ export default function UsReportPage() {
           },
         } satisfies UsReportEnterState,
       })
+      // picked from the drawer: hand the viewport back to the bench
+      setQueueDrawerOpen(false)
     })
   }
 
@@ -815,6 +878,118 @@ export default function UsReportPage() {
     </span>
   )
 
+  // the 信息修改 dialog opener — shared by the docked tile and the collapsed
+  // bench's 更多操作 menu item
+  const openInfoEdit = () => {
+    const snap = currentRow?.patientSnapshot
+    editForm.setFieldsValue({
+      name: snap?.name ?? '',
+      gender: snap?.gender ?? undefined,
+      age: snap?.age ?? '',
+      patId: snap?.patId ?? '',
+      cardNo: snap?.cardNo ?? '',
+      admissionNumber: snap?.admissionNumber ?? '',
+      bedNumber: snap?.bedNumber ?? '',
+      note: currentRow?.note ?? '',
+      applyDept: currentRow?.applyDept ?? '',
+      applyDoctor: currentRow?.applyDoctor ?? '',
+    })
+    setEditOpen(true)
+  }
+
+  // the diagnosis queue body — ONE card-flow rail shared by the docked aside
+  // and the narrow-viewport drawer (the EIS ContentLeft idiom: never a second,
+  // simplified surface; 2026-12-16 user ruling)
+  const railBody = (
+    <>
+      <div className="rail-head">
+        {/* the 检查时间 condition (2026-12-04 user ask, registration compact
+            order: the date cluster LEFT, the auto-refresh RIGHT — the
+            anchor = exam time, today's full-day bounds by default) */}
+        <span role="group" aria-label="日期导航" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+          <Button size="small" aria-label="上一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<LeftOutlined />} onClick={() => shiftDate(-1)} />
+          <DatePicker.RangePicker
+            aria-label="检查时间条件"
+            size="small"
+            allowClear
+            presets={rangePresets()}
+            style={{ width: 280, minWidth: 0 }}
+            value={examRange}
+            onChange={(values) => setExamRange(values as [Dayjs, Dayjs] | null)}
+          />
+          <Button size="small" aria-label="下一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<RightOutlined />} onClick={() => shiftDate(1)} />
+        </span>
+        <AutoRefreshSwitch checked={autoRefresh} onChange={setAutoRefresh} />
+      </div>
+      <div className="rail-chips">
+        {statusLabels.map((chip) => {
+          const active = chipActive(chip)
+          return (
+            <span
+              key={chip.label}
+              role="button"
+              aria-pressed={active}
+              aria-label={`${chip.label} ${chipCount(chip)}`}
+              data-status-hue={chip.hue}
+              style={schipStyle(active, chip.hue)}
+              onClick={() => toggleChip(chip)}
+            >
+              <span aria-hidden style={chipCheckStyle(active, chip.hue)}>
+                {active && <CheckOutlined />}
+              </span>
+              {chip.label}
+              <span aria-hidden style={{ fontFamily: 'monospace', fontSize: 13, paddingLeft: 1 }}>
+                {chipCount(chip)}
+              </span>
+            </span>
+          )
+        })}
+        <div className="rail-search">
+          <QuickSearchInput value={railSearch} onChange={(e) => setRailSearch(e.target.value)} />
+          <Select
+            aria-label="检查室条件"
+            allowClear
+            placeholder="全部检查室"
+            className="room-sel"
+            value={roomId ?? undefined}
+            onChange={(v) => setRoomId(v ?? null)}
+            options={rooms.map((room) => ({ value: room.id, label: room.name }))}
+          />
+        </div>
+      </div>
+      <div className="rail-cards">
+        {rows.map((row) => (
+          <div key={row.orderId} data-ocard-cur={row.orderId === orderIdNum || undefined}>
+            <QueueOrderCard
+              row={row}
+              genderItems={genderItems}
+              nameFontSize={18}
+              statusHue={statusHue}
+              statusChip={reportStatusChip}
+              actions={
+                row.orderId === orderIdNum && instance?.status === 'IN_DIAGNOSIS' ? (
+                  // the lock mark (icon in the right action slot, no text —
+                  // the tooltip carries the old band-chip wording)
+                  <Tooltip title="我 · 锁定">
+                    <span role="img" aria-label="我 · 锁定" style={{ display: 'inline-flex', flex: 'none', fontSize: 18, color: token.colorWarning }}>
+                      <LockOutlined />
+                    </span>
+                  </Tooltip>
+                ) : undefined
+              }
+              expanded={!!expandedItems[row.orderId]}
+              onToggleItems={() => setExpandedItems((prev) => ({ ...prev, [row.orderId]: !prev[row.orderId] }))}
+              onDoubleClick={() => openOrder(row)}
+            />
+          </div>
+        ))}
+        {!loading && rows.length === 0 && (
+          <div style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无诊断单</div>
+        )}
+      </div>
+    </>
+  )
+
   return (
     <div className="usrp">
       <style>{pageCss(token)}</style>
@@ -822,98 +997,17 @@ export default function UsReportPage() {
         {/* ── left: the diagnosis queue rail (2026-12-04 ruling: the report page
             DIFFERS from registration — the rail keeps the registration NARROW
             panel scale 400/480 always; no ≥1920 relaxation, so the status
-            chips stay the 3+2 two-row wrap) ── */}
-        <aside
-          className="wb-card"
-          aria-label="诊断队列"
-          style={{ flex: '1 0 30%', minWidth: RAIL_MIN_WIDTH, maxWidth: RAIL_MAX_WIDTH_DEFAULT, display: 'flex', flexDirection: 'column' }}
-        >
-          <div className="rail-head">
-            {/* the 检查时间 condition (2026-12-04 user ask, registration compact
-                order: the date cluster LEFT, the auto-refresh RIGHT — the
-                anchor = exam time, today's full-day bounds by default) */}
-            <span role="group" aria-label="日期导航" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-              <Button size="small" aria-label="上一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<LeftOutlined />} onClick={() => shiftDate(-1)} />
-              <DatePicker.RangePicker
-                aria-label="检查时间条件"
-                size="small"
-                allowClear
-                presets={rangePresets}
-                style={{ width: 280, minWidth: 0 }}
-                value={examRange}
-                onChange={(values) => setExamRange(values as [Dayjs, Dayjs] | null)}
-              />
-              <Button size="small" aria-label="下一日" style={{ width: 24, height: 28, minWidth: 24, padding: 0, fontSize: 16 }} icon={<RightOutlined />} onClick={() => shiftDate(1)} />
-            </span>
-            <AutoRefreshSwitch checked={autoRefresh} onChange={setAutoRefresh} />
-          </div>
-          <div className="rail-chips">
-            {statusLabels.map((chip) => {
-              const active = chipActive(chip)
-              return (
-                <span
-                  key={chip.label}
-                  role="button"
-                  aria-pressed={active}
-                  aria-label={`${chip.label} ${chipCount(chip)}`}
-                  data-status-hue={chip.hue}
-                  style={schipStyle(active, chip.hue)}
-                  onClick={() => toggleChip(chip)}
-                >
-                  <span aria-hidden style={chipCheckStyle(active, chip.hue)}>
-                    {active && <CheckOutlined />}
-                  </span>
-                  {chip.label}
-                  <span aria-hidden style={{ fontFamily: 'monospace', fontSize: 13, paddingLeft: 1 }}>
-                    {chipCount(chip)}
-                  </span>
-                </span>
-              )
-            })}
-            <div className="rail-search">
-              <QuickSearchInput value={railSearch} onChange={(e) => setRailSearch(e.target.value)} />
-              <Select
-                aria-label="检查室条件"
-                allowClear
-                placeholder="全部检查室"
-                className="room-sel"
-                value={roomId ?? undefined}
-                onChange={(v) => setRoomId(v ?? null)}
-                options={rooms.map((room) => ({ value: room.id, label: room.name }))}
-              />
-            </div>
-          </div>
-          <div className="rail-cards">
-            {rows.map((row) => (
-              <div key={row.orderId} data-ocard-cur={row.orderId === orderIdNum || undefined}>
-                <QueueOrderCard
-                  row={row}
-                  genderItems={genderItems}
-                  nameFontSize={18}
-                  statusHue={statusHue}
-                  statusChip={reportStatusChip}
-                  actions={
-                    row.orderId === orderIdNum && instance?.status === 'IN_DIAGNOSIS' ? (
-                      // the lock mark (icon in the right action slot, no text —
-                      // the tooltip carries the old band-chip wording)
-                      <Tooltip title="我 · 锁定">
-                        <span role="img" aria-label="我 · 锁定" style={{ display: 'inline-flex', flex: 'none', fontSize: 18, color: token.colorWarning }}>
-                          <LockOutlined />
-                        </span>
-                      </Tooltip>
-                    ) : undefined
-                  }
-                  expanded={!!expandedItems[row.orderId]}
-                  onToggleItems={() => setExpandedItems((prev) => ({ ...prev, [row.orderId]: !prev[row.orderId] }))}
-                  onDoubleClick={() => openOrder(row)}
-                />
-              </div>
-            ))}
-            {!loading && rows.length === 0 && (
-              <div style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>暂无诊断单</div>
-            )}
-          </div>
-        </aside>
+            chips stay the 3+2 two-row wrap; the narrow viewport swaps this
+            docked aside for the bench-top 队列 tile + drawer) ── */}
+        {railDocked && (
+          <aside
+            className="wb-card"
+            aria-label="诊断队列"
+            style={{ flex: '1 0 30%', minWidth: RAIL_MIN_WIDTH, maxWidth: RAIL_MAX_WIDTH_DEFAULT, display: 'flex', flexDirection: 'column' }}
+          >
+            {railBody}
+          </aside>
+        )}
 
         {/* ── center: the bench ── */}
         <main className="bench wb-card">
@@ -922,7 +1016,16 @@ export default function UsReportPage() {
               {enterError.msg} — 退出诊断
             </div>
           )}
-          <div className="bench-top">
+          <div className="bench-top" ref={benchTopRef}>
+            {/* the queue opener docks beside the exit as its OWN shell-verb group
+                (the 退出自成一组 ruling mirrored) */}
+            {!railDocked && (
+              <div className="tilegrp">
+                <button className="tile" aria-label="打开诊断队列" onClick={() => setQueueDrawerOpen(true)}>
+                  <MenuUnfoldOutlined />队列
+                </button>
+              </div>
+            )}
             <div className="tilegrp">
               <button className="tile warn" aria-label="退出诊断" onClick={() => navigate('/us/worklist')}>
                 <LeftOutlined />退出
@@ -1039,49 +1142,61 @@ export default function UsReportPage() {
                 <CloseOutlined />放弃
               </button>
             </div>
-            <div className="tilegrp">
-              <button
-                className={criticalReported ? 'tile crit on' : 'tile crit'}
-                aria-label="危急值"
-                onClick={() => setCriticalReported((prev) => !prev)}
-              >
-                <AlertOutlined />危急值
-              </button>
-              <button className="tile" aria-label="申请单">
-                <FileTextOutlined />申请单
-              </button>
-              <button
-                className={editable ? 'tile' : 'tile off'}
-                aria-label="信息修改"
-                disabled={!editable}
-                title="信息修改（改后写回登记单）"
-                onClick={() => {
-                  const snap = currentRow?.patientSnapshot
-                  editForm.setFieldsValue({
-                    name: snap?.name ?? '',
-                    gender: snap?.gender ?? undefined,
-                    age: snap?.age ?? '',
-                    patId: snap?.patId ?? '',
-                    cardNo: snap?.cardNo ?? '',
-                    admissionNumber: snap?.admissionNumber ?? '',
-                    bedNumber: snap?.bedNumber ?? '',
-                    note: currentRow?.note ?? '',
-                    applyDept: currentRow?.applyDept ?? '',
-                    applyDoctor: currentRow?.applyDoctor ?? '',
-                  })
-                  setEditOpen(true)
-                }}
-              >
-                <EditOutlined />信息修改
-              </button>
-              <button
-                className={editable ? 'tile' : 'tile off'}
-                aria-label="存为模板"
-                disabled={!editable}
-              >
-                <StarOutlined />存模板
-              </button>
-            </div>
+            {!tailCollapsed ? (
+              <div className="tilegrp" data-tail-grp>
+                <button
+                  className={criticalReported ? 'tile crit on' : 'tile crit'}
+                  aria-label="危急值"
+                  onClick={() => setCriticalReported((prev) => !prev)}
+                >
+                  <AlertOutlined />危急值
+                </button>
+                <button className="tile" aria-label="申请单">
+                  <FileTextOutlined />申请单
+                </button>
+                <button
+                  className={editable ? 'tile' : 'tile off'}
+                  aria-label="信息修改"
+                  disabled={!editable}
+                  title="信息修改（改后写回登记单）"
+                  onClick={openInfoEdit}
+                >
+                  <EditOutlined />信息修改
+                </button>
+                <button
+                  className={editable ? 'tile' : 'tile off'}
+                  aria-label="存为模板"
+                  disabled={!editable}
+                >
+                  <StarOutlined />存模板
+                </button>
+              </div>
+            ) : (
+              // the wrapped/narrow bench (the EIS ≤1440 idiom, wrap-driven):
+              // the low-freq tail rides a 更多操作 dropdown — the shell and
+              // document verbs stay inline
+              <div className="tilegrp" data-tail-grp>
+                <Dropdown
+                  menu={{
+                    items: [
+                      { key: 'crit', icon: <AlertOutlined />, label: <span style={criticalReported ? { color: token.colorError, fontWeight: 500 } : undefined}>危急值</span> },
+                      { key: 'apply', icon: <FileTextOutlined />, label: '申请单' },
+                      { key: 'edit', icon: <EditOutlined />, label: '信息修改', disabled: !editable },
+                      { key: 'tpl', icon: <StarOutlined />, label: '存模板', disabled: !editable },
+                    ],
+                    onClick: ({ key }) => {
+                      if (key === 'crit') setCriticalReported((prev) => !prev)
+                      if (key === 'edit') openInfoEdit()
+                    },
+                  }}
+                  trigger={['click']}
+                >
+                  <button className="tile" aria-label="更多操作">
+                    <MoreOutlined />更多
+                  </button>
+                </Dropdown>
+              </div>
+            )}
             {savedAt && (
               <span className="autosave" aria-label="已自动保存">
                 <span className="row1"><span className="dot" />自动保存</span>
@@ -1166,7 +1281,7 @@ export default function UsReportPage() {
                       </div>
                     ))}
                     {!reportImages.length && (
-                      <div className="pimgs-empty">暂无贴图 — 右侧面板双击临时池缩略图转贴图</div>
+                      <div className="pimgs-empty">暂无贴图</div>
                     )}
                   </div>
                   {/* the strip's big-image browser (the pasted list, numberNo order) */}
@@ -1326,6 +1441,22 @@ export default function UsReportPage() {
           onWriteBack={handleCompareWriteBack}
           className="side-list wb-card"
         />
+
+        {/* the narrow-viewport queue drawer: getContainer=false renders inline
+            under .usrp so the page-scoped rail CSS keeps applying */}
+        {!railDocked && (
+          <Drawer
+            title="诊断队列"
+            placement="left"
+            width={540}
+            open={queueDrawerOpen}
+            onClose={() => setQueueDrawerOpen(false)}
+            getContainer={false}
+            styles={{ body: { padding: 0, display: 'flex', flexDirection: 'column' } }}
+          >
+            {railBody}
+          </Drawer>
+        )}
 
         {contextHolder}
         {/* the RCP-form preview dialog (2026-12-09): onPrinted patches the

@@ -1,5 +1,6 @@
 import { Button, DatePicker, Input, Select, Typography, message } from 'antd'
-import dayjs, { type Dayjs } from 'dayjs'
+import { type Dayjs } from 'dayjs'
+import { rangePresets } from '@/utils/date-presets'
 import { useCallback, useEffect, useState } from 'react'
 import { listLogs } from '@/api/logs'
 import { ApiError } from '@/api/client'
@@ -117,12 +118,6 @@ export default function LogsPage() {
   }))
 
   // 日期段 quick presets (log-query-date-range D4: 今日 / 近7天 / 近30天 / 本月).
-  const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
-    { label: '今日', value: [dayjs(), dayjs()] },
-    { label: '近7天', value: [dayjs().subtract(6, 'day'), dayjs()] },
-    { label: '近30天', value: [dayjs().subtract(29, 'day'), dayjs()] },
-    { label: '本月', value: [dayjs().startOf('month'), dayjs()] },
-  ]
 
   // the station column defs (console-station-table-web batch 1): comfortable
   // fixed widths (width+minWidth double-pinned, the h-scroll release valve), the
@@ -199,7 +194,7 @@ export default function LogsPage() {
             aria-label="日期段"
             placeholder={['开始日期', '结束日期']}
             value={draft.dateRange}
-            presets={rangePresets}
+            presets={rangePresets()}
             onChange={(dates) =>
               setDraft((prev) => ({
                 ...prev,

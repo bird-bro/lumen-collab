@@ -24,6 +24,7 @@ import {
   UpOutlined,
 } from '@ant-design/icons'
 import dayjs, { Dayjs } from 'dayjs'
+import { rangePresets } from '@/utils/date-presets'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -940,12 +941,6 @@ export default function UsWorklistPage() {
   // parallel range state can drift (重置 restores the defaults).
   // D1's preset group (prototype §贰③): re-derived per render so a midnight
   // rollover never serves stale anchors.
-  const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
-    { label: '今天', value: [dayjs(), dayjs()] },
-    { label: '昨天', value: [dayjs().subtract(1, 'day'), dayjs().subtract(1, 'day')] },
-    { label: '近7天', value: [dayjs().subtract(6, 'day'), dayjs()] },
-    { label: '近30天', value: [dayjs().subtract(29, 'day'), dayjs()] },
-  ]
   // the 检查时间 anchor range (the band's LEAD, 2026-12-02): the backend anchors
   // COALESCE(booking_time, create_time) behind the SAME applyTimeStart/End
   // params — the frontend completes the full-day bounds and never sends the
@@ -1298,7 +1293,7 @@ export default function UsWorklistPage() {
                 size="small"
                 allowClear
                 // the lead pair carries the SAME preset group as every range pair
-                presets={rangePresets}
+                presets={rangePresets()}
                 style={{ flex: 1, minWidth: 0 }}
                 value={applyTimeRangeValue}
                 onChange={onFilterRangeChange('applyTimeStart', 'applyTimeEnd')}
@@ -1366,7 +1361,7 @@ export default function UsWorklistPage() {
                     aria-label="登记时间条件"
                     size="small"
                     allowClear
-                    presets={rangePresets}
+                    presets={rangePresets()}
                     style={{ flex: 1, minWidth: 0 }}
                     value={createTimeRangeValue}
                     onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
@@ -1388,7 +1383,7 @@ export default function UsWorklistPage() {
                     size="small"
                     allowClear
                     // the preset group rides EVERY range pair (2026-12-02 sync)
-                    presets={rangePresets}
+                    presets={rangePresets()}
                     style={{ flex: 1, minWidth: 0 }}
                     value={reportTimeRangeValue}
                     onChange={onFilterRangeChange('reportTimeStart', 'reportTimeEnd')}
@@ -1405,7 +1400,7 @@ export default function UsWorklistPage() {
                     size="small"
                     allowClear
                     // the preset group rides EVERY range pair (2026-12-02 sync)
-                    presets={rangePresets}
+                    presets={rangePresets()}
                     style={{ flex: 1, minWidth: 0 }}
                     value={hisApplyTimeRangeValue}
                     onChange={onFilterRangeChange('hisApplyTimeStart', 'hisApplyTimeEnd')}

@@ -1106,12 +1106,11 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const historyRow = await screen.findByText('US26000011')
     await userEvent.click(historyRow.closest('[data-history-id]')!.querySelector('input[type=checkbox]')!)
     expect(await screen.findByRole('button', { name: '对比（1）' })).toBeEnabled()
-    // switch to the 同名检查 popover: the manual window query rides first (the
-    // panel fetches on 查询 only), then the same report renders there UNCHECKED
+    // switch to the 同名检查 popover: the completed window fires the query (the
+    // panel auto-fetches on pick), then the same report renders there UNCHECKED
     fireEvent.click(screen.getByRole('button', { name: '历史检查' }))
     const openDrawer = await openSameNameDrawer()
     await pickSameNameWindow(openDrawer, '2026-11-01', '2026-11-30')
-    await userEvent.click(within(openDrawer).getByRole('button', { name: /查\s*询/ }))
     const sameNameRow = await within(openDrawer).findByText('US26000011')
     const checkbox = sameNameRow.closest('[data-history-id]')!.querySelector('input[type=checkbox]') as HTMLInputElement
     expect(checkbox.checked).toBe(false)
@@ -1120,7 +1119,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
 
   it('opens the 同名检查 drawer on the unqueried empty state firing no request', async () => {
     // the manual date-window query (user ruling 2026-12-16): opening fetches
-    // nothing and renders the hint + picker with 查询 disabled until both days
+    // nothing and renders the hint + picker until both days are picked
     render(
       <ConfigProvider theme={themeConfig}>
         <HistorySideRail patientUid={101} patientName="张三" orderId={33} />
@@ -1130,10 +1129,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(usReportApi.listReportHistory).not.toHaveBeenCalledWith({ name: '张三' })
     expect(within(drawer).getByText('选择检查时间范围后查询同名检查')).toBeInTheDocument()
     expect(drawer.querySelector('.ant-picker')).not.toBeNull()
-    expect(within(drawer).getByRole('button', { name: /查\s*询/ })).toBeDisabled()
   })
 
-  it('queries the picked window on 查询 and shows same-name rows with 检查时间', async () => {
+  it('queries the picked window once both days are picked and shows same-name rows with 检查时间', async () => {
     vi.mocked(usReportApi.listReportHistory).mockImplementation(((query: { patUid?: number; name?: string }) => {
       if (query.name) {
         return Promise.resolve([{
@@ -1155,9 +1153,6 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     const drawer = await openSameNameDrawer()
     await pickSameNameWindow(drawer, '2026-12-01', '2026-12-07')
-    const queryBtn = within(drawer).getByRole('button', { name: /查\s*询/ })
-    await waitFor(() => expect(queryBtn).toBeEnabled())
-    await userEvent.click(queryBtn)
     // the request carries the picked inclusive window with the patient name
     await waitFor(() => expect(usReportApi.listReportHistory).toHaveBeenCalledWith({
       name: '张三', bookingStart: '2026-12-01', bookingEnd: '2026-12-07',
@@ -1182,14 +1177,13 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     const drawer = await openSameNameDrawer()
     await pickSameNameWindow(drawer, '2026-12-01', '2026-12-07')
-    await userEvent.click(within(drawer).getByRole('button', { name: /查\s*询/ }))
     // no-data-no-display: the bare sentence — no decorative empty state, no rows
     expect(await within(drawer).findByText('该时间段内无同名检查')).toBeInTheDocument()
     expect(drawer.querySelectorAll('[data-history-id]').length).toBe(0)
     expect(within(drawer).queryByRole('button', { name: /对\s*比/ })).not.toBeInTheDocument()
   })
 
-  it('presets fill the window so 查询 sends the shortcut range', async () => {
+  it('presets complete the range and fire the query immediately', async () => {
     vi.mocked(usReportApi.listReportHistory).mockResolvedValue([])
     render(
       <ConfigProvider theme={themeConfig}>
@@ -1199,14 +1193,20 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const drawer = await openSameNameDrawer()
     const [fromInput] = Array.from(drawer.querySelectorAll<HTMLInputElement>('.ant-picker .ant-picker-input > input'))
     await userEvent.click(fromInput)
-    // preset clicks apply the window and enable the manual 查询 (2026-12-17 ruling)
-    await userEvent.click(screen.getByText('最近7天'))
-    const queryBtn = within(drawer).getByRole('button', { name: /查\s*询/ })
-    expect(queryBtn).toBeEnabled()
-    await userEvent.click(queryBtn)
+    // a preset click completes the range and fires the query with no extra click
+    // (user ruling 2026-12-17: pick-and-go, no 查询 button)
+    await userEvent.click(screen.getByText('近7天'))
     await waitFor(() => expect(usReportApi.listReportHistory).toHaveBeenCalledWith({
       name: '张三',
       bookingStart: dayjs().subtract(6, 'day').format('YYYY-MM-DD'),
+      bookingEnd: dayjs().format('YYYY-MM-DD'),
+    }))
+    // the 30-day shortcut rides the same pick-and-go contract
+    await userEvent.click(fromInput)
+    await userEvent.click(screen.getByText('近30天'))
+    await waitFor(() => expect(usReportApi.listReportHistory).toHaveBeenCalledWith({
+      name: '张三',
+      bookingStart: dayjs().subtract(29, 'day').format('YYYY-MM-DD'),
       bookingEnd: dayjs().format('YYYY-MM-DD'),
     }))
   })
@@ -1229,9 +1229,6 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     const drawer = await openSameNameDrawer()
     await pickSameNameWindow(drawer, '2026-12-01', '2026-12-07')
-    const queryBtn = within(drawer).getByRole('button', { name: /查\s*询/ })
-    await waitFor(() => expect(queryBtn).toBeEnabled())
-    await userEvent.click(queryBtn)
     const row = await within(drawer).findByText('US26000012')
     await userEvent.click(row.closest('[data-history-id]')!.querySelector('input[type=checkbox]')!)
     expect(await within(drawer).findByRole('button', { name: '对比（1）' })).toBeEnabled()
@@ -1244,12 +1241,11 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     expect(usReportApi.listReportHistory).not.toHaveBeenCalledWith({ name: '李四' })
     expect(within(drawer).getByText('选择检查时间范围后查询同名检查')).toBeInTheDocument()
-    expect(within(drawer).getByRole('button', { name: /查\s*询/ })).toBeDisabled()
     expect(within(drawer).queryByText('US26000012')).not.toBeInTheDocument()
     expect(within(drawer).queryByRole('button', { name: /对\s*比/ })).not.toBeInTheDocument()
   })
 
-  it('releases the 查询 loading state when a patient switch orphans the in-flight query', async () => {
+  it('releases the query loading state when a patient switch orphans the in-flight query', async () => {
     let resolveQuery: (rows: unknown[]) => void = () => undefined
     vi.mocked(usReportApi.listReportHistory).mockImplementation(((query: { patUid?: number; name?: string }) => {
       if (query.name) {
@@ -1266,16 +1262,14 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     const drawer = await openSameNameDrawer()
     await pickSameNameWindow(drawer, '2026-12-01', '2026-12-07')
-    await userEvent.click(within(drawer).getByRole('button', { name: /查\s*询/ }))
-    expect(within(drawer).getByRole('button', { name: /查\s*询/ })).toHaveClass('ant-btn-loading')
+    expect(drawer.querySelector('.ant-spin-spinning')).not.toBeNull()
     // the response must never un-orphan the panel: the switch bumps the token,
-    // so resolving the old query afterwards must not leave the button loading
+    // so resolving the old query afterwards must not leave the spinner spinning
     rerender(
       <ConfigProvider theme={themeConfig}>
         <HistorySideRail patientUid={202} patientName="李四" orderId={33} />
       </ConfigProvider>,
     )
-    const queryBtn = within(drawer).getByRole('button', { name: /查\s*询/ })
     await act(async () => {
       resolveQuery([{
         reportId: 702, orderId: 42, patUid: 999, patientName: '张三', gender: 2,
@@ -1283,7 +1277,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
         signedAt: '2026-12-05 10:31:00', bookingTime: '2026-12-03 09:00:00', accessionNo: 'US26000012',
       }])
     })
-    expect(queryBtn).not.toHaveClass('ant-btn-loading')
+    expect(drawer.querySelector('.ant-spin-spinning')).toBeNull()
     expect(within(drawer).getByText('选择检查时间范围后查询同名检查')).toBeInTheDocument()
     expect(within(drawer).queryByText('US26000012')).not.toBeInTheDocument()
   })

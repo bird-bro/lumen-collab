@@ -18,6 +18,7 @@ import { Badge, Button, Checkbox, DatePicker, Drawer, Empty, Modal, Segmented, S
 import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SVGProps } from 'react'
 import * as reportApi from '@/api/us-report'
+import { rangePresets } from '@/utils/date-presets'
 import type { OperationFieldChange, OrderOperationItem, ReportHistoryItem } from '@/api/us-report'
 import { ReportCompareDrawer, type CompareCurrentColumn, type CompareWritePair, type CompareWriteSource } from './ReportCompareDrawer'
 
@@ -516,9 +517,22 @@ export function HistorySideRail({
     })
   }
 
-  const querySameName = () => {
-    const [start, end] = sameNameRange ?? []
-    if (!patientName || !start || !end) return
+  // a COMPLETED range fires the query immediately (user ruling 2026-12-17: no
+  // separate 查询 click); clearing the picker returns the panel to unqueried
+  const handleSameNameRange = (range: [Dayjs | null, Dayjs | null] | null) => {
+    setSameNameRange(range)
+    const [start, end] = range ?? []
+    if (start && end) querySameName(start, end)
+    else {
+      sameNameQueryTokenRef.current += 1
+      setSameNameLoading(false)
+      setSameName([])
+      setSameNameQueried(false)
+    }
+  }
+
+  const querySameName = (start: Dayjs, end: Dayjs) => {
+    if (!patientName) return
     const token = ++sameNameQueryTokenRef.current
     setSameNameLoading(true)
     reportApi.listReportHistory({
@@ -610,28 +624,20 @@ export function HistorySideRail({
     </div>
   )
 
-  const sameNameReady = !!sameNameRange?.[0] && !!sameNameRange?.[1]
-  // 最近7天 is the 7 days INCLUDING today (user ruling 2026-12-17)
-  const sameNamePresets = [
-    { label: '今天', value: [dayjs(), dayjs()] as [Dayjs, Dayjs] },
-    { label: '昨天', value: [dayjs().subtract(1, 'day'), dayjs().subtract(1, 'day')] as [Dayjs, Dayjs] },
-    { label: '最近7天', value: [dayjs().subtract(6, 'day'), dayjs()] as [Dayjs, Dayjs] },
-  ]
   const sameNameBody = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{
         display: 'flex', gap: 8, padding: 8, borderRadius: token.borderRadiusLG,
-        background: token.colorFillQuaternary,
+        background: token.colorFillQuaternary, alignItems: 'center',
       }}>
         <RangePicker
           value={sameNameRange}
-          onChange={(range) => setSameNameRange(range)}
+          onChange={handleSameNameRange}
           format="YYYY-MM-DD"
-          presets={sameNamePresets}
+          presets={rangePresets()}
+          style={{ flex: 1 }}
         />
-        <Button type="primary" loading={sameNameLoading} disabled={!sameNameReady} onClick={querySameName}>
-          查询
-        </Button>
+        {sameNameLoading && <Spin size="small" spinning={sameNameLoading} />}
       </div>
       {!sameNameQueried ? (
         <div style={{ padding: '12px 0', fontSize: 16, color: token.colorTextTertiary }}>

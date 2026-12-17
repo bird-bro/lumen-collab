@@ -191,7 +191,7 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
       expect(el).not.toBeNull()
       return el as HTMLElement
     })
-    await user.click(await within(pickerDropdown).findByText('今日'))
+    await user.click(await within(pickerDropdown).findByText('今天'))
     await user.click(screen.getByRole('button', { name: /查询/ }))
     const todayIso = dayjs().format('YYYY-MM-DD')
     await waitFor(() =>
@@ -238,7 +238,7 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
       expect(el).not.toBeNull()
       return el as HTMLElement
     })
-    await user.click(await within(pickerDropdown).findByText('今日'))
+    await user.click(await within(pickerDropdown).findByText('今天'))
     // Clear via the range picker's clear affordance, then query — the wire call
     // must carry neither bound.
     const clearIcon = await waitFor(() => {

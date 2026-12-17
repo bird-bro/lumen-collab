@@ -24,6 +24,7 @@ import { CalendarOutlined, CheckOutlined, DeleteOutlined, DoubleLeftOutlined, Do
 // @remixicon/react = the missing-glyph backup (antd-icons-primary ruling): the
 // medical-imaging scan glyph the antd set lacks.
 import dayjs, { Dayjs } from 'dayjs'
+import { rangePresets } from '@/utils/date-presets'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -628,12 +629,6 @@ export default function UsRegistrationPage() {
       : null
   // D1's preset group (prototype §贰③): re-derived per render so a midnight
   // rollover never serves stale anchors.
-  const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
-    { label: '今天', value: [dayjs(), dayjs()] },
-    { label: '昨天', value: [dayjs().subtract(1, 'day'), dayjs().subtract(1, 'day')] },
-    { label: '近7天', value: [dayjs().subtract(6, 'day'), dayjs()] },
-    { label: '近30天', value: [dayjs().subtract(29, 'day'), dayjs()] },
-  ]
   // D1: the range completes FULL-DAY bounds into the landed applyTimeStart/End
   // filter fields (the param names never change; the backend anchors
   // COALESCE(booking_time, create_time) server-side per us-order-query-extend —
@@ -2083,7 +2078,7 @@ export default function UsRegistrationPage() {
                   aria-label="登记时间条件"
                   size="small"
                   allowClear
-                  presets={rangePresets}
+                  presets={rangePresets()}
                   // the 280 floor drops to a shrinkable basis (2026-12-02: on a
                   // narrow rail the picker YIELDS the room so the workbench
                   // toggle never wraps — the head row is nowrap)
@@ -2174,7 +2169,7 @@ export default function UsRegistrationPage() {
                     allowClear
                     // the 登记时间 pair carries the SAME preset group as the anchor
                     // (user ask 2026-12-01) — it is the primary day query now
-                    presets={rangePresets}
+                    presets={rangePresets()}
                     style={{ flex: 1, minWidth: 0 }}
                     value={createTimeRangeValue}
                     onChange={onFilterRangeChange('createTimeStart', 'createTimeEnd')}
@@ -2232,7 +2227,7 @@ export default function UsRegistrationPage() {
                           allowClear={false}
                           style={{ flex: 1, minWidth: 0 }}
                           value={applyRangeValue}
-                          presets={rangePresets}
+                          presets={rangePresets()}
                           onChange={onApplyRangeChange}
                         />
                       </span>
@@ -2253,7 +2248,7 @@ export default function UsRegistrationPage() {
                           allowClear
                           // the preset group rides EVERY band range pair (2026-12-02
                           // completion — this pair was one of the last two missing it)
-                          presets={rangePresets}
+                          presets={rangePresets()}
                           style={{ flex: 1, minWidth: 0 }}
                           value={reportTimeRangeValue}
                           onChange={onFilterRangeChange('reportTimeStart', 'reportTimeEnd')}
@@ -2271,7 +2266,7 @@ export default function UsRegistrationPage() {
                           allowClear
                           // the preset group rides EVERY band range pair (2026-12-02
                           // completion — this pair was one of the last two missing it)
-                          presets={rangePresets}
+                          presets={rangePresets()}
                           style={{ flex: 1, minWidth: 0 }}
                           value={hisApplyTimeRangeValue}
                           onChange={onFilterRangeChange('hisApplyTimeStart', 'hisApplyTimeEnd')}
