@@ -1579,11 +1579,22 @@ export default function UsReportPage() {
             />
           </div>
           <div className="side-block img">
-            <div className="side-head">
-              <span className="st">影像</span>
-              <span className="hs-btn">
-                {/* the capture toggle (2026-12-08 ruling: the minimized hanging
-                    chip merged INTO this button — open→minimize, minimized→restore) */}
+            <ImagePanel
+              captures={captures}
+              pastedIds={pastedCaptureIds}
+              readOnly={!editable}
+              onPaste={pasteImage}
+              onDelete={deletePoolFile}
+              onVideoOpen={minimizeCaptureForVideo}
+              onVideoClose={restoreCaptureAfterVideo}
+              pendingVideos={pendingUploads.map((item, index) => ({
+                ...item,
+                id: -1 - index,
+                url: item.url ?? createBlobUrl(item.blob),
+              }))}
+              onRetryPending={retryPendingVideo}
+              retryingPendingIds={retryingPendingIds}
+              tabBarExtra={(
                 <Button
                   type={captureMinimized ? 'default' : 'primary'}
                   size="small"
@@ -1601,23 +1612,7 @@ export default function UsReportPage() {
                 >
                   {captureMinimized ? '已最小化' : '采集'}
                 </Button>
-              </span>
-            </div>
-            <ImagePanel
-              captures={captures}
-              pastedIds={pastedCaptureIds}
-              readOnly={!editable}
-              onPaste={pasteImage}
-              onDelete={deletePoolFile}
-              onVideoOpen={minimizeCaptureForVideo}
-              onVideoClose={restoreCaptureAfterVideo}
-              pendingVideos={pendingUploads.map((item, index) => ({
-                ...item,
-                id: -1 - index,
-                url: item.url ?? createBlobUrl(item.blob),
-              }))}
-              onRetryPending={retryPendingVideo}
-              retryingPendingIds={retryingPendingIds}
+              )}
             />
           </div>
         </aside>

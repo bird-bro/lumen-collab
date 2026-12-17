@@ -1,6 +1,7 @@
 import { CheckOutlined, DeleteOutlined } from '@ant-design/icons'
 import { Button, Empty, Image, Modal, Tabs, Tooltip, theme } from 'antd'
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { CaptureFileItem } from '@/api/us-capture'
 import type { PendingVideoUpload } from '@/utils/capture-retry-db'
 
@@ -33,6 +34,8 @@ export interface ImagePanelProps {
   pendingVideos?: PendingVideoPoolItem[]
   onRetryPending?: (item: PendingVideoPoolItem) => void
   retryingPendingIds?: Set<string>
+  /** right-aligned side-head action (the report page's capture toggle) */
+  tabBarExtra?: ReactNode
 }
 
 export function ImagePanel({
@@ -46,6 +49,7 @@ export function ImagePanel({
   pendingVideos = [],
   onRetryPending,
   retryingPendingIds,
+  tabBarExtra,
 }: ImagePanelProps) {
   const { token } = theme.useToken()
   const [preview, setPreview] = useState<{ open: boolean; index: number }>({ open: false, index: 0 })
@@ -195,11 +199,13 @@ export function ImagePanel({
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
       <Tabs
         size="small"
+        tabBarExtraContent={tabBarExtra ? { right: tabBarExtra } : undefined}
         items={[
           { key: 'image', label: `图片${images.length ? `（${images.length}）` : ''}`, children: imageGrid },
           { key: 'video', label: `视频${videos.length ? `（${videos.length}）` : ''}`, children: videoGrid },
         ]}
         style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+        tabBarStyle={{ padding: '0 0 8px' }}
       />
       {/* the big-image browser over the image pool (prev/next via PreviewGroup) */}
       <Image.PreviewGroup
