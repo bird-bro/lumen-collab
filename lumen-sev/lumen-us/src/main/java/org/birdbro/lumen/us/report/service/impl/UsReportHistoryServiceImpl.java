@@ -94,9 +94,9 @@ public class UsReportHistoryServiceImpl implements UsReportHistoryService {
         // never LocalTime.MAX - in the zone booking_time stores in
         boolean windowed = bookingStart != null && bookingEnd != null;
         Date windowStart = windowed
-                ? Date.from(bookingStart.atStartOfDay(ZoneId.systemDefault())) : null;
+                ? Date.from(bookingStart.atStartOfDay(ZoneId.systemDefault()).toInstant()) : null;
         Date windowEnd = windowed
-                ? Date.from(bookingEnd.atTime(23, 59, 59).atZone(ZoneId.systemDefault()))
+                ? Date.from(bookingEnd.atTime(23, 59, 59).atZone(ZoneId.systemDefault()).toInstant())
                 : null;
         List<ExamOrder> orders = sameNameMode
                 ? selectSameNameOrders(patUid, name, windowStart, windowEnd)
