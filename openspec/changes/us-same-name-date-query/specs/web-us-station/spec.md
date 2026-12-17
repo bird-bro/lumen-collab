@@ -11,11 +11,14 @@ The far-right icon rail SHALL carry 历史检查 (with a red-dot badge when resu
 completed reports (report-domain history endpoint) with whole-row checkboxes feeding a
 per-panel 对比（n） button. The 同名 popover is a MANUAL date-window query (user ruling
 2026-12-16): it opens on an empty unqueried state — no request fires on open — and carries
-a day-granularity date range control (with the quick presets 今天 / 昨天 / 最近7天 —
-最近7天 is the 7 days including today — filling the control without firing a request)
-plus a 查询 button (disabled until both days are
-picked); clicking 查询 fetches the same-name completed reports whose 检查时间 falls in the
-picked inclusive window (report-domain history endpoint, bookingStart/bookingEnd).
+a day-granularity date range control carrying the house preset family
+今天 / 昨天 / 近7天 / 近30天 (近7天/近30天 are the N days INCLUDING today; the presets are
+one shared source for every date query control, user ruling 2026-12-17). A COMPLETED
+range — picked manually or via preset — fires the query immediately with no separate
+查询 click (pick-and-go, user ruling 2026-12-17), fetching the same-name completed
+reports whose 检查时间 falls in the picked inclusive window (report-domain history
+endpoint, bookingStart/bookingEnd); clearing the picker returns the panel to the
+unqueried state.
 Same-name rows display 检查时间 (bookingTime, the filter anchor) where history rows keep
 诊断时刻; an empty result shows 「该时间段内无同名检查」; switching patients resets the
 panel to the unqueried state (results, picked dates, and row picks cleared). The compare
@@ -92,15 +95,15 @@ report (ruling #9 — the writing surface owns confirm-before-overwrite).
 
 - **WHEN** the operator opens the 同名检查 drawer (and the page never prefetched a
   same-name list)
-- **THEN** the drawer shows the unqueried empty state with the date range control and a
-  disabled 查询 button, and NO history request carries the name-only same-name query
+- **THEN** the drawer shows the unqueried empty state with the date range control, and
+  NO history request carries the name-only same-name query
 
-#### Scenario: Manual query sends the picked window
+#### Scenario: Picking the window fires the query
 
-- **WHEN** the operator picks 2026-12-01 through 2026-12-07 and clicks 查询
+- **WHEN** the operator picks 2026-12-01 through 2026-12-07 (manually or via preset)
 - **THEN** the same-name list requests the history endpoint with the patient name and
-  bookingStart=2026-12-01&bookingEnd=2026-12-07, and the rows render with 检查时间
-  (bookingTime)
+  bookingStart=2026-12-01&bookingEnd=2026-12-07 with no separate 查询 click, and the
+  rows render with 检查时间 (bookingTime)
 
 #### Scenario: Same-name empty result
 

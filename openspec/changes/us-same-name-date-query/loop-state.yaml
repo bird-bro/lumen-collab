@@ -3,7 +3,7 @@ phase: applying
 retry_count: 0
 change: us-same-name-date-query
 execution_mode: SDD
-tasks_total: 7
-tasks_done: 6
+tasks_total: 8
+tasks_done: 7
 workflow_mode: full
-artifacts_hash: 2abdb6f1748521e6e570113dbb895b3a2a67c4fb284136ca84930ecc36c86f56
+artifacts_hash: 7252070160625844cf5f999213fc295b89158d21aa1ee0e96df1b0627154cf5b
