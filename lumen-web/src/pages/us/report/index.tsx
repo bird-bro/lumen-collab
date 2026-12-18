@@ -1,5 +1,5 @@
 import { AlertOutlined, CameraOutlined, CheckOutlined, CloseOutlined, EditOutlined, EyeOutlined, FileTextOutlined, FormOutlined, LeftOutlined, LockOutlined, MenuUnfoldOutlined, MoreOutlined, PrinterOutlined, RightOutlined, SaveOutlined, StarOutlined } from '@ant-design/icons'
-import { Button, DatePicker, Drawer, Dropdown, Form, Image, Input, InputNumber, message, Modal, Select, theme, Tooltip } from 'antd'
+import { Button, DatePicker, Drawer, Dropdown, Form, Image, Input, InputNumber, message, Modal, Select, theme, Tooltip, TreeSelect } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { rangePresets } from '@/utils/date-presets'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -29,7 +29,9 @@ import * as captureRetryDb from '@/utils/capture-retry-db'
 import type { PendingVideoUpload } from '@/utils/capture-retry-db'
 import { CaptureFloatWindow } from './CaptureFloatWindow'
 import { ImagePanel, type PendingVideoPoolItem } from './ImagePanel'
-import { TemplatePanel } from './TemplatePanel'
+import { TemplatePanel, type TemplateScope } from './TemplatePanel'
+import * as usReportTemplateApi from '@/api/us-report-template'
+import type { ReportTemplateNode, SavePersonalReportTemplateBody } from '@/api/us-report-template'
 import CriticalValueDialog from './CriticalValueDialog'
 import { HistorySideRail } from './HistorySideRail'
 import type { CompareWritePair, CompareWriteSource } from './ReportCompareDrawer'
@@ -221,7 +223,7 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   /* ── right side ── */
   .usrp .side { flex: 0 0 400px; width: 400px; }
   .usrp .side-block { display: flex; flex-direction: column; min-height: 0; padding: 10px; }
-  .usrp .side-block.tpl { flex: 3; border-bottom: 1px solid ${v.line}; }
+  .usrp .side-block.tpl { flex: 3; padding: 0; border-bottom: 1px solid ${v.line}; }
   .usrp .side-block.img { flex: 2; }
   .usrp .side-head { display: flex; align-items: center; gap: 8px; padding: 0 0 8px; }
   .usrp .side-head .st { font-size: 16px; font-weight: 600; }
@@ -374,6 +376,16 @@ export default function UsReportPage() {
   const captureAutoOpenedRef = useRef<number | null>(null)
   const captureRestoreAfterVideoRef = useRef(false)
   const [criticalOpen, setCriticalOpen] = useState(false)
+  const [templateScope, setTemplateScope] = useState<TemplateScope>('public')
+  const [templateRefreshKey, setTemplateRefreshKey] = useState(0)
+  const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
+  const [personalFolders, setPersonalFolders] = useState<ReportTemplateNode[]>([])
+  const [saveTemplateForm] = Form.useForm<{
+    name: string
+    upId?: number | null
+    finding?: string | null
+    impression?: string | null
+  }>()
   const dirtyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingSave = useRef<Promise<unknown> | null>(null)
   const contentRef = useRef(content)
@@ -1052,8 +1064,70 @@ export default function UsReportPage() {
     </span>
   )
 
-  // the 信息修改 dialog opener — shared by the docked tile and the collapsed
+  // the 修改信息 dialog opener — shared by the docked tile and the collapsed
   // bench's 更多操作 menu item
+  const openSaveTemplate = () => {
+    if (!content) return
+    setSaveTemplateOpen(true)
+    setPersonalFolders([])
+    saveTemplateForm.setFieldsValue({
+      name: '',
+      upId: null,
+      finding: content.findingsText ?? '',
+      impression: content.impression ?? '',
+    })
+    usReportTemplateApi.listPersonalReportTemplates('US')
+      .then((nodes) => setPersonalFolders(nodes))
+      .catch(() => setPersonalFolders([]))
+  }
+
+  const handleSaveTemplate = async () => {
+    const values = await saveTemplateForm.validateFields()
+    const sections: SavePersonalReportTemplateBody['sections'] =
+      content?.sections?.length
+        ? content.sections.map((section) => ({
+            name: section.name,
+            measures: section.measures?.map((measure) => ({
+              code: measure.code ?? null,
+              label: measure.label,
+              unit: measure.unit ?? null,
+              normal: measure.normal,
+            })),
+          }))
+        : null
+    try {
+      await usReportTemplateApi.savePersonalReportTemplate({
+        modality: 'US',
+        name: values.name.trim(),
+        upId: values.upId ?? null,
+        finding: values.finding ?? '',
+        impression: values.impression ?? '',
+        sections,
+      })
+      setSaveTemplateOpen(false)
+      setTemplateScope('personal')
+      setTemplateRefreshKey((key) => key + 1)
+      messageApi.success('模板已保存')
+    } catch (error) {
+      if (error instanceof ApiError) messageApi.error(error.msg)
+      else messageApi.error('模板保存失败')
+    }
+  }
+
+  type PersonalFolderOption = {
+    title: string
+    value: number
+    children?: PersonalFolderOption[]
+  }
+  const personalFolderOptions = (nodes: ReportTemplateNode[]): PersonalFolderOption[] =>
+    nodes
+      .filter((node) => node.flag === 0)
+      .map((node) => ({
+        title: node.name,
+        value: node.id,
+        children: node.children ? personalFolderOptions(node.children) : undefined,
+      }))
+
   const openInfoEdit = () => {
     const snap = currentRow?.patientSnapshot
     editForm.setFieldsValue({
@@ -1343,6 +1417,7 @@ export default function UsReportPage() {
                   className={editable ? 'tile' : 'tile off'}
                   aria-label="存为模板"
                   disabled={!editable}
+                  onClick={openSaveTemplate}
                 >
                   <StarOutlined />存模板
                 </button>
@@ -1362,6 +1437,7 @@ export default function UsReportPage() {
                     ],
                     onClick: ({ key }) => {
                       if (key === 'crit') setCriticalOpen(true)
+                      if (key === 'tpl') openSaveTemplate()
                       if (key === 'edit') openInfoEdit()
                     },
                   }}
@@ -1572,10 +1648,10 @@ export default function UsReportPage() {
         {/* ── right: 模板库 + 影像 ── */}
         <aside className="side wb-card" aria-label="模板与影像">
           <div className="side-block tpl">
-            <div className="side-head">
-              <span className="st">模板库</span>
-            </div>
             <TemplatePanel
+              scope={templateScope}
+              onScopeChange={setTemplateScope}
+              refreshKey={templateRefreshKey}
               readOnly={!editable}
               onApply={(next) => setContent(next)}
               onAppend={(next) => setContent((prev) => prev
@@ -1668,6 +1744,136 @@ export default function UsReportPage() {
           </Drawer>
         )}
 
+        {/* One header face for the workbench fact-sheet/edit/save dialogs:
+            title + X share the row, with the same margins and type scale. */}
+        <style>{`
+          .us-apply-modal .ant-modal-header,
+          .us-save-template-modal .ant-modal-header,
+          .us-edit-info-modal .ant-modal-header {
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            margin-bottom: 0;
+            padding: 4px 0 4px 8px;
+            background: transparent;
+            border-bottom: none;
+          }
+          .us-apply-modal .ant-modal-title,
+          .us-save-template-modal .ant-modal-title,
+          .us-edit-info-modal .ant-modal-title {
+            flex: 1 1 auto;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            font-size: 16px;
+            line-height: 1.25;
+            font-weight: 650;
+          }
+          .us-apply-modal .ant-modal-close,
+          .us-save-template-modal .ant-modal-close,
+          .us-edit-info-modal .ant-modal-close {
+            position: static;
+            width: 28px;
+            height: 28px;
+            margin: 4px 6px 4px 8px;
+          }
+        `}</style>
+        <style>{`
+          .us-save-template-modal .ant-modal-content {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-areas:
+              "header close"
+              "body body"
+              "footer footer";
+            align-items: center;
+            padding: 6px;
+          }
+          .us-save-template-modal .ant-modal-header {
+            grid-area: header;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            margin-bottom: 0;
+            padding: 4px 0 4px 8px;
+            background: transparent;
+            border-bottom: none;
+          }
+          .us-save-template-modal .ant-modal-title {
+            flex: 1 1 auto;
+            min-width: 0;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            font-size: 16px;
+            line-height: 1.25;
+          }
+          .us-save-template-modal .ant-modal-close {
+            grid-area: close;
+            position: static;
+            width: 28px;
+            height: 28px;
+            margin: 4px 6px 4px 8px;
+          }
+          .us-save-template-modal .ant-modal-body {
+            grid-area: body;
+            min-width: 0;
+            padding: 8px 6px 6px;
+          }
+          .us-save-template-modal .ant-modal-footer {
+            grid-area: footer;
+            margin-top: 0;
+            padding: 0 6px 6px;
+          }
+          /* The writing prose can be long; the wrappers scroll so the save
+             dialog never grows into another report page. */
+          .us-save-template-modal .save-template-finding .ant-form-item-control-input-content,
+          .us-save-template-modal .save-template-impression .ant-form-item-control-input-content {
+            overflow-y: auto;
+            overscroll-behavior: contain;
+          }
+          .us-save-template-modal .save-template-finding .ant-form-item-control-input-content {
+            max-height: 180px;
+          }
+          .us-save-template-modal .save-template-impression .ant-form-item-control-input-content {
+            max-height: 120px;
+          }
+        `}</style>
+        <Modal
+          className="us-save-template-modal"
+          title="存为模板"
+          width={720}
+          open={saveTemplateOpen}
+          onCancel={() => setSaveTemplateOpen(false)}
+          onOk={handleSaveTemplate}
+          okText="保存"
+          cancelText="取消"
+          destroyOnHidden
+        >
+          <Form form={saveTemplateForm} layout="vertical">
+            <Form.Item label="名称" name="name" rules={[{ required: true, message: '请输入模板名称' }]}>
+              <Input aria-label="模板名称" placeholder="请输入模板名称" />
+            </Form.Item>
+            <Form.Item label="上级目录" name="upId">
+              <TreeSelect
+                allowClear
+                placeholder="个人根目录"
+                treeData={personalFolderOptions(personalFolders)}
+                treeDefaultExpandAll
+              />
+            </Form.Item>
+            <Form.Item className="save-template-finding" label="影像学所见" name="finding">
+              <Input.TextArea aria-label="保存影像学所见" autoSize={{ minRows: 4 }} />
+            </Form.Item>
+            <Form.Item className="save-template-impression" label="影像学意见" name="impression">
+              <Input.TextArea aria-label="保存影像学意见" autoSize={{ minRows: 3 }} />
+            </Form.Item>
+          </Form>
+        </Modal>
         <CriticalValueDialog
           open={criticalOpen}
           orderId={orderIdNum}

@@ -59,6 +59,31 @@ class SettingRepTempApiFallbackContractTest {
     }
 
     @Test
+    void personalTreeFallbackAnswersTheHonestEmptyTree() {
+        SettingRepTempApi fallback = new SettingRepTempApiFallback();
+        assertTrue(fallback.listInternalPersonalTree("US", 5).getData().isEmpty(),
+                "the personal tree fallback keeps the optional panel's honest-empty contract");
+    }
+
+    @Test
+    void personalContentFallbackAnswersNullForTheConsumerToFailClose() {
+        SettingRepTempApi fallback = new SettingRepTempApiFallback();
+        assertNull(fallback.getInternalPersonalContent(905, 5).getData(),
+                "the personal content fallback preserves the apply's fail-closed contract");
+    }
+
+    @Test
+    void personalCreateFallbackFailsClosedAndNeverFabricatesAnId() {
+        SettingRepTempApi fallback = new SettingRepTempApiFallback();
+        var answer = fallback.createInternalPersonalTemplate(
+                org.birdbro.lumen.feign.system.RepTempInternalPersonalCreateRequest.builder()
+                        .ownerUid(5).modality("US").name("个人模板").build());
+        assertTrue(answer.getData() == null, "a degraded save never fabricates success");
+        assertTrue(answer.getCode() != null && !answer.getCode().equals("200"),
+                "the degraded save carries an explicit failure code");
+    }
+
+    @Test
     void mirrorBindsTheProsePairAndDropsRetiredSectionKeys() throws Exception {
         // rep-temp-content-v3 add-only face: the provider's finding/impression ride
         // the wire pair the apply backfills from; a retired v2 sections[].finding

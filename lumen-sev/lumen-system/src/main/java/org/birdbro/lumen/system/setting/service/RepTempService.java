@@ -108,4 +108,42 @@ public interface RepTempService {
      * @return the content, or null when the row is not a live public structured template
      */
     RepTempInternalContent getInternalContent(Integer id);
+
+    // ===================== machine-facing personal endpoints (us-template-personal-sev) ====
+
+    /**
+     * The machine-facing PERSONAL tree for one modality and owner (the internal
+     * {@code /api/v1/setting/internal/rep-temps/personal/tree} family). Unlike the
+     * public internal read, the owner identity is the machine request's explicit
+     * ownerUid; another user's rows and public rows are structurally unreachable.
+     *
+     * @param modality the dict-1024 modality token (e.g. US)
+     * @param ownerUid the report operator's uid resolved by the calling service
+     * @return the nested tree roots (possibly empty, never null)
+     */
+    List<RepTempInternalNode> listInternalPersonalTree(String modality, Integer ownerUid);
+
+    /**
+     * The machine-facing PERSONAL content read: one owned TEMPLATE row's skeleton
+     * source. Structured rows answer their v3 sections; prose rows answer an EMPTY
+     * section list plus the prose pair so the report apply remains useful. Folders,
+     * dead rows, foreign rows, and public rows answer null (the omission IS the
+     * degrade).
+     *
+     * @param id the template node id
+     * @param ownerUid the report operator's uid resolved by the calling service
+     * @return the content face, or null when the row is not an owned template
+     */
+    RepTempInternalContent getInternalPersonalContent(Integer id, Integer ownerUid);
+
+    /**
+     * Creates one private TEMPLATE leaf for the machine-requested owner. The modality,
+     * optional same-owner personal folder, name, prose pair, and optional sections are
+     * validated; the structured sections become a v3 {@code RepTempContent}.
+     *
+     * @param request the machine create face carrying the explicit owner uid
+     * @return the database-generated id
+     */
+    Integer createInternalPersonalTemplate(
+            org.birdbro.lumen.system.setting.dto.RepTempInternalPersonalCreateRequest request);
 }

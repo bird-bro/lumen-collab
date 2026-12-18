@@ -21,6 +21,7 @@ import org.springframework.http.ResponseEntity;
 import org.birdbro.common.core.R;
 import org.birdbro.lumen.feign.system.RepTempInternalContent;
 import org.birdbro.lumen.feign.system.RepTempInternalMeasure;
+import org.birdbro.lumen.feign.system.RepTempInternalPersonalCreateRequest;
 import org.birdbro.lumen.feign.system.RepTempInternalNode;
 import org.birdbro.lumen.feign.system.RepTempInternalNormal;
 import org.birdbro.lumen.feign.system.RepTempInternalSection;
@@ -253,6 +254,15 @@ class UsReportTemplateApiTests extends UsApiTestBase {
     }
 
     @Test
+    void personalTemplateReadsRefuseABlankModalityWithoutCallingSetting() throws Exception {
+        JsonNode response = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/personal/tree?modality=", null, enterToken()));
+        assertEquals("A0400", response.path("code").asText(),
+                "a blank personal-tree modality refuses: " + response);
+        verify(settingRepTempApi, Mockito.never()).listInternalPersonalTree(any(), any());
+    }
+
+    @Test
     void templateReadsRequireNoLifecycleWriteAndRefuseABlankModality() throws Exception {
         // the reads are lock-free AND parameter-checked: a blank modality refuses
         JsonNode response = parse(exchangeJson(HttpMethod.GET,
@@ -264,7 +274,177 @@ class UsReportTemplateApiTests extends UsApiTestBase {
         verify(settingRepTempApi, Mockito.never()).listInternalTree(any());
     }
 
+    // ------------------------------------------------------- personal scope reads
+
+    @Test
+    void personalTreeAggregatesOnlyTheOperatorOwnedSettingTree() throws Exception {
+        RepTempInternalNode folder = RepTempInternalNode.builder()
+                .id(903).name("我的常用").flag(0).upId(null).sectionCount(null)
+                .children(new java.util.ArrayList<>()).build();
+        RepTempInternalNode leaf = RepTempInternalNode.builder()
+                .id(904).name("我的腹部常规").flag(1).upId(903).sectionCount(1)
+                .children(new java.util.ArrayList<>()).build();
+        folder.getChildren().add(leaf);
+        when(settingRepTempApi.listInternalPersonalTree(eq("US"), eq(runUserId().intValue())))
+                .thenAnswer(inv -> R.ofSuccess(Collections.singletonList(folder)));
+
+        JsonNode response = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/personal/tree?modality=US", null, enterToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the personal tree read must succeed: " + response);
+        JsonNode root = response.path("data").get(0);
+        assertEquals(903, root.path("id").asInt(-1), "the folder id round-trips");
+        assertEquals(904, root.path("children").get(0).path("id").asInt(-1),
+                "the leaf id round-trips");
+        assertEquals(1, root.path("children").get(0).path("sectionCount").asInt(-1),
+                "the section count round-trips");
+        verify(settingRepTempApi).listInternalPersonalTree(eq("US"), eq(runUserId().intValue()));
+    }
+
+    @Test
+    void personalTreeDegradesToTheHonestEmptyTreeWhenSettingIsUnavailable() throws Exception {
+        when(settingRepTempApi.listInternalPersonalTree(any(), any()))
+                .thenThrow(new IllegalStateException("setting domain down"));
+        JsonNode response = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/personal/tree?modality=US", null, enterToken()));
+        assertEquals("200", response.path("code").asText(),
+                "a display-optional personal tree degrades rather than refusing: " + response);
+        assertTrue(response.path("data").isArray() && response.path("data").size() == 0,
+                "the degraded personal tree carries no fabricated rows");
+    }
+
+    @Test
+    void personalApplyMapsStructuredAndProseRowsIntoTheReportSkeleton() throws Exception {
+        when(settingRepTempApi.getInternalPersonalContent(eq(905), eq(runUserId().intValue())))
+                .thenAnswer(inv -> R.ofSuccess(RepTempInternalContent.builder()
+                        .id(905).name("我的结构化模板").version(3)
+                        .sections(Collections.singletonList(RepTempInternalSection.builder()
+                                .name("肝脏")
+                                .measures(Collections.singletonList(RepTempInternalMeasure.builder()
+                                        .label("肝脏大小").unit("mm")
+                                        .normal(RepTempInternalNormal.builder()
+                                                .kind("range").min(null).max(new java.math.BigDecimal("5")).build())
+                                        .build()))
+                                .build()))
+                        .finding("个人模板所见")
+                        .impression("个人模板意见")
+                        .build()));
+        JsonNode structured = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/personal/905/content", null, enterToken()));
+        assertEquals("200", structured.path("code").asText(),
+                "the structured personal apply must succeed: " + structured);
+        assertEquals(1, structured.path("data").path("sections").size(),
+                "the personal section skeleton rides the report content");
+        assertTrue(structured.path("data").path("sections").get(0).path("measures")
+                        .get(0).path("value").isNull()
+                        || structured.path("data").path("sections").get(0).path("measures")
+                                .get(0).path("value").isMissingNode(),
+                "the personal template never carries an operator value");
+        assertEquals("个人模板所见", structured.path("data").path("findingsText").asText(),
+                "the personal prose pair backfills the findings textarea");
+
+        when(settingRepTempApi.getInternalPersonalContent(eq(906), eq(runUserId().intValue())))
+                .thenAnswer(inv -> R.ofSuccess(RepTempInternalContent.builder()
+                        .id(906).name("我的散文模板").version(3)
+                        .sections(null)
+                        .finding("个人散文所见")
+                        .impression("个人散文意见")
+                        .build()));
+        JsonNode prose = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/personal/906/content", null, enterToken()));
+        assertEquals("200", prose.path("code").asText(),
+                "the prose personal apply must succeed: " + prose);
+        assertTrue(prose.path("data").path("sections").isArray()
+                        && prose.path("data").path("sections").size() == 0,
+                "a prose personal template answers the empty report skeleton");
+        assertEquals("个人散文所见", prose.path("data").path("findingsText").asText(),
+                "the prose pair still backfills the report");
+    }
+
+    @Test
+    void personalApplyFailsClosedOnAMissingOrForeignTemplate() throws Exception {
+        when(settingRepTempApi.getInternalPersonalContent(any(), any()))
+                .thenAnswer(inv -> R.ofSuccess(null));
+        JsonNode response = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/personal/404/content", null, enterToken()));
+        assertEquals("A0400", response.path("code").asText(),
+                "a missing/foreign personal template fail-closes: " + response);
+        assertTrue(response.path("data").isNull() || response.path("data").isMissingNode(),
+                "the refusal carries no fabricated skeleton");
+    }
+
+    // ---------------------------------------------------------------- personal save
+
+    @Test
+    void personalSaveDerivesTheOwnerAndCreatesAStructuredTemplate() throws Exception {
+        when(settingRepTempApi.createInternalPersonalTemplate(any()))
+                .thenAnswer(inv -> R.ofSuccess(123));
+        String sections = "[{"
+                + "\"name\":\"肝脏\",\"measures\":[{"
+                + "\"label\":\"肝脏大小\",\"unit\":\"mm\","
+                + "\"normal\":{\"kind\":\"range\",\"min\":null,\"max\":5}"
+                + "}]}]";
+        String body = "{\"modality\":\"US\",\"name\":\"我的腹部常规\","
+                + "\"upId\":903,\"finding\":\"当前所见\",\"impression\":\"当前意见\","
+                + "\"sections\":" + sections + "}";
+        JsonNode response = parse(exchangeJson(HttpMethod.POST,
+                TEMPLATES_URL + "/personal", body, draftToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the personal save must succeed: " + response);
+        assertEquals(123, response.path("data").asInt(-1), "the new id rides the response");
+        org.mockito.ArgumentCaptor<RepTempInternalPersonalCreateRequest> captor =
+                org.mockito.ArgumentCaptor.forClass(RepTempInternalPersonalCreateRequest.class);
+        verify(settingRepTempApi).createInternalPersonalTemplate(captor.capture());
+        RepTempInternalPersonalCreateRequest sent = captor.getValue();
+        assertEquals(runUserId().intValue(), sent.getOwnerUid(),
+                "the owner comes from the JWT, never the request");
+        assertEquals("US", sent.getModality(), "the report surface's modality rides the save");
+        assertEquals("我的腹部常规", sent.getName(), "the template name rides the save");
+        assertEquals(Integer.valueOf(903), sent.getUpId(), "the selected folder rides the save");
+        assertEquals("当前所见", sent.getFinding(), "the current findings ride the save");
+        assertEquals("当前意见", sent.getImpression(), "the current impression rides the save");
+        assertEquals(1, sent.getSections().size(), "the section skeleton rides the save");
+    }
+
+    @Test
+    void personalSaveSupportsAProseTemplateAndFailsClosedOnSettingRefusal() throws Exception {
+        when(settingRepTempApi.createInternalPersonalTemplate(any()))
+                .thenAnswer(inv -> R.ofSuccess(124));
+        String body = "{\"modality\":\"US\",\"name\":\"我的散文模板\","
+                + "\"finding\":\"当前所见\",\"impression\":\"当前意见\"}";
+        JsonNode response = parse(exchangeJson(HttpMethod.POST,
+                TEMPLATES_URL + "/personal", body, draftToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the prose personal save must succeed: " + response);
+        assertEquals(124, response.path("data").asInt(-1), "the new id rides the response");
+
+        Mockito.reset(settingRepTempApi);
+        when(settingRepTempApi.createInternalPersonalTemplate(any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofFail("A0400", "上级目录不存在或不可用"));
+        JsonNode refusal = parse(exchangeJson(HttpMethod.POST,
+                TEMPLATES_URL + "/personal", body, draftToken()));
+        assertEquals("A0400", refusal.path("code").asText(),
+                "the setting-domain refusal surfaces verbatim: " + refusal);
+        assertTrue(refusal.path("data").isNull() || refusal.path("data").isMissingNode(),
+                "a failed save carries no template id");
+    }
+
     // ---------------------------------------------------------------- perm gates
+
+    @Test
+    void personalSaveRidesTheReportDraftPermFamily() throws Exception {
+        String body = "{\"modality\":\"US\",\"name\":\"我的模板\","
+                + "\"finding\":\"x\",\"impression\":\"y\"}";
+        JsonNode tokenless = parse(exchangeJson(HttpMethod.POST,
+                TEMPLATES_URL + "/personal", body, null));
+        assertEquals("203", tokenless.path("code").asText(),
+                "a tokenless personal save answers the entry point's 203: " + tokenless);
+        JsonNode denied = parse(exchangeJson(HttpMethod.POST,
+                TEMPLATES_URL + "/personal", body, noPermToken()));
+        assertEquals("A0301", denied.path("code").asText(),
+                "an authenticated perm-less personal save is denied A0301: " + denied);
+        verify(settingRepTempApi, Mockito.never()).createInternalPersonalTemplate(any());
+    }
 
     @Test
     void templateReadsRideTheReportPagePermFamily() throws Exception {
@@ -290,6 +470,11 @@ class UsReportTemplateApiTests extends UsApiTestBase {
     /** Token carrying the report page's own data-fetch perm (the enter family head). */
     private String enterToken() {
         return mintToken("us:report:enter");
+    }
+
+    /** Token carrying the report-writing perm (the save-template action's gate). */
+    private String draftToken() {
+        return mintToken("us:report:enter", "us:report:draft");
     }
 
     private ResponseEntity<String> exchangeJson(HttpMethod method, String url, String json,

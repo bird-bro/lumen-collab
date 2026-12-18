@@ -2,17 +2,22 @@ package org.birdbro.lumen.us.report.controller;
 
 import java.util.List;
 
+import javax.validation.Valid;
+
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 
 import org.birdbro.lumen.core.report.entity.ReportContent;
 
 import org.birdbro.lumen.us.report.dto.ReportTemplateNode;
+import org.birdbro.lumen.us.report.dto.UsReportTemplateSaveRequest;
 import org.birdbro.lumen.us.report.service.UsReportTemplateService;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -74,5 +79,38 @@ public class UsReportTemplateController {
     @GetMapping("/{id}/content")
     public ReportContent content(@PathVariable("id") Integer id) {
         return usReportTemplateService.applyTemplate(id);
+    }
+
+    /**
+     * Aggregates the CALLING OPERATOR's personal template tree. The owner comes from
+     * the JWT; the existing public contract is untouched.
+     */
+    @ApiOperation("个人模板树（Feign 汇聚 lumen-system 检查设置域；失败降级空树）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping("/personal/tree")
+    public List<ReportTemplateNode> personalTree(@RequestParam("modality") String modality) {
+        return usReportTemplateService.listPersonalTemplates(modality);
+    }
+
+    /**
+     * Serves one owned personal template's content skeleton. A prose row answers an
+     * empty section skeleton; both forms carry the prose pair.
+     */
+    @ApiOperation("套用个人模板（出报告 v1 骨架：结构化/散文模板均可，值空值、所见/意见随模板回填）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping("/personal/{id}/content")
+    public ReportContent personalContent(@PathVariable("id") Integer id) {
+        return usReportTemplateService.applyPersonalTemplate(id);
+    }
+
+    /**
+     * Saves one owned personal template leaf derived from the current report. The
+     * owner comes from the JWT; the frontend strips measure values before the call.
+     */
+    @ApiOperation("保存个人模板（当前报告骨架 + 所见/意见；归属人取当前登录用户）")
+    @PreAuthorize("hasAuthority('us:report:draft')")
+    @PostMapping("/personal")
+    public Integer savePersonal(@Valid @RequestBody UsReportTemplateSaveRequest request) {
+        return usReportTemplateService.savePersonalTemplate(request);
     }
 }

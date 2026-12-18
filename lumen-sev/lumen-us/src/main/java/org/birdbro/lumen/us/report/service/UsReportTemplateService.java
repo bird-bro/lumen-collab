@@ -53,4 +53,37 @@ public interface UsReportTemplateService {
      * @return the v1 content skeleton (sections with measures, empty values)
      */
     ReportContent applyTemplate(Integer templateId);
+
+    // ===================== personal scope (us-template-personal-sev) =====================
+
+    /**
+     * Aggregates the CALLING OPERATOR's personal template tree. The owner comes from
+     * the JWT; the public contract is untouched. Degradation semantics are the same
+     * as the public tree: a Feign outage answers the honest EMPTY tree.
+     *
+     * @param modality the dict-1024 modality token (e.g. US)
+     * @return the nested personal tree roots (possibly empty, never null)
+     */
+    List<ReportTemplateNode> listPersonalTemplates(String modality);
+
+    /**
+     * Applies the CALLING OPERATOR's owned personal template. A structured row yields
+     * its section skeleton; a prose row yields an empty section skeleton; both carry
+     * the prose pair. Missing/foreign templates fail closed.
+     *
+     * @param templateId the personal template node id
+     * @return the v1 content skeleton (sections with measures, empty values)
+     */
+    ReportContent applyPersonalTemplate(Integer templateId);
+
+    /**
+     * Saves one personal template leaf for the CALLING OPERATOR. The save is
+     * fail-closed: an unavailable/refusing setting domain never fabricates success.
+     *
+     * @param request the template name, optional parent, prose pair, and optional
+     *                section skeleton
+     * @return the new template node id
+     */
+    Integer savePersonalTemplate(
+            org.birdbro.lumen.us.report.dto.UsReportTemplateSaveRequest request);
 }

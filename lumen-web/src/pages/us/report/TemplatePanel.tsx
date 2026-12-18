@@ -1,6 +1,6 @@
 import { FileOutlined, FolderOutlined, FileTextOutlined, SearchOutlined } from '@ant-design/icons'
 import { TemplateAppendIcon, TemplateReplaceIcon } from '@/components/ops-icons'
-import { Empty, Input, Tree, theme } from 'antd'
+import { Empty, Input, Segmented, Tree, theme } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import { useEffect, useMemo, useState } from 'react'
 import * as templateApi from '@/api/us-report-template'
@@ -12,18 +12,33 @@ import type { ReportContent } from '@/api/us-report'
  * the client-driven apply per ruling #9: the server only exposes the
  * content skeleton, the writing surface owns the local content replacement).
  */
+export type TemplateScope = 'public' | 'personal'
+
 export interface TemplatePanelProps {
   /** 替换: the picked content REBUILDS the writing surface. */
   onApply: (content: ReportContent) => void
   /** 追加: the picked content MERGES into the current document
    * (the page owns the current content, so the concat is its seam). */
   onAppend: (content: ReportContent) => void
+  /** the selected knowledge-base scope (the parent owns it so a save can switch tabs). */
+  scope: TemplateScope
+  /** The page's scope writer (the save action sets 个人 after a successful save). */
+  onScopeChange: (scope: TemplateScope) => void
+  /** Parent-driven reload token (a save bumps it after switching to 个人). */
+  refreshKey?: number
   /** the signed-report view (2026-12-08): the verbs hide — a signed document takes
    * no template writes until the explicit 修改报告 re-open. */
   readOnly?: boolean
 }
 
-export function TemplatePanel({ onApply, onAppend, readOnly }: TemplatePanelProps) {
+export function TemplatePanel({
+  onApply,
+  onAppend,
+  scope,
+  onScopeChange,
+  refreshKey = 0,
+  readOnly,
+}: TemplatePanelProps) {
   const { token } = theme.useToken()
   const [tree, setTree] = useState<ReportTemplateNode[]>([])
   const [keyword, setKeyword] = useState('')
@@ -32,8 +47,10 @@ export function TemplatePanel({ onApply, onAppend, readOnly }: TemplatePanelProp
   useEffect(() => {
     let alive = true
     setLoading(true)
-    templateApi
-      .listReportTemplates('US')
+    const loader = scope === 'personal'
+      ? templateApi.listPersonalReportTemplates('US')
+      : templateApi.listReportTemplates('US')
+    loader
       .then((nodes) => {
         if (alive) setTree(nodes)
       })
@@ -48,7 +65,7 @@ export function TemplatePanel({ onApply, onAppend, readOnly }: TemplatePanelProp
     return () => {
       alive = false
     }
-  }, [])
+  }, [scope, refreshKey])
 
   const filteredTree = useMemo(() => {
     if (!keyword.trim()) return tree
@@ -73,8 +90,10 @@ export function TemplatePanel({ onApply, onAppend, readOnly }: TemplatePanelProp
   const applyNow = (node: ReportTemplateNode, mode: 'replace' | 'append') => {
     // the signed view takes no template writes (the 2026-12-08 read-only gate)
     if (readOnly) return
-    void templateApi
-      .applyReportTemplate(node.id)
+    const loader = scope === 'personal'
+      ? templateApi.applyPersonalReportTemplate(node.id)
+      : templateApi.applyReportTemplate(node.id)
+    void loader
       .then((content) => (mode === 'replace' ? onApply(content) : onAppend(content)))
       .catch(() => undefined)
   }
@@ -143,6 +162,15 @@ export function TemplatePanel({ onApply, onAppend, readOnly }: TemplatePanelProp
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%', minHeight: 0 }}>
+      <Segmented
+        block
+        value={scope}
+        onChange={(value) => onScopeChange(value as TemplateScope)}
+        options={[
+          { label: '公共', value: 'public' },
+          { label: '个人', value: 'personal' },
+        ]}
+      />
       <Input
         aria-label="模板搜索"
         allowClear

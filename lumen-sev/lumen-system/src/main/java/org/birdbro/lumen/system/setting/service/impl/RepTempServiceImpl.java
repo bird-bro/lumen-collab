@@ -17,6 +17,7 @@ import org.birdbro.common.exception.BusinessException;
 import org.birdbro.common.utils.SecurityUtils;
 import org.birdbro.lumen.system.setting.dto.RepTempInternalContent;
 import org.birdbro.lumen.system.setting.dto.RepTempInternalNode;
+import org.birdbro.lumen.system.setting.dto.RepTempInternalPersonalCreateRequest;
 import org.birdbro.lumen.system.setting.dto.TempCreateRequest;
 import org.birdbro.lumen.system.setting.dto.TempPageQuery;
 import org.birdbro.lumen.system.setting.dto.TempUpdateRequest;
@@ -207,6 +208,105 @@ public class RepTempServiceImpl implements RepTempService {
                 .eq(RepTemp::getModality, modality)
                 .eq(RepTemp::getType, TYPE_PUBLIC)
                 .orderByAsc(RepTemp::getId));
+        return buildInternalTree(rows);
+    }
+
+    @Override
+    public RepTempInternalContent getInternalContent(Integer id) {
+        // TEMPLATE-scoped rows only: a missing / deleted (@TableLogic) / private /
+        // folder / prose row answers NULL - the omission IS the degrade (the
+        // exam-item internal list's dead-id semantics; the consumer fail-closes on
+        // it, never fabricating an empty skeleton)
+        RepTemp row = repTempMapper.selectById(id);
+        if (row == null || row.getType() == null || row.getType() != TYPE_PUBLIC
+                || row.getFlag() == null || row.getFlag() != 1
+                || row.getContent() == null) {
+            return null;
+        }
+        return RepTempInternalContent.builder()
+                .id(row.getId())
+                .name(row.getName())
+                .version(row.getContent().getVersion())
+                .sections(row.getContent().getSections())
+                // rep-temp-content-v3: the prose pair rides the contract (additive) -
+                // the apply backfills the writing surface's textareas from it.
+                .finding(row.getFinding())
+                .impression(row.getImpression())
+                .build();
+    }
+
+    // ===================== machine-facing personal endpoints (us-template-personal-sev) ====
+
+    @Override
+    public List<RepTempInternalNode> listInternalPersonalTree(String modality, Integer ownerUid) {
+        requireOwnerUid(ownerUid);
+        List<RepTemp> rows = repTempMapper.selectList(new LambdaQueryWrapper<RepTemp>()
+                .eq(RepTemp::getModality, modality)
+                .eq(RepTemp::getType, TYPE_PRIVATE)
+                .eq(RepTemp::getOwnerUid, ownerUid)
+                .orderByAsc(RepTemp::getId));
+        return buildInternalTree(rows);
+    }
+
+    @Override
+    public RepTempInternalContent getInternalPersonalContent(Integer id, Integer ownerUid) {
+        requireOwnerUid(ownerUid);
+        RepTemp row = repTempMapper.selectById(id);
+        if (row == null || row.getType() == null || row.getType() != TYPE_PRIVATE
+                || !ownerUid.equals(row.getOwnerUid())
+                || row.getFlag() == null || row.getFlag() != 1) {
+            return null;
+        }
+        RepTempContent content = row.getContent();
+        return RepTempInternalContent.builder()
+                .id(row.getId())
+                .name(row.getName())
+                .version(content == null ? 3 : content.getVersion())
+                // A prose personal row answers an EMPTY section face - not a fabricated
+                // section skeleton, only the ReportContent shape that carries the pair.
+                .sections(content == null ? null : content.getSections())
+                .finding(row.getFinding())
+                .impression(row.getImpression())
+                .build();
+    }
+
+    @Override
+    public Integer createInternalPersonalTemplate(
+            RepTempInternalPersonalCreateRequest request) {
+        requireOwnerUid(request.getOwnerUid());
+        examBodyGroupService.requireModality(request.getModality());
+        validatePersonalParent(request.getUpId(), request.getModality(),
+                request.getOwnerUid());
+
+        RepTempContent content = null;
+        if (request.getSections() != null) {
+            if (request.getSections().isEmpty()) {
+                throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                        "content.sections 不能为空");
+            }
+            content = RepTempContent.builder()
+                    .version(3)
+                    .sections(request.getSections())
+                    .build();
+            guardContent(1, content);
+        }
+
+        RepTemp temp = new RepTemp();
+        temp.setType(TYPE_PRIVATE);
+        temp.setOwnerUid(request.getOwnerUid());
+        temp.setModality(request.getModality());
+        temp.setFlag(1);
+        temp.setUpId(request.getUpId());
+        temp.setName(request.getName());
+        temp.setFinding(request.getFinding());
+        temp.setImpression(request.getImpression());
+        temp.setContent(content);
+        repTempMapper.insert(temp);
+        return temp.getId();
+    }
+
+    /** Nested internal tree assembly shared by the public and personal read faces. */
+    private List<RepTempInternalNode> buildInternalTree(List<RepTemp> rows) {
         Map<Integer, RepTempInternalNode> nodesById = new LinkedHashMap<>();
         List<RepTempInternalNode> roots = new ArrayList<>();
         for (RepTemp row : rows) {
@@ -233,28 +333,27 @@ public class RepTempServiceImpl implements RepTempService {
         return roots;
     }
 
-    @Override
-    public RepTempInternalContent getInternalContent(Integer id) {
-        // TEMPLATE-scoped rows only: a missing / deleted (@TableLogic) / private /
-        // folder / prose row answers NULL - the omission IS the degrade (the
-        // exam-item internal list's dead-id semantics; the consumer fail-closes on
-        // it, never fabricating an empty skeleton)
-        RepTemp row = repTempMapper.selectById(id);
-        if (row == null || row.getType() == null || row.getType() != TYPE_PUBLIC
-                || row.getFlag() == null || row.getFlag() != 1
-                || row.getContent() == null) {
-            return null;
+    /** Personal machine identity is explicit and non-null. */
+    private void requireOwnerUid(Integer ownerUid) {
+        if (ownerUid == null) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "ownerUid 不能为空");
         }
-        return RepTempInternalContent.builder()
-                .id(row.getId())
-                .name(row.getName())
-                .version(row.getContent().getVersion())
-                .sections(row.getContent().getSections())
-                // rep-temp-content-v3: the prose pair rides the contract (additive) -
-                // the apply backfills the writing surface's textareas from it.
-                .finding(row.getFinding())
-                .impression(row.getImpression())
-                .build();
+    }
+
+    /** A personal parent must be the same owner's live folder in the same modality. */
+    private void validatePersonalParent(Integer upId, String modality, Integer ownerUid) {
+        if (upId == null) {
+            return;
+        }
+        RepTemp parent = repTempMapper.selectById(upId);
+        if (parent == null || parent.getType() == null || parent.getType() != TYPE_PRIVATE
+                || !ownerUid.equals(parent.getOwnerUid())
+                || parent.getFlag() == null || parent.getFlag() != 0
+                || !parent.getModality().equals(modality)) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "上级目录不存在或不可用");
+        }
     }
 
     // ===================== enforcement =====================

@@ -163,6 +163,16 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       images: [], captures: [],
     } as never)
     vi.mocked(usReportApi.listReportOperations).mockResolvedValue([])
+    vi.mocked(usReportTemplateApi.listPersonalReportTemplates).mockResolvedValue([
+      {
+        id: 903, name: '我的常用', flag: 0, upId: null, sectionCount: null,
+        children: [{ id: 905, name: '个人腹部模板', flag: 1, upId: 903, sectionCount: 1, children: null }],
+      },
+    ])
+    vi.mocked(usReportTemplateApi.applyPersonalReportTemplate).mockResolvedValue({
+      version: 1, sections: [], findingsText: '个人所见', impression: '个人意见',
+    })
+    vi.mocked(usReportTemplateApi.savePersonalReportTemplate).mockImplementation(async () => 801)
     vi.mocked(usReportTemplateApi.applyReportTemplate).mockResolvedValue({
       version: 1,
       sections: [
@@ -1104,6 +1114,67 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(screen.getByText('左房内径（LA）')).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: '套用模板' })).not.toBeInTheDocument()
   })
+
+  it('saves the current report as a personal template and refreshes the 个人 tab', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    vi.mocked(usReportTemplateApi.savePersonalReportTemplate).mockImplementation(async () => 801)
+    await userEvent.click(screen.getByRole('button', { name: '存为模板' }))
+    const dialog = await screen.findByRole('dialog', { name: '存为模板' })
+    await waitFor(() => expect(usReportTemplateApi.listPersonalReportTemplates).toHaveBeenCalled())
+    await userEvent.type(within(dialog).getByLabelText('模板名称'), '我的腹部常规')
+    expect((within(dialog).getByLabelText('保存影像学所见') as HTMLTextAreaElement).value)
+      .toContain('左房增大')
+    expect((within(dialog).getByLabelText('保存影像学意见') as HTMLTextAreaElement).value)
+      .toContain('心功能未见明显异常')
+    await act(async () => {
+      await userEvent.click(within(dialog).getByRole('button', { name: /^保\s*存$/ }))
+    })
+    await waitFor(() => expect(usReportTemplateApi.savePersonalReportTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modality: 'US',
+        name: '我的腹部常规',
+        finding: expect.stringContaining('左房增大'),
+        impression: expect.stringContaining('心功能未见明显异常'),
+        sections: expect.arrayContaining([
+          expect.objectContaining({
+            name: '心腔',
+            measures: expect.arrayContaining([
+              expect.objectContaining({ label: '左房内径（LA）' }),
+            ]),
+          }),
+        ]),
+      }),
+    ))
+    const payload = vi.mocked(usReportTemplateApi.savePersonalReportTemplate).mock.calls[0][0]
+    expect(payload.sections?.[0].measures?.[0]).not.toHaveProperty('value')
+    await waitFor(() => {
+      expect(vi.mocked(usReportTemplateApi.listPersonalReportTemplates).mock.calls.length)
+        .toBeGreaterThanOrEqual(2)
+    })
+  })
+
+  it('keeps the save modal open and surfaces the backend error when saving fails', async () => {
+    vi.mocked(usReportTemplateApi.savePersonalReportTemplate)
+      .mockRejectedValueOnce(new ApiError('A0400', '模板名称已存在'))
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('button', { name: '存为模板' }))
+    const dialog = await screen.findByRole('dialog', { name: '存为模板' })
+    await userEvent.type(within(dialog).getByLabelText('模板名称'), '我的腹部常规')
+    await userEvent.click(within(dialog).getByRole('button', { name: /^保\s*存$/ }))
+    expect(await screen.findByText('模板名称已存在')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: '存为模板' })).toBeInTheDocument()
+  })
+
 
   it('opens the compare drawer in the version-compare form with the current report pinned first', async () => {
     vi.mocked(usReportApi.listReportHistory).mockImplementation(((query: { patUid?: number; name?: string }) => {

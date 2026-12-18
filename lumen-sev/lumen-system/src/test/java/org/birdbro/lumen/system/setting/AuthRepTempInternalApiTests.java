@@ -40,6 +40,12 @@ class AuthRepTempInternalApiTests extends SettingIntegrationTestBase {
     private static final String INTERNAL_CONTENT_URL =
             "/api/v1/setting/internal/rep-temps";
     private static final String TEMP_URL = "/api/v1/setting/rep-temps";
+    private static final String PERSONAL_TREE_URL =
+            "/api/v1/setting/internal/rep-temps/personal/tree";
+    private static final String PERSONAL_CONTENT_URL =
+            "/api/v1/setting/internal/rep-temps/personal";
+    private static final String PERSONAL_URL =
+            "/api/v1/setting/internal/rep-temps/personal";
 
     /** The test key both sides agree on (application-test.yml, the /issue family). */
     private static final String INTERNAL_KEY = "nr-tests-internal-key";
@@ -175,6 +181,136 @@ class AuthRepTempInternalApiTests extends SettingIntegrationTestBase {
         }
     }
 
+    // ===================== personal internal endpoints =====================
+
+    @Test
+    void keyedPersonalTreeAnswersOnlyTheRequestedOwnersRows() throws Exception {
+        long ts = System.currentTimeMillis();
+        int folder = createTemp(2, null, "ut个人目录_内读_" + ts, null, null);
+        int leaf = createTemp(2, folder, "ut个人模板_内读_" + ts, CONTENT_JSON, null);
+        int foreign = insertForeignTemplate("ut个人模板_外人_" + ts);
+        try {
+            JsonNode data = parse(exchangeInternal(
+                    PERSONAL_TREE_URL + "?modality=US&ownerUid=" + RUN_UID, INTERNAL_KEY));
+            assertEquals("200", data.path("code").asText(),
+                    "the personal tree read must answer 200: " + data);
+            JsonNode roots = data.path("data");
+            JsonNode folderNode = findNode(roots, folder);
+            assertTrue(folderNode.isObject(),
+                    "the owner's folder rides the personal roots: " + roots);
+            assertEquals(1, folderNode.path("children").size(),
+                    "the owner's structured leaf nests under its folder");
+            assertEquals(2, folderNode.path("children").get(0).path("sectionCount").asInt(-1),
+                    "the structured leaf carries its section count");
+            assertTrue(findNode(roots, foreign).isMissingNode(),
+                    "another owner's personal row never rides the tree");
+        } finally {
+            hardDeleteTemp(folder, leaf, foreign);
+        }
+    }
+
+    @Test
+    void keyedPersonalContentAnswersStructuredAndProseRowsOnlyForTheOwner() throws Exception {
+        long ts = System.currentTimeMillis();
+        int structured = createTemp(2, null, "ut个人模板_结构_" + ts, CONTENT_JSON,
+                "个人固定所见", "个人固定意见");
+        int prose = createTemp(2, null, "ut个人模板_散文_" + ts, null,
+                "个人散文所见", "个人散文意见");
+        int folder = createTemp(2, null, "ut个人目录_内容_" + ts, null, null);
+        int dead = createTemp(2, null, "ut个人模板_死_" + ts, CONTENT_JSON, null);
+        exchangeWithToken(HttpMethod.DELETE, TEMP_URL + "/" + dead, null, fullPermToken());
+        try {
+            JsonNode data = parse(exchangeInternal(
+                    PERSONAL_CONTENT_URL + "/" + structured + "/content?ownerUid=" + RUN_UID,
+                    INTERNAL_KEY));
+            assertEquals("200", data.path("code").asText(),
+                    "the owned structured content must answer 200: " + data);
+            assertEquals(2, data.path("data").path("sections").size(),
+                    "the structured sections round-trip");
+            assertEquals("个人固定所见", data.path("data").path("finding").asText(),
+                    "the structured row's prose pair rides the personal content");
+
+            JsonNode proseData = parse(exchangeInternal(
+                    PERSONAL_CONTENT_URL + "/" + prose + "/content?ownerUid=" + RUN_UID,
+                    INTERNAL_KEY));
+            assertEquals("200", proseData.path("code").asText(),
+                    "the owned prose content must answer 200: " + proseData);
+            assertEquals("个人散文所见", proseData.path("data").path("finding").asText(),
+                    "the prose row backfills the report prose pair");
+            assertTrue(proseData.path("data").path("sections").isNull()
+                            || proseData.path("data").path("sections").isMissingNode(),
+                    "a prose row carries no fabricated sections");
+
+            int[] omitted = {folder, dead, 999999999};
+            for (int id : omitted) {
+                JsonNode omittedData = parse(exchangeInternal(
+                        PERSONAL_CONTENT_URL + "/" + id + "/content?ownerUid=" + RUN_UID,
+                        INTERNAL_KEY));
+                assertEquals("204", omittedData.path("code").asText(),
+                        "the personal omission answers the house void envelope: " + omittedData);
+                assertTrue(omittedData.path("data").isNull()
+                                || omittedData.path("data").isMissingNode(),
+                        "id " + id + " answers NO personal content");
+            }
+        } finally {
+            hardDeleteTemp(structured, prose, folder, dead);
+        }
+    }
+
+    @Test
+    void keyedPersonalCreateBindsTheOwnerAndValidatesParentAndContent() throws Exception {
+        long ts = System.currentTimeMillis();
+        int folder = createTemp(2, null, "ut个人目录_新建_" + ts, null, null);
+        try {
+            String sections = CONTENT_JSON.substring(CONTENT_JSON.indexOf('['),
+                    CONTENT_JSON.lastIndexOf(']') + 1);
+            String body = "{\"ownerUid\":" + RUN_UID + ",\"modality\":\"US\",\"upId\":" + folder
+                    + ",\"name\":\"ut个人模板_新建_" + ts + "\","
+                    + "\"finding\":\"新建所见\",\"impression\":\"新建意见\",\"sections\":"
+                    + sections + "}";
+            JsonNode data = parse(exchangeInternalPost(PERSONAL_URL, body, INTERNAL_KEY));
+            assertEquals("200", data.path("code").asText(),
+                    "the personal create must answer 200: " + data);
+            int id = data.path("data").asInt(-1);
+            assertTrue(id > 0, "the create response carries the new id");
+            var row = jdbcTemplate.queryForMap(
+                    "SELECT type, owner_uid, modality, flag, up_id, name, finding, impression, content "
+                            + "FROM system.rep_temp WHERE id = ?", id);
+            assertEquals(2, ((Number) row.get("type")).intValue(),
+                    "the internal create always writes a PRIVATE row");
+            assertEquals(RUN_UID, ((Number) row.get("owner_uid")).intValue(),
+                    "the owner rides the machine request, not a session");
+            assertEquals(1, ((Number) row.get("flag")).intValue(),
+                    "the internal create always writes a TEMPLATE leaf");
+            assertEquals(folder, ((Number) row.get("up_id")).intValue(),
+                    "the selected folder round-trips");
+            assertEquals("新建所见", row.get("finding"), "the prose pair rides the columns");
+            assertTrue(row.get("content") != null, "the structured sections persist");
+
+            int foreignFolder = insertForeignFolder("ut外人目录_新建_" + ts);
+            try {
+                String badParent = "{\"ownerUid\":" + RUN_UID + ",\"modality\":\"US\",\"upId\":"
+                        + foreignFolder + ",\"name\":\"ut个人模板_坏父_" + ts + "\","
+                        + "\"finding\":\"x\",\"impression\":\"y\"}";
+                JsonNode refusal = parse(exchangeInternalPost(PERSONAL_URL, badParent,
+                        INTERNAL_KEY));
+                assertEquals("A0400", refusal.path("code").asText(),
+                        "a foreign parent refuses the create: " + refusal);
+
+                String emptySections = "{\"ownerUid\":" + RUN_UID + ",\"modality\":\"US\","
+                        + "\"name\":\"ut个人模板_空节_" + ts + "\",\"sections\":[]}";
+                JsonNode invalid = parse(exchangeInternalPost(PERSONAL_URL, emptySections,
+                        INTERNAL_KEY));
+                assertEquals("A0400", invalid.path("code").asText(),
+                        "empty structured sections refuse the create: " + invalid);
+            } finally {
+                hardDeleteTemp(foreignFolder);
+            }
+        } finally {
+            hardDeleteTemp(folder);
+        }
+    }
+
     @Test
     void keylessInternalRepTempsCallIsRefused401() throws Exception {
         // NO X-Internal-Key header - the guard refuses before the controller body runs
@@ -187,6 +323,34 @@ class AuthRepTempInternalApiTests extends SettingIntegrationTestBase {
         assertFalse(parse(response).path("data").isArray()
                         && parse(response).path("data").size() > 0,
                 "no rows may ride a refused call");
+    }
+
+    /** Inserts one foreign-owned private folder for owner-scoping refusals. */
+    private int insertForeignFolder(String name) {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO system.rep_temp (type, owner_uid, modality, flag, name, deleted) "
+                        + "VALUES (2, ?, 'US', 0, ?, 0) RETURNING id",
+                Integer.class, RUN_UID - 1, name);
+    }
+
+    /** Inserts one foreign-owned private structured template for tree exclusion. */
+    private int insertForeignTemplate(String name) {
+        return jdbcTemplate.queryForObject(
+                "INSERT INTO system.rep_temp (type, owner_uid, modality, flag, name, content, deleted) "
+                        + "VALUES (2, ?, 'US', 1, ?, ?::jsonb, 0) RETURNING id",
+                Integer.class, RUN_UID - 1, name, CONTENT_JSON);
+    }
+
+    /** The internal-machine POST: keyed, NEVER JWT'd. */
+    private ResponseEntity<String> exchangeInternalPost(String url, String json,
+            String internalKey) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        if (internalKey != null) {
+            headers.set("X-Internal-Key", internalKey);
+        }
+        return restTemplate.exchange(url, HttpMethod.POST, new HttpEntity<>(json, headers),
+                String.class);
     }
 
     // ===================== fixture + call helpers =====================

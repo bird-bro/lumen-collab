@@ -30,3 +30,51 @@ export function listReportTemplates(modality: string): Promise<ReportTemplateNod
 export function applyReportTemplate(id: number): Promise<ReportContent> {
   return apiRequest<ReportContent>(`/us/report-templates/${id}/content`, { method: 'GET' });
 }
+
+/** One saveable section of a personal template (anchors only, no measure value). */
+export interface PersonalTemplateSection {
+  name: string;
+  measures?: {
+    code?: string | null;
+    label: string;
+    unit?: string | null;
+    normal?: {
+      kind: string;
+      min?: number | null;
+      max?: number | null;
+      text?: string | null;
+    } | null;
+  }[] | null;
+}
+
+/** The report workbench's save-template request body (private leaf only). */
+export interface SavePersonalReportTemplateBody {
+  modality: string;
+  name: string;
+  upId?: number | null;
+  finding?: string | null;
+  impression?: string | null;
+  sections?: PersonalTemplateSection[] | null;
+}
+
+/** Lists only the calling operator's own personal US templates. */
+export function listPersonalReportTemplates(modality: string): Promise<ReportTemplateNode[]> {
+  return apiRequest<ReportTemplateNode[]>('/us/report-templates/personal/tree', {
+    method: 'GET',
+    query: { modality },
+  });
+}
+
+/** Applies an owned personal template; prose rows answer the empty report skeleton. */
+export function applyPersonalReportTemplate(id: number): Promise<ReportContent> {
+  return apiRequest<ReportContent>(`/us/report-templates/personal/${id}/content`, {
+    method: 'GET',
+  });
+}
+
+/** Saves one private template leaf owned by the session operator. */
+export function savePersonalReportTemplate(
+  body: SavePersonalReportTemplateBody,
+): Promise<number> {
+  return apiRequest<number>('/us/report-templates/personal', { method: 'POST', body });
+}

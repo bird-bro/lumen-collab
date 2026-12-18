@@ -35,6 +35,33 @@ public class SettingRepTempApiFallback implements SettingRepTempApi {
     }
 
     @Override
+    public R<java.util.List<RepTempInternalNode>> listInternalPersonalTree(
+            String modality, Integer ownerUid) {
+        // the personal tree has the same optional-for-correctness semantics as the
+        // public tree: the panel degrades to the honest empty face.
+        log.warn("个人模板树内部读降级为空树（lumen-system 设置域不可达）: modality={}, ownerUid={}",
+                modality, ownerUid);
+        return R.ofSuccess(Collections.emptyList());
+    }
+
+    @Override
+    public R<RepTempInternalContent> getInternalPersonalContent(Integer id, Integer ownerUid) {
+        // FAIL-CLOSED: the apply's structure source never fabricates a skeleton.
+        log.warn("个人模板 content 内部读降级为 null（lumen-system 设置域不可达，消费方 fail-closed）:"
+                        + " id={}, ownerUid={}", id, ownerUid);
+        return R.ofSuccess(null);
+    }
+
+    @Override
+    public R<Integer> createInternalPersonalTemplate(
+            RepTempInternalPersonalCreateRequest request) {
+        // FAIL-CLOSED: a save must never pretend to succeed when the provider is down.
+        log.warn("个人模板创建降级为失败（lumen-system 设置域不可达）: ownerUid={}",
+                request == null ? null : request.getOwnerUid());
+        return R.ofFail("A0500", "模板保存服务不可用");
+    }
+
+    @Override
     public R<RepTempInternalContent> getInternalContent(Integer id) {
         // FAIL-CLOSED (no fabricated skeleton): the null answer rides the same warning
         log.warn("模板 content 内部读降级为 null（lumen-system 设置域不可达，消费方 fail-closed）: id={}",

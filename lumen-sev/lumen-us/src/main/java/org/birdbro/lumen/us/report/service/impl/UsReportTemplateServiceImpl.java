@@ -22,12 +22,15 @@ import org.birdbro.lumen.core.report.entity.ReportSection;
 
 import org.birdbro.lumen.feign.system.RepTempInternalContent;
 import org.birdbro.lumen.feign.system.RepTempInternalMeasure;
+import org.birdbro.lumen.feign.system.RepTempInternalPersonalCreateRequest;
 import org.birdbro.lumen.feign.system.RepTempInternalNode;
 import org.birdbro.lumen.feign.system.RepTempInternalNormal;
 import org.birdbro.lumen.feign.system.RepTempInternalSection;
 import org.birdbro.lumen.feign.system.SettingRepTempApi;
+import org.birdbro.common.utils.SecurityUtils;
 
 import org.birdbro.lumen.us.report.dto.ReportTemplateNode;
+import org.birdbro.lumen.us.report.dto.UsReportTemplateSaveRequest;
 import org.birdbro.lumen.us.report.service.UsReportTemplateService;
 
 /**
@@ -108,6 +111,81 @@ public class UsReportTemplateServiceImpl implements UsReportTemplateService {
                     "报告模板不存在或不可用（仅公共结构化模板可套用）: " + templateId);
         }
         return toSkeleton(content);
+    }
+
+    // ------------------------------------------------------- personal scope (us-template-personal-sev)
+
+    @Override
+    public List<ReportTemplateNode> listPersonalTemplates(String modality) {
+        if (StrUtil.isBlank(modality)) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "模板树查询缺少 modality 范围");
+        }
+        try {
+            R<List<RepTempInternalNode>> answer = settingRepTempApi
+                    .listInternalPersonalTree(modality, SecurityUtils.getUserId());
+            List<RepTempInternalNode> nodes = answer == null ? null : answer.getData();
+            return toNodes(nodes);
+        } catch (Exception e) {
+            log.warn("个人模板树汇聚降级为空树（lumen-system 设置域不可达）: modality={}, ownerUid={}, cause={}",
+                    modality, SecurityUtils.getUserId(), e.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    @Override
+    public ReportContent applyPersonalTemplate(Integer templateId) {
+        R<RepTempInternalContent> answer;
+        try {
+            answer = settingRepTempApi.getInternalPersonalContent(templateId,
+                    SecurityUtils.getUserId());
+        } catch (Exception e) {
+            log.warn("个人模板套用 fail-closed（lumen-system 设置域不可达）: id={}, ownerUid={}, cause={}",
+                    templateId, SecurityUtils.getUserId(), e.getMessage());
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "个人模板不可读（设置域不可达）: " + templateId);
+        }
+        RepTempInternalContent content = answer == null ? null : answer.getData();
+        if (content == null) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "个人模板不存在或不可用: " + templateId);
+        }
+        return toSkeleton(content);
+    }
+
+    @Override
+    public Integer savePersonalTemplate(UsReportTemplateSaveRequest request) {
+        if (request == null || StrUtil.isBlank(request.getModality())
+                || StrUtil.isBlank(request.getName())) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "模板保存缺少 modality 或 name");
+        }
+        RepTempInternalPersonalCreateRequest internal = RepTempInternalPersonalCreateRequest
+                .builder()
+                .ownerUid(SecurityUtils.getUserId())
+                .modality(request.getModality())
+                .upId(request.getUpId())
+                .name(request.getName())
+                .finding(request.getFinding())
+                .impression(request.getImpression())
+                .sections(request.getSections())
+                .build();
+        R<Integer> answer;
+        try {
+            answer = settingRepTempApi.createInternalPersonalTemplate(internal);
+        } catch (Exception e) {
+            log.warn("个人模板保存失败（lumen-system 设置域不可达）: ownerUid={}, cause={}",
+                    internal.getOwnerUid(), e.getMessage());
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "模板保存服务不可用");
+        }
+        if (answer == null || answer.getData() == null
+                || !"200".equals(answer.getCode())) {
+            String msg = answer == null || StrUtil.isBlank(answer.getMsg())
+                    ? "模板保存失败" : answer.getMsg();
+            throw new BusinessException(ExceptionEnum.ERROR_A0400, msg);
+        }
+        return answer.getData();
     }
 
     // ------------------------------------------------------------------ internals

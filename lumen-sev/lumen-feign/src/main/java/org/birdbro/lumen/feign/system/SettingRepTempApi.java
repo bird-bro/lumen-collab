@@ -4,6 +4,8 @@ import org.birdbro.common.core.R;
 
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -59,4 +61,44 @@ public interface SettingRepTempApi {
      */
     @GetMapping("/api/v1/setting/internal/rep-temps/{id}/content")
     R<RepTempInternalContent> getInternalContent(@PathVariable("id") Integer id);
+
+    /**
+     * Serves the PERSONAL template tree for one modality and explicit owner as the
+     * nested {@code RepTempInternalNode} face. The owner is machine-supplied (resolved
+     * from the report operator's JWT by the calling service); another owner's rows and
+     * public rows are structurally unreachable.
+     *
+     * @param modality the dict-1024 modality token (e.g. US)
+     * @param ownerUid the report operator's uid
+     * @return the envelope carrying {@code data} = the nested tree roots
+     */
+    @GetMapping("/api/v1/setting/internal/rep-temps/personal/tree")
+    R<java.util.List<RepTempInternalNode>> listInternalPersonalTree(
+            @RequestParam("modality") String modality,
+            @RequestParam("ownerUid") Integer ownerUid);
+
+    /**
+     * Serves one owned personal template's content. A structured row carries v3
+     * sections; a prose row carries the empty section face plus the prose pair.
+     *
+     * @param id the template node id
+     * @param ownerUid the report operator's uid
+     * @return the envelope carrying {@code data} = the content, or null when absent
+     */
+    @GetMapping("/api/v1/setting/internal/rep-temps/personal/{id}/content")
+    R<RepTempInternalContent> getInternalPersonalContent(
+            @PathVariable("id") Integer id,
+            @RequestParam("ownerUid") Integer ownerUid);
+
+    /**
+     * Creates one owned private template leaf through the setting domain. The modality,
+     * optional parent, name, prose pair, and optional sections are validated by the
+     * provider.
+     *
+     * @param request the machine create face carrying the explicit owner
+     * @return the envelope carrying {@code data} = the new template id
+     */
+    @PostMapping("/api/v1/setting/internal/rep-temps/personal")
+    R<Integer> createInternalPersonalTemplate(
+            @RequestBody RepTempInternalPersonalCreateRequest request);
 }
