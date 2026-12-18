@@ -1,6 +1,6 @@
 ---
-description: Glob-scoped naming rules - loads for all stack code paths
-globs: ["lumen-sev/**", "lumen-web/**", "docker/**"]
+description: Glob-scoped naming rules - loads for backend and docker paths
+globs: ["lumen-sev/**", "docker/**"]
 ---
 <!-- auto-loaded: English only. Human notes: docs/GUIDE.zh.md -->
 # Naming Conventions (glob-scoped)
