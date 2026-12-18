@@ -1,3 +1,13 @@
+<!--
+  Written by the verify step. This is the archive credential. Archive parses `overall`.
+  Do not hand-edit; re-run verify to refresh. Keep it compact: no raw logs or source excerpts.
+-->
+---
+verify:
+  change: us-template-personal-sev
+  date: 2026-12-17
+  overall: PASS
+---
 # Verify
 
 | Check | Result | Evidence |
