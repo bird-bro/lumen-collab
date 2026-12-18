@@ -160,6 +160,7 @@ export interface UsOrderView {
   note: string | null;
   /** The HIS application origin flattened from the ext row (us-apply-info; null
    * when the order carries no ext row). The id anchors are reserved. */
+  applyNo?: string | null;
   applyDept: string | null;
   applyDoctor: string | null;
   applyTime: string | null;

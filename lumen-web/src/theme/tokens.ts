@@ -32,6 +32,9 @@ type ThemeToken = NonNullable<ThemeConfig['token']>
  * MiSans family (`src/theme/fonts.css`) with system CJK fallbacks; Microsoft
  * YaHei appears only as a fallback name, the font itself is never bundled.
  */
+/** The clinical print rule red from the print renderer (the same print system). */
+export const printStripRed = '#cb2634' as const
+
 export const themeTokens: ThemeToken = {
   colorPrimary: '#3178fc',
   colorInfo: '#3178fc',

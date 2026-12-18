@@ -110,6 +110,9 @@ public class RegistrationOrderView {
     @ApiModelProperty("备注（US 扩展，无行时为 null）")
     private String note;
 
+    @ApiModelProperty("申请单号（HIS 携带原文；本地登记回填检查号）")
+    private String applyNo;
+
     @ApiModelProperty("申请科室（HIS 开单科室，US 扩展，无行时为 null）")
     private String applyDept;
 

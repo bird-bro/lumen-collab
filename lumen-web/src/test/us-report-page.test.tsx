@@ -2137,22 +2137,35 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(screen.getByRole('button', { name: /^放弃/ })).not.toBeDisabled()
   })
 
-  it('toggles the critical-value tile into the red reported state', async () => {
+  it('申请单 opens the application-stage fact sheet without registered identifiers', async () => {
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue({
+      records: [orderView({
+        orderId: 33, status: 'REGISTERED',
+        applyNo: 'AP26000001', applyDept: '心血管内科', applyDoctor: '吴一鸣',
+        applyTime: '2026-12-16 10:20:00',
+      })],
+      total: 1, size: 20, current: 1, pages: 1,
+    } as never)
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    const tile = screen.getByRole('button', { name: /^危急值/ })
-    expect(tile.className).toContain('crit')
-    expect(tile.className).not.toContain('on')
-    await userEvent.click(tile)
-    // the reported state rides the prototype's .tile.crit.on (the solid red
-    // fill; the print marker is wired through the print proposal)
-    expect(tile.className).toContain('crit on')
-    await userEvent.click(tile)
-    expect(tile.className).not.toContain('on')
+    await screen.findByText('心血管内科')
+    fireEvent.click(screen.getByRole('button', { name: '申请单' }))
+    await screen.findByText('US检查申请单')
+    const applyNoCell = await screen.findByText('AP26000001')
+    const dialog = applyNoCell.closest('.ant-modal') as HTMLElement
+    expect(within(dialog).getByText('张三')).toBeInTheDocument()
+    expect(within(dialog).getByText('13800000001')).toBeInTheDocument()
+    expect(within(dialog).getByText('C1001')).toBeInTheDocument()
+    expect(within(dialog).getByText('临床诊断')).toBeInTheDocument()
+    expect(within(dialog).getByText('检查项目')).toBeInTheDocument()
+    // the application form never claims registration/execution-stage facts
+    expect(within(dialog).queryByText(/影像号/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/检查号/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/检查室/)).not.toBeInTheDocument()
   })
 
   it('opens the operation log drawer and renders the timeline newest-first', async () => {

@@ -1084,6 +1084,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         RegistrationOrderView view = RegistrationOrderView.builder()
                 .orderId(order.getId())
                 .accessionNo(order.getAccessionNo())
+                .applyNo(order.getApplyNo())
                 .status(order.getStatus())
                 .patientUid(order.getPatientUid())
                 .patientSnapshot(order.getPatientSnapshot())

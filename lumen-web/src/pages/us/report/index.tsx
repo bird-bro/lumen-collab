@@ -12,6 +12,7 @@ import type { CaptureFileItem } from '@/api/us-capture'
 import { ApiError } from '@/api/client'
 import { getUserPref, putUserPref } from '@/api/user-pref'
 import type { RecordDoctorOption, ReportImageItem, ReportInstanceView, ReportOverRangeFlag, ReportStatus } from '@/api/us-report'
+import { ApplyOrderModal } from '../shared/ApplyOrderModal'
 import { QueueOrderCard } from '../shared/QueueOrderCard'
 import { AutoRefreshSwitch, QuickSearchInput, RAIL_MAX_WIDTH_DEFAULT, RAIL_MIN_WIDTH } from '../shared/QueueRail'
 import { hueChipColors } from '../shared/chip-colors'
@@ -224,10 +225,9 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .side { flex: 0 0 400px; width: 400px; }
   .usrp .side-block { display: flex; flex-direction: column; min-height: 0; padding: 10px; }
   .usrp .side-block.tpl { flex: 3; padding: 0; border-bottom: 1px solid ${v.line}; }
-  .usrp .side-block.img { flex: 2; }
-  .usrp .side-head { display: flex; align-items: center; gap: 8px; padding: 0 0 8px; }
-  .usrp .side-head .st { font-size: 16px; font-weight: 600; }
-  .usrp .side-head .hs-btn { margin-left: auto; }
+  .usrp .side-block.img { flex: 2; padding: 0; }
+  .usrp [role="tablist"] { margin: 0 0 4px 0; }
+  .usrp .ant-tabs-nav-operations.ant-tabs-nav-operations-hidden { padding: 0; }
   .usrp .igrid-wrap { flex: 1; overflow-y: auto; min-height: 0; }
   .usrp .igsub { display: flex; align-items: baseline; gap: 7px; margin: 3px 0 7px;
     font-size: 11.5px; font-weight: 700; color: ${v.ink2}; }
@@ -376,6 +376,7 @@ export default function UsReportPage() {
   const captureAutoOpenedRef = useRef<number | null>(null)
   const captureRestoreAfterVideoRef = useRef(false)
   const [criticalOpen, setCriticalOpen] = useState(false)
+  const [applyOpen, setApplyOpen] = useState(false)
   const [templateScope, setTemplateScope] = useState<TemplateScope>('public')
   const [templateRefreshKey, setTemplateRefreshKey] = useState(0)
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false)
@@ -749,7 +750,7 @@ export default function UsReportPage() {
   const pastedCaptureIds = new Set(reportImages.map((item) => item.captureFileId))
   // the strip's big-image browser state (single click on a pinned image opens it)
   const [stripPreview, setStripPreview] = useState<{ open: boolean; index: number }>({ open: false, index: 0 })
-  // the 信息修改 dialog (the bench-top tile affordance — the EIS ModifyInfoDialog
+  // the 修改信息 dialog (the bench-top tile affordance — the EIS ModifyInfoDialog
   // shape; the write-back rides the amend contract's field-level snapshot patch)
   const [editOpen, setEditOpen] = useState(false)
   // the RCP-form preview dialog replaces the fullscreen print route (user
@@ -1138,7 +1139,6 @@ export default function UsReportPage() {
       cardNo: snap?.cardNo ?? '',
       admissionNumber: snap?.admissionNumber ?? '',
       bedNumber: snap?.bedNumber ?? '',
-      note: currentRow?.note ?? '',
       applyDept: currentRow?.applyDept ?? '',
       applyDoctor: currentRow?.applyDoctor ?? '',
     })
@@ -1392,7 +1392,7 @@ export default function UsReportPage() {
             </div>
             {!tailCollapsed ? (
               <div className="tilegrp" data-tail-grp>
-                <button className="tile" aria-label="申请单">
+                <button className="tile" aria-label="申请单" onClick={() => setApplyOpen(true)}>
                   <FileTextOutlined />申请单
                 </button>
                 <button
@@ -1437,6 +1437,7 @@ export default function UsReportPage() {
                     ],
                     onClick: ({ key }) => {
                       if (key === 'crit') setCriticalOpen(true)
+                      if (key === 'apply') setApplyOpen(true)
                       if (key === 'tpl') openSaveTemplate()
                       if (key === 'edit') openInfoEdit()
                     },
@@ -1576,10 +1577,11 @@ export default function UsReportPage() {
                   {/* block: 影像学所见 */}
                   <div className="sec-cap">影像学所见{fontStepper}</div>
                   <div className="op-box big">
-                    <textarea
+                    <Input.TextArea
                       aria-label="影像学所见"
                       readOnly={!editable}
-                      style={{ width: '100%', minHeight: 240, border: 'none', background: 'transparent', fontSize: editorFontSize, lineHeight: 1.9, outline: 'none', resize: 'vertical', color: token.colorText, fontFamily: 'inherit' }}
+                      autoSize={{ minRows: 8 }}
+                      style={{ width: '100%', minHeight: 240, border: 'none', background: 'transparent', fontSize: editorFontSize, lineHeight: 1.9, outline: 'none', color: token.colorText, fontFamily: 'inherit' }}
                       value={content.findingsText}
                       onChange={(e) => setContent((prev) => {
                         if (!prev) return prev
@@ -1593,10 +1595,11 @@ export default function UsReportPage() {
                   {/* block: 影像学意见 */}
                   <div className="sec-cap">影像学意见{fontStepper}</div>
                   <div className="op-box">
-                    <textarea
+                    <Input.TextArea
                       aria-label="影像学意见"
                       readOnly={!editable}
-                      style={{ width: '100%', minHeight: 220, border: 'none', background: 'transparent', fontSize: editorFontSize, lineHeight: 1.9, outline: 'none', resize: 'vertical', color: token.colorText, fontFamily: 'inherit' }}
+                      autoSize={{ minRows: 7 }}
+                      style={{ width: '100%', minHeight: 220, border: 'none', background: 'transparent', fontSize: editorFontSize, lineHeight: 1.9, outline: 'none', color: token.colorText, fontFamily: 'inherit' }}
                       value={content.impression}
                       onChange={(e) => setContent((prev) => {
                         if (!prev) return prev
@@ -1889,6 +1892,11 @@ export default function UsReportPage() {
         {/* the RCP-form preview dialog (2026-12-09): onPrinted patches the
             status chip in place - the POST response carries the post-action
             status, no enterReport re-lock roundtrip */}
+        <ApplyOrderModal
+          row={applyOpen ? currentRow : null}
+          genderItems={genderItems}
+          onClose={() => setApplyOpen(false)}
+        />
         <PrintPreviewDialog
           orderId={orderIdNum}
           open={previewOpen}
@@ -1899,10 +1907,59 @@ export default function UsReportPage() {
               ? { ...row, status: status as UsOrderStatus } : row))
           }}
         />
-        {/* the 信息修改 dialog (the EIS ModifyInfoDialog shape): the snapshot patch +
+        {/* the 修改信息 dialog (the EIS ModifyInfoDialog shape): the snapshot patch +
             the ext fields ride ONE amend call (the machine accepts the diagnosis
-            stage since 2026-12-08) */}
+            stage since 2026-12-08); 临床诊断 is source data, not an editable field */}
+        <style>{`
+          .us-edit-info-modal .ant-modal-content {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-areas:
+              "header close"
+              "body body"
+              "footer footer";
+            align-items: center;
+            padding: 6px;
+          }
+          .us-edit-info-modal .ant-modal-header {
+            grid-area: header;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            margin-bottom: 0;
+            padding: 4px 0 4px 8px;
+            background: transparent;
+            border-bottom: none;
+          }
+          .us-edit-info-modal .ant-modal-title {
+            flex: 1 1 auto;
+            min-width: 0;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+            font-size: 16px;
+            line-height: 1.25;
+          }
+          .us-edit-info-modal .ant-modal-close {
+            grid-area: close;
+            position: static;
+            width: 28px;
+            height: 28px;
+            margin: 4px 6px 4px 8px;
+          }
+          .us-edit-info-modal .ant-modal-body {
+            grid-area: body;
+            min-width: 0;
+            padding: 8px 6px 6px;
+          }
+          .us-edit-info-modal .ant-modal-footer {
+            grid-area: footer;
+            margin-top: 0;
+            padding: 0 6px 6px;
+          }
+        `}</style>
         <Modal
+          className="us-edit-info-modal"
           title="修改信息"
           open={editOpen}
           onCancel={() => setEditOpen(false)}
@@ -1918,7 +1975,7 @@ export default function UsReportPage() {
                 ext: {
                   pregnancyStatus: currentRow.pregnancyStatus ?? null,
                   gestationalWeeks: currentRow.gestationalWeeks ?? null,
-                  note: (values.note ?? '').trim() || null,
+                  note: currentRow.note ?? null,
                   applyDept: (values.applyDept ?? '').trim() || null,
                   applyDoctor: (values.applyDoctor ?? '').trim() || null,
                   applyTime: currentRow.applyTime ?? null,
@@ -1956,7 +2013,6 @@ export default function UsReportPage() {
             <Form.Item name="cardNo" label="门诊号"><Input /></Form.Item>
             <Form.Item name="admissionNumber" label="住院号"><Input /></Form.Item>
             <Form.Item name="bedNumber" label="床位号"><Input /></Form.Item>
-            <Form.Item name="note" label="临床诊断"><Input /></Form.Item>
             <Form.Item name="applyDept" label="申请科室"><Input /></Form.Item>
             <Form.Item name="applyDoctor" label="申请医生"><Input /></Form.Item>
           </Form>

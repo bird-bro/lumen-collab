@@ -34,7 +34,7 @@ export interface ImagePanelProps {
   pendingVideos?: PendingVideoPoolItem[]
   onRetryPending?: (item: PendingVideoPoolItem) => void
   retryingPendingIds?: Set<string>
-  /** right-aligned side-head action (the report page's capture toggle) */
+  /** extra action in the image tab bar (the report page's capture toggle) */
   tabBarExtra?: ReactNode
 }
 
@@ -205,7 +205,7 @@ export function ImagePanel({
           { key: 'video', label: `视频${videos.length ? `（${videos.length}）` : ''}`, children: videoGrid },
         ]}
         style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
-        tabBarStyle={{ padding: '0 0 8px' }}
+        tabBarStyle={{ padding: 0 }}
       />
       {/* the big-image browser over the image pool (prev/next via PreviewGroup) */}
       <Image.PreviewGroup
