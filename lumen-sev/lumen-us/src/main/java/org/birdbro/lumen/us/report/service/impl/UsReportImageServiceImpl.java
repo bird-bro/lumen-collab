@@ -66,6 +66,10 @@ public class UsReportImageServiceImpl implements UsReportImageService {
     @org.springframework.beans.factory.annotation.Autowired
     private org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
 
+    /** The live critical-value projection source (us-report-critical-value-sev). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.birdbro.lumen.core.report.mapper.ReportCriticalValueMapper criticalValueMapper;
+
     public UsReportImageServiceImpl(ReportInstanceMapper reportInstanceMapper,
             ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper) {
         this.reportInstanceMapper = reportInstanceMapper;
@@ -217,6 +221,6 @@ public class UsReportImageServiceImpl implements UsReportImageService {
     /** The response face: the shared view assembly (paste list numberNo ascending). */
     private ReportInstanceView viewOf(ReportInstance instance) {
         return UsReportViews.assemble(instance, reportImageMapper, captureFileMapper,
-                systemUserApi);
+                systemUserApi, criticalValueMapper);
     }
 }

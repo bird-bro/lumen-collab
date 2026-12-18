@@ -19,6 +19,7 @@ import org.birdbro.lumen.core.exam.entity.PatientSnapshot;
 import org.birdbro.lumen.core.report.dto.ReportOverRangeFlag;
 import org.birdbro.lumen.core.report.entity.ReportContent;
 import org.birdbro.lumen.core.report.entity.ReportImage;
+import org.birdbro.lumen.core.report.entity.ReportCriticalValue;
 import org.birdbro.lumen.core.report.entity.ReportInstance;
 import org.birdbro.lumen.core.report.entity.ReportMeasure;
 import org.birdbro.lumen.core.report.entity.ReportMeasureNormal;
@@ -80,6 +81,30 @@ public final class UsReportPrintData {
                 .signing(signing(order, instance, users))
                 .printTime(stamp(printTime))
                 .build();
+        return report;
+    }
+
+    /**
+     * Assembles the same renderer payload and resolves the critical marker from the
+     * live event (us-report-critical-value-sev). The original signature stays unchanged;
+     * print/archive callers use this additive overload to carry the snapshot.
+     */
+    public static ReportPrintReport assemble(ExamOrder order, ReportInstance instance,
+            ReportContentValidator validator, SystemUserApi users, SystemRoomApi rooms,
+            ReportImageMapper imageMapper, CaptureFileMapper captureFileMapper,
+            String applyDept, Date printTime, ReportCriticalValue criticalValue) {
+        ReportPrintReport report = assemble(order, instance, validator, users, rooms,
+                imageMapper, captureFileMapper, applyDept, printTime);
+        if (criticalValue == null || "CANCELLED".equals(criticalValue.getStatus())
+                || criticalValue.getCriticalText() == null
+                || criticalValue.getCriticalText().isBlank()) {
+            return report;
+        }
+        String critical = criticalValue.getCriticalText();
+        if ("CONFIRMED".equals(criticalValue.getStatus())) {
+            critical = critical + " —— 已确认临床 " + stamp(criticalValue.getConfirmedAt());
+        }
+        report.setCritical(critical);
         return report;
     }
 

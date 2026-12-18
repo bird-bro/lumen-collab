@@ -102,6 +102,10 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
     @org.springframework.beans.factory.annotation.Autowired
     private org.birdbro.lumen.us.report.service.UsReportPdfArchiveService pdfArchiveService;
 
+    /** The live critical-value projection source (us-report-critical-value-sev). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.birdbro.lumen.core.report.mapper.ReportCriticalValueMapper criticalValueMapper;
+
     public UsReportLifecycleServiceImpl(ReportInstanceMapper reportInstanceMapper,
             ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper,
             ExamOrderMapper examOrderMapper, ExamExecutionMapper examExecutionMapper,
@@ -665,7 +669,7 @@ public class UsReportLifecycleServiceImpl implements UsReportLifecycleService {
      */
     private ReportInstanceView toView(ReportInstance instance) {
         return UsReportViews.assemble(instance, reportImageMapper, captureFileMapper,
-                systemUserApi);
+                systemUserApi, criticalValueMapper);
     }
 
     /** Serializes the content document through the app mapper (the NON_NULL face). */

@@ -12,6 +12,7 @@ import org.birdbro.lumen.core.report.entity.ReportContent;
 
 import org.birdbro.lumen.us.report.dto.OrderOperationItem;
 import org.birdbro.lumen.us.report.dto.RecordDoctorOption;
+import org.birdbro.lumen.us.report.dto.ReportCriticalValueRequest;
 import org.birdbro.lumen.us.report.dto.ReportDraftResult;
 import org.birdbro.lumen.us.report.dto.ReportCompareCandidate;
 import org.birdbro.lumen.us.report.dto.ReportCompareCandidateQuery;
@@ -28,6 +29,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import org.birdbro.lumen.us.report.service.UsReportCompareService;
 import org.birdbro.lumen.us.report.service.UsReportHistoryService;
 import org.birdbro.lumen.us.report.service.UsReportImageService;
+import org.birdbro.lumen.us.report.service.UsReportCriticalValueService;
 import org.birdbro.lumen.us.report.service.UsReportLifecycleService;
 import org.birdbro.lumen.us.report.service.UsReportPdfArchiveService;
 import org.birdbro.lumen.us.report.service.UsReportPrintService;
@@ -109,6 +111,14 @@ public class UsReportController {
     @Autowired
     private UsReportPdfArchiveService usReportPdfArchiveService;
 
+    /**
+     * The critical-value closed loop (us-report-critical-value-sev) - the ADDITIVE-DI
+     * field form (the LogController precedent): the lifecycle constructor stays
+     * byte-identical.
+     */
+    @Autowired
+    private UsReportCriticalValueService usReportCriticalValueService;
+
     public UsReportController(UsReportLifecycleService usReportLifecycleService) {
         this.usReportLifecycleService = usReportLifecycleService;
     }
@@ -126,6 +136,40 @@ public class UsReportController {
     @PostMapping("/{orderId}/enter")
     public ReportInstanceView enter(@PathVariable Integer orderId) {
         return usReportLifecycleService.enter(orderId);
+    }
+
+    /**
+     * Reports the doctor-entered critical description (us-report-critical-value-sev): the
+     * text is the only clinical content input; identities and timestamps resolve server-side.
+     */
+    @ApiOperation("上报危急值（手输描述，生成待确认事件）")
+    @PreAuthorize("hasAuthority('us:report:draft')")
+    @PostMapping("/{orderId}/critical-value")
+    public ReportInstanceView reportCriticalValue(@PathVariable Integer orderId,
+            @Valid @RequestBody ReportCriticalValueRequest request) {
+        return usReportCriticalValueService.report(orderId, request);
+    }
+
+    /**
+     * Confirms the live critical-value event (us-report-critical-value-sev): the close
+     * is an explicit verb, never a report submit side effect.
+     */
+    @ApiOperation("确认危急值（闭合已上报事件）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @PostMapping("/{orderId}/critical-value/confirm")
+    public ReportInstanceView confirmCriticalValue(@PathVariable Integer orderId) {
+        return usReportCriticalValueService.confirm(orderId);
+    }
+
+    /**
+     * Revokes the live critical-value event (us-report-critical-value-sev): both REPORTED
+     * and CONFIRMED events can be cancelled; the cancellation remains an audit event.
+     */
+    @ApiOperation("撤销危急值（REPORTED/CONFIRMED 均可撤销）")
+    @PreAuthorize("hasAuthority('us:report:draft')")
+    @PostMapping("/{orderId}/critical-value/cancel")
+    public ReportInstanceView cancelCriticalValue(@PathVariable Integer orderId) {
+        return usReportCriticalValueService.cancel(orderId);
     }
 
     /**

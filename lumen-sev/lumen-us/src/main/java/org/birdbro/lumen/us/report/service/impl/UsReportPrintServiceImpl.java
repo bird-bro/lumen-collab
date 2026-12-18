@@ -27,6 +27,7 @@ import org.birdbro.lumen.core.report.entity.ReportInstance;
 import org.birdbro.lumen.core.report.entity.ReportPdfVersion;
 import org.birdbro.lumen.core.report.entity.ReportPrintLog;
 import org.birdbro.lumen.core.report.mapper.CaptureFileMapper;
+import org.birdbro.lumen.core.report.mapper.ReportCriticalValueMapper;
 import org.birdbro.lumen.core.report.mapper.ReportImageMapper;
 import org.birdbro.lumen.core.report.mapper.ReportInstanceMapper;
 import org.birdbro.lumen.core.report.mapper.ReportPrintLogMapper;
@@ -84,6 +85,11 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
      *  the register/enter/draft/submit family on the order timeline. */
     @Autowired
     private OrderOperationLogMapper orderOperationLogMapper;
+
+    /** The critical-value event reader (us-report-critical-value-sev) - ADDITIVE-DI
+     *  field form: the print constructor stays byte-identical. */
+    @Autowired
+    private ReportCriticalValueMapper criticalValueMapper;
 
     /**
      * The compound-print sign arm (report-pdf-at-complete, design D3). Field-injected
@@ -241,7 +247,8 @@ public class UsReportPrintServiceImpl implements UsReportPrintService {
             PrintTemplateResolved template, Date printTime) {
         ReportPrintReport report = UsReportPrintData.assemble(order, instance,
                 reportContentValidator, systemUserApi, systemRoomApi, reportImageMapper,
-                captureFileMapper, applyDept(order.getId()), printTime);
+                captureFileMapper, applyDept(order.getId()), printTime,
+                criticalValueMapper.selectLiveByOrderId(order.getId()));
         return ReportPrintView.builder()
                 .orderId(order.getId())
                 .reportId(instance.getId())

@@ -538,6 +538,43 @@ class UsReportPrintApiTests extends UsApiTestBase {
         assertEquals(0, logRows.intValue(), "the denied calls wrote nothing");
     }
 
+    @Test
+    void printCriticalMarkUsesTheLiveEventSnapshot() throws Exception {
+        long marker = stamp();
+        int orderId = seedSignedReport(marker, null);
+        int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
+        jdbcTemplate.update(
+                "INSERT INTO us_report_critical_value (order_id, report_id,"
+                + " critical_text, status, reported_by, reported_at)"
+                + " VALUES (?, ?, 'USRPT 危急值', 'REPORTED', ?, NOW())",
+                orderId, reportId, runUserIdA());
+        JsonNode reported = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + orderId + "/print-view", null, printToken()));
+        assertEquals("USRPT 危急值", reported.path("data").path("report").path("critical")
+                .asText(null), "the REPORTED marker renders the snapshot only");
+
+        jdbcTemplate.update(
+                "UPDATE us_report_critical_value SET status = 'CONFIRMED', confirmed_by = ?,"
+                + " confirmed_at = NOW() WHERE report_id = ?", runUserIdA(), reportId);
+        JsonNode confirmed = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + orderId + "/print-view", null, printToken()));
+        String critical = confirmed.path("data").path("report").path("critical").asText();
+        assertTrue(critical.startsWith("USRPT 危急值"),
+                "the CONFIRMED marker retains the snapshot: " + critical);
+        assertTrue(critical.contains("已确认临床"),
+                "the CONFIRMED marker carries the confirmation phrase: " + critical);
+    }
+
+    @Test
+    void printCriticalMarkStaysNullWithoutALiveEvent() throws Exception {
+        long marker = stamp();
+        int orderId = seedSignedReport(marker, null);
+        JsonNode view = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + orderId + "/print-view", null, printToken()));
+        assertTrue(view.path("data").path("report").path("critical").isNull(),
+                "no live event leaves the print marker null");
+    }
+
     // ------------------------------------------------------------------ fixtures
 
     /**

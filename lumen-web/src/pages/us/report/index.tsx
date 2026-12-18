@@ -30,6 +30,7 @@ import type { PendingVideoUpload } from '@/utils/capture-retry-db'
 import { CaptureFloatWindow } from './CaptureFloatWindow'
 import { ImagePanel, type PendingVideoPoolItem } from './ImagePanel'
 import { TemplatePanel } from './TemplatePanel'
+import CriticalValueDialog from './CriticalValueDialog'
 import { HistorySideRail } from './HistorySideRail'
 import type { CompareWritePair, CompareWriteSource } from './ReportCompareDrawer'
 import { useAuthStore } from '@/stores/auth'
@@ -372,7 +373,7 @@ export default function UsReportPage() {
   const [captureOpen, setCaptureOpen] = useState(false)
   const captureAutoOpenedRef = useRef<number | null>(null)
   const captureRestoreAfterVideoRef = useRef(false)
-  const [criticalReported, setCriticalReported] = useState(false)
+  const [criticalOpen, setCriticalOpen] = useState(false)
   const dirtyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingSave = useRef<Promise<unknown> | null>(null)
   const contentRef = useRef(content)
@@ -935,6 +936,15 @@ export default function UsReportPage() {
   // the signed gate (the print tiles' v1 entry: COMPLETED/PRINTED only — the
   // PRINTED reprint reuses the same tiles with the chip unchanged)
   const signed = instance?.status === 'COMPLETED' || instance?.status === 'PRINTED'
+  const criticalValue = instance?.criticalValue ?? null
+  const criticalOn = criticalValue?.status === 'REPORTED' || criticalValue?.status === 'CONFIRMED'
+  const criticalTitle = criticalValue?.status === 'CONFIRMED'
+    ? `危急值已确认：${criticalValue?.criticalText ?? ''}`
+    : criticalValue?.status === 'REPORTED'
+      ? `危急值待确认：${criticalValue?.criticalText ?? ''}`
+      : criticalValue?.status === 'CANCELLED'
+        ? `危急值已撤销：${criticalValue?.criticalText ?? ''}`
+        : '危急值'
 
   // the compare drawer's current-column snapshot source; signed identity is backend
   // truth, while the picker only uses the session profile as the unsigned default
@@ -1308,24 +1318,26 @@ export default function UsReportPage() {
             </div>
             {!tailCollapsed ? (
               <div className="tilegrp" data-tail-grp>
-                <button
-                  className={criticalReported ? 'tile crit on' : 'tile crit'}
-                  aria-label="危急值"
-                  onClick={() => setCriticalReported((prev) => !prev)}
-                >
-                  <AlertOutlined />危急值
-                </button>
                 <button className="tile" aria-label="申请单">
                   <FileTextOutlined />申请单
                 </button>
                 <button
+                  className={criticalOn ? 'tile crit on' : 'tile crit'}
+                  data-critical-status={criticalValue?.status ?? 'NONE'}
+                  aria-label="危急值"
+                  title={criticalTitle}
+                  onClick={() => setCriticalOpen(true)}
+                >
+                  <AlertOutlined />危急值
+                </button>
+                <button
                   className={editable ? 'tile' : 'tile off'}
-                  aria-label="信息修改"
+                  aria-label="修改信息"
                   disabled={!editable}
-                  title="信息修改（改后写回登记单）"
+                  title="修改信息（改后写回登记单）"
                   onClick={openInfoEdit}
                 >
-                  <EditOutlined />信息修改
+                  <EditOutlined />改信息
                 </button>
                 <button
                   className={editable ? 'tile' : 'tile off'}
@@ -1343,13 +1355,13 @@ export default function UsReportPage() {
                 <Dropdown
                   menu={{
                     items: [
-                      { key: 'crit', icon: <AlertOutlined />, label: <span style={criticalReported ? { color: token.colorError, fontWeight: 500 } : undefined}>危急值</span> },
                       { key: 'apply', icon: <FileTextOutlined />, label: '申请单' },
-                      { key: 'edit', icon: <EditOutlined />, label: '信息修改', disabled: !editable },
+                      { key: 'crit', icon: <AlertOutlined />, label: <span style={criticalOn ? { color: token.colorError, fontWeight: 500 } : undefined}>危急值</span> },
+                      { key: 'edit', icon: <EditOutlined />, label: '改信息', disabled: !editable },
                       { key: 'tpl', icon: <StarOutlined />, label: '存模板', disabled: !editable },
                     ],
                     onClick: ({ key }) => {
-                      if (key === 'crit') setCriticalReported((prev) => !prev)
+                      if (key === 'crit') setCriticalOpen(true)
                       if (key === 'edit') openInfoEdit()
                     },
                   }}
@@ -1656,6 +1668,17 @@ export default function UsReportPage() {
           </Drawer>
         )}
 
+        <CriticalValueDialog
+          open={criticalOpen}
+          orderId={orderIdNum}
+          value={criticalValue}
+          onClose={() => setCriticalOpen(false)}
+          onSaved={(view) => {
+            setInstance(view)
+            setContent(view.content)
+            setReportImages(view.images ?? [])
+          }}
+        />
         {contextHolder}
         {/* the RCP-form preview dialog (2026-12-09): onPrinted patches the
             status chip in place - the POST response carries the post-action
@@ -1674,7 +1697,7 @@ export default function UsReportPage() {
             the ext fields ride ONE amend call (the machine accepts the diagnosis
             stage since 2026-12-08) */}
         <Modal
-          title="信息修改"
+          title="修改信息"
           open={editOpen}
           onCancel={() => setEditOpen(false)}
           onOk={async () => {

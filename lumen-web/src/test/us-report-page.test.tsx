@@ -292,9 +292,12 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(screen.queryByRole('button', { name: '危急值' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '更多操作' }))
     // the menuitem accessible name carries the icon's aria-label — regex idiom
-    expect(await screen.findByRole('menuitem', { name: /危急值/ })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: /信息修改/ })).toBeInTheDocument()
-    expect(screen.getByRole('menuitem', { name: /存模板/ })).toBeInTheDocument()
+    const menuItems = await screen.findAllByRole('menuitem')
+    const labels = menuItems.map((item) => item.textContent)
+    const criticalIndex = labels.findIndex((label) => label?.includes('危急值'))
+    expect(labels.indexOf('申请单')).toBeLessThan(criticalIndex)
+    expect(criticalIndex).toBeLessThan(labels.indexOf('改信息'))
+    expect(labels.indexOf('改信息')).toBeLessThan(labels.indexOf('存模板'))
     // re-docking on resize closes the drawer and restores the inline rail
     Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true })
     window.dispatchEvent(new Event('resize'))
@@ -367,7 +370,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await screen.findByText('心腔')
     // the entry is a bench-top tile (2026-12-11: the strip's floating ✎ retires) —
     // a labeled button in the action bar, never a strip-corner icon
-    const editBtn = screen.getByRole('button', { name: '信息修改' })
+    const editBtn = screen.getByRole('button', { name: '修改信息' })
     expect(editBtn.closest('.bench-top')).not.toBeNull()
     expect(editBtn.closest('.pstrip')).toBeNull()
     await userEvent.click(editBtn)
@@ -1434,6 +1437,197 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await waitFor(() => {
       expect(document.querySelector('.ant-image-preview-wrap, .ant-image-preview-root')).toBeTruthy()
     })
+  })
+
+  it('reports a doctor-entered critical description through the backend', async () => {
+    vi.mocked(usReportApi.reportCriticalValue).mockResolvedValueOnce({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: { version: 1, sections: [], findingsText: '', impression: '' },
+      images: [], captures: [],
+      criticalValue: {
+        id: 1, criticalText: '门静脉主干内径 16mm，提示危急值',
+        status: 'REPORTED', reportedBy: 5, reportedAt: '2026-12-18 15:00:00',
+        confirmedBy: null, confirmedAt: null,
+      },
+    } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const tile = screen.getByRole('button', { name: /^危急值/ })
+    expect(tile.getAttribute('data-critical-status')).toBe('NONE')
+    expect(tile.className).not.toContain('crit on')
+    await userEvent.click(tile)
+    const input = await screen.findByLabelText('危急值描述')
+    expect(screen.getByRole('button', { name: /^上\s*报$/ })).toBeDisabled()
+    await userEvent.type(input, '门静脉主干内径 16mm，提示危急值')
+    await userEvent.click(screen.getByRole('button', { name: /^上\s*报$/ }))
+    await waitFor(() => expect(usReportApi.reportCriticalValue)
+      .toHaveBeenCalledWith(33, '门静脉主干内径 16mm，提示危急值'))
+    await waitFor(() => expect(tile.getAttribute('data-critical-status')).toBe('REPORTED'))
+    expect(tile.className).toContain('crit on')
+  })
+
+  it('confirms a reported critical value from the returned backend event', async () => {
+    vi.mocked(usReportApi.enterReport).mockResolvedValue({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: {
+        version: 1,
+        sections: [
+          { name: '心腔', measures: [
+            { code: 'LA', label: '左房内径（LA）', unit: 'mm', normal: { kind: 'range', min: 19, max: 40, text: null }, value: '34' },
+          ] },
+        ],
+        findingsText: '', impression: '',
+      },
+      images: [], captures: [],
+      criticalValue: {
+        id: 2, criticalText: '可疑睾丸扭转', status: 'REPORTED',
+        reportedBy: 5, reportedAt: '2026-12-18 14:00:00',
+        confirmedBy: null, confirmedAt: null,
+      },
+    } as never)
+    vi.mocked(usReportApi.confirmCriticalValue).mockResolvedValueOnce({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: {
+        version: 1,
+        sections: [
+          { name: '心腔', measures: [
+            { code: 'LA', label: '左房内径（LA）', unit: 'mm', normal: { kind: 'range', min: 19, max: 40, text: null }, value: '34' },
+          ] },
+        ],
+        findingsText: '', impression: '',
+      },
+      images: [], captures: [],
+      criticalValue: {
+        id: 2, criticalText: '可疑睾丸扭转', status: 'CONFIRMED',
+        reportedBy: 5, reportedAt: '2026-12-18 14:00:00',
+        confirmedBy: 5, confirmedAt: '2026-12-18 14:05:00',
+      },
+    } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const tile = screen.getByRole('button', { name: /^危急值/ })
+    expect(tile.getAttribute('data-critical-status')).toBe('REPORTED')
+    await userEvent.click(tile)
+    expect(await screen.findByLabelText('危急值描述')).toHaveValue('可疑睾丸扭转')
+    await userEvent.click(screen.getByRole('button', { name: /^确\s*认$/ }))
+    await waitFor(() => expect(usReportApi.confirmCriticalValue).toHaveBeenCalledWith(33))
+    await waitFor(() => expect(tile.getAttribute('data-critical-status')).toBe('CONFIRMED'))
+    expect(tile.className).toContain('crit on')
+  })
+
+  it('revokes a confirmed critical value and returns to the cancelled state', async () => {
+    vi.mocked(usReportApi.enterReport).mockResolvedValue({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: {
+        version: 1,
+        sections: [
+          { name: '心腔', measures: [
+            { code: 'LA', label: '左房内径（LA）', unit: 'mm', normal: { kind: 'range', min: 19, max: 40, text: null }, value: '34' },
+          ] },
+        ],
+        findingsText: '', impression: '',
+      },
+      images: [], captures: [],
+      criticalValue: {
+        id: 3, criticalText: '大量腹腔积液，疑活动性出血', status: 'CONFIRMED',
+        reportedBy: 5, reportedAt: '2026-12-18 13:00:00',
+        confirmedBy: 9, confirmedAt: '2026-12-18 13:10:00',
+        cancelledBy: null, cancelledAt: null,
+      },
+    } as never)
+    vi.mocked(usReportApi.cancelCriticalValue).mockResolvedValueOnce({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: { version: 1, sections: [], findingsText: '', impression: '' },
+      images: [], captures: [],
+      criticalValue: {
+        id: 3, criticalText: '大量腹腔积液，疑活动性出血', status: 'CANCELLED',
+        reportedBy: 5, reportedAt: '2026-12-18 13:00:00',
+        confirmedBy: 9, confirmedAt: '2026-12-18 13:10:00',
+        cancelledBy: 5, cancelledAt: '2026-12-18 13:20:00',
+      },
+    } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const tile = screen.getByRole('button', { name: /^危急值/ })
+    await userEvent.click(tile)
+    expect(await screen.findByLabelText('危急值描述')).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /^上\s*报$/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^撤\s*销$/ }))
+    await waitFor(() => expect(usReportApi.cancelCriticalValue).toHaveBeenCalledWith(33))
+    await waitFor(() => expect(tile.getAttribute('data-critical-status')).toBe('CANCELLED'))
+    expect(tile.className).not.toContain('crit on')
+  })
+
+  it('renders a cancelled critical value as neutral and allows a new report', async () => {
+    vi.mocked(usReportApi.enterReport).mockResolvedValue({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: {
+        version: 1,
+        sections: [
+          { name: '心腔', measures: [
+            { code: 'LA', label: '左房内径（LA）', unit: 'mm', normal: { kind: 'range', min: 19, max: 40, text: null }, value: '34' },
+          ] },
+        ],
+        findingsText: '', impression: '',
+      },
+      images: [], captures: [],
+      criticalValue: {
+        id: 4, criticalText: '已撤销的危急值', status: 'CANCELLED',
+        reportedBy: 5, reportedAt: '2026-12-18 12:00:00',
+        confirmedBy: null, confirmedAt: null,
+        cancelledBy: 5, cancelledAt: '2026-12-18 12:10:00',
+      },
+    } as never)
+    vi.mocked(usReportApi.reportCriticalValue).mockResolvedValueOnce({
+      id: 90, orderId: 33, status: 'IN_DIAGNOSIS', lockOwnerUid: 5, lockAt: null,
+      signedBy: null, signedAt: null,
+      content: { version: 1, sections: [], findingsText: '', impression: '' },
+      images: [], captures: [],
+      criticalValue: {
+        id: 5, criticalText: '新的危急值', status: 'REPORTED',
+        reportedBy: 5, reportedAt: '2026-12-18 12:20:00',
+        confirmedBy: null, confirmedAt: null,
+        cancelledBy: null, cancelledAt: null,
+      },
+    } as never)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    const tile = screen.getByRole('button', { name: /^危急值/ })
+    expect(tile.getAttribute('data-critical-status')).toBe('CANCELLED')
+    expect(tile.className).not.toContain('crit on')
+    await userEvent.click(tile)
+    const dialog = screen.getByText('撤销时间：2026-12-18 12:10:00').closest('.ant-modal') as HTMLElement
+    const time = within(dialog).getByText('撤销时间：2026-12-18 12:10:00')
+    const footer = dialog.querySelector('.critical-value-footer') as HTMLElement
+    expect(footer).toContainElement(time)
+    expect(within(dialog).queryByText('上报时间：2026-12-18 12:00:00')).not.toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('危急值描述'))
+    await userEvent.type(screen.getByLabelText('危急值描述'), '新的危急值')
+    await userEvent.click(screen.getByRole('button', { name: /^上\s*报$/ }))
+    await waitFor(() => expect(usReportApi.reportCriticalValue).toHaveBeenCalledWith(33, '新的危急值'))
+    await waitFor(() => expect(tile.getAttribute('data-critical-status')).toBe('REPORTED'))
   })
 
   it('插入 appends the picked report\'s prose pair onto the current fields', async () => {

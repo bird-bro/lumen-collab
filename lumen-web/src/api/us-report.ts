@@ -85,6 +85,23 @@ export interface ReportInstanceView {
   images: ReportImageItem[];
   /** The staging pool (the capture files available for pasting). */
   captures: import('./us-capture').CaptureFileItem[];
+  /** The live closed-loop critical-value event (null = none reported). */
+  criticalValue?: ReportCriticalValueView | null;
+}
+
+/** The live critical-value event's HTTP face (backend `ReportCriticalValueView`). */
+export interface ReportCriticalValueView {
+  id: number;
+  /** Doctor-entered finding wording; the historical/print authority. */
+  criticalText: string;
+  /** REPORTED = persisted but not clinically confirmed; CONFIRMED = closed. */
+  status: 'REPORTED' | 'CONFIRMED' | 'CANCELLED';
+  reportedBy: number | null;
+  reportedAt: string;
+  confirmedBy: number | null;
+  confirmedAt: string | null;
+  cancelledBy: number | null;
+  cancelledAt: string | null;
 }
 
 export interface ReportDraftResult {
@@ -182,6 +199,28 @@ export function updateRecordDoctor(orderId: number, recordBy: number): Promise<R
   return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/record-doctor`, {
     method: 'PUT',
     body: { recordBy },
+  });
+}
+
+/** Reports the doctor-entered critical description; pending events may be replaced. */
+export function reportCriticalValue(orderId: number, criticalText: string): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/critical-value`, {
+    method: 'POST',
+    body: { criticalText },
+  });
+}
+
+/** Confirms the live REPORTED critical-value event. */
+export function confirmCriticalValue(orderId: number): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/critical-value/confirm`, {
+    method: 'POST',
+  });
+}
+
+/** Revokes the live REPORTED/CONFIRMED critical-value event. */
+export function cancelCriticalValue(orderId: number): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/us/reports/${orderId}/critical-value/cancel`, {
+    method: 'POST',
   });
 }
 

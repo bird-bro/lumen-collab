@@ -15,13 +15,16 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import org.birdbro.common.core.R;
 import org.birdbro.lumen.core.report.entity.CaptureFile;
 import org.birdbro.lumen.core.report.entity.ReportImage;
+import org.birdbro.lumen.core.report.entity.ReportCriticalValue;
 import org.birdbro.lumen.core.report.entity.ReportInstance;
 import org.birdbro.lumen.core.report.mapper.CaptureFileMapper;
+import org.birdbro.lumen.core.report.mapper.ReportCriticalValueMapper;
 import org.birdbro.lumen.core.report.mapper.ReportImageMapper;
 import org.birdbro.lumen.feign.system.SystemUserApi;
 import org.birdbro.lumen.feign.system.UserInternalSummary;
 import org.birdbro.lumen.us.report.dto.CaptureFileItem;
 import org.birdbro.lumen.us.report.dto.ReportImageItem;
+import org.birdbro.lumen.us.report.dto.ReportCriticalValueView;
 import org.birdbro.lumen.us.report.dto.ReportInstanceView;
 
 /**
@@ -93,6 +96,46 @@ public final class UsReportViews {
         view.setRecordByName(name(usersById, instance.getRecordBy()));
         view.setSignedByName(name(usersById, instance.getSignedBy()));
         return view;
+    }
+
+    /**
+     * Assembles the same resolver-aware instance face and overlays the live
+     * critical-value event (us-report-critical-value-sev). The original resolver-aware
+     * overload remains unchanged; this additive face lets the critical-value responses
+     * and reads share the instance assembly without every caller pre-reading the event.
+     */
+    public static ReportInstanceView assemble(ReportInstance instance,
+            ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper,
+            SystemUserApi users, ReportCriticalValue criticalValue) {
+        ReportInstanceView view = assemble(instance, reportImageMapper, captureFileMapper, users);
+        if (criticalValue != null) {
+            view.setCriticalValue(ReportCriticalValueView.builder()
+                    .id(criticalValue.getId())
+                    .criticalText(criticalValue.getCriticalText())
+                    .status(criticalValue.getStatus())
+                    .reportedBy(criticalValue.getReportedBy())
+                    .reportedAt(criticalValue.getReportedAt())
+                    .confirmedBy(criticalValue.getConfirmedBy())
+                    .confirmedAt(criticalValue.getConfirmedAt())
+                    .cancelledBy(criticalValue.getCancelledBy())
+                    .cancelledAt(criticalValue.getCancelledAt())
+                    .build());
+        }
+        return view;
+    }
+
+    /**
+     * Assembles the resolver-aware instance face and resolves the live critical event
+     * centrally (us-report-critical-value-sev). The original overload stays unchanged;
+     * every ordinary lifecycle/read path uses this additive mapper-aware overload so a
+     * refresh or order switch does not lose the persisted event.
+     */
+    public static ReportInstanceView assemble(ReportInstance instance,
+            ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper,
+            SystemUserApi users, ReportCriticalValueMapper criticalValues) {
+        ReportCriticalValue criticalValue = criticalValues == null
+                ? null : criticalValues.selectLiveByOrderId(instance.getOrderId());
+        return assemble(instance, reportImageMapper, captureFileMapper, users, criticalValue);
     }
 
     /** One batched directory read for the instance's doctor uids; outage -> empty map. */

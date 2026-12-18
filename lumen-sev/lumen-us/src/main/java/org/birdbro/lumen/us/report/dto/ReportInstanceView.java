@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 
 import org.birdbro.lumen.core.report.entity.ReportContent;
 
+
 /**
  * The report instance's HTTP face (us-report-workflow-sev batch 2, task 2.6): the
  * enter/submit/abandon responses carry ONE instance view - the jsonb content document
@@ -69,6 +70,9 @@ public class ReportInstanceView {
 
     /** The pasted-image list, numberNo ascending (the print layout's sequence). */
     private List<ReportImageItem> images;
+
+    /** The live critical-value event (null = none reported). */
+    private ReportCriticalValueView criticalValue;
 
     /** The capture staging pool (免锁旁路 - survives abandon). */
     private List<CaptureFileItem> captures;

@@ -19,7 +19,7 @@ import {
 } from '@/api/dicts'
 import { listLogs } from '@/api/logs'
 import { amendOrder, listStationRooms } from '@/api/us-orders'
-import { listCompareCandidates, readReportCompareDetail } from '@/api/us-report'
+import { cancelCriticalValue, confirmCriticalValue, listCompareCandidates, readReportCompareDetail, reportCriticalValue } from '@/api/us-report'
 
 /**
  * Typed per-resource clients (batch 4 of web-foundation-auth-console, task
@@ -789,6 +789,39 @@ describe('us order amendment client (us-order-edit-web task 1.1)', () => {
     const forbidden = ['cardNo', 'name', 'gender', 'idNo', 'idType', 'patientSource', 'age', 'phone', 'birthDate']
     for (const key of forbidden) expect(sent).not.toHaveProperty(key)
     expect(view).toEqual(VIEW)
+  })
+})
+
+describe('us report critical-value client', () => {
+  it('posts the doctor-entered description to the critical-value endpoint', async () => {
+    const view = { orderId: 33, criticalValue: { id: 1, status: 'REPORTED' } }
+    const fetchMock = stubOk(view)
+    const result = await reportCriticalValue(33, '门静脉主干内径 16mm，提示危急值')
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/us/reports/33/critical-value')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ criticalText: '门静脉主干内径 16mm，提示危急值' })
+    expect(result).toEqual(view)
+  })
+
+  it('posts to the critical-value confirmation endpoint', async () => {
+    const view = { orderId: 33, criticalValue: { id: 1, status: 'CONFIRMED' } }
+    const fetchMock = stubOk(view)
+    const result = await confirmCriticalValue(33)
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/us/reports/33/critical-value/confirm')
+    expect(init.method).toBe('POST')
+    expect(result).toEqual(view)
+  })
+
+  it('posts to the critical-value cancellation endpoint', async () => {
+    const view = { orderId: 33, criticalValue: { id: 1, status: 'CANCELLED' } }
+    const fetchMock = stubOk(view)
+    const result = await cancelCriticalValue(33)
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/us/reports/33/critical-value/cancel')
+    expect(init.method).toBe('POST')
+    expect(result).toEqual(view)
   })
 })
 

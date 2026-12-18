@@ -1,4 +1,5 @@
 import {
+  AlertOutlined,
   CameraOutlined,
   CheckCircleOutlined,
   CloseCircleOutlined,
@@ -44,6 +45,7 @@ const OPERATION_ACTION_LABELS: Record<string, string> = {
   REGISTER: '登记', AMEND: '信息修改', CANCEL: '取消登记', ENTER: '进入诊断', REOPEN: '修改报告',
   SAVE_DRAFT: '保存草稿', SUBMIT: '签发', ABANDON: '放弃报告', PASTE: '贴图', UNPIN: '取消贴图',
   REORDER: '贴图排序', CAPTURE: '采集影像', DELETE_CAPTURE: '删除采集', PRINT: '打印',
+  CRITICAL_REPORT: '危急值上报', CRITICAL_REPLACE: '危急值更正', CRITICAL_CONFIRM: '危急值确认', CRITICAL_CANCEL: '危急值撤销',
 }
 
 interface ActionVisual {
@@ -67,6 +69,10 @@ const ACTION_VISUALS: Record<string, ActionVisual> = {
   CAPTURE: { tagColor: 'blue', icon: <CameraOutlined />, accent: 'primary' },
   DELETE_CAPTURE: { tagColor: 'volcano', icon: <CameraOutlined />, accent: 'error' },
   PRINT: { tagColor: 'purple', icon: <PrinterOutlined />, accent: 'primary' },
+  CRITICAL_REPORT: { tagColor: 'red', icon: <AlertOutlined />, accent: 'error' },
+  CRITICAL_REPLACE: { tagColor: 'red', icon: <AlertOutlined />, accent: 'error' },
+  CRITICAL_CONFIRM: { tagColor: 'green', icon: <AlertOutlined />, accent: 'success' },
+  CRITICAL_CANCEL: { tagColor: 'default', icon: <AlertOutlined />, accent: 'default' },
 }
 
 const NOISE_ACTIONS = new Set(['ENTER', 'SAVE_DRAFT'])

@@ -65,6 +65,7 @@ final class UsReportFixtures {
                 Integer.class).forEach(orderIds::add);
         for (Integer id : orderIds) {
             // report-domain children before the kernel members before the order row
+            jdbcTemplate.update("DELETE FROM us_report_critical_value WHERE order_id = ?", id);
             jdbcTemplate.update("DELETE FROM us_report_pdf_version WHERE report_id IN "
                     + "(SELECT id FROM us_report WHERE order_id = ?)", id);
             jdbcTemplate.update("DELETE FROM us_report_print_log WHERE report_id IN "
