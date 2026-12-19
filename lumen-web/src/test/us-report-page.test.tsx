@@ -2638,6 +2638,46 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(vi.mocked(usReportApi.printView)).toHaveBeenCalled()
   })
 
+  // ── us-report-view-face (2026-12-19 ruling): the preview keeps serving every
+  // state, but its toolbar 打印 rides the main tile's contract (signed ||
+  // editable) — a 待诊断 preview offers NO print verb ──
+  it('待诊断的预览不提供打印', async () => {
+    vi.mocked(usReportApi.printView).mockClear().mockResolvedValue({
+      orderId: 33, reportId: 90, status: 'REGISTERED', repTempId: null,
+      template: null, report: {},
+    } as never)
+    vi.mocked(usReportApi.pdfArchiveLatest).mockResolvedValue(null)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('button', { name: '预览' }))
+    const title = await screen.findByText('预览', { selector: '.ppd-title-bar .t' })
+    const dialog = title.closest('[role="dialog"]') as HTMLElement
+    expect(within(dialog).queryByRole('button', { name: '打印' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: '下载 PDF' })).not.toBeInTheDocument()
+  })
+
+  it('诊断中的预览保留打印', async () => {
+    vi.mocked(usReportApi.printView).mockClear().mockResolvedValue({
+      orderId: 33, reportId: 90, status: 'IN_DIAGNOSIS', repTempId: null,
+      template: null, report: {},
+    } as never)
+    vi.mocked(usReportApi.pdfArchiveLatest).mockResolvedValue(null)
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByText('心腔')
+    await userEvent.click(screen.getByRole('button', { name: '预览' }))
+    const title = await screen.findByText('预览', { selector: '.ppd-title-bar .t' })
+    const dialog = title.closest('[role="dialog"]') as HTMLElement
+    expect(within(dialog).getByRole('button', { name: '打印' })).toBeInTheDocument()
+  })
+
   // ── report-verbs-flush-autosave (2026-12-11 bug): the content verbs flush the
   // 5s autosave window before acting on stored state — the FIRST 预览 shows the
   // edits, 完成 signs the editor's content, the flush serializes after an

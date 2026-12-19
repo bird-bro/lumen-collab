@@ -209,6 +209,10 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .op-box textarea { width: 100%; height: 100%; min-height: inherit; border: none;
     background: transparent; font-size: inherit; line-height: inherit; outline: none;
     resize: vertical; color: ${v.ink}; font-family: inherit; padding: 0; }
+  /* the VIEW face (2026-12-19 ruling): a locked report reads as read-only — the
+     prose boxes mute; antd inputs dim themselves */
+  .usrp .paper[data-locked] .op-box { background: ${v.grayWeak}; border-color: ${v.line}; }
+  .usrp .paper[data-locked] .op-box textarea { color: ${v.ink2}; }
   .usrp .sign-strip { display: flex; justify-content: space-between; align-items: center;
     gap: 14px; flex-wrap: wrap; margin-top: 2px; padding: 12px 10px;
     border-top: 1px solid ${v.lineStrong}; font-size: 15px; color: ${v.ink2}; }
@@ -1459,7 +1463,7 @@ export default function UsReportPage() {
           </div>
 
           <div className="bench-body">
-            <div className="paper">
+            <div className="paper" data-locked={!editable || undefined}>
               {instance && content ? (
                 <>
                   {/* the patient strip (the prototype's anatomy: the status chip

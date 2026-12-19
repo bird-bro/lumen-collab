@@ -230,16 +230,19 @@ export default function PrintPreviewDialog({
                 下载 PDF
               </Button>
             )}
-            <Button
-              type="primary"
-              icon={<PrinterOutlined />}
-              aria-label="打印"
-              disabled={!view}
-              loading={printing}
-              onClick={runPrint}
-            >
-              打印
-            </Button>
+            {/* the print gate rides the main tile's contract (signed || editable):
+                REGISTERED/IN_EXAM hide the verb - a pending report cannot print */}
+            {view && (view.status === 'IN_DIAGNOSIS' || view.status === 'COMPLETED' || view.status === 'PRINTED') && (
+              <Button
+                type="primary"
+                icon={<PrinterOutlined />}
+                aria-label="打印"
+                loading={printing}
+                onClick={runPrint}
+              >
+                打印
+              </Button>
+            )}
           </div>
         )}
         className="report-preview-dialog"
