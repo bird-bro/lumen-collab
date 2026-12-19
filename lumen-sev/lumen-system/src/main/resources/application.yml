@@ -82,6 +82,25 @@ security:
     # user-token auth, guarded by the X-Internal-Key interceptor (the org-rooms
     # family precedent; the console user endpoints stay JWT + perm gated).
     - /api/v1/system/internal/users/list
+    # The INTERNAL exam-item catalog read (us-order-type-body-projection): the US
+    # station's order page projects 检查类型/检查部位 onto the order rows from the
+    # items' ids - exempt from user-token auth, guarded by the X-Internal-Key
+    # interceptor (the internal-users family precedent; the console exam-item
+    # endpoints stay JWT + setting:* gated).
+    - /api/v1/setting/internal/exam-items/list
+    # The INTERNAL report-template reads (us-report-workflow-sev batch 4) + the
+    # PERSONAL family (us-template-personal-sev): the US report surface's template
+    # tree + apply content aggregation and the personal tree/content/create -
+    # exempt from user-token auth, guarded by the X-Internal-Key interceptor (the
+    # exam-item family precedent; the console rep-temp endpoints stay JWT +
+    # setting:temp:* gated). The machine-read families here must ship together -
+    # dropping one family token-guards the US reads that ride it (pinned by
+    # InternalPermitAllConfigTests).
+    - /api/v1/setting/internal/rep-temps/tree
+    - /api/v1/setting/internal/rep-temps/*/content
+    - /api/v1/setting/internal/rep-temps/personal
+    - /api/v1/setting/internal/rep-temps/personal/tree
+    - /api/v1/setting/internal/rep-temps/personal/*/content
     # The INTERNAL print-template reads (report-print-template batch 3): the print
     # pipeline's resolve + renderer-shell aggregation (the US print view + the PDF
     # archive) - exempt from user-token auth, guarded by the X-Internal-Key
