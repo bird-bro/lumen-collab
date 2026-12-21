@@ -2,19 +2,26 @@ package org.birdbro.lumen.us.report.service.impl;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import org.birdbro.common.core.R;
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
 
+import org.birdbro.lumen.core.exam.entity.ExamItemRef;
+import org.birdbro.lumen.core.exam.entity.ExamOrder;
+import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
 import org.birdbro.lumen.core.report.entity.ReportContent;
 import org.birdbro.lumen.core.report.entity.ReportMeasure;
 import org.birdbro.lumen.core.report.entity.ReportMeasureNormal;
@@ -67,6 +74,13 @@ public class UsReportTemplateServiceImpl implements UsReportTemplateService {
     public UsReportTemplateServiceImpl(SettingRepTempApi settingRepTempApi) {
         this.settingRepTempApi = settingRepTempApi;
     }
+
+    /**
+     * Additive DI (the constructor stays byte-identical - the never-modify rule): the
+     * lifecycle service's order-read seam, the expand-keys anchor source.
+     */
+    @Autowired
+    private ExamOrderMapper examOrderMapper;
 
     @Override
     public List<ReportTemplateNode> listTemplates(String modality) {
@@ -186,6 +200,47 @@ public class UsReportTemplateServiceImpl implements UsReportTemplateService {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, msg);
         }
         return answer.getData();
+    }
+
+    // ------------------------------------------------- expand keys (us-template-body-expand-sev)
+
+    @Override
+    public List<Integer> listExpandKeys(Integer orderId, String modality) {
+        // unknown/deleted order → the honest empty degrade (the page keeps its default
+        // expansion); @TableLogic omits deleted rows, so selectById answers null for both
+        ExamOrder order = orderId == null ? null : examOrderMapper.selectById(orderId);
+        if (order == null) {
+            return Collections.emptyList();
+        }
+        Set<Integer> itemIds = new LinkedHashSet<>();
+        if (CollUtil.isNotEmpty(order.getExamItems())) {
+            for (ExamItemRef item : order.getExamItems()) {
+                if (item != null && item.getItemId() != null) {
+                    itemIds.add(item.getItemId());
+                }
+            }
+        }
+        // nothing to resolve → the empty answer WITHOUT the Feign call
+        if (itemIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+        try {
+            R<List<Integer>> answer = settingRepTempApi.listInternalExpandKeys(modality,
+                    new ArrayList<>(itemIds));
+            if (answer == null || !"200".equals(answer.getCode())
+                    || answer.getData() == null) {
+                log.warn("模板目录展开键降级为空（lumen-system 设置域应答降级）: orderId={}, modality={}",
+                        orderId, modality);
+                return Collections.emptyList();
+            }
+            return answer.getData();
+        } catch (Exception e) {
+            // the honest EMPTY degrade - the expansion is display-optional, the page
+            // falls back to its own default face (never a fabricated panel, never a 5xx)
+            log.warn("模板目录展开键降级为空（lumen-system 设置域不可达）: orderId={}, modality={}, cause={}",
+                    orderId, modality, e.getMessage());
+            return Collections.emptyList();
+        }
     }
 
     // ------------------------------------------------------------------ internals

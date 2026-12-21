@@ -82,6 +82,22 @@ public class UsReportTemplateController {
     }
 
     /**
+     * Resolves the public folder ids the writing surface's template tree should expand
+     * for one order: the order's exam_items item ids ride the lumen-system internal
+     * expand-keys read (the hit rule lives in the setting domain alone, design D2). An
+     * unknown order, an item-less order, or a degraded internal read answers the EMPTY
+     * list - the page falls back to its default expansion, never an error; the read
+     * stays lock-free.
+     */
+    @ApiOperation("模板树展开键（按检查单部位锚解析应展开的公共目录；未知单/无项/降级回答空表）")
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping("/expand-keys")
+    public List<Integer> expandKeys(@RequestParam("orderId") Integer orderId,
+            @RequestParam("modality") String modality) {
+        return usReportTemplateService.listExpandKeys(orderId, modality);
+    }
+
+    /**
      * Aggregates the CALLING OPERATOR's personal template tree. The owner comes from
      * the JWT; the existing public contract is untouched.
      */

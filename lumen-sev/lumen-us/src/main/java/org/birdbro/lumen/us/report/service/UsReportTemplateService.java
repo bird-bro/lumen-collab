@@ -86,4 +86,23 @@ public interface UsReportTemplateService {
      */
     Integer savePersonalTemplate(
             org.birdbro.lumen.us.report.dto.UsReportTemplateSaveRequest request);
+
+    // ===================== expand keys (us-template-body-expand-sev) =====================
+
+    /**
+     * Resolves the public folder ids the writing surface's template tree should expand
+     * for one order (design D2 - the backend owns the semantics): the order's
+     * exam_items item ids ride the lumen-system internal expand-keys read, whose hit
+     * rule (body anchors ∪ body ancestors → hit folders ∪ folder ancestors ∪ immediate
+     * child folders) lives in the setting domain alone. Degradation semantics: an
+     * unknown/deleted order, an order whose collapsed item-id set is empty (no Feign
+     * call), or ANY unavailable Feign answer (a failed/degraded envelope, a thrown
+     * transport) answers the EMPTY list - the page falls back to its default expansion,
+     * never an error. Read-only: never a lifecycle write, never a token change.
+     *
+     * @param orderId the exam order the report is opened for
+     * @param modality the dict-1024 modality token (e.g. US - the US station's scope)
+     * @return the expand keys (possibly empty, never null)
+     */
+    List<Integer> listExpandKeys(Integer orderId, String modality);
 }

@@ -6,6 +6,7 @@ import java.util.Collections;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -17,6 +18,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import org.birdbro.common.core.R;
 import org.birdbro.lumen.feign.system.RepTempInternalContent;
@@ -62,6 +64,9 @@ class UsReportTemplateApiTests extends UsApiTestBase {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @BeforeEach
     void resetTemplateSeamDefaults() {
         // the base's lenient defaults (empty tree / null content) - re-stubbed per test;
@@ -70,6 +75,16 @@ class UsReportTemplateApiTests extends UsApiTestBase {
         when(settingRepTempApi.listInternalTree(any()))
                 .thenAnswer(inv -> R.ofSuccess(Collections.emptyList()));
         when(settingRepTempApi.getInternalContent(any())).thenAnswer(inv -> R.ofSuccess(null));
+    }
+
+    @BeforeEach
+    void sweepTemplateFixturesBeforeTest() {
+        UsReportFixtures.sweep(jdbcTemplate);
+    }
+
+    @AfterAll
+    void sweepTemplateFixturesAfterClass() {
+        UsReportFixtures.sweep(jdbcTemplate);
     }
 
     // --------------------------------------------------- the tree (aggregation read)
@@ -465,7 +480,141 @@ class UsReportTemplateApiTests extends UsApiTestBase {
                 "no rows may ride a refused call");
     }
 
+    // ------------------------------------------------------- expand keys (us-template-body-expand-sev)
+
+    @Test
+    void expandKeysReturnTheInternalKeysForTheOrderItems() throws Exception {
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        when(settingRepTempApi.listInternalExpandKeys(eq("US"),
+                eq(Collections.singletonList(1024))))
+                .thenAnswer(inv -> R.ofSuccess(Arrays.asList(901, 903)));
+
+        JsonNode response = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/expand-keys?orderId=" + orderId + "&modality=US",
+                null, enterToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the expand-keys read must succeed through the real chain: " + response);
+        assertTrue(response.path("data").isArray() && response.path("data").size() == 2,
+                "the keys ride the internal read verbatim: " + response);
+        assertEquals(901, response.path("data").get(0).asInt(-1), "the first key round-trips");
+        assertEquals(903, response.path("data").get(1).asInt(-1), "the second key round-trips");
+        // the order's collapsed item ids + the modality ride the Feign call verbatim
+        verify(settingRepTempApi).listInternalExpandKeys(eq("US"),
+                eq(Collections.singletonList(1024)));
+    }
+
+    @Test
+    void expandKeysAnswerEmptyForAnUnknownOrderWithoutCallingSetting() throws Exception {
+        JsonNode response = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/expand-keys?orderId=987654321&modality=US",
+                null, enterToken()));
+        assertEquals("200", response.path("code").asText(),
+                "an unknown order degrades to 200, never an error: " + response);
+        assertTrue(response.path("data").isArray() && response.path("data").size() == 0,
+                "the unknown order answers the EMPTY list (the page keeps its default "
+                        + "expansion)");
+        verify(settingRepTempApi, Mockito.never()).listInternalExpandKeys(any(), any());
+    }
+
+    @Test
+    void expandKeysAnswerEmptyWithoutCallingSettingWhenTheOrderCarriesNoItemIds()
+            throws Exception {
+        int emptyArrayOrder = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null,
+                stamp());
+        jdbcTemplate.update("UPDATE exam_order SET exam_items = ?::jsonb WHERE id = ?",
+                "[]", emptyArrayOrder);
+        JsonNode emptyArray = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/expand-keys?orderId=" + emptyArrayOrder + "&modality=US",
+                null, enterToken()));
+        assertEquals("200", emptyArray.path("code").asText(),
+                "an item-less order degrades to 200: " + emptyArray);
+        assertTrue(emptyArray.path("data").isArray() && emptyArray.path("data").size() == 0,
+                "the empty exam_items answer the EMPTY list");
+        verify(settingRepTempApi, Mockito.never()).listInternalExpandKeys(any(), any());
+
+        // the all-refs-null variant: the collapsed item-id set is empty too - no Feign
+        // call either (there is nothing to resolve)
+        int nullRefsOrder = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null,
+                stamp());
+        jdbcTemplate.update("UPDATE exam_order SET exam_items = ?::jsonb WHERE id = ?",
+                "[{\"itemName\":\"快照项目\"}]", nullRefsOrder);
+        JsonNode nullRefs = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/expand-keys?orderId=" + nullRefsOrder + "&modality=US",
+                null, enterToken()));
+        assertEquals("200", nullRefs.path("code").asText(),
+                "an order without item ids degrades to 200: " + nullRefs);
+        assertTrue(nullRefs.path("data").isArray() && nullRefs.path("data").size() == 0,
+                "refs without item ids carry no anchors - the EMPTY list");
+        verify(settingRepTempApi, Mockito.never()).listInternalExpandKeys(any(), any());
+    }
+
+    @Test
+    void expandKeysDegradeToEmptyWhenTheSettingDomainIsDegradedOrUnreachable() throws Exception {
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        // the Sentinel-routed degrade: the fallback's 200 + empty envelope
+        when(settingRepTempApi.listInternalExpandKeys(any(), any()))
+                .thenAnswer(inv -> R.ofSuccess(Collections.emptyList()));
+        JsonNode fallback = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/expand-keys?orderId=" + orderId + "&modality=US",
+                null, enterToken()));
+        assertEquals("200", fallback.path("code").asText(),
+                "the degraded internal read still answers 200: " + fallback);
+        assertTrue(fallback.path("data").isArray() && fallback.path("data").size() == 0,
+                "the degraded read answers the EMPTY list, never a fabricated panel");
+
+        // the failed-envelope route (a refused/degraded R) - the same empty answer
+        Mockito.reset(settingRepTempApi);
+        when(settingRepTempApi.listInternalExpandKeys(any(), any()))
+                .thenAnswer(inv -> R.ofFail("A0500", "设置域拒绝"));
+        JsonNode refused = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/expand-keys?orderId=" + orderId + "&modality=US",
+                null, enterToken()));
+        assertEquals("200", refused.path("code").asText(),
+                "a failed internal envelope degrades to 200 too: " + refused);
+        assertTrue(refused.path("data").isArray() && refused.path("data").size() == 0,
+                "a failed internal envelope answers the EMPTY list");
+
+        // the transport-throw route - the surface degrades, never a 5xx
+        Mockito.reset(settingRepTempApi);
+        when(settingRepTempApi.listInternalExpandKeys(any(), any()))
+                .thenThrow(new IllegalStateException("connection refused"));
+        JsonNode thrown = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/expand-keys?orderId=" + orderId + "&modality=US",
+                null, enterToken()));
+        assertEquals("200", thrown.path("code").asText(),
+                "the unreachable setting domain degrades to 200: " + thrown);
+        assertTrue(thrown.path("data").isArray() && thrown.path("data").size() == 0,
+                "the unreachable setting domain answers the EMPTY list");
+    }
+
+    @Test
+    void expandKeysCollapseDuplicateAndNullItemIdsForTheFeignCall() throws Exception {
+        int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        jdbcTemplate.update("UPDATE exam_order SET exam_items = ?::jsonb WHERE id = ?",
+                "[{\"itemName\":\"快照项目\"},"
+                        + "{\"itemId\":55,\"itemName\":\"膀胱\"},"
+                        + "{\"itemId\":55,\"itemName\":\"膀胱重复\"},"
+                        + "{\"itemId\":66,\"itemName\":\"子宫\"}]",
+                orderId);
+        when(settingRepTempApi.listInternalExpandKeys(any(), any()))
+                .thenAnswer(inv -> R.ofSuccess(Collections.singletonList(901)));
+
+        JsonNode response = parse(exchangeJson(HttpMethod.GET,
+                TEMPLATES_URL + "/expand-keys?orderId=" + orderId + "&modality=US",
+                null, enterToken()));
+        assertEquals("200", response.path("code").asText(),
+                "the expand-keys read must succeed: " + response);
+        verify(settingRepTempApi).listInternalExpandKeys(eq("US"), Mockito.argThat(
+                ids -> Arrays.asList(55, 66).equals(ids)));
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /** Wallclock fixture marker (the print suite's stamp shape - per-call uniqueness
+     *  rides the fixture registry's seed sequence). */
+    private long stamp() {
+        return System.currentTimeMillis();
+    }
 
     /** Token carrying the report page's own data-fetch perm (the enter family head). */
     private String enterToken() {
