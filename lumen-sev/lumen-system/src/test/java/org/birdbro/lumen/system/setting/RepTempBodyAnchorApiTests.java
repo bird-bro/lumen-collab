@@ -94,6 +94,8 @@ class RepTempBodyAnchorApiTests extends SettingIntegrationTestBase {
 
         // An unbound sibling folder echoes null for both.
         int bare = createFolder(token, "ut模板目录_锚裸_" + ts, null);
+        tree = parse(exchangeJson(HttpMethod.GET,
+                TEMP_URL + "/tree?modality=CT&type=1", null, token));
         JsonNode bareNode = findNode(tree.path("data"), bare);
         assertTrue(bareNode.path("bodyId").isNull(),
                 "an unbound folder's bodyId echoes null: " + bareNode);

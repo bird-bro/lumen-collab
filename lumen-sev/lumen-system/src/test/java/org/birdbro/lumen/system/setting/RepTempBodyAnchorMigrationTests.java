@@ -98,12 +98,17 @@ class RepTempBodyAnchorMigrationTests extends SettingIntegrationTestBase {
         return rows == null ? 0 : rows;
     }
 
-    /** Every V71 statement, split on the semicolons the comments never contain. */
+    /** Every V71 statement; line comments are stripped first so a `;` inside a
+     *  comment can never split a comment fragment into a bogus statement. */
     private static List<String> migrationStatements() {
         try {
             String raw = new String(new ClassPathResource(MIGRATION).getInputStream()
                     .readAllBytes(), StandardCharsets.UTF_8);
-            return java.util.Arrays.stream(raw.split(";"))
+            String bare = raw.lines()
+                    .map(line -> line.substring(0, line.indexOf("--") < 0
+                            ? line.length() : line.indexOf("--")))
+                    .collect(java.util.stream.Collectors.joining("\n"));
+            return java.util.Arrays.stream(bare.split(";"))
                     .map(String::trim)
                     .filter(s -> !s.isEmpty())
                     .collect(java.util.stream.Collectors.toList());
