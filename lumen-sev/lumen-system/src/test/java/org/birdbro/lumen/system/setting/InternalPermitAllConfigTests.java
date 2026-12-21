@@ -30,6 +30,7 @@ class InternalPermitAllConfigTests extends SettingIntegrationTestBase {
         assertTrue(paths.contains("/api/v1/setting/internal/exam-items/list"));
         assertTrue(paths.contains("/api/v1/setting/internal/rep-temps/tree"));
         assertTrue(paths.contains("/api/v1/setting/internal/rep-temps/*/content"));
+        assertTrue(paths.contains("/api/v1/setting/internal/rep-temps/expand-keys"));
         assertTrue(paths.contains("/api/v1/setting/internal/rep-temps/personal"));
         assertTrue(paths.contains("/api/v1/setting/internal/rep-temps/personal/tree"));
         assertTrue(paths.contains("/api/v1/setting/internal/rep-temps/personal/*/content"));

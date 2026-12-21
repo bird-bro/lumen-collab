@@ -109,6 +109,23 @@ public interface RepTempService {
      */
     RepTempInternalContent getInternalContent(Integer id);
 
+    /**
+     * The machine-facing expand-keys read (us-template-body-expand-sev batch 2, task
+     * 3.1; design D4): the DISTINCT public folder ids (flag=0, type=1, modality match,
+     * not deleted) the caller's template tree should expand for one order's exam
+     * items. Anchor set = the items' non-null {@code exam_item.body_id} ∪ each body's
+     * {@code exam_body.up_id} ancestor chain; hits = public folders bound to an anchor
+     * body; expanded = hits ∪ their {@code up_id} folder-ancestor chain ∪ their
+     * immediate child folders (EIS parity: one glance deeper). Dangling item ids are
+     * skipped; no hits / empty input answer the EMPTY list - the read never errors on
+     * resolution gaps.
+     *
+     * @param modality the dict-1024 modality token (e.g. US - the US station's scope)
+     * @param itemIds the order's exam-item ids
+     * @return the distinct expand keys, ascending (never null)
+     */
+    List<Integer> listInternalExpandKeys(String modality, List<Integer> itemIds);
+
     // ===================== machine-facing personal endpoints (us-template-personal-sev) ====
 
     /**

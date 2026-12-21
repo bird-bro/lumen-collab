@@ -51,6 +51,23 @@ public interface SettingRepTempApi {
             @RequestParam("modality") String modality);
 
     /**
+     * Serves the DISTINCT public folder ids (flag=0, type=1, modality match, not
+     * deleted) to expand for one order's exam items - the anchor-hit rule the backend
+     * OWNS (us-template-body-expand-sev design D4): folders bound to the items' body
+     * anchors (∪ body ancestors) plus their folder-ancestor chain and immediate child
+     * folders. Dangling items and no-hit orders answer the EMPTY list (the degrade,
+     * never an error); the fallback answers the same degraded empty face.
+     *
+     * @param modality the dict-1024 modality token (e.g. US - the US station's scope)
+     * @param itemIds the order's exam-item ids
+     * @return the envelope carrying {@code data} = the expand keys
+     */
+    @GetMapping("/api/v1/setting/internal/rep-temps/expand-keys")
+    R<java.util.List<Integer>> listInternalExpandKeys(
+            @RequestParam("modality") String modality,
+            @RequestParam("itemIds") java.util.List<Integer> itemIds);
+
+    /**
      * Serves one template's content (the skeleton source) as
      * {@code {id, name, version, sections:[{name, measures:[{code,label,unit,normal}]}]}}
      * - template-scoped rows only (missing / deleted / private / folder / prose rows

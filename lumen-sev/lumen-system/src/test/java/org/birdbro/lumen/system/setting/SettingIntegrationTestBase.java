@@ -297,8 +297,8 @@ public abstract class SettingIntegrationTestBase {
      * Per-class exit: one JDBC transaction that PHYSICALLY deletes the run's exam-
      * table residue in the system schema (user ruling 2026-11-07 - hard DELETE,
      * never soft), bindings
-     * before owners: item_method joins, then items, bodies, groups, methods, and the
-     * rep_temp family. No {@code deleted = 0} filter - soft-deleted leftovers from an
+     * before owners: item_method joins, then items, the rep_temp family (before
+     * bodies - its body_id FK lands first), bodies, groups, and methods. No {@code deleted = 0} filter - soft-deleted leftovers from an
      * interrupted run are exactly the pollution this purges. A failure fails the class
      * EXPLICITLY (never a silent skip).
      */
@@ -336,6 +336,11 @@ public abstract class SettingIntegrationTestBase {
                 int itemRows = statement.executeUpdate(
                         "DELETE FROM system.exam_item WHERE ("
                                 + prefixLike("code", EXAM_ITEM_CODE_PREFIXES) + ")");
+                // rep_temp BEFORE exam_body: an anchored temp row (body_id FK) stranded
+                // by a hard JVM kill must never FK-fail a later sweep's body delete
+                int tempRows = statement.executeUpdate(
+                        "DELETE FROM system.rep_temp WHERE ("
+                                + prefixLike("name", REP_TEMP_NAME_PREFIXES) + ")");
                 int bodyRows = statement.executeUpdate(
                         "DELETE FROM system.exam_body WHERE ("
                                 + prefixLike("code", EXAM_BODY_CODE_PREFIXES) + ")");
@@ -345,9 +350,6 @@ public abstract class SettingIntegrationTestBase {
                 int methodRows = statement.executeUpdate(
                         "DELETE FROM system.exam_method WHERE ("
                                 + prefixLike("code", EXAM_METHOD_CODE_PREFIXES) + ")");
-                int tempRows = statement.executeUpdate(
-                        "DELETE FROM system.rep_temp WHERE ("
-                                + prefixLike("name", REP_TEMP_NAME_PREFIXES) + ")");
                 // print templates carry their modality on the row (V68) - the
                 // hard delete frees the slot with the owner
                 int printRows = statement.executeUpdate(

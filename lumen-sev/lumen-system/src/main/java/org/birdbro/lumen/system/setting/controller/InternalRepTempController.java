@@ -58,6 +58,14 @@ public class InternalRepTempController {
         return repTempService.getInternalContent(id);
     }
 
+    @ApiOperation("模板目录展开键（内部服务专用；按项目部位锚点命中公共目录及上下游）")
+    @GetMapping("/expand-keys")
+    public List<Integer> expandKeys(
+            @RequestParam("modality") String modality,
+            @RequestParam("itemIds") List<Integer> itemIds) {
+        return repTempService.listInternalExpandKeys(modality, itemIds);
+    }
+
     @ApiOperation("个人模板树（内部服务专用；仅显式归属人）")
     @GetMapping("/personal/tree")
     public List<RepTempInternalNode> personalTree(

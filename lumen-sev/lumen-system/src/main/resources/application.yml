@@ -98,6 +98,8 @@ security:
     # InternalPermitAllConfigTests).
     - /api/v1/setting/internal/rep-temps/tree
     - /api/v1/setting/internal/rep-temps/*/content
+    # the expand-keys folder-anchor read (us-template-body-expand-sev) joins the family
+    - /api/v1/setting/internal/rep-temps/expand-keys
     - /api/v1/setting/internal/rep-temps/personal
     - /api/v1/setting/internal/rep-temps/personal/tree
     - /api/v1/setting/internal/rep-temps/personal/*/content

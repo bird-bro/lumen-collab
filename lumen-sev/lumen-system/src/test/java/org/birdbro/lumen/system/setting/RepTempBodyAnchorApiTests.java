@@ -33,9 +33,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * null/absent {@code bodyId} unbinds (full-replace PUT); every refusal is a
  * content-free A0400 with no row mutated. The anchor is an ID reference - no name
  * matching anywhere (design D1/D6). Timestamped fixtures freed per test by the
- * AFTER-EACH net in FK order (anchored rep_temp rows BEFORE their ut_exb_ bodies -
- * the class sweep deletes bodies first, so an assertion-death mid-test must never
- * strand an anchored row on the shared server).
+ * AFTER-EACH net in FK order (anchored rep_temp rows BEFORE their ut_exb_ bodies;
+ * the class sweep deletes rep_temp before bodies too, so a stranded anchored row can
+ * never FK-fail later sweeps).
  *
  * @author birdbro
  */

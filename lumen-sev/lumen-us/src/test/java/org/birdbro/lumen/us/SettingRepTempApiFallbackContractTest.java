@@ -49,6 +49,16 @@ class SettingRepTempApiFallbackContractTest {
     }
 
     @Test
+    void expandKeysFallbackAnswersTheDegradedEmptyList() {
+        SettingRepTempApi fallback = new SettingRepTempApiFallback();
+        List<Integer> keys = fallback.listInternalExpandKeys("US", List.of(11, 12)).getData();
+        assertTrue(keys != null && keys.isEmpty(),
+                "the expand-keys fallback answers the DEGRADED empty-list form (design "
+                + "D4) - the US caller translates degrade to empty and the tree keeps "
+                + "its default face");
+    }
+
+    @Test
     void contentFallbackAnswersNullForTheConsumerToFailClose() {
         SettingRepTempApi fallback = new SettingRepTempApiFallback();
         RepTempInternalContent content = fallback.getInternalContent(902).getData();

@@ -35,6 +35,17 @@ public class SettingRepTempApiFallback implements SettingRepTempApi {
     }
 
     @Override
+    public R<java.util.List<Integer>> listInternalExpandKeys(String modality,
+            java.util.List<Integer> itemIds) {
+        // DEGRADED empty-list form (us-template-body-expand-sev D4): the expansion is
+        // display-optional - the caller translates degrade → empty and the tree keeps
+        // its default face.
+        log.warn("模板目录展开键内部读降级为空（lumen-system 设置域不可达）: modality={}, itemIds={}",
+                modality, itemIds);
+        return R.ofSuccess(Collections.emptyList());
+    }
+
+    @Override
     public R<java.util.List<RepTempInternalNode>> listInternalPersonalTree(
             String modality, Integer ownerUid) {
         // the personal tree has the same optional-for-correctness semantics as the

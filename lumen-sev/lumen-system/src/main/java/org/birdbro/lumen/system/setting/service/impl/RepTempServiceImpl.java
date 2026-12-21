@@ -1,11 +1,17 @@
 package org.birdbro.lumen.system.setting.service.impl;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -22,6 +28,7 @@ import org.birdbro.lumen.system.setting.dto.TempCreateRequest;
 import org.birdbro.lumen.system.setting.dto.TempPageQuery;
 import org.birdbro.lumen.system.setting.dto.TempUpdateRequest;
 import org.birdbro.lumen.system.setting.entity.ExamBody;
+import org.birdbro.lumen.system.setting.entity.ExamItem;
 import org.birdbro.lumen.system.setting.entity.RepTemp;
 import org.birdbro.lumen.system.setting.entity.RepTempContent;
 import org.birdbro.lumen.system.setting.entity.RepTempMeasure;
@@ -29,6 +36,7 @@ import org.birdbro.lumen.system.setting.entity.RepTempMeasureNormal;
 import org.birdbro.lumen.system.setting.entity.RepTempSection;
 import org.birdbro.lumen.system.setting.mapper.RepTempContentJsonbTypeHandler;
 import org.birdbro.lumen.system.setting.mapper.RepTempMapper;
+import org.birdbro.lumen.system.setting.mapper.ExamItemMapper;
 import org.birdbro.lumen.system.setting.service.ExamBodyGroupService;
 import org.birdbro.lumen.system.setting.service.ExamBodyService;
 import org.birdbro.lumen.system.setting.service.RepTempService;
@@ -85,6 +93,10 @@ public class RepTempServiceImpl implements RepTempService {
     /** Body lookup for the anchor guard + the bodyName echo (additive DI - the constructor stays byte-identical). */
     @Autowired
     private ExamBodyService examBodyService;
+
+    /** Item lookup for the expand-keys anchor set (additive DI - the constructor stays byte-identical). */
+    @Autowired
+    private ExamItemMapper examItemMapper;
 
     @Override
     public List<Map<String, Object>> getTree(String modality, Integer type) {
@@ -259,6 +271,71 @@ public class RepTempServiceImpl implements RepTempService {
                 .finding(row.getFinding())
                 .impression(row.getImpression())
                 .build();
+    }
+
+    // ===================== machine-facing expand keys (us-template-body-expand-sev) ====
+
+    @Override
+    public List<Integer> listInternalExpandKeys(String modality, List<Integer> itemIds) {
+        if (CollUtil.isEmpty(itemIds)) {
+            return Collections.emptyList();
+        }
+        // D4 anchor set: the items' non-null body_id ∪ each body's up_id ancestor
+        // chain (visited-set walk; the @TableLogic read omits dangling item ids, a
+        // missing body ends its walk)
+        Set<Integer> anchors = new LinkedHashSet<>();
+        for (ExamItem item : examItemMapper.selectBatchIds(itemIds)) {
+            Integer bodyId = item.getBodyId();
+            Set<Integer> walked = new HashSet<>();
+            while (bodyId != null && walked.add(bodyId)) {
+                anchors.add(bodyId);
+                ExamBody body = examBodyService.getById(bodyId);
+                bodyId = body == null ? null : body.getUpId();
+            }
+        }
+        if (anchors.isEmpty()) {
+            return Collections.emptyList();
+        }
+        // hit folders: the modality's public folders bound to an anchor body
+        List<RepTemp> hits = repTempMapper.selectList(new LambdaQueryWrapper<RepTemp>()
+                .eq(RepTemp::getModality, modality)
+                .eq(RepTemp::getType, TYPE_PUBLIC)
+                .eq(RepTemp::getFlag, 0)
+                .in(RepTemp::getBodyId, anchors));
+        if (hits.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<Integer> expanded = new LinkedHashSet<>();
+        for (RepTemp hit : hits) {
+            expanded.add(hit.getId());
+            collectFolderAncestors(hit.getUpId(), expanded);
+        }
+        // EIS parity one-glance-deeper: the hit folders' immediate child FOLDERS only
+        repTempMapper.selectList(new LambdaQueryWrapper<RepTemp>()
+                .eq(RepTemp::getModality, modality)
+                .eq(RepTemp::getType, TYPE_PUBLIC)
+                .eq(RepTemp::getFlag, 0)
+                .in(RepTemp::getUpId, hits.stream().map(RepTemp::getId)
+                        .collect(Collectors.toList())))
+                .forEach(child -> expanded.add(child.getId()));
+        List<Integer> keys = new ArrayList<>(expanded);
+        Collections.sort(keys);
+        return keys;
+    }
+
+    /** The hit folder's up_id folder-ancestor chain (public folders only; a dead end stops the walk). */
+    private void collectFolderAncestors(Integer upId, Set<Integer> expanded) {
+        Set<Integer> walked = new HashSet<>();
+        while (upId != null && walked.add(upId)) {
+            RepTemp parent = repTempMapper.selectById(upId);
+            if (parent == null || parent.getType() == null
+                    || parent.getType() != TYPE_PUBLIC
+                    || parent.getFlag() == null || parent.getFlag() != 0) {
+                return;
+            }
+            expanded.add(upId);
+            upId = parent.getUpId();
+        }
     }
 
     // ===================== machine-facing personal endpoints (us-template-personal-sev) ====
