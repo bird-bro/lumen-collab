@@ -139,6 +139,8 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
         id: 502, name: '乳腺常规（文字模板）', flag: 1, upId: null, sectionCount: null, children: null,
       },
     ])
+    // the default order anchors nothing (the one-level fallback is the norm here)
+    vi.mocked(usReportTemplateApi.listTemplateExpandKeys).mockResolvedValue([])
     vi.mocked(usReportApi.listReportHistory).mockResolvedValue([
       {
         reportId: 701, orderId: 41, patUid: 101, patientName: '张三', gender: 1,
@@ -279,6 +281,19 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(usReportApi.enterReport).toHaveBeenCalled()
     // the device snapshot rides the strip (检查室 · 设备, 2026-12-08 ruling)
     expect(await screen.findByText('超声 2 室 · US-2 号机')).toBeInTheDocument()
+  })
+
+  it('fetches the template expand keys for the order (the tree anchor chain)', async () => {
+    vi.mocked(usReportTemplateApi.listTemplateExpandKeys).mockResolvedValue([901, 903])
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <UsReportPage />
+      </ConfigProvider>,
+    )
+    await screen.findByLabelText('报告侧栏')
+    await waitFor(() =>
+      expect(usReportTemplateApi.listTemplateExpandKeys).toHaveBeenCalledWith(33, 'US'),
+    )
   })
 
   it('docks the queue out into a floating drawer on a narrow viewport and re-docks on resize', async () => {

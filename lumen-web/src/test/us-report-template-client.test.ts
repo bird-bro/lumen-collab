@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   applyPersonalReportTemplate,
   listPersonalReportTemplates,
+  listTemplateExpandKeys,
   savePersonalReportTemplate,
 } from '@/api/us-report-template'
 import type { ReportTemplateNode, SavePersonalReportTemplateBody } from '@/api/us-report-template'
@@ -65,5 +66,14 @@ describe('US report personal template client', () => {
     expect(init.method).toBe('POST')
     expect(JSON.parse(String(init.body))).toEqual(body)
     expect(id).toBe(123)
+  })
+
+  it('lists the expand keys for one exam order', async () => {
+    const fetchMock = stubOk([901, 903])
+    const keys = await listTemplateExpandKeys(123, 'US')
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/us/report-templates/expand-keys?orderId=123&modality=US')
+    expect(init.method).toBe('GET')
+    expect(keys).toEqual([901, 903])
   })
 })

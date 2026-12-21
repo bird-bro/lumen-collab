@@ -10,7 +10,8 @@ import {
   updateRepTemp,
 } from '@/api/rep-temp'
 import { ApiError } from '@/api/client'
-import type { Page, RepTemp, RepTempContent, RepTempMeasure, RepTempMeasureNormal, RepTempNode, RepTempSection } from '@/api/types'
+import { listExamBodies } from '@/api/exam-body'
+import type { BodyTreeNode, Page, RepTemp, RepTempContent, RepTempMeasure, RepTempMeasureNormal, RepTempNode, RepTempSection } from '@/api/types'
 import { MODALITY_DICT_ID } from '@/utils/dict-items'
 import { useDictItems } from '@/hooks/use-dict-items'
 import { normalizeLines, renderTemplateText } from '@/utils/template-text'
@@ -81,6 +82,7 @@ const TYPE_PRIVATE = 2
 interface DirFormValues {
   upId?: number | null
   name: string
+  bodyId?: number | null
 }
 
 interface TplFormValues {
@@ -518,6 +520,27 @@ export default function RepTemplatePage() {
   const [dirSaving, setDirSaving] = useState(false)
   const [dirForm] = Form.useForm<DirFormValues>()
 
+  // The directory drawer's 检查部位 options (us-template-body-expand-web): the
+  // modality's enabled bodies, flattened from the forest; private rows never anchor.
+  const [dirBodyOptions, setDirBodyOptions] = useState<{ label: string; value: number }[]>([])
+  const loadDirBodyOptions = useCallback(async () => {
+    if (scope !== TYPE_PUBLIC) return
+    try {
+      const forest = await listExamBodies(modality)
+      const flat: { label: string; value: number }[] = []
+      const walk = (nodes: BodyTreeNode[]): void => {
+        for (const node of nodes) {
+          if (node.enable === 1) flat.push({ label: node.name, value: node.id })
+          walk(node.children)
+        }
+      }
+      walk(forest)
+      setDirBodyOptions(flat)
+    } catch {
+      setDirBodyOptions([])
+    }
+  }, [modality, scope])
+
   // ===================== template drawer (添加模板 / 编辑模板)
   const [tplDrawerOpen, setTplDrawerOpen] = useState(false)
   const [editingTpl, setEditingTpl] = useState<RepTemp | null>(null)
@@ -675,12 +698,14 @@ export default function RepTemplatePage() {
     setEditingDir(null)
     dirForm.resetFields()
     dirForm.setFieldsValue({ upId: parentId })
+    void loadDirBodyOptions()
     setDirDrawerOpen(true)
   }
 
   const openDirectoryEdit = (node: RepTempNode) => {
     setEditingDir(node)
-    dirForm.setFieldsValue({ upId: node.upId, name: node.name })
+    dirForm.setFieldsValue({ upId: node.upId, name: node.name, bodyId: node.bodyId ?? null })
+    void loadDirBodyOptions()
     setDirDrawerOpen(true)
   }
 
@@ -698,6 +723,7 @@ export default function RepTemplatePage() {
           name: values.name,
           finding: null,
           impression: null,
+          bodyId: values.bodyId ?? null,
         })
         messageApi.success('修改成功')
       } else {
@@ -709,6 +735,7 @@ export default function RepTemplatePage() {
           name: values.name,
           finding: null,
           impression: null,
+          bodyId: values.bodyId ?? null,
         })
         messageApi.success('添加成功')
       }
@@ -976,6 +1003,13 @@ export default function RepTemplatePage() {
         <span style={{ color: selectedNode?.id === node.id ? token.colorPrimary : undefined }}>
           {node.name}
         </span>
+        {/* The 检查部位 anchor echo (us-template-body-expand-web): server-resolved
+            name, muted, after the folder name. */}
+        {node.bodyName && (
+          <span style={{ color: token.colorTextTertiary, fontSize: 13, marginLeft: 6 }}>
+            · {node.bodyName}
+          </span>
+        )}
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 2 }}>
           {/* Dirs-only tree (2026-11-20 ruling): every node here is a
               directory (leaves pruned at load) - directories manage the
@@ -1158,6 +1192,11 @@ export default function RepTemplatePage() {
           >
             <Input maxLength={128} />
           </Form.Item>
+          {scope === TYPE_PUBLIC && (
+            <Form.Item name="bodyId" label="检查部位">
+              <Select allowClear placeholder="无（不绑定）" aria-label="检查部位" options={dirBodyOptions} />
+            </Form.Item>
+          )}
         </Form>
       </Drawer>
 

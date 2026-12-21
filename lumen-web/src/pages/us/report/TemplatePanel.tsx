@@ -5,6 +5,7 @@ import type { DataNode } from 'antd/es/tree'
 import { useEffect, useMemo, useState } from 'react'
 import * as templateApi from '@/api/us-report-template'
 import type { ReportTemplateNode } from '@/api/us-report-template'
+import { deriveExpandedKeys } from './template-expand'
 import type { ReportContent } from '@/api/us-report'
 
 /**
@@ -26,6 +27,9 @@ export interface TemplatePanelProps {
   onScopeChange: (scope: TemplateScope) => void
   /** Parent-driven reload token (a save bumps it after switching to 个人). */
   refreshKey?: number
+  /** The order's backend expand keys (the body-anchor hit chain) — the public
+   * tree opens exactly these folders; empty/undefined = the one-level fallback. */
+  anchorKeys?: number[]
   /** the signed-report view (2026-12-08): the verbs hide — a signed document takes
    * no template writes until the explicit 修改报告 re-open. */
   readOnly?: boolean
@@ -38,11 +42,17 @@ export function TemplatePanel({
   onScopeChange,
   refreshKey = 0,
   readOnly,
+  anchorKeys,
 }: TemplatePanelProps) {
   const { token } = theme.useToken()
   const [tree, setTree] = useState<ReportTemplateNode[]>([])
   const [keyword, setKeyword] = useState('')
   const [loading, setLoading] = useState(false)
+  // Controlled expansion (us-template-body-expand 2026-12-21): replacing the
+  // latent defaultExpandAll mount-time no-op — rc-tree only reads it at mount
+  // and this tree mounts on empty async data. The personal scope is never
+  // anchor-driven; manual toggles survive until a re-derivation trigger.
+  const [expandedKeys, setExpandedKeys] = useState<number[]>([])
 
   useEffect(() => {
     let alive = true
@@ -82,6 +92,11 @@ export function TemplatePanel({
         .filter((node): node is ReportTemplateNode => node != null)
     return walk(tree)
   }, [tree, keyword])
+
+  useEffect(() => {
+    setExpandedKeys(deriveExpandedKeys(filteredTree, scope === 'public' ? anchorKeys ?? [] : [], keyword))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredTree, anchorKeys, scope, keyword])
 
   // the apply verbs ride plain text ops (the prototype's `.op` span), NOT
   // Buttons inside Tree nodes — rc-tree's row container swallows nested
@@ -196,7 +211,7 @@ export function TemplatePanel({
         {filteredTree.length === 0 && !loading ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无模板" style={{ margin: '12px 0' }} />
         ) : (
-          <Tree className="tpl-tree" showIcon blockNode selectable={false} treeData={toTreeData(filteredTree)} defaultExpandAll style={{ fontSize: 16 }} />
+          <Tree className="tpl-tree" showIcon blockNode selectable={false} treeData={toTreeData(filteredTree)} expandedKeys={expandedKeys} onExpand={(keys) => setExpandedKeys(keys as number[])} style={{ fontSize: 16 }} />
         )}
       </div>
     </div>

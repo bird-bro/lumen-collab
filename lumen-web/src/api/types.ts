@@ -869,6 +869,10 @@ export interface RepTempNode {
   name: string;
   flag: number;
   upId: number | null;
+  /** 检查部位 anchor - folder rows only; absent-or-null when unbound (the house serializer drops nulls). */
+  bodyId?: number | null;
+  /** Server display-resolved body name (no client join); absent-or-null likewise. */
+  bodyName?: string | null;
   children: RepTempNode[];
 }
 
@@ -927,6 +931,9 @@ export interface RepTemp {
   impression: string | null;
   /** v3: content != null = structured (the pair columns STILL carry the 所见/意见 — D1 互斥 retired); null = prose. */
   content: RepTempContent | null;
+  /** 检查部位 anchor echo - null on template page rows (the anchor is folder-only). */
+  bodyId?: number | null;
+  bodyName?: string | null;
   createTime?: string;
 }
 
@@ -940,6 +947,8 @@ export interface CreateRepTempBody {
   impression?: string | null;
   /** null/absent = prose; structured templates carry the v3 content object (sections of name + measures only). Directories (flag=0) never carry it. */
   content?: RepTempContent | null;
+  /** 检查部位 anchor - public folder rows only (flag=0); null/absent unbinds. */
+  bodyId?: number | null;
 }
 
 /**
@@ -955,6 +964,8 @@ export interface UpdateRepTempBody {
   impression?: string | null;
   /** Full-replace: content null = prose; structured rows carry the v3 content object and the pair columns ride normally. Directories never carry it. */
   content?: RepTempContent | null;
+  /** 检查部位 anchor - public folder rows only (flag=0); null/absent unbinds (full-replace). */
+  bodyId?: number | null;
 }
 
 export interface RepTempPageQuery {

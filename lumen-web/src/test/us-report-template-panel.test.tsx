@@ -102,3 +102,46 @@ describe('US report template panel scope', () => {
     await waitFor(() => expect(templateApi.listPersonalReportTemplates).toHaveBeenCalledTimes(2))
   })
 })
+
+const anchoredTree: ReportTemplateNode[] = [
+  {
+    id: 601, name: '腹部目录', flag: 0, upId: null, sectionCount: null,
+    children: [
+      {
+        id: 602, name: '肝胆目录', flag: 0, upId: 601, sectionCount: null,
+        children: [{ id: 603, name: '肝胆常规模板', flag: 1, upId: 602, sectionCount: null, children: null }],
+      },
+    ],
+  },
+  {
+    id: 611, name: '心脏目录', flag: 0, upId: null, sectionCount: null,
+    children: [{ id: 612, name: '心脏常规模板', flag: 1, upId: 611, sectionCount: null, children: null }],
+  },
+]
+
+describe('US report template panel expansion', () => {
+  it('opens exactly the anchored folder chain when the order has expand keys', async () => {
+    vi.mocked(templateApi.listReportTemplates).mockResolvedValue(anchoredTree)
+    renderPanel({ anchorKeys: [601, 602] })
+    expect(await screen.findByText('肝胆常规模板')).toBeInTheDocument()
+    // the unanchored sibling stays collapsed: its leaf never renders
+    expect(screen.queryByText('心脏常规模板')).not.toBeInTheDocument()
+  })
+
+  it('falls back to the top-level folders only without anchors (one level)', async () => {
+    vi.mocked(templateApi.listReportTemplates).mockResolvedValue(anchoredTree)
+    renderPanel()
+    expect(await screen.findByText('肝胆目录')).toBeInTheDocument()
+    // one level down: 611's own leaf renders; 601's grandchild stays hidden
+    expect(await screen.findByText('心脏常规模板')).toBeInTheDocument()
+    expect(screen.queryByText('肝胆常规模板')).not.toBeInTheDocument()
+  })
+
+  it('auto-expands matching branches while searching', async () => {
+    vi.mocked(templateApi.listReportTemplates).mockResolvedValue(anchoredTree)
+    renderPanel()
+    await screen.findByText('肝胆目录')
+    await userEvent.type(screen.getByLabelText('模板搜索'), '肝胆')
+    expect(await screen.findByText('肝胆常规模板')).toBeInTheDocument()
+  })
+})

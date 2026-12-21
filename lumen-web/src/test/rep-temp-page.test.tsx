@@ -4,8 +4,9 @@ import { ConfigProvider } from 'antd'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RepTemplatePage from '@/pages/setting/rep-template'
 import * as tempApi from '@/api/rep-temp'
+import * as examBodyApi from '@/api/exam-body'
 import { ApiError } from '@/api/client'
-import type { Page, RepTemp, RepTempNode } from '@/api/types'
+import type { BodyTreeNode, Page, RepTemp, RepTempNode } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { themeConfig } from '@/theme'
 
@@ -45,6 +46,7 @@ import { themeConfig } from '@/theme'
  * Api seam mocked (ruling 2026-11-05).
  */
 vi.mock('@/api/rep-temp')
+vi.mock('@/api/exam-body')
 vi.mock('@/utils/dict-items', () => ({
   MODALITY_DICT_ID: 1024,
   dictItemsById: vi.fn(),
@@ -63,7 +65,9 @@ const MODALITY_DICT = [
 
 const PUBLIC_TREE: RepTempNode[] = [
   {
-    id: 31, name: '呼吸系统', flag: 0, upId: null, children: [
+    id: 31, name: '呼吸系统', flag: 0, upId: null,
+    bodyId: 7, bodyName: '肺',
+    children: [
       { id: 32, name: '肺结节随访', flag: 1, upId: 31, children: [] },
     ],
   },
@@ -213,6 +217,8 @@ beforeEach(() => {
   vi.mocked(tempApi.createRepTemp).mockResolvedValue(50)
   vi.mocked(tempApi.updateRepTemp).mockResolvedValue(true)
   vi.mocked(tempApi.deleteRepTemp).mockResolvedValue(true)
+  // the directory drawer's body select defaults to an empty offer
+  vi.mocked(examBodyApi.listExamBodies).mockResolvedValue([])
 })
 
 describe('report template page - scope tabs', () => {
@@ -1419,5 +1425,67 @@ describe('report template page - scope-keyed perms (rep-temp-scope-perms)', () =
     expect(treeTypes).not.toContain(1)
     const pageTypes = vi.mocked(tempApi.pageRepTemps).mock.calls.map((call) => call[0].type)
     expect(pageTypes).not.toContain(1)
+  })
+})
+
+describe('report template page - directory body anchor (us-template-body-expand-web)', () => {
+  const BODY_FOREST: BodyTreeNode[] = [
+    { id: 7, modality: 'CT', groupId: 3, upId: null, name: '肺', code: null,
+      deviceBodyPart: null, sort: 1, enable: 1, remark: null, children: [] },
+    { id: 8, modality: 'CT', groupId: 3, upId: null, name: '心', code: null,
+      deviceBodyPart: null, sort: 2, enable: 1, remark: null, children: [] },
+  ]
+
+  it('编辑目录 echoes and saves the 检查部位 binding in the 公共 scope', async () => {
+    vi.mocked(examBodyApi.listExamBodies).mockResolvedValue(BODY_FOREST)
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+    await user.click(screen.getAllByRole('button', { name: '编辑目录' })[0])
+    const drawer = screen.getAllByRole('dialog')[0]
+    // the stored binding echoes into the select before any interaction
+    expect(within(drawer).getAllByRole('combobox', { name: '检查部位' })[0]).toBeTruthy()
+    await user.click(within(drawer).getAllByRole('combobox', { name: '检查部位' })[0])
+    const option = await waitFor(() => {
+      const els = Array.from(document.querySelectorAll('.ant-select-item-option[title="心"]'))
+      if (els.length === 0) throw new Error('body option 心 not found')
+      return els.at(-1) as HTMLElement
+    })
+    await user.click(option)
+    await user.click(within(drawer).getByRole('button', { name: /保\s*存/ }))
+    await waitFor(() => expect(tempApi.updateRepTemp).toHaveBeenCalledWith(
+      31, expect.objectContaining({ bodyId: 8 }),
+    ))
+  })
+
+  it('新建目录 saves an unbound anchor when untouched (null unbinds)', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+    await user.click(screen.getByRole('button', { name: /新建目录$/ }))
+    const drawer = screen.getAllByRole('dialog')[0]
+    await user.type(within(drawer).getByLabelText('目录名称'), '新目录')
+    await user.click(within(drawer).getByRole('button', { name: /保\s*存/ }))
+    await waitFor(() => expect(tempApi.createRepTemp).toHaveBeenCalledWith(
+      expect.objectContaining({ flag: 0, name: '新目录', bodyId: null }),
+    ))
+  })
+
+  it('个人 scope renders no 检查部位 field', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+    await user.click(screen.getByText('个人'))
+    await screen.findByText('我的短语')
+    await user.click(screen.getByRole('button', { name: /新建目录$/ }))
+    const drawer = screen.getAllByRole('dialog')[0]
+    expect(within(drawer).queryAllByRole('combobox', { name: '检查部位' })).toHaveLength(0)
+    expect(within(drawer).queryByText('检查部位')).toBeNull()
+  })
+
+  it('the folder tree echoes the bound body name', async () => {
+    renderPage()
+    expect(await screen.findByText('呼吸系统')).toBeInTheDocument()
+    expect(screen.getByText('· 肺')).toBeInTheDocument()
   })
 })

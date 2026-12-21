@@ -369,6 +369,20 @@ export default function UsReportPage() {
   const carry = (location.state ?? null) as UsReportEnterState | null
   const carryRow = carry?.row?.orderId === orderIdNum ? carry.row : null
 
+  // The template tree's anchor chain (us-template-body-expand 2026-12-21): the
+  // backend's expand keys for THIS order; a degrade → [] keeps the one-level fallback.
+  const [templateAnchorKeys, setTemplateAnchorKeys] = useState<number[]>([])
+  useEffect(() => {
+    let alive = true
+    if (!Number.isFinite(orderIdNum)) return
+    usReportTemplateApi
+      .listTemplateExpandKeys(orderIdNum, 'US')
+      .then((keys) => { if (alive) setTemplateAnchorKeys(keys) })
+      .catch(() => { if (alive) setTemplateAnchorKeys([]) })
+    return () => { alive = false }
+  }, [orderIdNum])
+
+
   const [instance, setInstance] = useState<ReportInstanceView | null>(null)
   const [enterError, setEnterError] = useState<ApiError | null>(null)
   const [content, setContent] = useState<ReportInstanceView['content'] | null>(null)
@@ -1659,6 +1673,7 @@ export default function UsReportPage() {
               scope={templateScope}
               onScopeChange={setTemplateScope}
               refreshKey={templateRefreshKey}
+              anchorKeys={templateAnchorKeys}
               readOnly={!editable}
               onApply={(next) => setContent(next)}
               onAppend={(next) => setContent((prev) => prev

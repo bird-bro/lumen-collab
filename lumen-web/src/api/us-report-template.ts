@@ -23,6 +23,16 @@ export function listReportTemplates(modality: string): Promise<ReportTemplateNod
   return apiRequest<ReportTemplateNode[]>('/us/report-templates', { method: 'GET', query: { modality } });
 }
 
+/** The public folders the workbench's tree should open for one exam order (the
+ * backend's body-anchor hit chain — us-template-body-expand). Empty = no anchor
+ * or a degraded read; the client falls back to its own default expansion. */
+export function listTemplateExpandKeys(orderId: number, modality: string): Promise<number[]> {
+  return apiRequest<number[]>('/us/report-templates/expand-keys', {
+    method: 'GET',
+    query: { orderId, modality },
+  });
+}
+
 /** Applies a template: the REPORT v1 skeleton (section + measure anchors
  * verbatim, values EMPTY, the template's fixed finding/impression pair riding
  * findingsText/impression per rep-temp-content-v3) — the client merges into
