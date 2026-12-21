@@ -21,6 +21,7 @@ import org.birdbro.lumen.system.setting.dto.RepTempInternalPersonalCreateRequest
 import org.birdbro.lumen.system.setting.dto.TempCreateRequest;
 import org.birdbro.lumen.system.setting.dto.TempPageQuery;
 import org.birdbro.lumen.system.setting.dto.TempUpdateRequest;
+import org.birdbro.lumen.system.setting.entity.ExamBody;
 import org.birdbro.lumen.system.setting.entity.RepTemp;
 import org.birdbro.lumen.system.setting.entity.RepTempContent;
 import org.birdbro.lumen.system.setting.entity.RepTempMeasure;
@@ -29,7 +30,9 @@ import org.birdbro.lumen.system.setting.entity.RepTempSection;
 import org.birdbro.lumen.system.setting.mapper.RepTempContentJsonbTypeHandler;
 import org.birdbro.lumen.system.setting.mapper.RepTempMapper;
 import org.birdbro.lumen.system.setting.service.ExamBodyGroupService;
+import org.birdbro.lumen.system.setting.service.ExamBodyService;
 import org.birdbro.lumen.system.setting.service.RepTempService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -79,6 +82,10 @@ public class RepTempServiceImpl implements RepTempService {
         this.examBodyGroupService = examBodyGroupService;
     }
 
+    /** Body lookup for the anchor guard + the bodyName echo (additive DI - the constructor stays byte-identical). */
+    @Autowired
+    private ExamBodyService examBodyService;
+
     @Override
     public List<Map<String, Object>> getTree(String modality, Integer type) {
         // D2: the PUBLIC tree demands the public:list family (the PRIVATE tree stays
@@ -98,6 +105,12 @@ public class RepTempServiceImpl implements RepTempService {
             node.put("name", row.getName());
             node.put("flag", row.getFlag());
             node.put("upId", row.getUpId());
+            if (row.getFlag() != null && row.getFlag() == 0) {
+                // Folder rows echo the anchor (null when unbound); template rows
+                // carry NEITHER key (the anchor is folder-only, design D1).
+                node.put("bodyId", row.getBodyId());
+                node.put("bodyName", resolveBodyName(row.getBodyId()));
+            }
             node.put("children", new ArrayList<Map<String, Object>>());
             nodesById.put(row.getId(), node);
         }
@@ -126,8 +139,12 @@ public class RepTempServiceImpl implements RepTempService {
             wrapper.like(RepTemp::getName, query.getName());
         }
         wrapper.orderByAsc(RepTemp::getId);
-        return repTempMapper.selectPage(new Page<>(query.getPageNum(), query.getPageSize()),
-                wrapper);
+        IPage<RepTemp> page = repTempMapper.selectPage(
+                new Page<>(query.getPageNum(), query.getPageSize()), wrapper);
+        for (RepTemp record : page.getRecords()) {
+            record.setBodyName(resolveBodyName(record.getBodyId()));
+        }
+        return page;
     }
 
     @Override
@@ -137,6 +154,8 @@ public class RepTempServiceImpl implements RepTempService {
         requireScopeFamily(request.getType(), "create");
         examBodyGroupService.requireModality(request.getModality());
         guardContent(request.getFlag(), request.getContent());
+        guardBodyAnchor(request.getType(), request.getFlag(), request.getBodyId(),
+                request.getModality());
 
         RepTemp temp = new RepTemp();
         BeanUtil.copyProperties(request, temp, true);
@@ -161,6 +180,10 @@ public class RepTempServiceImpl implements RepTempService {
         requireScopeFamily(current.getType(), "update");
         examBodyGroupService.requireModality(request.getModality());
         guardContent(request.getFlag(), request.getContent());
+        // The anchor validates against the ROW's stored scope (type is not editable)
+        // and the REQUEST's post-replace flag/modality (both are).
+        guardBodyAnchor(current.getType(), request.getFlag(), request.getBodyId(),
+                request.getModality());
 
         LambdaUpdateWrapper<RepTemp> wrapper = new LambdaUpdateWrapper<RepTemp>()
                 .eq(RepTemp::getId, id)
@@ -168,6 +191,9 @@ public class RepTempServiceImpl implements RepTempService {
                 .set(RepTemp::getFlag, request.getFlag())
                 .set(RepTemp::getUpId, request.getUpId())
                 .set(RepTemp::getName, request.getName())
+                // null bodyId unbinds - full-replace PUT semantics keep the write
+                // unconditional (clearing is a normal update, never a skip).
+                .set(RepTemp::getBodyId, request.getBodyId())
                 // The pair rides the request columns on BOTH branches (D1 retired -
                 // full-replace semantics keep writing the request text verbatim).
                 .set(RepTemp::getFinding, request.getFinding())
@@ -484,6 +510,41 @@ public class RepTempServiceImpl implements RepTempService {
                 }
             }
         }
+    }
+
+    /**
+     * Body-anchor guard (us-template-body-expand 2026-12-21, design D1): a non-null
+     * {@code bodyId} binds ONLY a public folder row (flag=0, type=1) to an ENABLED
+     * {@code exam_body} of the row's modality - unknown / disabled / other-modality
+     * refuses. Every refusal is content-free A0400 (no row data, no row mutated);
+     * a null bodyId is the unbind/no-op and skips the lookup. The {@code type} rides
+     * the ROW on update (scope is not editable) and the REQUEST on create; the
+     * {@code flag}/{@code modality} are the post-replace values on both routes.
+     */
+    private void guardBodyAnchor(Integer type, Integer flag, Integer bodyId,
+            String modality) {
+        if (bodyId == null) {
+            return;
+        }
+        if (type == null || type != TYPE_PUBLIC || flag == null || flag != 0) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "仅公共目录可绑定检查部位");
+        }
+        ExamBody body = examBodyService.getById(bodyId);
+        if (body == null || body.getEnable() == null || body.getEnable() != 1
+                || !body.getModality().equals(modality)) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "检查部位不存在、未启用或不属于该检查类型");
+        }
+    }
+
+    /** Display resolution of the anchor: exam_body.name by id (a dead body answers null - no data, no display). */
+    private String resolveBodyName(Integer bodyId) {
+        if (bodyId == null) {
+            return null;
+        }
+        ExamBody body = examBodyService.getById(bodyId);
+        return body == null ? null : body.getName();
     }
 
     /**

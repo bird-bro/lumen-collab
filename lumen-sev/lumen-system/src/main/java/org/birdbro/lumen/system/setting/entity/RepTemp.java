@@ -56,6 +56,16 @@ public class RepTemp extends EntityBase {
     /** 上级节点 (rep_temp.id, nullable at the tree root). */
     private Integer upId;
 
+    /**
+     * 检查部位锚点 (exam_body.id; ONLY public folder rows flag=0/type=1 bind it -
+     * service-enforced, template/private rows refuse; null = unbound).
+     */
+    private Integer bodyId;
+
+    /** 部位名称 (display-resolved from exam_body at read time; never stored). */
+    @TableField(exist = false)
+    private String bodyName;
+
     /** 名称（目录名或模板名）. */
     private String name;
 

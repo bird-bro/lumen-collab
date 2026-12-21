@@ -36,6 +36,9 @@ public class TempUpdateRequest {
     @ApiModelProperty("上级节点 (optional - re-parenting is allowed)")
     private Integer upId;
 
+    @ApiModelProperty("检查部位锚点 (optional - ONLY public folders flag=0/type=1 bind it; null/absent clears, full-replace)")
+    private Integer bodyId;
+
     @ApiModelProperty("名称 (required)")
     @NotBlank(message = "name 不能为空")
     private String name;
