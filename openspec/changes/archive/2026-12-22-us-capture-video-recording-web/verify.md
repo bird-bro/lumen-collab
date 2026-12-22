@@ -1,3 +1,10 @@
+---
+verify:
+  change: us-capture-video-recording-web
+  date: 2026-12-22
+  overall: PASS
+---
+
 # Verify: us-capture-video-recording-web
 
 ## Results
