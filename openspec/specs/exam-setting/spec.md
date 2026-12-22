@@ -37,38 +37,38 @@ no second `spring.flyway.schemas` value. The domain keeps its own URL prefix
 - **AND** the exam tables follow the `lumen_system_role` grant set like every other
   `system` table
 
-### Requirement: Exam Body Group Columns
-
-The `system` schema SHALL contain `exam_body_group` as the flat body-part group
-registry with `id` integer PK, `modality` NOT NULL (dict 1021 value), `name` NOT NULL,
-`sort`, `enable` (dict 1000 codes), and the EntityBase audit columns. A group name
-SHALL be unique within its modality among non-deleted rows. Zero physical FKs.
-
-#### Scenario: Fresh deployment creates the body-group columns
-
-- **WHEN** Flyway runs on an empty `system` schema
-- **THEN** `exam_body_group` exists with the ruled columns and the per-modality
-  unique rule holds for non-deleted rows
-
-<!-- synced from: exam-body-device-field-cleanup 2026-11-26 -->
-
 ### Requirement: Exam Body Columns
 
-The `system` schema SHALL contain `exam_body` as the body-part registry with `id`
-integer PK, `modality` NOT NULL, `group_id` NOT NULL (convention reference to
-`exam_body_group`), `up_id` NULL (in-group parent body, convention reference),
-`name` NOT NULL, `code`, `device_body_part` varchar(32) NULL (the DICOM Body Part
-Examined defined term — CHEST / ABDOMEN / LSPINE …, the device-recognized term
-the MWL composer sends verbatim), `sort`, `enable`, and the EntityBase audit
+The `system` schema SHALL contain `exam_body` as the body-part registry — the PURE
+BODY TREE (body-tree-unify 2026-12-22): `id` integer PK, `modality` NOT NULL,
+`up_id` NULL (parent body — the SOLE hierarchy; former group rows are top-level
+nodes), `name` NOT NULL, `code`, `device_body_part` varchar(32) NULL (the DICOM
+Body Part Examined defined term — CHEST / ABDOMEN / LSPINE …, the device-recognized
+term the MWL composer sends verbatim), `sort`, `enable`, and the EntityBase audit
 columns. Zero physical FKs. The body's device field set is this single column —
-no Latin-name column exists.
+no Latin-name column exists. Body names carry NO uniqueness constraint (the former per-group uniqueness
+retired with the group registry — the pure tree tolerates sibling collisions,
+matching the pre-change behavior).
 
 #### Scenario: Body belongs to a group and may nest
+
+*Deprecated 2026-12-22 — superseded by the 「Body nests under its parent part」
+scenario below (body-tree-unify: the group layer retires — nesting is the only
+hierarchy). Body preserved for history.*
 
 - **WHEN** a body row is created under a group with no parent
 - **THEN** `group_id` is set and `up_id` is NULL
 - **WHEN** a body row references a parent body of the same group
 - **THEN** `up_id` carries that parent and the hierarchy resolves within the group
+
+#### Scenario: Body nests under its parent part
+
+- **WHEN** a body row is created with a parent body of the same modality
+- **THEN** `up_id` carries that parent and the hierarchy resolves through the
+  ancestor chain
+- **WHEN** a body row is created with no parent
+- **THEN** `up_id` is NULL — a top-level node (the former groups' organizational
+  role)
 
 #### Scenario: Body carries the device-facing fields
 
@@ -77,6 +77,15 @@ no Latin-name column exists.
 - **WHEN** it is not provided
 - **THEN** the column stays NULL (the Chinese `name` remains the only required
   identity — the device field is optional until an administrator fills it)
+
+#### Scenario: The merge migration converges
+
+- **WHEN** the merge migration runs on a schema carrying `exam_body_group` rows
+  and bodies with `group_id`
+- **THEN** each group becomes a top-level `exam_body` node, its bodies re-parent
+  under that node, `group_id` drops, and the table retires
+- **AND** re-running the migration set on a fresh install (seed → merge) lands the
+  same shape
 
 ### Requirement: Exam Method Columns
 
@@ -274,24 +283,6 @@ create, `PUT /{id}` full update, `DELETE /{id}` logical delete — each gated by
 
 - **WHEN** a create request arrives without `setting:item:create`
 - **THEN** the service refuses it per the platform auth contract
-
-### Requirement: Body Group and Body Endpoints
-
-The service SHALL expose `/api/v1/setting/exam-body-groups` with `GET /list`
-(modality required), `POST`, `PUT /{id}`, `DELETE /{id}`; and
-`/api/v1/setting/exam-bodies` with `GET /list` (modality required, optional groupId —
-returns bodies nested by up_id), `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}` —
-gated by perms `setting:body:{list,create,update,delete}` covering both resources.
-
-#### Scenario: Group list feeds the item page cascade
-
-- **WHEN** `GET /api/v1/setting/exam-body-groups/list?modality=DR` is requested
-- **THEN** the response lists that modality's non-deleted groups in sort order
-
-#### Scenario: Body tree scoped to a group
-
-- **WHEN** `GET /api/v1/setting/exam-bodies/list?modality=DR&groupId=3` is requested
-- **THEN** the response returns that group's bodies as an up_id-nested tree
 
 ### Requirement: Exam Method Endpoints
 
@@ -788,3 +779,23 @@ internal machine-read permit-all family with its static pin test.
 - **WHEN** the expand-keys path is checked by the internal permit-all pin test
 - **THEN** the path is admitted machine-facing like the rest of the rep-temps
   internal family
+
+### Requirement: Body Endpoints
+
+The service SHALL expose `/api/v1/setting/exam-bodies` with `GET /list` (modality
+required — returns the whole `up_id`-nested body forest; former group rows are
+top-level nodes), `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}` — gated by the
+`setting:body:{list,create,update,delete}` perms family. A body delete SHALL be
+refused content-free when child bodies exist (the tree must not dangle).
+
+#### Scenario: Body list returns the whole forest
+
+- **WHEN** `GET /api/v1/setting/exam-bodies/list?modality=DR` is requested
+- **THEN** the response returns the modality's whole up_id-nested forest — every
+  former group renders as an ordinary top-level node
+
+#### Scenario: Body CRUD unchanged under the same family
+
+- **WHEN** a body is created, updated or deleted through the endpoints
+- **THEN** the behavior and the `setting:body:*` gating are unchanged from the
+  former combined requirement

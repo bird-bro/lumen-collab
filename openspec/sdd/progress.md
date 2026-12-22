@@ -1618,3 +1618,19 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
   operation-log action to varchar(32) so SET_RECORD_DOCTOR fits; signed-refusal test pins the
   explicit choice before submit
 - Both record-doctor changes verified PASS; ready to batch-archive
+
+## Change: body-tree-unify
+## Execution Mode: SDD
+## Started: 2026-12-22
+
+### Batch 2: console pages → body tree pickers (tasks 2.1–2.3)
+- Status: Complete + Approved (commit c2e2044; JSX-text comment fix amended in)
+- Review: Approved — group remnants grep-clean, any-node picker semantics verified via esbuild compile; one Critical fixed (3 bare // lines rendered as visible drawer text — wrapped to a JSX comment); 48 files / 815 tests green, build green
+- Minors deferred: ExamItem.groupName TS sweep rides batch 1's item-side task; picker enable=1 asymmetry (rep-template filters, exam-item does not) noted for the coordination doc
+
+### Batch 1: dictionary merge + group retirement (tasks 1.1–1.3)
+- Status: Complete + Approved (commit b540851; review fixes committed — ut-group exclusion in V73, false sibling-uniqueness SHALL amended, stale DI comment reworded)
+- Review: Approved-with-fixes — merge determinism verified (group_id-marker join beats the unsafe name join), knock-ons ruled legitimate, migration test deviation honored; ut-fixture poisoning ruled OUT only with the exclusion (parallel suite boots are routine)
+- Note: the implementer commit 782e7ca was re-created as b540851 during an index-contamination repair (amend swept the parallel batch's staged files; content identical)
+
+### Verify: PASS (L1/L2 31/31/L3) — backend full reactor exit=0 zero failures; web 48 files / 815 passed (evidence reuse from the final web tree); verify.md written
