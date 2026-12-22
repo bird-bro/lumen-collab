@@ -1,3 +1,10 @@
+---
+verify:
+  change: us-multi-report-compare-sev
+  date: 2026-12-22
+  overall: PASS
+---
+
 # Verify
 
 | Check | Result | Evidence |
