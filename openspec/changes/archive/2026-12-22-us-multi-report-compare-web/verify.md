@@ -1,3 +1,10 @@
+---
+verify:
+  change: us-multi-report-compare-web
+  date: 2026-12-22
+  overall: PASS
+---
+
 # Verify
 
 | Check | Result | Evidence |
@@ -15,8 +22,8 @@
 | Build | PASS | `pnpm build` exit 0 |
 | Suite regression | PASS | `us-report-page.test.tsx`: 79 tests, 0 failures; configured suite previously green (latest unrelated registration flake not attributable to this surface) |
 
-## Pending User Gate
+## User Gate
 
-- Walk the delta scenarios on the real backend (`pnpm dev` against local lumen-us) and visually confirm the rail panel/compare modal.
+- RESOLVED 2026-12-22 — user visually confirmed the rail panel/compare modal on the real backend and approved archive.
 
-Overall: PASS_WITH_PENDING_USER
+Overall: PASS

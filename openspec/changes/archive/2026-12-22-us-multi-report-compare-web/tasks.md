@@ -22,7 +22,7 @@
 
 - [x] 4.1 Run `pnpm vitest run src/test/us-report-page.test.tsx`; record exit code + counts
 - [x] 4.2 Run `pnpm build`; record exit code + log path
-- [ ] 4.3 Walk the delta scenarios against the real backend and present the result for user visual confirmation (existing-page UI edit — no prototype round)
+- [x] 4.3 Walk the delta scenarios against the real backend and present the result for user visual confirmation (existing-page UI edit — no prototype round) — user visual confirmation given 2026-12-22 (approved archive)
 - [x] 4.4 Run the configured frontend suite during verify and update the coordination registry
 
 ## 5. Candidate card-style correction (user feedback 2026-12-17)

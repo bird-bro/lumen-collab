@@ -1281,7 +1281,7 @@ Body preserved for history.*
 
 The far-right icon rail SHALL carry 历史检查 (with a red-dot badge when results exist) /
 同名检查 (no badge — same-name hits carry no signal, user ruling 2026-12-16) / 多人对比
-(placeholder panel — scope settled at apply) / 操作记录 (moved off the action bar, ruling
+(search/check panel) / 操作记录 (moved off the action bar, ruling
 #14); clicking an icon toggles its leftward popover. The 历史 popover lists the cross-order
 completed reports (report-domain history endpoint) with whole-row checkboxes feeding a
 per-panel 对比（n） button. The 同名 popover is a MANUAL date-window query (user ruling
@@ -1392,6 +1392,30 @@ report (ruling #9 — the writing surface owns confirm-before-overwrite).
   results, picked dates, or row picks
 - **THEN** the panel returns to the unqueried empty state (results cleared, dates
   cleared, picks cleared)
+
+The 多人对比 entry opens its own search/check panel backed by the multi-report compare
+candidate endpoint. Its picks are independent of the 历史/同名 checked sets and are reset when
+the workbench's current order changes; the current order's own report is not offered as a
+candidate row because it remains pinned as the compare modal's current panel. Checked candidates
+open the same compare modal and resolve through the multi-report compare detail endpoint.
+
+#### Scenario: Multi compare searches signed reports across patients
+
+- **WHEN** the operator opens 多人对比, enters a keyword and date window, and clicks 查询
+- **THEN** the panel fetches paged signed candidates from the compare candidate endpoint and
+  displays patient, exam item, accession, booking time, signing doctor, and status
+
+#### Scenario: Multi picks feed the compare modal
+
+- **WHEN** the operator checks candidate rows and clicks 对比（n）
+- **THEN** the existing compare modal opens with the current report pinned first and the picked
+  reports resolved through the compare detail endpoint, above the still-open selection panel
+
+#### Scenario: Order switch resets multi picks
+
+- **WHEN** the workbench switches to another order while multi-report candidates or picks remain
+- **THEN** the multi-report checked set and picked set reset while the 历史/同名 behavior remains
+  unchanged
 
 ### Requirement: Action Bar and Autosave
 
