@@ -1059,6 +1059,8 @@ absorbed into cards) laid out as: left = the full diagnosis queue rail, center =
 paper, right = the template/image panel, and — at the page's FAR RIGHT edge — the side
 icon rail (RCP report-page side-list 同构, user ruling #14: 偶发查阅靠边，弹层面板盖辅助栏
 不盖书写纸面). Column gaps and the tool strip follow the 4px spacing rhythm (ruling #17).
+A change of the route's `orderId` SHALL remount the workbench so its order-scoped report
+state is reset before the next instance is loaded.
 
 #### Scenario: Entering from a queue card opens the locked workbench
 
@@ -1071,6 +1073,13 @@ icon rail (RCP report-page side-list 同构, user ruling #14: 偶发查阅靠边
 - **WHEN** enter responds with the lock-conflict error (another operator holds the report)
 - **THEN** the workbench renders the frosted-glass mask over the whole surface with the
   lock owner identity and the acquisition moment, and the only way out is the exit control
+
+#### Scenario: Switching orders replaces report state
+
+- **WHEN** the route changes from one report order to another through the queue rail
+- **THEN** the workbench remounts instead of retaining the prior component instance
+- **AND** the previous exam's report content, images, and status never remain visible as
+  the next exam's report while the next enter request is pending or fails
 
 ### Requirement: Diagnosis Queue Rail
 
