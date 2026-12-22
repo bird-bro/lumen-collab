@@ -52,7 +52,7 @@ class SettingSchemaSeedTests extends SettingIntegrationTestBase {
     private static final String[] ITEM_METHOD_COLUMNS = {
             "id", "exam_id", "method_id"};
     private static final String[] TEMP_COLUMNS = {
-            "id", "type", "owner_uid", "modality", "flag", "up_id", "name",
+            "id", "type", "owner_uid", "modality", "flag", "up_id", "body_id", "name",
             "finding", "impression", "content"};
 
     @Autowired

@@ -19,20 +19,23 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * V71 body-anchor migration proof (us-template-body-expand-sev task 1.1; spec delta
- * exam-setting "Report Template Columns" - {@code rep_temp.body_id}): the column
- * lands as a NULLABLE integer carrying the PHYSICAL FK to {@code exam_body (id)} -
- * design D6 keeps this one reference physical (the V1/V17/V18 house style) where
- * exam_body's own parent/group references stay convention-only, and adds no index
- * (the table is small, the expand-keys query runs per report open). Re-applying the
- * statement verbatim is a no-op - the IF NOT EXISTS guard must not stack a second
- * constraint (the V47/V63 replay discipline).
+ * V71/V72 body-anchor migration proof (us-template-body-expand-sev task 1.1 +
+ * the zero-FK contract repair; spec delta exam-setting "Report Template Columns"
+ * - {@code rep_temp.body_id}): the column lands as a NULLABLE integer and the
+ * setting schema's ZERO-PHYSICAL-FK ruling (SettingSchemaSeedTests - references
+ * are service-enforced) retires the V71 physical FK via V72. The anchor is
+ * service-validated (guardBodyAnchor - existence, enable, modality); no index
+ * (the table is small, the expand-keys query runs per report open). Re-applying
+ * both statements verbatim is a no-op (the IF NOT EXISTS / DROP IF EXISTS
+ * replay discipline).
  *
  * @author birdbro
  */
 class RepTempBodyAnchorMigrationTests extends SettingIntegrationTestBase {
 
-    private static final String MIGRATION = "/db/migration/V71__rep_temp_body_anchor.sql";
+    private static final String[] MIGRATIONS = {
+            "/db/migration/V71__rep_temp_body_anchor.sql",
+            "/db/migration/V72__rep_temp_body_anchor_fk_drop.sql"};
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -48,27 +51,28 @@ class RepTempBodyAnchorMigrationTests extends SettingIntegrationTestBase {
         assertEquals("YES", column.get("is_nullable"),
                 "body_id must stay NULLABLE - unbound folders are the normal state "
                         + "(the anchor is optional per design D1)");
-        assertEquals(1, countBodyIdFks(),
-                "exactly one physical FK rep_temp.body_id -> exam_body.id must exist "
-                        + "(design D6, V1/V17/V18 house style)");
+        assertEquals(0, countBodyIdFks(),
+                "zero physical FKs on the anchor column - references are "
+                        + "service-enforced (the setting schema's zero-FK contract)");
     }
 
     @Test
     void migrationReplayIsANoOp() throws Exception {
-        // Flyway applied V71 at context boot - the pre-replay shape must already hold.
-        assertEquals(1, countBodyIdFks(), "the FK exists before any replay");
+        // Flyway applied V71+V72 at context boot - the pre-replay shape must already hold.
+        assertEquals(0, countBodyIdFks(), "the FK is dropped before any replay (V72)");
         assertEquals("YES", jdbcTemplate.queryForObject(
                 "SELECT is_nullable FROM information_schema.columns "
                         + "WHERE table_schema = 'system' AND table_name = 'rep_temp' "
                         + "AND column_name = 'body_id'", String.class),
                 "the column is nullable before any replay");
 
-        // Re-apply the V71 statement verbatim: IF NOT EXISTS must skip, never stack.
+        // Re-apply both statements verbatim: IF NOT EXISTS must skip, never stack;
+        // DROP IF EXISTS must not fail on the already-dropped constraint.
         runMigrationStatements();
         runMigrationStatements();
 
-        assertEquals(1, countBodyIdFks(),
-                "the replay must NOT add a second FK constraint");
+        assertEquals(0, countBodyIdFks(),
+                "the replay must NOT resurrect the dropped FK");
         assertEquals("YES", jdbcTemplate.queryForObject(
                 "SELECT is_nullable FROM information_schema.columns "
                         + "WHERE table_schema = 'system' AND table_name = 'rep_temp' "
@@ -98,23 +102,26 @@ class RepTempBodyAnchorMigrationTests extends SettingIntegrationTestBase {
         return rows == null ? 0 : rows;
     }
 
-    /** Every V71 statement; line comments are stripped first so a `;` inside a
+    /** Both V71/V72 statements; line comments are stripped first so a `;` inside a
      *  comment can never split a comment fragment into a bogus statement. */
     private static List<String> migrationStatements() {
         try {
-            String raw = new String(new ClassPathResource(MIGRATION).getInputStream()
-                    .readAllBytes(), StandardCharsets.UTF_8);
-            String bare = raw.lines()
-                    .map(line -> line.substring(0, line.indexOf("--") < 0
-                            ? line.length() : line.indexOf("--")))
-                    .collect(java.util.stream.Collectors.joining("\n"));
-            return java.util.Arrays.stream(bare.split(";"))
+            StringBuilder bare = new StringBuilder();
+            for (String path : MIGRATIONS) {
+                String raw = new String(new ClassPathResource(path).getInputStream()
+                        .readAllBytes(), StandardCharsets.UTF_8);
+                raw.lines()
+                        .map(line -> line.substring(0, line.indexOf("--") < 0
+                                ? line.length() : line.indexOf("--")))
+                        .forEach(line -> bare.append(line).append('\n'));
+            }
+            return java.util.Arrays.stream(bare.toString().split(";"))
                     .map(String::trim)
                     .filter(s -> !s.isEmpty())
                     .collect(java.util.stream.Collectors.toList());
         } catch (IOException e) {
-            throw new UncheckedIOException("V71 migration must stay on the classpath "
-                    + "for the replay proof", e);
+            throw new UncheckedIOException("the V71/V72 migrations must stay on the "
+                    + "classpath for the replay proof", e);
         }
     }
 
