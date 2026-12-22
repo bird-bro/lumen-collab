@@ -1,5 +1,41 @@
 # SDD Progress Ledger
 
+## Change: us-template-body-expand-sev
+## Execution Mode: SDD
+## Started: 2026-12-21
+## Base: 830b7a7 (branch: dev-US)
+
+### Batch 1: body anchor column + validation + console echo (tasks 1.1–2.1)
+- Status: Complete + Approved (commit 86f4fa3)
+- Review: Approved — V71 FK/replay guard, content-free A0400 guard before any write, full-replace unbind semantics, echo + isMissingNode assertions verified; 7 API methods map the delta scenarios 1:1; file set exactly the brief's 7 files
+- Follow-up registered: `SettingIntegrationTestBase` sweep deletes exam_body (~line 340) BEFORE rep_temp (~349) — a stranded anchored row after a hard JVM kill would FK-fail later sweeps; fix rides batch 2 (move the rep_temp delete above exam_body)
+- Notes: tree omits bodyId/bodyName keys on template rows (isMissingNode asserted); page rows serialize keys-as-null (flag=1-only today) — the web batch must treat absent == null; soft-deleted bound body → bodyName null (no-data-no-display)
+
+### Batch 2: internal expand-keys + permit pin + Feign + sweep fix (tasks 3.1–3.3)
+- Status: Complete + Approved (commit 288febb)
+- Review: Approved — both walks cycle-guarded, degrade content-free everywhere, additive-only interfaces, permit yml +2 lines with the pin asserting the exact new path, sweep fix a byte-identical re-order; fallback contract test pins the degraded empty-list form for batch 3
+- Follow-up from batch 1 resolved: `SettingIntegrationTestBase` now deletes rep_temp before exam_body
+- Notes (Minors, no action): per-item fresh walked set re-reads shared bodies (bounded, real order sizes); empty `?itemIds=` rides Spring's empty-string→empty-list conversion (implementer flagged for verify)
+
+### Batch 3: US expand-keys endpoint (task 4.1)
+- Status: Complete + Approved (commit 95325df) — all 7/7 tasks done, pending user IDEA test run
+- Review: Approved — both delta scenarios end-to-end; degrade faces (unknown order / empty items / fallback / failed envelope / transport throw) all answer 200+empty with `verify(never())` pins on the two no-Feign faces; perm gate exactly the sibling reads'; path ambiguity ruled clear; batch-2 Feign signature matched
+- Blank-modality judgment endorsed by review: degrade-not-refuse (expand-keys' empty answer cannot mislead, unlike the tree's A0400 scope guard) — do NOT add the 4-line guard at verify
+- Notes (Minors, HERO-dropped): interface javadoc recaps the D4 hit rule; unreachable orderId null ternary
+
+### Test run (user-delegated, in-session — "测试类你去执行吧")
+- Run 1: BUILD FAILURE — 2 test-code defects, implementation untouched: `RepTempBodyAnchorApiTests` read the tree BEFORE creating the unbound fixture (stale tree → MissingNode); the migration replay's `;` splitter did not strip `--` comments and V71's header carries two semicolons. lumen-us was not reached (its on-disk reports were stale 12-17 files)
+- Fix 27203e5 (tests only). V71 left byte-identical: already applied to the test DB, an edit would break the Flyway checksum. Known harmless inaccuracy: V71's own comment claims its comment lines carry no semicolons
+- Run 2: BUILD SUCCESS — 46/46 fresh (system: 7 + 7 + 2 + 1; us: 8 + 21), exit 0
+
+### Web batch: Batch Inline in-context (tasks 1.1–4.1)
+- Status: Complete — 4/4 tasks; vitest RED→GREEN per task (client 4/4, helper 5/5, panel 6/6, page 89/89, console 49/49); pnpm build green
+- Self-review correction en route: the no-hit fallback originally expanded top-level + child folders — corrected to TOP-LEVEL ONLY per the ruling wording (顶层各展开一层); design.md + contract D1 updated and the contract hash refreshed
+- Notes: the template tree is now controlled `expandedKeys` (defaultExpandAll removed — the latent mount-time no-op); the personal scope never anchors; the console 个人-scope-hiding case doubles as a regression guard
+- Cascade follow-up (user ruling 2026-12-22): the drawer's flat body list was unreadable against the grouped 部位字典 — the 检查部位 select now rides a 部位分组 cascade (the exam-item drawer's pattern; delta scenario + design D3 updated, contract hash refreshed); console tests 49/49, build green
+
+---
+
 ## Change: number-rule-modality-scope
 ## Execution Mode: SDD
 ## Started: 2026-11-20
