@@ -68,7 +68,9 @@ class UsReportSchemaTests extends UsIntegrationTestBase {
                 // the additive anchors ride APPENDED LAST (the ALTER shape)
                 "rep_temp_id", "record_by");
         assertColumns("us_report_image", US_REPORT_IMAGE_COLUMNS);
-        assertColumns("us_capture_file", US_CAPTURE_FILE_COLUMNS);
+        assertColumns("us_capture_file", US_CAPTURE_FILE_COLUMNS,
+                // the video upload rides APPENDED LAST (the ALTER shape, 1cfb3bf)
+                "upload_id");
     }
 
     @Test
