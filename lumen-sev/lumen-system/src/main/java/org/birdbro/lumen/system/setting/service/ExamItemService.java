@@ -17,9 +17,9 @@ import org.birdbro.lumen.system.setting.dto.ItemVO;
  * (soft-deleted rows free theirs); the method selection rewrites
  * {@code exam_item_method} inside the item's transaction (physical wipe + batch
  * insert - a mid-rewrite failure rolls the whole update back, the
- * AuthExamItemTransactionTests proof). Reads resolve body/group/method display names
- * SERVER-SIDE (D2 - zero denormalized copies); the group filter derives through the
- * body join.
+ * AuthExamItemTransactionTests proof). Reads resolve body/method display names
+ * SERVER-SIDE (D2 - zero denormalized copies); the former group filter retired with
+ * the group layer (body-tree-unify).
  *
  * <p>Interface since the 2026-11-13 all-services interface+impl ruling (the
  * {@code impl/ExamItemServiceImpl} body is unchanged from the former concrete
@@ -30,11 +30,10 @@ import org.birdbro.lumen.system.setting.dto.ItemVO;
 public interface ExamItemService {
 
     /**
-     * Paginated item table: modality-scoped, the 部位分组 filter derived through the
-     * body (NO denormalized group column), the keyword matched against name OR code
-     * (no 常用项目 filter - the flag is a row fact, exam-item-common-filter-drop).
-     * Records come back as {@link ItemVO} s with the display names resolved
-     * server-side.
+     * Paginated item table: modality-scoped, the keyword matched against name OR code
+     * OR external mapping code (no 常用项目 filter - the flag is a row fact,
+     * exam-item-common-filter-drop). Records come back as {@link ItemVO} s with the
+     * display names resolved server-side.
      */
     IPage<ItemVO> getPage(ItemPageQuery query);
 

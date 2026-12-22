@@ -18,10 +18,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Item endpoint proof (exam-setting-api task 4.1; spec deltas exam-setting "Exam Item
- * Columns" / "Exam Item Method Binding" / "Exam Item Endpoints" / "Modality
- * Vocabulary" / "Referenced-Row Delete Guards"): the group-filtered page with
- * SERVER-RESOLVED body/group/method display names (D2 - no denormalized copies), the
+ * Item endpoint proof (exam-setting-api task 4.1 as reshaped by body-tree-unify;
+ * spec deltas exam-setting "Exam Item Columns" / "Exam Item Method Binding" / "Exam
+ * Item Endpoints" / "Modality Vocabulary" / "Referenced-Row Delete Guards"): the
+ * keyword page with SERVER-RESOLVED body/method display names (D2 - no denormalized
+ * copies; the group dimension retired - groupName must NOT ride the wire), the
  * modality/body validations, per-modality code uniqueness including the soft-deleted
  * reuse path, the null-aware update whose binding rewrite is exact, and logical
  * delete. Timestamped fixtures, hard-deleted afterwards (user ruling 2026-11-07).
@@ -29,7 +30,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AuthExamItemApiTests extends SettingIntegrationTestBase {
 
     private static final String ITEMS_URL = "/api/v1/setting/exam-items";
-    private static final String GROUPS_URL = "/api/v1/setting/exam-body-groups";
     private static final String BODIES_URL = "/api/v1/setting/exam-bodies";
 
     @Autowired
@@ -42,32 +42,29 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void pageFilterByGroupResolvesDisplayNamesServerSide() throws Exception {
+    void pageResolvesDisplayNamesServerSideWithoutTheGroupDimension() throws Exception {
         String token = fullPermToken();
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_项目页_" + ts, 1);
-        int otherGroup = createGroup("CT", "ut组_项目页外_" + ts, 2);
-        int body = createBody(group, "CT", "ut_exb_肺_" + ts, null);
-        int outsideBody = createBody(otherGroup, "CT", "ut_exb_脑_" + ts, null);
+        int body = createBody("CT", "ut_exb_肺_" + ts);
+        int outsideBody = createBody("CT", "ut_exb_脑_" + ts);
         int method = createMethod("CT", "ut_exm_平扫_" + ts, "ut_exm_" + ts, 1);
 
-        int inItem = createItem(group, body, "ut_exi_胸部CT_" + ts, "ut_exi_" + ts + "_a",
-                method);
-        int outItem = createItem(otherGroup, outsideBody, "ut_exi_头颅CT_" + ts,
+        int inItem = createItem(body, "ut_exi_胸部CT_" + ts, "ut_exi_" + ts + "_a", method);
+        int outItem = createItem(outsideBody, "ut_exi_头颅CT_" + ts,
                 "ut_exi_" + ts + "_b", method);
 
         JsonNode page = parse(exchangeJson(HttpMethod.GET,
-                ITEMS_URL + "/page?pageNum=1&pageSize=50&modality=CT&groupId=" + group
-                        + "&keyword=" + ts, null, token));
+                ITEMS_URL + "/page?pageNum=1&pageSize=50&modality=CT&keyword=" + ts,
+                null, token));
         assertEquals("200", page.path("code").asText(), "the item page must succeed");
-        assertEquals(1, page.path("data").path("total").asLong(-1),
-                "the group filter must isolate the group's items: " + page);
-        JsonNode row = page.path("data").path("records").get(0);
-        assertEquals(inItem, row.path("id").asInt(-1), "the group hit must be the in-group item");
+        assertEquals(2, page.path("data").path("total").asLong(-1),
+                "the keyword must scope the page to the fixture items: " + page);
+        JsonNode row = findRecordById(page.path("data").path("records"), inItem);
+        assertEquals(inItem, row.path("id").asInt(-1), "the fixture item must be listed");
         assertEquals("ut_exb_肺_" + ts, row.path("bodyName").asText(),
                 "the body display name must resolve server-side (D2)");
-        assertEquals("ut组_项目页_" + ts, row.path("groupName").asText(),
-                "the group display name must resolve server-side (D2)");
+        assertTrue(row.path("groupName").isMissingNode(),
+                "the group dimension is retired - groupName must NOT ride the wire");
         assertEquals("ut_exm_平扫_" + ts, row.path("methodNames").asText(),
                 "the method display names must resolve server-side (D2)");
         assertTrue(row.path("methodValue").isMissingNode()
@@ -86,8 +83,6 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
         hardDeleteItem(outItem);
         hardDeleteBody(body);
         hardDeleteBody(outsideBody);
-        hardDeleteGroup(group);
-        hardDeleteGroup(otherGroup);
         hardDeleteMethod(method);
     }
 
@@ -95,10 +90,8 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
     void itemCreateValidatesModalityBodyAndTheirLockstep() throws Exception {
         String token = fullPermToken();
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_项目校验_" + ts, 1);
-        int body = createBody(group, "CT", "ut_exb_校验部位_" + ts, null);
-        int mrGroup = createGroup("MR", "ut组_项目对照_" + ts, 1);
-        int mrBody = createBody(mrGroup, "MR", "ut_exb_对照部位_" + ts, null);
+        int body = createBody("CT", "ut_exb_校验部位_" + ts);
+        int mrBody = createBody("MR", "ut_exb_对照部位_" + ts);
 
         ResponseEntity<String> unknownModality = exchangeJson(HttpMethod.POST, ITEMS_URL,
                 body(itemPayload("XX", body, "ut_exi_野模态_" + ts, null)), token);
@@ -117,17 +110,14 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
 
         hardDeleteBody(body);
         hardDeleteBody(mrBody);
-        hardDeleteGroup(group);
-        hardDeleteGroup(mrGroup);
     }
 
     @Test
     void itemCodeUniquenessIsPerModalityAndSoftDeletedRowsFreeIt() throws Exception {
         String token = fullPermToken();
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_码唯一_" + ts, 1);
-        int body = createBody(group, "CT", "ut_exb_码部位_" + ts, null);
-        int first = createItem(group, body, "ut_exi_甲_" + ts, "ut_exi_" + ts + "_dup", 0);
+        int body = createBody("CT", "ut_exb_码部位_" + ts);
+        int first = createItem(body, "ut_exi_甲_" + ts, "ut_exi_" + ts + "_dup", 0);
 
         ResponseEntity<String> duplicate = exchangeJson(HttpMethod.POST, ITEMS_URL,
                 body(itemPayload("CT", body, "ut_exi_乙_" + ts, "ut_exi_" + ts + "_dup")), token);
@@ -150,20 +140,18 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
         hardDeleteItem(first);
         hardDeleteItem(reused);
         hardDeleteBody(body);
-        hardDeleteGroup(group);
     }
 
     @Test
     void itemUpdateIsNullAwareAndRewritesBindingsExactly() throws Exception {
         String token = fullPermToken();
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_改绑定_" + ts, 1);
-        int body = createBody(group, "CT", "ut_exb_改部位_" + ts, null);
+        int body = createBody("CT", "ut_exb_改部位_" + ts);
         int m1 = createMethod("CT", "ut_exm_甲法_" + ts, "ut_exm_" + ts + "1", 1);
         int m2 = createMethod("CT", "ut_exm_乙法_" + ts, "ut_exm_" + ts + "2", 2);
         int m3 = createMethod("CT", "ut_exm_丙法_" + ts, "ut_exm_" + ts + "3", 3);
 
-        int item = createItem(group, body, "ut_exi_原项目_" + ts, "ut_exi_" + ts + "_u", m1);
+        int item = createItem(body, "ut_exi_原项目_" + ts, "ut_exi_" + ts + "_u", m1);
         exchangeJson(HttpMethod.PUT, ITEMS_URL + "/" + item,
                 body("{\"modality\":\"CT\",\"bodyId\":" + body + ",\"exam\":\"ut_exi_新项目_"
                         + ts + "\",\"code\":\"ut_exi_" + ts + "_u\",\"price\":12.50,"
@@ -187,17 +175,15 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
 
         hardDeleteItem(item);
         hardDeleteBody(body);
-        hardDeleteGroup(group);
         hardDeleteMethod(m1);
         hardDeleteMethod(m2);
         hardDeleteMethod(m3);
     }
 
     @Test
-    void itemWritesDenyThePermlessIdentityBeforeAnyControllerLogic() throws Exception {        String token = fullPermToken();
+    void itemWritesDenyThePermlessIdentityBeforeAnyControllerLogic() throws Exception {
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_拒权_" + ts, 1);
-        int body = createBody(group, "CT", "ut_exb_拒权部位_" + ts, null);
+        int body = createBody("CT", "ut_exb_拒权部位_" + ts);
 
         ResponseEntity<String> denied = exchangeJson(HttpMethod.POST, ITEMS_URL,
                 body(itemPayload("CT", body, "ut_exi_拒权项目_" + ts, null)), noPermToken());
@@ -210,19 +196,17 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
                 "the denied create must not reach the controller (no item row)");
 
         hardDeleteBody(body);
-        hardDeleteGroup(group);
     }
 
     @Test
     void externalMappingCodeEchoesReplacesAndStaysNullable() throws Exception {
         String token = fullPermToken();
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_对照码_" + ts, 1);
-        int body = createBody(group, "CT", "ut_exb_对照部位_" + ts, null);
+        int body = createBody("CT", "ut_exb_对照部位_" + ts);
 
-        int mapped = createItemWithExternalCode(group, body, "ut_exi_对照甲_" + ts,
+        int mapped = createItemWithExternalCode(body, "ut_exi_对照甲_" + ts,
                 "ut_exi_" + ts + "_c1", "ut_his_" + ts);
-        int bare = createItemWithExternalCode(group, body, "ut_exi_对照乙_" + ts,
+        int bare = createItemWithExternalCode(body, "ut_exi_对照乙_" + ts,
                 "ut_exi_" + ts + "_c2", null);
 
         JsonNode mappedDetail = parse(exchangeJson(HttpMethod.GET, ITEMS_URL + "/" + mapped,
@@ -252,7 +236,6 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
         hardDeleteItem(mapped);
         hardDeleteItem(bare);
         hardDeleteBody(body);
-        hardDeleteGroup(group);
     }
 
     @Test
@@ -261,8 +244,7 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
         // same 1:1 chain (create request -> entity -> detail echo)
         String token = fullPermToken();
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_设备描述_" + ts, 1);
-        int body = createBody(group, "CT", "ut_exb_设备部位_" + ts, null);
+        int body = createBody("CT", "ut_exb_设备部位_" + ts);
 
         ResponseEntity<String> mapped = exchangeJson(HttpMethod.POST, ITEMS_URL,
                 body("{\"modality\":\"CT\",\"bodyId\":" + body + ",\"exam\":\"ut_exi_设备甲_"
@@ -306,22 +288,20 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
         hardDeleteItem(withDesc);
         hardDeleteItem(withoutDesc);
         hardDeleteBody(body);
-        hardDeleteGroup(group);
     }
 
     @Test
     void duplicateMappingCodesAreAcceptedAndKeywordHitsThem() throws Exception {
         String token = fullPermToken();
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_打包_" + ts, 1);
-        int body = createBody(group, "CT", "ut_exb_打包部位_" + ts, null);
+        int body = createBody("CT", "ut_exb_打包部位_" + ts);
         String his = "ut_his_" + ts;
 
-        int first = createItemWithExternalCode(group, body, "ut_exi_打包甲_" + ts,
+        int first = createItemWithExternalCode(body, "ut_exi_打包甲_" + ts,
                 "ut_exi_" + ts + "_p1", his);
         // 打包计费: a SECOND live item in the same modality maps to the SAME HIS
         // charge item - the create must NOT reject (no uniqueness on external_code).
-        int second = createItemWithExternalCode(group, body, "ut_exi_打包乙_" + ts,
+        int second = createItemWithExternalCode(body, "ut_exi_打包乙_" + ts,
                 "ut_exi_" + ts + "_p2", his);
 
         Integer dup = jdbcTemplate.queryForObject(
@@ -341,26 +321,22 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
         hardDeleteItem(first);
         hardDeleteItem(second);
         hardDeleteBody(body);
-        hardDeleteGroup(group);
     }
 
     // ===================== fixture + call helpers =====================
 
-    private int createGroup(String modality, String name, int sort) throws Exception {
-        ResponseEntity<String> created = exchangeJson(HttpMethod.POST, GROUPS_URL,
-                body("{\"modality\":\"" + modality + "\",\"name\":\"" + name
-                        + "\",\"sort\":" + sort + ",\"enable\":1}"), fullPermToken());
-        JsonNode createdBody = parse(created);
-        assertEquals("200", createdBody.path("code").asText(),
-                "the fixture group must create cleanly: " + created);
-        return createdBody.path("data").asInt(-1);
+    private JsonNode findRecordById(JsonNode records, int itemId) {
+        for (JsonNode record : records) {
+            if (record.path("id").asInt(-1) == itemId) {
+                return record;
+            }
+        }
+        return records.path(0).path("__missing__");
     }
 
-    private int createBody(int groupId, String modality, String name, Integer upId)
-            throws Exception {
-        String payload = "{\"modality\":\"" + modality + "\",\"groupId\":" + groupId
-                + (upId != null ? ",\"upId\":" + upId : "")
-                + ",\"name\":\"" + name + "\",\"enable\":1}";
+    private int createBody(String modality, String name) throws Exception {
+        String payload = "{\"modality\":\"" + modality + "\",\"upId\":null"
+                + ",\"name\":\"" + name + "\",\"code\":\"" + name + "\",\"enable\":1}";
         ResponseEntity<String> created = exchangeJson(HttpMethod.POST, BODIES_URL,
                 body(payload), fullPermToken());
         JsonNode createdBody = parse(created);
@@ -382,7 +358,7 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
         return createdBody.path("data").asInt(-1);
     }
 
-    private int createItem(int groupId, int bodyId, String exam, String code, Integer methodId)
+    private int createItem(int bodyId, String exam, String code, Integer methodId)
             throws Exception {
         String payload = itemPayload("CT", bodyId, exam, code);
         if (methodId != null) {
@@ -406,7 +382,7 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
     }
 
     /** Item fixture with an external mapping code (null = create without one). */
-    private int createItemWithExternalCode(int groupId, int bodyId, String exam,
+    private int createItemWithExternalCode(int bodyId, String exam,
             String code, String externalCode) throws Exception {
         String payload = itemPayload("CT", bodyId, exam, code);
         if (externalCode != null) {
@@ -419,10 +395,6 @@ class AuthExamItemApiTests extends SettingIntegrationTestBase {
         assertEquals("200", createdBody.path("code").asText(),
                 "the fixture item must create cleanly: " + created);
         return createdBody.path("data").asInt(-1);
-    }
-
-    private void hardDeleteGroup(int id) {
-        jdbcTemplate.update("DELETE FROM system.exam_body_group WHERE id = ?", id);
     }
 
     private void hardDeleteBody(int id) {

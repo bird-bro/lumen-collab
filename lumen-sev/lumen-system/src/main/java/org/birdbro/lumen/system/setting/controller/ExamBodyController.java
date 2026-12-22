@@ -26,9 +26,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Body endpoints (exam-setting-api task 2.2): the up_id-nested body forest feeding the
- * 检查部位 page's table and the 检查项目 drawer's cascade tree select. Class gate =
- * the list perm ({@code setting:body:list}); mutating methods pin their button perms.
+ * Body endpoints (reshaped by body-tree-unify): the WHOLE up_id-nested body forest
+ * feeding the single-tree 检查部位 page and every picker. Class gate = the list perm
+ * ({@code setting:body:list}); mutating methods pin their button perms.
  *
  * @author birdbro
  */
@@ -44,7 +44,7 @@ public class ExamBodyController {
         this.examBodyService = examBodyService;
     }
 
-    /** Creates a body (group/parent validated service-side); returns the new id. */
+    /** Creates a body (parent validated service-side); returns the new id. */
     @Log(title = "检查部位", type = "新增")
     @ApiOperation("创建检查部位")
     @PreAuthorize("hasAuthority('setting:body:create')") // button-perm pin
@@ -79,13 +79,10 @@ public class ExamBodyController {
         return examBodyService.getById(id);
     }
 
-    /**
-     * The modality's (optionally group-scoped) live bodies as an up_id-nested forest.
-     */
-    @ApiOperation("检查部位树（按检查类型，可按分组过滤）")
+    /** The modality's WHOLE up_id-nested forest (former groups are top-level nodes). */
+    @ApiOperation("检查部位树（按检查类型）")
     @GetMapping("/list")
-    public List<BodyTreeNode> list(@RequestParam String modality,
-            @RequestParam(required = false) Integer groupId) {
-        return examBodyService.getList(modality, groupId);
+    public List<BodyTreeNode> list(@RequestParam String modality) {
+        return examBodyService.getList(modality);
     }
 }

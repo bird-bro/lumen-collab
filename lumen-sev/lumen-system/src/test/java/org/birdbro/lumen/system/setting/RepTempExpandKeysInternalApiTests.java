@@ -40,7 +40,6 @@ class RepTempExpandKeysInternalApiTests extends SettingIntegrationTestBase {
     private static final String EXPAND_KEYS_URL =
             "/api/v1/setting/internal/rep-temps/expand-keys";
     private static final String TEMP_URL = "/api/v1/setting/rep-temps";
-    private static final String GROUPS_URL = "/api/v1/setting/exam-body-groups";
     private static final String BODIES_URL = "/api/v1/setting/exam-bodies";
 
     /** The test key both sides agree on (application-test.yml, the /issue family). */
@@ -55,11 +54,10 @@ class RepTempExpandKeysInternalApiTests extends SettingIntegrationTestBase {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    /** FK-safe per-test residue net: items, temp rows, bodies, groups. */
+    /** FK-safe per-test residue net: items, temp rows, bodies. */
     private final List<Integer> itemFixtures = new ArrayList<>();
     private final List<Integer> tempFixtures = new ArrayList<>();
     private final List<Integer> bodyFixtures = new ArrayList<>();
-    private final List<Integer> groupFixtures = new ArrayList<>();
 
     @AfterEach
     void hardDeleteFixtures() {
@@ -72,16 +70,12 @@ class RepTempExpandKeysInternalApiTests extends SettingIntegrationTestBase {
         for (Integer id : bodyFixtures) {
             jdbcTemplate.update("DELETE FROM system.exam_body WHERE id = ?", id);
         }
-        for (Integer id : groupFixtures) {
-            jdbcTemplate.update("DELETE FROM system.exam_body_group WHERE id = ?", id);
-        }
     }
 
     @Test
     void hitByOwnBodyAnswersTheBoundFolder() throws Exception {
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_展开_" + ts);
-        int body = createBody(group, "CT", "ut_exb_展开部位_" + ts, null);
+        int body = createBody("CT", "ut_exb_展开部位_" + ts, null);
         int folder = createFolder("ut模板目录_展开_" + ts, null, body);
         int item = insertItem("CT", body);
 
@@ -93,9 +87,8 @@ class RepTempExpandKeysInternalApiTests extends SettingIntegrationTestBase {
     @Test
     void hitByAncestorBodyCoversTheChildBodyItems() throws Exception {
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_展开祖_" + ts);
-        int parent = createBody(group, "CT", "ut_exb_展开父部位_" + ts, null);
-        int child = createBody(group, "CT", "ut_exb_展开子部位_" + ts, parent);
+        int parent = createBody("CT", "ut_exb_展开父部位_" + ts, null);
+        int child = createBody("CT", "ut_exb_展开子部位_" + ts, parent);
         int folder = createFolder("ut模板目录_展开祖_" + ts, null, parent);
         int item = insertItem("CT", child);
 
@@ -108,8 +101,7 @@ class RepTempExpandKeysInternalApiTests extends SettingIntegrationTestBase {
     @Test
     void folderAncestorChainAndImmediateChildFoldersRide() throws Exception {
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_展开链_" + ts);
-        int body = createBody(group, "CT", "ut_exb_展开链部位_" + ts, null);
+        int body = createBody("CT", "ut_exb_展开链部位_" + ts, null);
         int root = createFolder("ut模板目录_展开根_" + ts, null, null);
         int mid = createFolder("ut模板目录_展开中_" + ts, root, null);
         int hit = createFolder("ut模板目录_展开中命中_" + ts, mid, body);
@@ -128,8 +120,7 @@ class RepTempExpandKeysInternalApiTests extends SettingIntegrationTestBase {
     @Test
     void danglingItemIdsAreSkippedNeverErrored() throws Exception {
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_展开悬_" + ts);
-        int body = createBody(group, "CT", "ut_exb_展开悬部位_" + ts, null);
+        int body = createBody("CT", "ut_exb_展开悬部位_" + ts, null);
         int folder = createFolder("ut模板目录_展开悬_" + ts, null, body);
         int item = insertItem("CT", body);
 
@@ -141,8 +132,7 @@ class RepTempExpandKeysInternalApiTests extends SettingIntegrationTestBase {
     @Test
     void noAnchorHitAnswersTheEmptyList() throws Exception {
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_展开空_" + ts);
-        int body = createBody(group, "CT", "ut_exb_展开空部位_" + ts, null);
+        int body = createBody("CT", "ut_exb_展开空部位_" + ts, null);
         int item = insertItem("CT", body);
 
         List<Integer> keys = expandKeys("CT", String.valueOf(item));
@@ -160,8 +150,7 @@ class RepTempExpandKeysInternalApiTests extends SettingIntegrationTestBase {
     @Test
     void otherModalityFoldersNeverRideTheExpansion() throws Exception {
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_展开异_" + ts);
-        int body = createBody(group, "CT", "ut_exb_展开异部位_" + ts, null);
+        int body = createBody("CT", "ut_exb_展开异部位_" + ts, null);
         int folder = createFolder("ut模板目录_展开异CT_" + ts, null, body);
         // the cross-modality bind can only exist through direct seeding - the console
         // anchor guard refuses it (the batch-1 other-modality refusal)
@@ -220,22 +209,9 @@ class RepTempExpandKeysInternalApiTests extends SettingIntegrationTestBase {
         return id;
     }
 
-    private int createGroup(String modality, String name) throws Exception {
-        ResponseEntity<String> created = exchangeJson(HttpMethod.POST, GROUPS_URL,
-                "{\"modality\":\"" + modality + "\",\"name\":\"" + name
-                        + "\",\"sort\":1,\"enable\":1}");
-        JsonNode createdBody = parse(created);
-        assertEquals("200", createdBody.path("code").asText(),
-                "the fixture group must create cleanly: " + created);
-        int id = createdBody.path("data").asInt(-1);
-        groupFixtures.add(id);
-        return id;
-    }
-
-    private int createBody(int groupId, String modality, String name, Integer upId)
+    private int createBody(String modality, String name, Integer upId)
             throws Exception {
-        String payload = "{\"modality\":\"" + modality + "\",\"groupId\":" + groupId
-                + (upId != null ? ",\"upId\":" + upId : "")
+        String payload = "{\"modality\":\"" + modality + "\",\"upId\":" + (upId != null ? upId : "null")
                 + ",\"name\":\"" + name + "\",\"code\":\"" + name + "\",\"enable\":1}";
         ResponseEntity<String> created = exchangeJson(HttpMethod.POST, BODIES_URL, payload);
         JsonNode createdBody = parse(created);

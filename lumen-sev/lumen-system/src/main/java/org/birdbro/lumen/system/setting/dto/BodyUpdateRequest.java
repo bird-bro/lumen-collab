@@ -7,25 +7,20 @@ import io.swagger.annotations.ApiModelProperty;
 import lombok.Data;
 
 /**
- * Body full-replace update request ({@code PUT /api/v1/setting/exam-bodies/{id}},
- * exam-setting-api). Same surface as create; the service applies it D9 null-aware -
- * an absent {@code code}/{@code sort} CLEARS the column (never the null-skipping
- * updateById).
+ * Body full-replace update request ({@code PUT /api/v1/setting/exam-bodies/{id}}).
+ * Same surface as create; the service applies it D9 null-aware - an absent
+ * {@code code}/{@code sort} CLEARS the column (never the null-skipping updateById).
  *
  * @author birdbro
  */
 @Data
 public class BodyUpdateRequest {
 
-    @ApiModelProperty("检查类型 (dict 1024 value, must match the group's)")
+    @ApiModelProperty("检查类型 (dict 1024 value)")
     @NotBlank(message = "modality 不能为空")
     private String modality;
 
-    @ApiModelProperty("所属部位分组 (required)")
-    @NotNull(message = "groupId 不能为空")
-    private Integer groupId;
-
-    @ApiModelProperty("上级部位 (optional, must belong to the same group)")
+    @ApiModelProperty("上级部位 (optional, must be a body of the same modality)")
     private Integer upId;
 
     @ApiModelProperty("部位名称 (required)")

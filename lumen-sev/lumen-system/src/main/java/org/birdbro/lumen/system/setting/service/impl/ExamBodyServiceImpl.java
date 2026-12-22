@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 
@@ -14,12 +15,10 @@ import org.birdbro.lumen.system.setting.dto.BodyCreateRequest;
 import org.birdbro.lumen.system.setting.dto.BodyTreeNode;
 import org.birdbro.lumen.system.setting.dto.BodyUpdateRequest;
 import org.birdbro.lumen.system.setting.entity.ExamBody;
-import org.birdbro.lumen.system.setting.entity.ExamBodyGroup;
 import org.birdbro.lumen.system.setting.entity.ExamItem;
-import org.birdbro.lumen.system.setting.mapper.ExamBodyGroupMapper;
+import org.birdbro.lumen.system.setting.mapper.DictModalityMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamBodyMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamItemMapper;
-import org.birdbro.lumen.system.setting.service.ExamBodyGroupService;
 import org.birdbro.lumen.system.setting.service.ExamBodyService;
 import org.springframework.stereotype.Service;
 
@@ -34,25 +33,21 @@ import org.springframework.stereotype.Service;
 public class ExamBodyServiceImpl implements ExamBodyService {
 
     private final ExamBodyMapper examBodyMapper;
-    private final ExamBodyGroupMapper examBodyGroupMapper;
     private final ExamItemMapper examItemMapper;
-    private final ExamBodyGroupService examBodyGroupService;
+    private final DictModalityMapper dictModalityMapper;
 
     public ExamBodyServiceImpl(ExamBodyMapper examBodyMapper,
-            ExamBodyGroupMapper examBodyGroupMapper, ExamItemMapper examItemMapper,
-            ExamBodyGroupService examBodyGroupService) {
+            ExamItemMapper examItemMapper, DictModalityMapper dictModalityMapper) {
         this.examBodyMapper = examBodyMapper;
-        this.examBodyGroupMapper = examBodyGroupMapper;
         this.examItemMapper = examItemMapper;
-        this.examBodyGroupService = examBodyGroupService;
+        this.dictModalityMapper = dictModalityMapper;
     }
 
     @Override
-    public List<BodyTreeNode> getList(String modality, Integer groupId) {
-        examBodyGroupService.requireModality(modality);
+    public List<BodyTreeNode> getList(String modality) {
+        requireModality(modality);
         List<ExamBody> bodies = examBodyMapper.selectList(new LambdaQueryWrapper<ExamBody>()
                 .eq(ExamBody::getModality, modality)
-                .eq(groupId != null, ExamBody::getGroupId, groupId)
                 .orderByAsc(ExamBody::getSort)
                 .orderByAsc(ExamBody::getId));
 
@@ -81,13 +76,11 @@ public class ExamBodyServiceImpl implements ExamBodyService {
 
     @Override
     public Integer create(BodyCreateRequest request) {
-        ExamBodyGroup group = requireGroupOfModality(request.getGroupId(),
-                request.getModality());
-        requireParentInGroup(request.getUpId(), request.getGroupId(), null);
+        requireModality(request.getModality());
+        requireParentInModality(request.getUpId(), request.getModality(), null);
 
         ExamBody body = new ExamBody();
         BeanUtil.copyProperties(request, body, true);
-        body.setModality(group.getModality());
         examBodyMapper.insert(body);
         return body.getId();
     }
@@ -99,13 +92,12 @@ public class ExamBodyServiceImpl implements ExamBodyService {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "body id " + id + " does not exist");
         }
-        requireGroupOfModality(request.getGroupId(), request.getModality());
-        requireParentInGroup(request.getUpId(), request.getGroupId(), id);
+        requireModality(request.getModality());
+        requireParentInModality(request.getUpId(), request.getModality(), id);
 
         examBodyMapper.update(null, new LambdaUpdateWrapper<ExamBody>()
                 .eq(ExamBody::getId, id)
                 .set(ExamBody::getModality, request.getModality())
-                .set(ExamBody::getGroupId, request.getGroupId())
                 .set(ExamBody::getUpId, request.getUpId())
                 .set(ExamBody::getName, request.getName())
                 .set(ExamBody::getCode, request.getCode())
@@ -142,26 +134,20 @@ public class ExamBodyServiceImpl implements ExamBodyService {
     // ===================== shared guards =====================
 
     /**
-     * The group anchor: must exist, stay live, and carry the SAME modality the request
-     * claims (the split model keeps body/group modality in lockstep).
+     * The modality write guard: the value must be a live, enabled detail of dict 1024
+     * 检查类型 (relocated from the retired ExamBodyGroupService - body-tree-unify).
      */
-    private ExamBodyGroup requireGroupOfModality(Integer groupId, String modality) {
-        examBodyGroupService.requireModality(modality);
-        ExamBodyGroup group = examBodyGroupMapper.selectById(groupId);
-        if (group == null) {
+    @Override
+    public void requireModality(String modality) {
+        if (StrUtil.isBlank(modality)
+                || dictModalityMapper.countLiveModality(modality) == 0) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "部位分组 " + groupId + " 不存在");
+                    "检查类型 " + modality + " 不在模态词表（字典 1024）中");
         }
-        if (!group.getModality().equals(modality)) {
-            throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "部位所属检查类型 " + modality + " 与分组检查类型 " + group.getModality()
-                            + " 不一致");
-        }
-        return group;
     }
 
-    /** The parent anchor: a live BODY of the same group (a group id is not a parent). */
-    private void requireParentInGroup(Integer upId, Integer groupId, Integer selfId) {
+    /** The parent anchor: a live BODY of the same modality (never the body itself). */
+    private void requireParentInModality(Integer upId, String modality, Integer selfId) {
         if (upId == null) {
             return;
         }
@@ -174,9 +160,10 @@ public class ExamBodyServiceImpl implements ExamBodyService {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "上级部位 " + upId + " 不存在");
         }
-        if (!parent.getGroupId().equals(groupId)) {
+        if (!parent.getModality().equals(modality)) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "上级部位必须属于同一部位分组");
+                    "上级部位检查类型 " + parent.getModality() + " 与部位检查类型 "
+                            + modality + " 不一致");
         }
     }
 }

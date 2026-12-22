@@ -6,40 +6,22 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.access.prepost.PreAuthorize;
 
 import org.birdbro.lumen.system.setting.controller.ExamBodyController;
-import org.birdbro.lumen.system.setting.controller.ExamBodyGroupController;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Body group/body controller perm-pin proof (exam-setting-api task 2.3; the
- * AuthDevicePermPinTests shape): the mutating methods carry their exact button-perm
- * {@code @PreAuthorize} strings and the class gate is the list perm - asserted by
- * reflection so a perm-string drift fails fast (the behavioral denial matrix rides the
- * API tests' no-perm token; this pins the CONTRACT).
+ * Body controller perm-pin proof (the AuthDevicePermPinTests shape; the group
+ * controller pins retired with the group layer - body-tree-unify): the mutating
+ * methods carry their exact button-perm {@code @PreAuthorize} strings and the class
+ * gate is the list perm - asserted by reflection so a perm-string drift fails fast
+ * (the behavioral denial matrix rides the API tests' no-perm token; this pins the
+ * CONTRACT).
  *
  * @author birdbro
  */
 class AuthExamBodyPermPinTests {
-
-    @Test
-    void groupControllerClassGateIsTheListPerm() {
-        PreAuthorize classGate = ExamBodyGroupController.class.getAnnotation(PreAuthorize.class);
-        assertNotNull(classGate, "the controller must carry the class-level list gate");
-        assertEquals("hasAuthority('setting:body:list')", classGate.value(),
-                "the body-group gate must be setting:body:list (one resource family)");
-    }
-
-    @Test
-    void groupMutatingMethodsPinTheirButtonPerms() throws Exception {
-        assertPin(ExamBodyGroupController.class, "create",
-                "hasAuthority('setting:body:create')");
-        assertPin(ExamBodyGroupController.class, "update",
-                "hasAuthority('setting:body:update')");
-        assertPin(ExamBodyGroupController.class, "delete",
-                "hasAuthority('setting:body:delete')");
-    }
 
     @Test
     void bodyControllerClassGateIsTheListPerm() {
@@ -58,16 +40,13 @@ class AuthExamBodyPermPinTests {
 
     @Test
     void readMethodsStayOnTheClassGateOnly() {
-        for (Class<?> controller : new Class<?>[] {ExamBodyGroupController.class,
-                ExamBodyController.class}) {
-            for (Method method : controller.getDeclaredMethods()) {
-                PreAuthorize pin = method.getAnnotation(PreAuthorize.class);
-                if (pin != null) {
-                    assertTrue(pin.value().contains(":create") || pin.value().contains(":update")
-                            || pin.value().contains(":delete"),
-                            controller.getSimpleName() + "." + method.getName()
-                                    + " must not pin a read perm - the class gate governs reads");
-                }
+        for (Method method : ExamBodyController.class.getDeclaredMethods()) {
+            PreAuthorize pin = method.getAnnotation(PreAuthorize.class);
+            if (pin != null) {
+                assertTrue(pin.value().contains(":create") || pin.value().contains(":update")
+                        || pin.value().contains(":delete"),
+                        "ExamBodyController." + method.getName()
+                                + " must not pin a read perm - the class gate governs reads");
             }
         }
     }

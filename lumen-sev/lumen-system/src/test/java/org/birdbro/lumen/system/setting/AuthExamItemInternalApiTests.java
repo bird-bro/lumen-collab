@@ -43,7 +43,6 @@ class AuthExamItemInternalApiTests extends SettingIntegrationTestBase {
     private static final String INTERNAL_LIST_URL =
             "/api/v1/setting/internal/exam-items/list";
     private static final String ITEMS_URL = "/api/v1/setting/exam-items";
-    private static final String GROUPS_URL = "/api/v1/setting/exam-body-groups";
     private static final String BODIES_URL = "/api/v1/setting/exam-bodies";
 
     /** The test key both sides agree on (application-test.yml, the /issue family). */
@@ -70,9 +69,8 @@ class AuthExamItemInternalApiTests extends SettingIntegrationTestBase {
     void listInternalByIdsAnswersLiveRowsOmittingDeadIdsAndDanglingBodies() throws Exception {
         long ts = System.currentTimeMillis();
         String token = fullPermToken();
-        int group = createGroup("ut组_内部读_" + ts);
-        int keptBody = createBody(group, "ut_exb_留_" + ts);
-        int tornBody = createBody(group, "ut_exb_拆_" + ts);
+        int keptBody = createBody("ut_exb_留_" + ts);
+        int tornBody = createBody("ut_exb_拆_" + ts);
         int live = createItem(keptBody, "ut_exi_甲_" + ts, "ut_exi_" + ts + "_a");
         int dangling = createItem(tornBody, "ut_exi_乙_" + ts, "ut_exi_" + ts + "_b");
         int dead = createItem(keptBody, "ut_exi_丙_" + ts, "ut_exi_" + ts + "_c");
@@ -104,7 +102,6 @@ class AuthExamItemInternalApiTests extends SettingIntegrationTestBase {
             hardDeleteItem(dangling);
             hardDeleteItem(dead);
             hardDeleteBody(keptBody);
-            hardDeleteGroup(group);
         }
     }
 
@@ -116,8 +113,7 @@ class AuthExamItemInternalApiTests extends SettingIntegrationTestBase {
     void keyedInternalListAnswersLiveRowsOmittingDeletedAndMissing() throws Exception {
         long ts = System.currentTimeMillis();
         String token = fullPermToken();
-        int group = createGroup("ut组_内部读_" + ts);
-        int body = createBody(group, "ut_exb_留_" + ts);
+        int body = createBody("ut_exb_留_" + ts);
         int live = createItem(body, "ut_exi_甲_" + ts, "ut_exi_" + ts + "_a");
         int dead = createItem(body, "ut_exi_乙_" + ts, "ut_exi_" + ts + "_b");
         exchangeWithToken(HttpMethod.DELETE, ITEMS_URL + "/" + dead, null, token);
@@ -139,7 +135,6 @@ class AuthExamItemInternalApiTests extends SettingIntegrationTestBase {
             hardDeleteItem(live);
             hardDeleteItem(dead);
             hardDeleteBody(body);
-            hardDeleteGroup(group);
         }
     }
 
@@ -159,20 +154,10 @@ class AuthExamItemInternalApiTests extends SettingIntegrationTestBase {
 
     // ===================== fixture + call helpers =====================
 
-    private int createGroup(String name) throws Exception {
-        ResponseEntity<String> created = exchangeWithToken(HttpMethod.POST, GROUPS_URL,
-                "{\"modality\":\"CT\",\"name\":\"" + name + "\",\"sort\":1,\"enable\":1}",
-                fullPermToken());
-        JsonNode createdBody = parse(created);
-        assertEquals("200", createdBody.path("code").asText(),
-                "the fixture group must create cleanly: " + created);
-        return createdBody.path("data").asInt(-1);
-    }
-
-    private int createBody(int groupId, String name) throws Exception {
+    private int createBody(String name) throws Exception {
         ResponseEntity<String> created = exchangeWithToken(HttpMethod.POST, BODIES_URL,
-                "{\"modality\":\"CT\",\"groupId\":" + groupId + ",\"name\":\"" + name
-                        + "\",\"enable\":1}", fullPermToken());
+                "{\"modality\":\"CT\",\"upId\":null,\"name\":\"" + name
+                        + "\",\"code\":\"" + name + "\",\"enable\":1}", fullPermToken());
         JsonNode createdBody = parse(created);
         assertEquals("200", createdBody.path("code").asText(),
                 "the fixture body must create cleanly: " + created);
@@ -196,10 +181,6 @@ class AuthExamItemInternalApiTests extends SettingIntegrationTestBase {
 
     private void hardDeleteBody(int id) {
         jdbcTemplate.update("DELETE FROM system.exam_body WHERE id = ?", id);
-    }
-
-    private void hardDeleteGroup(int id) {
-        jdbcTemplate.update("DELETE FROM system.exam_body_group WHERE id = ?", id);
     }
 
     /** A console call behind the minted JWT (fixture seeding / logical delete). */

@@ -42,7 +42,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RepTempBodyAnchorApiTests extends SettingIntegrationTestBase {
 
     private static final String TEMP_URL = "/api/v1/setting/rep-temps";
-    private static final String GROUPS_URL = "/api/v1/setting/exam-body-groups";
     private static final String BODIES_URL = "/api/v1/setting/exam-bodies";
 
     @Autowired
@@ -54,10 +53,9 @@ class RepTempBodyAnchorApiTests extends SettingIntegrationTestBase {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    /** FK-safe per-test residue net: temp rows, then bodies, then groups. */
+    /** FK-safe per-test residue net: temp rows, then bodies. */
     private final List<Integer> tempFixtures = new ArrayList<>();
     private final List<Integer> bodyFixtures = new ArrayList<>();
-    private final List<Integer> groupFixtures = new ArrayList<>();
 
     @AfterEach
     void hardDeleteFixtures() {
@@ -67,17 +65,13 @@ class RepTempBodyAnchorApiTests extends SettingIntegrationTestBase {
         for (Integer id : bodyFixtures) {
             jdbcTemplate.update("DELETE FROM system.exam_body WHERE id = ?", id);
         }
-        for (Integer id : groupFixtures) {
-            jdbcTemplate.update("DELETE FROM system.exam_body_group WHERE id = ?", id);
-        }
     }
 
     @Test
     void folderCreateStoresTheAnchorAndTheTreeEchoesBodyIdAndBodyName() throws Exception {
         long ts = System.currentTimeMillis();
         String token = fullPermToken();
-        int group = createGroup("CT", "ut组_锚_" + ts);
-        int body = createBody(group, "CT", "ut_exb_锚部位_" + ts, null);
+        int body = createBody("CT", "ut_exb_锚部位_" + ts, null);
         int folder = createFolder(token, "ut模板目录_锚_" + ts, body);
 
         assertEquals(body, jdbcTemplate.queryForObject(
@@ -126,9 +120,8 @@ class RepTempBodyAnchorApiTests extends SettingIntegrationTestBase {
     void fullReplaceUpdateRebindsAndNullBodyIdUnbinds() throws Exception {
         long ts = System.currentTimeMillis();
         String token = fullPermToken();
-        int group = createGroup("CT", "ut组_锚改_" + ts);
-        int body = createBody(group, "CT", "ut_exb_锚改_" + ts, null);
-        int other = createBody(group, "CT", "ut_exb_锚改乙_" + ts, null);
+        int body = createBody("CT", "ut_exb_锚改_" + ts, null);
+        int other = createBody("CT", "ut_exb_锚改乙_" + ts, null);
         int folder = createFolder(token, "ut模板目录_锚改_" + ts, body);
 
         // Full-replace KEEPING the anchor: the request carries bodyId again.
@@ -185,8 +178,7 @@ class RepTempBodyAnchorApiTests extends SettingIntegrationTestBase {
     void templateRowRefusesABodyAnchorContentFree() throws Exception {
         long ts = System.currentTimeMillis();
         String token = fullPermToken();
-        int group = createGroup("CT", "ut组_锚拒板_" + ts);
-        int body = createBody(group, "CT", "ut_exb_锚拒板_" + ts, null);
+        int body = createBody("CT", "ut_exb_锚拒板_" + ts, null);
         int folder = createFolder(token, "ut模板目录_锚拒板_" + ts, null);
 
         // CREATE route: a template row (flag=1) sending bodyId refuses and inserts NOTHING.
@@ -219,8 +211,7 @@ class RepTempBodyAnchorApiTests extends SettingIntegrationTestBase {
     void privateRowRefusesABodyAnchorContentFree() throws Exception {
         long ts = System.currentTimeMillis();
         String token = fullPermToken();
-        int group = createGroup("CT", "ut组_锚拒私_" + ts);
-        int body = createBody(group, "CT", "ut_exb_锚拒私_" + ts, null);
+        int body = createBody("CT", "ut_exb_锚拒私_" + ts, null);
 
         // CREATE route: a private row (type=2) sending bodyId refuses and inserts NOTHING.
         ResponseEntity<String> created = exchangeJson(HttpMethod.POST, TEMP_URL,
@@ -250,10 +241,8 @@ class RepTempBodyAnchorApiTests extends SettingIntegrationTestBase {
     void otherModalityBodyRefusesContentFree() throws Exception {
         long ts = System.currentTimeMillis();
         String token = fullPermToken();
-        int ctGroup = createGroup("CT", "ut组_锚异甲_" + ts);
-        createBody(ctGroup, "CT", "ut_exb_锚异甲_" + ts, null);
-        int mrGroup = createGroup("MR", "ut组_锚异乙_" + ts);
-        int mrBody = createBody(mrGroup, "MR", "ut_exb_锚异乙_" + ts, null);
+        createBody("CT", "ut_exb_锚异甲_" + ts, null);
+        int mrBody = createBody("MR", "ut_exb_锚异乙_" + ts, null);
 
         // CREATE route: an enabled body of ANOTHER modality refuses.
         ResponseEntity<String> created = exchangeJson(HttpMethod.POST, TEMP_URL,
@@ -281,8 +270,7 @@ class RepTempBodyAnchorApiTests extends SettingIntegrationTestBase {
     void disabledBodyRefusesContentFree() throws Exception {
         long ts = System.currentTimeMillis();
         String token = fullPermToken();
-        int group = createGroup("CT", "ut组_锚停_" + ts);
-        int body = createBody(group, "CT", "ut_exb_锚停_" + ts, null);
+        int body = createBody("CT", "ut_exb_锚停_" + ts, null);
         jdbcTemplate.update("UPDATE system.exam_body SET enable = 0 WHERE id = ?", body);
 
         // CREATE route: a DISABLED body of the right modality refuses.
@@ -340,22 +328,9 @@ class RepTempBodyAnchorApiTests extends SettingIntegrationTestBase {
         return rows == null ? 0 : rows;
     }
 
-    private int createGroup(String modality, String name) throws Exception {
-        ResponseEntity<String> created = exchangeJson(HttpMethod.POST, GROUPS_URL,
-                body("{\"modality\":\"" + modality + "\",\"name\":\"" + name
-                        + "\",\"sort\":1,\"enable\":1}"), fullPermToken());
-        JsonNode createdBody = parse(created);
-        assertEquals("200", createdBody.path("code").asText(),
-                "the fixture group must create cleanly: " + created);
-        int id = createdBody.path("data").asInt(-1);
-        groupFixtures.add(id);
-        return id;
-    }
-
-    private int createBody(int groupId, String modality, String name, Integer upId)
+    private int createBody(String modality, String name, Integer upId)
             throws Exception {
-        String payload = "{\"modality\":\"" + modality + "\",\"groupId\":" + groupId
-                + (upId != null ? ",\"upId\":" + upId : "")
+        String payload = "{\"modality\":\"" + modality + "\",\"upId\":" + (upId != null ? upId : "null")
                 + ",\"name\":\"" + name + "\",\"code\":\"" + name + "\",\"enable\":1}";
         ResponseEntity<String> created = exchangeJson(HttpMethod.POST, BODIES_URL,
                 body(payload), fullPermToken());

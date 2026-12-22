@@ -25,16 +25,13 @@ import org.birdbro.lumen.system.setting.dto.ItemPageQuery;
 import org.birdbro.lumen.system.setting.dto.ItemUpdateRequest;
 import org.birdbro.lumen.system.setting.dto.ItemVO;
 import org.birdbro.lumen.system.setting.entity.ExamBody;
-import org.birdbro.lumen.system.setting.entity.ExamBodyGroup;
 import org.birdbro.lumen.system.setting.entity.ExamItem;
 import org.birdbro.lumen.system.setting.entity.ExamItemMethod;
 import org.birdbro.lumen.system.setting.entity.ExamMethod;
-import org.birdbro.lumen.system.setting.mapper.ExamBodyGroupMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamBodyMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamItemMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamItemMethodMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamMethodMapper;
-import org.birdbro.lumen.system.setting.service.ExamBodyGroupService;
 import org.birdbro.lumen.system.setting.service.ExamBodyService;
 import org.birdbro.lumen.system.setting.service.ExamItemService;
 import org.springframework.stereotype.Service;
@@ -53,40 +50,25 @@ public class ExamItemServiceImpl implements ExamItemService {
     private final ExamItemMapper examItemMapper;
     private final ExamItemMethodMapper examItemMethodMapper;
     private final ExamBodyMapper examBodyMapper;
-    private final ExamBodyGroupMapper examBodyGroupMapper;
     private final ExamMethodMapper examMethodMapper;
     private final ExamBodyService examBodyService;
-    private final ExamBodyGroupService examBodyGroupService;
 
     public ExamItemServiceImpl(ExamItemMapper examItemMapper,
             ExamItemMethodMapper examItemMethodMapper, ExamBodyMapper examBodyMapper,
-            ExamBodyGroupMapper examBodyGroupMapper, ExamMethodMapper examMethodMapper,
-            ExamBodyService examBodyService, ExamBodyGroupService examBodyGroupService) {
+            ExamMethodMapper examMethodMapper, ExamBodyService examBodyService) {
         this.examItemMapper = examItemMapper;
         this.examItemMethodMapper = examItemMethodMapper;
         this.examBodyMapper = examBodyMapper;
-        this.examBodyGroupMapper = examBodyGroupMapper;
         this.examMethodMapper = examMethodMapper;
         this.examBodyService = examBodyService;
-        this.examBodyGroupService = examBodyGroupService;
     }
 
     @Override
     public IPage<ItemVO> getPage(ItemPageQuery query) {
-        examBodyGroupService.requireModality(query.getModality());
+        examBodyService.requireModality(query.getModality());
 
         LambdaQueryWrapper<ExamItem> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ExamItem::getModality, query.getModality());
-        if (query.getGroupId() != null) {
-            List<Integer> bodyIds = examBodyMapper.selectList(
-                            new LambdaQueryWrapper<ExamBody>()
-                                    .eq(ExamBody::getGroupId, query.getGroupId()))
-                    .stream().map(ExamBody::getId).collect(Collectors.toList());
-            if (bodyIds.isEmpty()) {
-                return new Page<>(query.getPageNum(), query.getPageSize());
-            }
-            wrapper.in(ExamItem::getBodyId, bodyIds);
-        }
         if (StrUtil.isNotBlank(query.getKeyword())) {
             wrapper.and(w -> w.like(ExamItem::getExam, query.getKeyword())
                     .or().like(ExamItem::getCode, query.getKeyword())
@@ -218,7 +200,7 @@ public class ExamItemServiceImpl implements ExamItemService {
 
     /** The body anchor: live, and its modality in lockstep with the request's. */
     private ExamBody requireBodyOfModality(Integer bodyId, String modality) {
-        examBodyGroupService.requireModality(modality);
+        examBodyService.requireModality(modality);
         ExamBody body = examBodyMapper.selectById(bodyId);
         if (body == null) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
@@ -247,8 +229,8 @@ public class ExamItemServiceImpl implements ExamItemService {
     }
 
     /**
-     * The D2 display assembly: one query per referenced table (bodies, groups, methods)
-     * - catalog-scale batches, never per-row queries; the method names follow the
+     * The D2 display assembly: one query per referenced table (bodies, methods) -
+     * catalog-scale batches, never per-row queries; the method names follow the
      * binding insertion order (the request order the console submitted).
      */
     private List<ItemVO> assembleVOs(List<ExamItem> items) {
@@ -260,12 +242,6 @@ public class ExamItemServiceImpl implements ExamItemService {
         Map<Integer, ExamBody> bodies = bodyIds.isEmpty() ? Map.of()
                 : examBodyMapper.selectBatchIds(bodyIds).stream()
                         .collect(Collectors.toMap(ExamBody::getId, Function.identity()));
-
-        Set<Integer> groupIds = bodies.values().stream().map(ExamBody::getGroupId)
-                .collect(Collectors.toSet());
-        Map<Integer, ExamBodyGroup> groups = groupIds.isEmpty() ? Map.of()
-                : examBodyGroupMapper.selectBatchIds(groupIds).stream()
-                        .collect(Collectors.toMap(ExamBodyGroup::getId, Function.identity()));
 
         Set<Integer> examIds = items.stream().map(ExamItem::getId)
                 .collect(Collectors.toSet());
@@ -290,8 +266,6 @@ public class ExamItemServiceImpl implements ExamItemService {
             ExamBody body = bodies.get(item.getBodyId());
             if (body != null) {
                 vo.setBodyName(body.getName());
-                ExamBodyGroup group = groups.get(body.getGroupId());
-                vo.setGroupName(group != null ? group.getName() : null);
             }
             List<Integer> ids = methodIdsByExam.getOrDefault(item.getId(),
                     Collections.emptyList());

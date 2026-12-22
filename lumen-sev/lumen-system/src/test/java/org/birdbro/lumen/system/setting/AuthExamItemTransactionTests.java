@@ -57,11 +57,10 @@ class AuthExamItemTransactionTests extends SettingIntegrationTestBase {
     @Test
     void failedBindingRewriteRollsBackTheWholeItemUpdate() throws Exception {
         long ts = System.currentTimeMillis();
-        int group = createGroup("CT", "ut组_事务_" + ts, 1);
-        int body = createBody(group, "CT", "ut_exb_事务部位_" + ts);
+        int body = createBody("CT", "ut_exb_事务部位_" + ts);
         int m1 = createMethod("CT", "ut_exm_甲法_" + ts, "ut_exm_" + ts + "1", 1);
         int m2 = createMethod("CT", "ut_exm_乙法_" + ts, "ut_exm_" + ts + "2", 2);
-        int item = createItem(group, body, "ut_exi_事务项目_" + ts, "ut_exi_" + ts, m1);
+        int item = createItem(body, "ut_exi_事务项目_" + ts, "ut_exi_" + ts, m1);
         Integer priceBefore = jdbcTemplate.queryForObject(
                 "SELECT (price IS NULL)::int FROM system.exam_item WHERE id = ?",
                 Integer.class, item);
@@ -101,29 +100,18 @@ class AuthExamItemTransactionTests extends SettingIntegrationTestBase {
 
         hardDeleteItem(item);
         hardDeleteBody(body);
-        hardDeleteGroup(group);
         hardDeleteMethod(m1);
         hardDeleteMethod(m2);
     }
 
     // ===================== fixture + call helpers =====================
 
-    private int createGroup(String modality, String name, int sort) throws Exception {
-        ResponseEntity<String> created = exchangeJson(HttpMethod.POST,
-                "/api/v1/setting/exam-body-groups",
-                body("{\"modality\":\"" + modality + "\",\"name\":\"" + name
-                        + "\",\"sort\":" + sort + ",\"enable\":1}"), fullPermToken());
-        JsonNode createdBody = parse(created);
-        assertEquals("200", createdBody.path("code").asText(),
-                "the fixture group must create cleanly: " + created);
-        return createdBody.path("data").asInt(-1);
-    }
-
-    private int createBody(int groupId, String modality, String name) throws Exception {
+    private int createBody(String modality, String name) throws Exception {
         ResponseEntity<String> created = exchangeJson(HttpMethod.POST,
                 "/api/v1/setting/exam-bodies",
-                body("{\"modality\":\"" + modality + "\",\"groupId\":" + groupId
-                        + ",\"name\":\"" + name + "\",\"enable\":1}"), fullPermToken());
+                body("{\"modality\":\"" + modality + "\",\"upId\":null"
+                        + ",\"name\":\"" + name + "\",\"code\":\"" + name
+                        + "\",\"enable\":1}"), fullPermToken());
         JsonNode createdBody = parse(created);
         assertEquals("200", createdBody.path("code").asText(),
                 "the fixture body must create cleanly: " + created);
@@ -143,7 +131,7 @@ class AuthExamItemTransactionTests extends SettingIntegrationTestBase {
         return createdBody.path("data").asInt(-1);
     }
 
-    private int createItem(int groupId, int bodyId, String exam, String code, int methodId)
+    private int createItem(int bodyId, String exam, String code, int methodId)
             throws Exception {
         ResponseEntity<String> created = exchangeJson(HttpMethod.POST, ITEMS_URL,
                 body("{\"modality\":\"CT\",\"bodyId\":" + bodyId + ",\"exam\":\"" + exam
@@ -153,10 +141,6 @@ class AuthExamItemTransactionTests extends SettingIntegrationTestBase {
         assertEquals("200", createdBody.path("code").asText(),
                 "the fixture item must create cleanly: " + created);
         return createdBody.path("data").asInt(-1);
-    }
-
-    private void hardDeleteGroup(int id) {
-        jdbcTemplate.update("DELETE FROM system.exam_body_group WHERE id = ?", id);
     }
 
     private void hardDeleteBody(int id) {

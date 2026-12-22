@@ -37,7 +37,6 @@ import org.birdbro.lumen.system.setting.entity.RepTempSection;
 import org.birdbro.lumen.system.setting.mapper.RepTempContentJsonbTypeHandler;
 import org.birdbro.lumen.system.setting.mapper.RepTempMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamItemMapper;
-import org.birdbro.lumen.system.setting.service.ExamBodyGroupService;
 import org.birdbro.lumen.system.setting.service.ExamBodyService;
 import org.birdbro.lumen.system.setting.service.RepTempService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -82,15 +81,12 @@ public class RepTempServiceImpl implements RepTempService {
             "typeHandler=" + RepTempContentJsonbTypeHandler.class.getName();
 
     private final RepTempMapper repTempMapper;
-    private final ExamBodyGroupService examBodyGroupService;
 
-    public RepTempServiceImpl(RepTempMapper repTempMapper,
-            ExamBodyGroupService examBodyGroupService) {
+    public RepTempServiceImpl(RepTempMapper repTempMapper) {
         this.repTempMapper = repTempMapper;
-        this.examBodyGroupService = examBodyGroupService;
     }
 
-    /** Body lookup for the anchor guard + the bodyName echo (additive DI - the constructor stays byte-identical). */
+    /** Body lookup for the anchor guard + the bodyName echo + the modality guard (additive DI - the constructor stays byte-identical). */
     @Autowired
     private ExamBodyService examBodyService;
 
@@ -105,7 +101,7 @@ public class RepTempServiceImpl implements RepTempService {
         if (type != null && type == TYPE_PUBLIC) {
             requireScopeFamily(type, "list");
         }
-        examBodyGroupService.requireModality(modality);
+        examBodyService.requireModality(modality);
         List<RepTemp> rows = repTempMapper.selectList(
                 scopeWrapper(modality, type).orderByAsc(RepTemp::getId));
 
@@ -143,7 +139,7 @@ public class RepTempServiceImpl implements RepTempService {
         if (query.getType() != null && query.getType() == TYPE_PUBLIC) {
             requireScopeFamily(query.getType(), "list");
         }
-        examBodyGroupService.requireModality(query.getModality());
+        examBodyService.requireModality(query.getModality());
         LambdaQueryWrapper<RepTemp> wrapper = scopeWrapper(query.getModality(), query.getType())
                 .eq(RepTemp::getFlag, 1)
                 .eq(RepTemp::getUpId, query.getUpId());
@@ -164,7 +160,7 @@ public class RepTempServiceImpl implements RepTempService {
         // D2: the family assert branches on the REQUEST's type and runs BEFORE any
         // validation - a missing family refuses ahead of modality/content checks.
         requireScopeFamily(request.getType(), "create");
-        examBodyGroupService.requireModality(request.getModality());
+        examBodyService.requireModality(request.getModality());
         guardContent(request.getFlag(), request.getContent());
         guardBodyAnchor(request.getType(), request.getFlag(), request.getBodyId(),
                 request.getModality());
@@ -190,7 +186,7 @@ public class RepTempServiceImpl implements RepTempService {
         // refuses A0301.
         RepTemp current = requireOwnedRow(id);
         requireScopeFamily(current.getType(), "update");
-        examBodyGroupService.requireModality(request.getModality());
+        examBodyService.requireModality(request.getModality());
         guardContent(request.getFlag(), request.getContent());
         // The anchor validates against the ROW's stored scope (type is not editable)
         // and the REQUEST's post-replace flag/modality (both are).
@@ -377,7 +373,7 @@ public class RepTempServiceImpl implements RepTempService {
     public Integer createInternalPersonalTemplate(
             RepTempInternalPersonalCreateRequest request) {
         requireOwnerUid(request.getOwnerUid());
-        examBodyGroupService.requireModality(request.getModality());
+        examBodyService.requireModality(request.getModality());
         validatePersonalParent(request.getUpId(), request.getModality(),
                 request.getOwnerUid());
 

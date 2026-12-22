@@ -55,7 +55,7 @@ import org.birdbro.framework.security.TokenService;
  * <p>Shared-database hygiene (user rulings 2026-11-05 / 2026-11-07): suites hard-delete
  * their own fixtures inline; {@link #sweepSettingResidue} (@@AfterAll) is the SAFETY NET
  * - one JDBC transaction that PHYSICALLY deletes every live or soft-deleted fixture row
- * matching the {@link #EXAM_GROUP_NAME_PREFIXES} / {@link #EXAM_BODY_CODE_PREFIXES} /
+ * matching the {@link #EXAM_BODY_CODE_PREFIXES} /
  * {@link #EXAM_METHOD_CODE_PREFIXES} / {@link #EXAM_ITEM_CODE_PREFIXES} /
  * {@link #REP_TEMP_NAME_PREFIXES} families (bindings before owners). REAL catalog rows
  * must NEVER take these prefixes. New fixture families register their prefix HERE.</p>
@@ -88,12 +88,6 @@ public abstract class SettingIntegrationTestBase {
     public static final String AUTH_HEADER = "Authorization";
 
     // ===================== fixture namespaces (sweep-targetable) =====================
-
-    /**
-     * Fixture body-group NAMES (exam-setting suites - the group table carries no code
-     * column, the NAME is the operational key). REAL groups must NEVER take these.
-     */
-    public static final String[] EXAM_GROUP_NAME_PREFIXES = { "ut组_" };
 
     /** Fixture body codes (exam-setting suites). REAL bodies must NEVER take these. */
     public static final String[] EXAM_BODY_CODE_PREFIXES = { "ut_exb_" };
@@ -298,7 +292,7 @@ public abstract class SettingIntegrationTestBase {
      * table residue in the system schema (user ruling 2026-11-07 - hard DELETE,
      * never soft), bindings
      * before owners: item_method joins, then items, the rep_temp family (before
-     * bodies - its body_id FK lands first), bodies, groups, and methods. No {@code deleted = 0} filter - soft-deleted leftovers from an
+     * bodies - its body_id FK lands first), bodies, and methods. No {@code deleted = 0} filter - soft-deleted leftovers from an
      * interrupted run are exactly the pollution this purges. A failure fails the class
      * EXPLICITLY (never a silent skip).
      */
@@ -344,9 +338,6 @@ public abstract class SettingIntegrationTestBase {
                 int bodyRows = statement.executeUpdate(
                         "DELETE FROM system.exam_body WHERE ("
                                 + prefixLike("code", EXAM_BODY_CODE_PREFIXES) + ")");
-                int groupRows = statement.executeUpdate(
-                        "DELETE FROM system.exam_body_group WHERE ("
-                                + prefixLike("name", EXAM_GROUP_NAME_PREFIXES) + ")");
                 int methodRows = statement.executeUpdate(
                         "DELETE FROM system.exam_method WHERE ("
                                 + prefixLike("code", EXAM_METHOD_CODE_PREFIXES) + ")");
@@ -361,8 +352,8 @@ public abstract class SettingIntegrationTestBase {
                 connection.commit();
                 System.out.println("[setting-test-hook] hard-swept run residue - "
                         + "item_method=" + itemMethodRows + " item=" + itemRows
-                        + " body=" + bodyRows + " body_group=" + groupRows
-                        + " method=" + methodRows + " rep_temp=" + tempRows
+                        + " body=" + bodyRows + " method=" + methodRows
+                        + " rep_temp=" + tempRows
                         + " print_template=" + printRows
                         + " user_pref=" + prefRows);
             } catch (SQLException e) {

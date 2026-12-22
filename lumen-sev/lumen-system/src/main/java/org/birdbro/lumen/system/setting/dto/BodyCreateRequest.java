@@ -7,25 +7,20 @@ import io.swagger.annotations.ApiModelProperty;
 import lombok.Data;
 
 /**
- * Body create request ({@code POST /api/v1/setting/exam-bodies}, exam-setting-api):
- * a body belongs to a group ({@code groupId} NOT NULL) and may nest under a parent
- * of the SAME group ({@code upId}); the modality must match the group's. References
- * are service-enforced (zero physical FKs).
+ * Body create request ({@code POST /api/v1/setting/exam-bodies}, reshaped by
+ * body-tree-unify): a body is a pure-tree node - {@code upId} is the optional parent
+ * (same modality, service-enforced; zero physical FKs).
  *
  * @author birdbro
  */
 @Data
 public class BodyCreateRequest {
 
-    @ApiModelProperty("检查类型 (dict 1024 value, must match the group's)")
+    @ApiModelProperty("检查类型 (dict 1024 value)")
     @NotBlank(message = "modality 不能为空")
     private String modality;
 
-    @ApiModelProperty("所属部位分组 (required)")
-    @NotNull(message = "groupId 不能为空")
-    private Integer groupId;
-
-    @ApiModelProperty("上级部位 (optional, must belong to the same group)")
+    @ApiModelProperty("上级部位 (optional, must be a body of the same modality)")
     private Integer upId;
 
     @ApiModelProperty("部位名称 (required)")

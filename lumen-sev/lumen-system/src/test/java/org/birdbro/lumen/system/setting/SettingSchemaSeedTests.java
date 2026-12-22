@@ -1,31 +1,23 @@
 package org.birdbro.lumen.system.setting;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.util.List;
-import java.util.Map;
-
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Exam-setting schema migration proof (exam-setting-api task 1.2; spec deltas
- * exam-setting "Setting Schema Ownership" / "Exam Body Group Columns" / "Exam Body
+ * Exam-setting schema migration proof (exam-setting-api task 1.2 as reshaped by
+ * body-tree-unify; spec deltas exam-setting "Setting Schema Ownership" / "Exam Body
  * Columns" / "Exam Method Columns" / "Exam Item Columns" / "Exam Item Method Binding" /
- * "Report Template Columns"): the V29 migration creates the six tables in the
- * {@code system} schema (serial Integer PK, EntityBase audit tail, zero physical FKs),
- * the partial unique indexes keep catalog identity unique among LIVE rows, and
- * re-execution is a row-count no-op.
+ * "Report Template Columns"): the V29 migration creates the five surviving tables in
+ * the {@code system} schema (serial Integer PK, EntityBase audit tail, zero physical
+ * FKs), the partial unique indexes keep catalog identity unique among LIVE rows. The
+ * group table/column pins retired with the V73 merge (BodyTreeMergeMigrationTests
+ * pins the merged shape); the V29 re-execution proof retired with it (the V54
+ * precedent - replaying a superseded ledger row resurrects dropped objects and
+ * poisons the shared schema; Flyway never re-runs one).
  *
  * <p>Shared long-lived database: every assertion is an existence/shape check, never an
  * exact row count outside the migration's own (empty) seed set.</p>
@@ -38,10 +30,8 @@ class SettingSchemaSeedTests extends SettingIntegrationTestBase {
     private static final String[] AUDIT_TAIL = {
             "deleted", "create_by", "create_time", "update_by", "update_time"};
 
-    private static final String[] GROUP_COLUMNS = {
-            "id", "modality", "name", "sort", "enable", "remark"};
     private static final String[] BODY_COLUMNS = {
-            "id", "modality", "group_id", "up_id", "name", "code", "device_body_part",
+            "id", "modality", "up_id", "name", "code", "device_body_part",
             "sort", "enable", "remark"};
     private static final String[] METHOD_COLUMNS = {
             "id", "modality", "name", "code", "device_desc", "sort", "enable", "remark"};
@@ -60,7 +50,6 @@ class SettingSchemaSeedTests extends SettingIntegrationTestBase {
 
     @Test
     void settingTablesExistWithRuledColumns() {
-        assertTableColumns("exam_body_group", concat(GROUP_COLUMNS));
         assertTableColumns("exam_body", concat(BODY_COLUMNS));
         assertTableColumns("exam_method", concat(METHOD_COLUMNS));
         assertTableColumns("exam_item", concat(ITEM_COLUMNS));
@@ -68,8 +57,6 @@ class SettingSchemaSeedTests extends SettingIntegrationTestBase {
         assertTableColumns("rep_temp", concat(TEMP_COLUMNS));
 
         // NOT NULL anchors the service relies on (spec column rulings).
-        assertEquals("NO", columnNullability("exam_body", "group_id"),
-                "exam_body.group_id must be NOT NULL - a body always belongs to a group");
         assertEquals("YES", columnNullability("exam_body", "up_id"),
                 "exam_body.up_id stays nullable - nesting is optional");
         assertEquals("NO", columnNullability("exam_item", "body_id"),
@@ -106,7 +93,7 @@ class SettingSchemaSeedTests extends SettingIntegrationTestBase {
 
     @Test
     void settingTablesStayAtZeroPhysicalForeignKeys() {
-        for (String table : new String[] {"exam_body_group", "exam_body", "exam_method",
+        for (String table : new String[] {"exam_body", "exam_method",
                 "exam_item", "exam_item_method", "rep_temp"}) {
             Integer fk = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM pg_constraint con "
@@ -122,11 +109,11 @@ class SettingSchemaSeedTests extends SettingIntegrationTestBase {
 
     @Test
     void liveRowUniquenessIsPartialIndexBacked() {
-        // (modality, name) group / (modality, code) item + method / (exam_id, method_id)
-        // join - all scoped to LIVE rows (WHERE deleted = 0) so soft-deleted rows free
-        // their identity for reuse.
-        assertTrue(hasIndex("exam_body_group", "exam_body_group_live_name_uidx"),
-                "the body-group live-identity partial unique index must exist");
+        // (modality, code) item + method / (exam_id, method_id) join - all scoped to
+        // LIVE rows (WHERE deleted = 0) so soft-deleted rows free their identity for
+        // reuse. The group's live-name index retired with the V73 merge (the merged
+        // tree carries no name-uniqueness backstop - the former groups' names were
+        // already unique per modality among live rows).
         assertTrue(hasIndex("exam_item", "exam_item_live_code_uidx"),
                 "the item live-code partial unique index must exist");
         assertTrue(hasIndex("exam_method", "exam_method_live_code_uidx"),
@@ -136,39 +123,12 @@ class SettingSchemaSeedTests extends SettingIntegrationTestBase {
 
         Integer nonPartial = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = 'system' "
-                        + "AND indexname IN ('exam_body_group_live_name_uidx', "
-                        + "'exam_item_live_code_uidx', 'exam_method_live_code_uidx') "
+                        + "AND indexname IN ('exam_item_live_code_uidx', "
+                        + "'exam_method_live_code_uidx') "
                         + "AND position('deleted = 0' in indexdef) = 0",
                 Integer.class);
         assertEquals(0, nonPartial.intValue(),
                 "the catalog identity indexes must be PARTIAL (WHERE deleted = 0)");
-    }
-
-    @Test
-    void migrationReExecutionIsARowCountNoOp() throws SQLException {
-        // Shape before re-execution.
-        List<Map<String, Object>> countsBefore = jdbcTemplate.queryForList(
-                "SELECT relname AS tbl, n_live_tup AS live FROM pg_stat_user_tables "
-                        + "WHERE schemaname = 'system' AND relname IN ('exam_body_group', "
-                        + "'exam_body', 'exam_method', 'exam_item', 'exam_item_method', "
-                        + "'rep_temp') ORDER BY relname");
-
-        // Re-run every statement of V1 verbatim (the AuthDeviceRoomSeedTests discipline:
-        // re-execution must be a no-op, proven not assumed).
-        for (String sql : migrationStatements()) {
-            try (Connection connection = openMigrationConnection();
-                 Statement statement = connection.createStatement()) {
-                statement.execute(sql);
-            }
-        }
-
-        List<Map<String, Object>> countsAfter = jdbcTemplate.queryForList(
-                "SELECT relname AS tbl, n_live_tup AS live FROM pg_stat_user_tables "
-                        + "WHERE schemaname = 'system' AND relname IN ('exam_body_group', "
-                        + "'exam_body', 'exam_method', 'exam_item', 'exam_item_method', "
-                        + "'rep_temp') ORDER BY relname");
-        assertEquals(countsBefore, countsAfter,
-                "re-running V29 must not add, remove, or change any row");
     }
 
     // ===================== helpers =====================
@@ -217,35 +177,5 @@ class SettingSchemaSeedTests extends SettingIntegrationTestBase {
         System.arraycopy(business, 0, all, 0, business.length);
         System.arraycopy(AUDIT_TAIL, 0, all, business.length, AUDIT_TAIL.length);
         return all;
-    }
-
-    /** Every V29 statement, split on the semicolons the comments never contain. */
-    private static List<String> migrationStatements() {
-        try {
-            String raw = new String(new ClassPathResource(
-                    "/db/migration/V29__exam_setting_tables.sql").getInputStream().readAllBytes(),
-                    StandardCharsets.UTF_8);
-            return java.util.Arrays.stream(raw.split(";"))
-                    .map(String::trim)
-                    .filter(s -> !s.isEmpty())
-                    .collect(java.util.stream.Collectors.toList());
-        } catch (IOException e) {
-            throw new UncheckedIOException("V29__exam_setting_tables.sql must stay on the "
-                    + "classpath for the re-execution proof", e);
-        }
-    }
-
-    /** Plain-JDBC connection (the migration DDL runs outside the pooled datasource). */
-    private static Connection openMigrationConnection() throws SQLException {
-        SettingTestEnv env = SettingTestEnv.load();
-        Map<String, String> required = env.require(
-                SettingTestEnv.PG_HOST, SettingTestEnv.PG_PORT,
-                SettingTestEnv.PG_USER, SettingTestEnv.PG_PASSWORD);
-        String database = env.optional(SettingTestEnv.DB, SettingTestEnv.DEFAULT_DB);
-        String url = "jdbc:postgresql://" + required.get(SettingTestEnv.PG_HOST) + ":"
-                + required.get(SettingTestEnv.PG_PORT) + "/" + database
-                + "?currentSchema=system,public";
-        return DriverManager.getConnection(url, required.get(SettingTestEnv.PG_USER),
-                required.get(SettingTestEnv.PG_PASSWORD));
     }
 }

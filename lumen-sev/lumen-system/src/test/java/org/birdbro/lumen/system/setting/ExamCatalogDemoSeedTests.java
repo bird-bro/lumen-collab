@@ -11,15 +11,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The demo exam-catalog seed proof (exam-catalog-device-fields task 3.1; the
- * V52/UsVocabDictSeedTests + V22/AuthWorkstationSeedTests precedents): V53 seeds
- * the five-table transitive closure (23 groups / 34 bodies / 15 methods / 46 items /
- * 58 links, every row remark-marked 演示种子 2026-11-24) with the reviewed Latin
- * device values. The V53 re-execution no-op proof was removed by
- * exam-body-device-field-cleanup (V54): replaying a superseded migration
- * resurrects its dropped columns (ADD COLUMN IF NOT EXISTS) and poisons the shared
- * schema - Flyway never re-runs a superseded ledger row, so the scenario is not
- * real. The data-level replay safety stays proven by the shared DB replaying the
+ * The demo exam-catalog seed proof (exam-catalog-device-fields task 3.1 as reshaped
+ * by body-tree-unify; the V52/UsVocabDictSeedTests + V22/AuthWorkstationSeedTests
+ * precedents): V53 seeds the five-table transitive closure (23 groups / 34 bodies /
+ * 15 methods / 46 items / 58 links, every row remark-marked 演示种子 2026-11-24) with
+ * the reviewed Latin device values, and V73 merges the 23 groups into top-level
+ * exam_body nodes (the merged group table no longer exists - the former groups are
+ * pinned through their nodes via the seeded body ids). The V53 re-execution no-op
+ * proof was removed by exam-body-device-field-cleanup (V54): replaying a superseded
+ * migration resurrects its dropped columns (ADD COLUMN IF NOT EXISTS) and poisons the
+ * shared schema - Flyway never re-runs a superseded ledger row, so the scenario is
+ * not real. The data-level replay safety stays proven by the shared DB replaying the
  * archived migration as a no-op on every fresh install.
  *
  * @author birdbro
@@ -55,9 +57,13 @@ class ExamCatalogDemoSeedTests extends SettingIntegrationTestBase {
                             + "WHERE modality = ? AND remark = ? AND deleted = 0", mc[0], MARK),
                     "the " + mc[0] + " demo count must match the seed");
         }
-        // the five-table closure presence
-        assertEquals(23L, count("SELECT COUNT(*) FROM system.exam_body_group WHERE remark = ?", MARK),
-                "the 23 seeded body groups");
+        // the five-table closure presence - the 23 groups post-merge as top-level
+        // merged nodes (each seeded body's up_id anchors to exactly one; the node
+        // rows carry no remark, so the count rides the seeded body ids)
+        assertEquals(23L, count("SELECT COUNT(DISTINCT b.up_id) FROM system.exam_body b "
+                + "JOIN system.exam_body p ON p.id = b.up_id AND p.up_id IS NULL "
+                + "WHERE b.remark = ? AND b.id BETWEEN 1011 AND 1044", MARK),
+                "the 23 seeded body groups merged into top-level nodes");
         // bodies count by the seed's EXPLICIT ids - the shared DB carries extra
         // hand-applied marked bodies (11 rows beyond the closure) that are NOT the
         // seed's responsibility
@@ -100,9 +106,10 @@ class ExamCatalogDemoSeedTests extends SettingIntegrationTestBase {
                 + "WHERE i.remark = ? AND b.id IS NULL", MARK),
                 "every seeded item's body resolves");
         assertEquals(0L, count("SELECT COUNT(*) FROM system.exam_body b "
-                + "LEFT JOIN system.exam_body_group g ON b.group_id = g.id "
-                + "WHERE b.remark = ? AND g.id IS NULL", MARK),
-                "every seeded body's group resolves");
+                + "LEFT JOIN system.exam_body p ON b.up_id = p.id "
+                + "WHERE b.remark = ? AND b.id BETWEEN 1011 AND 1044 "
+                + "AND b.up_id IS NOT NULL AND p.id IS NULL", MARK),
+                "every seeded body's merged parent node resolves");
         assertEquals(0L, count("SELECT COUNT(*) FROM system.exam_item_method m "
                 + "LEFT JOIN system.exam_method e ON m.method_id = e.id "
                 + "JOIN system.exam_item i ON m.exam_id = i.id "

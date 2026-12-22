@@ -13,11 +13,11 @@ import lombok.NoArgsConstructor;
 import org.birdbro.common.core.base.EntityBase;
 
 /**
- * ExamBody ({@code exam_body}, exam-setting-api): a 检查部位 - the anatomy concept,
- * anchored to a body group ({@code group_id}, NOT NULL) and optionally nested within
- * that group by {@code up_id} (胸部 → 肺/纵隔). Convention references only - zero
- * physical FKs, both service-enforced (the group and the parent must exist, stay live,
- * and belong to the same modality/group).
+ * ExamBody ({@code exam_body}, exam-setting-api): a 检查部位 - the ONE dictionary node
+ * type since body-tree-unify (2026-12-22): {@code up_id} is the SOLE hierarchy and
+ * former group rows are ordinary top-level nodes (V73 merge). Convention references
+ * only - zero physical FKs, service-enforced (the parent must exist, stay live, and
+ * belong to the same modality).
  *
  * @author birdbro
  */
@@ -33,13 +33,10 @@ public class ExamBody extends EntityBase {
     @TableId(value = "id", type = IdType.AUTO)
     private Integer id;
 
-    /** 检查类型 (dict 1024 value; must match the group's modality). */
+    /** 检查类型 (dict 1024 value). */
     private String modality;
 
-    /** 所属部位分组 (exam_body_group.id, NOT NULL, convention reference). */
-    private Integer groupId;
-
-    /** 上级部位 (exam_body.id, nullable - nesting inside the group is optional). */
+    /** 上级部位 (exam_body.id, nullable - NULL = a top-level node). */
     private Integer upId;
 
     /** 部位名称. */

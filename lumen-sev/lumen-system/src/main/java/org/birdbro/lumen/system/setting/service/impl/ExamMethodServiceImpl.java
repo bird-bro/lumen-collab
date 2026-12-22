@@ -18,7 +18,7 @@ import org.birdbro.lumen.system.setting.entity.ExamItemMethod;
 import org.birdbro.lumen.system.setting.entity.ExamMethod;
 import org.birdbro.lumen.system.setting.mapper.ExamItemMethodMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamMethodMapper;
-import org.birdbro.lumen.system.setting.service.ExamBodyGroupService;
+import org.birdbro.lumen.system.setting.service.ExamBodyService;
 import org.birdbro.lumen.system.setting.service.ExamMethodService;
 import org.springframework.stereotype.Service;
 
@@ -34,19 +34,19 @@ public class ExamMethodServiceImpl implements ExamMethodService {
 
     private final ExamMethodMapper examMethodMapper;
     private final ExamItemMethodMapper examItemMethodMapper;
-    private final ExamBodyGroupService examBodyGroupService;
+    private final ExamBodyService examBodyService;
 
     public ExamMethodServiceImpl(ExamMethodMapper examMethodMapper,
             ExamItemMethodMapper examItemMethodMapper,
-            ExamBodyGroupService examBodyGroupService) {
+            ExamBodyService examBodyService) {
         this.examMethodMapper = examMethodMapper;
         this.examItemMethodMapper = examItemMethodMapper;
-        this.examBodyGroupService = examBodyGroupService;
+        this.examBodyService = examBodyService;
     }
 
     @Override
     public IPage<ExamMethod> getPage(MethodPageQuery query) {
-        examBodyGroupService.requireModality(query.getModality());
+        examBodyService.requireModality(query.getModality());
         LambdaQueryWrapper<ExamMethod> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ExamMethod::getModality, query.getModality());
         if (StrUtil.isNotBlank(query.getKeyword())) {
@@ -60,7 +60,7 @@ public class ExamMethodServiceImpl implements ExamMethodService {
 
     @Override
     public List<ExamMethod> getList(String modality, String keyword) {
-        examBodyGroupService.requireModality(modality);
+        examBodyService.requireModality(modality);
         LambdaQueryWrapper<ExamMethod> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ExamMethod::getModality, modality);
         if (StrUtil.isNotBlank(keyword)) {
@@ -74,7 +74,7 @@ public class ExamMethodServiceImpl implements ExamMethodService {
 
     @Override
     public Integer create(MethodCreateRequest request) {
-        examBodyGroupService.requireModality(request.getModality());
+        examBodyService.requireModality(request.getModality());
         rejectDuplicateCode(request.getModality(), request.getCode(), null);
 
         ExamMethod method = new ExamMethod();
@@ -90,7 +90,7 @@ public class ExamMethodServiceImpl implements ExamMethodService {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "method id " + id + " does not exist");
         }
-        examBodyGroupService.requireModality(request.getModality());
+        examBodyService.requireModality(request.getModality());
         rejectDuplicateCode(request.getModality(), request.getCode(), id);
 
         examMethodMapper.update(null, new LambdaUpdateWrapper<ExamMethod>()
