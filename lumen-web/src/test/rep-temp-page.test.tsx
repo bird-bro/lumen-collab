@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RepTemplatePage from '@/pages/setting/rep-template'
 import * as tempApi from '@/api/rep-temp'
 import * as examBodyApi from '@/api/exam-body'
+import * as examBodyGroupApi from '@/api/exam-body-group'
 import { ApiError } from '@/api/client'
 import type { BodyTreeNode, Page, RepTemp, RepTempNode } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -47,6 +48,7 @@ import { themeConfig } from '@/theme'
  */
 vi.mock('@/api/rep-temp')
 vi.mock('@/api/exam-body')
+vi.mock('@/api/exam-body-group')
 vi.mock('@/utils/dict-items', () => ({
   MODALITY_DICT_ID: 1024,
   dictItemsById: vi.fn(),
@@ -219,6 +221,7 @@ beforeEach(() => {
   vi.mocked(tempApi.deleteRepTemp).mockResolvedValue(true)
   // the directory drawer's body select defaults to an empty offer
   vi.mocked(examBodyApi.listExamBodies).mockResolvedValue([])
+  vi.mocked(examBodyGroupApi.listBodyGroups).mockResolvedValue([])
 })
 
 describe('report template page - scope tabs', () => {
@@ -1436,15 +1439,22 @@ describe('report template page - directory body anchor (us-template-body-expand-
       deviceBodyPart: null, sort: 2, enable: 1, remark: null, children: [] },
   ]
 
-  it('编辑目录 echoes and saves the 检查部位 binding in the 公共 scope', async () => {
+  it('编辑目录 echoes the 部位分组→检查部位 cascade and saves the binding', async () => {
     vi.mocked(examBodyApi.listExamBodies).mockResolvedValue(BODY_FOREST)
+    vi.mocked(examBodyApi.getExamBody).mockImplementation(async (id: number) => ({
+      id, modality: 'CT', groupId: 3, upId: null, name: id === 7 ? '肺' : '心', code: null,
+      deviceBodyPart: null, sort: 1, enable: 1, remark: null,
+    }))
+    vi.mocked(examBodyGroupApi.listBodyGroups).mockResolvedValue([
+      { id: 3, modality: 'CT', name: '心脏组', sort: 1, enable: 1, remark: null },
+    ])
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('呼吸系统')
     await user.click(screen.getAllByRole('button', { name: '编辑目录' })[0])
     const drawer = screen.getAllByRole('dialog')[0]
-    // the stored binding echoes into the select before any interaction
-    expect(within(drawer).getAllByRole('combobox', { name: '检查部位' })[0]).toBeTruthy()
+    // the stored anchor's GROUP echoes into the cascade before any interaction
+    await waitFor(() => expect(drawer.querySelector('.ant-select-selection-item[title="心脏组"]')).toBeTruthy())
     await user.click(within(drawer).getAllByRole('combobox', { name: '检查部位' })[0])
     const option = await waitFor(() => {
       const els = Array.from(document.querySelectorAll('.ant-select-item-option[title="心"]'))
@@ -1471,7 +1481,7 @@ describe('report template page - directory body anchor (us-template-body-expand-
     ))
   })
 
-  it('个人 scope renders no 检查部位 field', async () => {
+  it('个人 scope renders no cascade fields', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('呼吸系统')
@@ -1479,8 +1489,9 @@ describe('report template page - directory body anchor (us-template-body-expand-
     await screen.findByText('我的短语')
     await user.click(screen.getByRole('button', { name: /新建目录$/ }))
     const drawer = screen.getAllByRole('dialog')[0]
+    expect(within(drawer).queryAllByRole('combobox', { name: '部位分组' })).toHaveLength(0)
     expect(within(drawer).queryAllByRole('combobox', { name: '检查部位' })).toHaveLength(0)
-    expect(within(drawer).queryByText('检查部位')).toBeNull()
+    expect(within(drawer).queryByText('部位分组')).toBeNull()
   })
 
   it('the folder tree echoes the bound body name', async () => {
