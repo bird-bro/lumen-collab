@@ -518,9 +518,9 @@ export default function ExamItemPage() {
           >
             <Input.TextArea maxLength={60} rows={2} showCount />
           </Form.Item>
-          // 检查部位 tree picker (body-tree-unify): the whole forest renders as
-          // a tree, EVERY node selectable - former group nodes are ordinary
-          // containers, the chosen node id rides the payload directly.
+          {/* 检查部位 tree picker (body-tree-unify): the whole forest renders as
+              a tree, EVERY node selectable - former group nodes are ordinary
+              containers, the chosen node id rides the payload directly. */}
           <Form.Item name="bodyId" label="检查部位" rules={[{ required: true, message: '请选择检查部位' }]}>
             <TreeSelect
               aria-label="检查部位"
