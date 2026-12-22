@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  createBodyGroup,
-  deleteBodyGroup,
-  listBodyGroups,
-  updateBodyGroup,
-} from '@/api/exam-body-group'
-import {
   createExamBody,
   deleteExamBody,
   getExamBody,
@@ -62,83 +56,39 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('exam-body-group clients', () => {
-  it('listBodyGroups GETs /setting/exam-body-groups/list with the modality query', async () => {
-    const group = { id: 5, modality: 'CT', name: '胸部', sort: 1, enable: 1 }
-    const fetchMock = stubOk([group])
-
-    const rows = await listBodyGroups('CT')
-
-    const { url, init } = lastCall(fetchMock)
-    expect(url).toBe('/api/v1/setting/exam-body-groups/list?modality=CT')
-    expect(init.method).toBe('GET')
-    expect(rows).toEqual([group])
-  })
-
-  it('createBodyGroup POSTs the body and returns the JSON-number id', async () => {
-    const fetchMock = stubOk(7)
-
-    const id = await createBodyGroup({ modality: 'CT', name: '头颅', sort: 2, enable: 1 })
-
-    const { url, init } = lastCall(fetchMock)
-    expect(url).toBe('/api/v1/setting/exam-body-groups')
-    expect(init.method).toBe('POST')
-    expect(JSON.parse(String(init.body))).toEqual({
-      modality: 'CT', name: '头颅', sort: 2, enable: 1,
-    })
-    expect(id).toBe(7)
-  })
-
-  it('updateBodyGroup PUTs /{id}; deleteBodyGroup DELETEs /{id}', async () => {
-    const putMock = stubOk(true)
-    expect(await updateBodyGroup(5, { modality: 'CT', name: '胸部改', sort: null, enable: 1 })).toBe(true)
-    expect(lastCall(putMock)).toMatchObject({
-      url: '/api/v1/setting/exam-body-groups/5',
-    })
-    expect(lastCall(putMock).init.method).toBe('PUT')
-
-    const deleteMock = stubOk(true)
-    expect(await deleteBodyGroup(5)).toBe(true)
-    expect(lastCall(deleteMock).url).toBe('/api/v1/setting/exam-body-groups/5')
-    expect(lastCall(deleteMock).init.method).toBe('DELETE')
-  })
-})
+// body-tree-unify: the exam-body-group endpoints retire with the merge - the
+// group-clients block went with them; the body clients return the WHOLE forest.
 
 describe('exam-body clients', () => {
-  it('listExamBodies GETs /setting/exam-bodies/list, groupId optional', async () => {
+  it('listExamBodies GETs /setting/exam-bodies/list with only the modality query', async () => {
     const tree = [
       {
-        id: 9, modality: 'CT', groupId: 5, upId: null, name: '胸部', code: null,
+        id: 9, modality: 'CT', upId: null, name: '胸部', code: null,
         sort: 1, enable: 1, children: [
-          { id: 10, modality: 'CT', groupId: 5, upId: 9, name: '肺', code: null, sort: 1, enable: 1, children: [] },
+          { id: 10, modality: 'CT', upId: 9, name: '肺', code: null, sort: 1, enable: 1, children: [] },
         ],
       },
     ]
     const fetchMock = stubOk(tree)
 
-    const rows = await listExamBodies('CT', 5)
+    const rows = await listExamBodies('CT')
 
-    expect(lastCall(fetchMock).url).toBe(
-      '/api/v1/setting/exam-bodies/list?modality=CT&groupId=5')
+    expect(lastCall(fetchMock).url).toBe('/api/v1/setting/exam-bodies/list?modality=CT')
     expect(rows[0]?.children[0]?.name).toBe('肺')
-
-    const fetchMock2 = stubOk([])
-    await listExamBodies('CT')
-    expect(lastCall(fetchMock2).url).toBe('/api/v1/setting/exam-bodies/list?modality=CT')
   })
 
   it('getExamBody GETs /{id}; createExamBody POSTs; updateExamBody PUTs /{id}; deleteExamBody DELETEs /{id}', async () => {
-    const body = { id: 9, modality: 'CT', groupId: 5, upId: null, name: '胸部', code: 'XB', sort: 1, enable: 1 }
+    const body = { id: 9, modality: 'CT', upId: null, name: '胸部', code: 'XB', sort: 1, enable: 1 }
     const getMock = stubOk(body)
     expect(await getExamBody(9)).toEqual(body)
     expect(lastCall(getMock).url).toBe('/api/v1/setting/exam-bodies/9')
 
     const postMock = stubOk(11)
-    expect(await createExamBody({ modality: 'CT', groupId: 5, upId: null, name: '腹部', code: null, sort: 2, enable: 1 })).toBe(11)
+    expect(await createExamBody({ modality: 'CT', upId: null, name: '腹部', code: null, sort: 2, enable: 1 })).toBe(11)
     expect(lastCall(postMock).init.method).toBe('POST')
 
     const putMock = stubOk(true)
-    await updateExamBody(9, { modality: 'CT', groupId: 5, upId: null, name: '胸部改', code: null, sort: null, enable: 1 })
+    await updateExamBody(9, { modality: 'CT', upId: null, name: '胸部改', code: null, sort: null, enable: 1 })
     expect(lastCall(putMock).init.method).toBe('PUT')
 
     const deleteMock = stubOk(true)
@@ -183,26 +133,26 @@ describe('exam-method clients', () => {
 })
 
 describe('exam-item clients', () => {
-  it('pageExamItems GETs /setting/exam-items/page with group/keyword filters (no isCommon)', async () => {
+  it('pageExamItems GETs /setting/exam-items/page with the keyword filter (no group filter)', async () => {
     const page = {
       total: 1,
       records: [{
         id: 21, modality: 'CT', exam: '胸部CT平扫', code: 'XBCT', externalCode: 'HIS-CT-21',
         bodyId: 9,
         price: 12.5, rate: 1, tag: 1, scoreRep: 7, scoreAud: 3, isCommon: true,
-        sort: 1, enable: 1, remark: null, bodyName: '胸部', groupName: '胸部',
-        methodNames: '平扫,增强',
+        sort: 1, enable: 1, remark: null, bodyName: '胸部', methodNames: '平扫,增强',
       }],
     }
     const fetchMock = stubOk(page)
 
     const result = await pageExamItems({
-      modality: 'CT', groupId: 5, keyword: '胸部', pageNum: 1, pageSize: 20,
+      modality: 'CT', keyword: '胸部', pageNum: 1, pageSize: 20,
     })
 
     const { url } = lastCall(fetchMock)
     expect(url).toContain('/api/v1/setting/exam-items/page?')
-    expect(url).toContain('groupId=5')
+    expect(url).toContain('keyword=')
+    expect(url).not.toContain('groupId')
     expect(url).not.toContain('isCommon')
     expect(result.records[0]?.methodNames).toBe('平扫,增强')
     expect(result.records[0]?.bodyName).toBe('胸部')

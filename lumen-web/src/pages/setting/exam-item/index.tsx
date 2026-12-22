@@ -1,6 +1,6 @@
-import { Button, Col, Drawer, Form, Input, InputNumber, Popconfirm, Row, Select, Switch, Tag, message, theme } from 'antd'
+import { Button, Col, Drawer, Form, Input, InputNumber, Popconfirm, Row, Select, Switch, Tag, message, theme, TreeSelect } from 'antd'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   createExamItem,
   deleteExamItem,
@@ -8,13 +8,11 @@ import {
   pageExamItems,
   updateExamItem,
 } from '@/api/exam-item'
-import { listBodyGroups } from '@/api/exam-body-group'
 import { listExamBodies } from '@/api/exam-body'
 import { listExamMethods } from '@/api/exam-method'
 import { ApiError } from '@/api/client'
 import type {
   BodyTreeNode,
-  ExamBodyGroup,
   ExamItem,
   ExamMethod,
 } from '@/api/types'
@@ -36,9 +34,9 @@ import {
 
 /**
  * 检查项目 page (exam-setting-web task 5.1; spec delta `web-system-console`
- * § Exam Item Page). The filter bar (检查类型 / 部位分组 / 关键词 — the 常用项目
- * toggle retired by exam-item-polish-web) pages server-side; the table renders the
- * SERVER-RESOLVED display names (bodyName/groupName/methodNames - D2, no client
+ * § Exam Item Page). The filter bar (检查类型 / 关键词 — the 部位分组 select
+ * retired with the group layer, body-tree-unify) pages server-side; the table renders the
+ * SERVER-RESOLVED display names (bodyName/methodNames - D2, no client
  * joins) plus the ellipsized 备注 column. The 2026-11-17 list polish
  * (exam-item-table-polish-web): 项目名称/项目编码 collapse into ONE 项目 cell (the
  * in-hospital code stacks on the SECOND line in the tertiary small font - the
@@ -50,13 +48,13 @@ import {
  * own row, the numeric band narrows to 单价/折扣/计费数量 (3-up), and 常用项目
  * closes BELOW 备注 (label left / switch right; round-4 revert). The ops column rides the shell
  * chrome: delete glyph on 删除 + the refresh affordance in the 操作 header.
- * The drawer's 部位分组 → 检查部位 cascade
- * reloads the body options and CLEARS the stale body on group change (the spec
- * scenario); 检查方法 is a multi-select bound to the ID array (the join table, not
- * RCP's comma string); the 常用项目 flag is an option line (menus 是否显示 pattern,
- * 2026-11-17 amendment - label + switch on one row between 检查方法 and the numeric
- * bands); the tail bands the small fields with real labels — 排序 joins
- * 单价/折扣/诊断计费数量 as a 4-up band, 诊断得分/审核得分 ride a labeled band
+ * The drawer's 检查部位 is a TREE picker over the whole body forest
+ * (body-tree-unify - the 分组→部位 cascade retired; any node selectable, former
+ * group nodes are ordinary containers); 检查方法 is a multi-select bound to the
+ * ID array (the join table, not RCP's comma string); the 常用项目 flag is an
+ * option line (menus 是否显示 pattern, 2026-11-17 amendment - label + switch on
+ * one row); the tail bands the small fields with real labels — 排序 takes its
+ * own row, 单价/折扣/计费数量 ride a 3-up band, 诊断得分/审核得分 likewise
  * (留空 = 不计), 备注 closes the form.
  */
 
@@ -65,7 +63,6 @@ interface ItemFormValues {
   externalCode?: string
   deviceDesc?: string
   exam: string
-  groupId?: number
   bodyId?: number
   methodIds?: number[]
   sort?: number | null
@@ -78,6 +75,13 @@ interface ItemFormValues {
   remark?: string
 }
 
+/** TreeSelect node over the body forest - every node selectable. */
+interface BodyOption {
+  title: string
+  value: number
+  children?: BodyOption[]
+}
+
 export default function ExamItemPage() {
   const hasPerm = usePerm()
   const { token } = theme.useToken()
@@ -85,10 +89,8 @@ export default function ExamItemPage() {
 
   const modalityOpts = useDictItems([MODALITY_DICT_ID], messageApi)[MODALITY_DICT_ID]
   const [modality, setModality] = useState<string>('')
-  const [groupId, setGroupId] = useState<number | undefined>(undefined)
   const [keyword, setKeyword] = useState('')
 
-  const [groups, setGroups] = useState<ExamBodyGroup[]>([])
   const [rows, setRows] = useState<ExamItem[]>([])
   const [total, setTotal] = useState(0)
   const [pageNum, setPageNum] = useState(1)
@@ -98,8 +100,8 @@ export default function ExamItemPage() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editing, setEditing] = useState<ExamItem | null>(null)
   const [saving, setSaving] = useState(false)
-  // The drawer's OWN filter state (independent from the page bar).
-  const [drawerGroupId, setDrawerGroupId] = useState<number | undefined>(undefined)
+  // The drawer's OWN picker state (independent from the page bar): the whole
+  // body forest loads when the drawer opens.
   const [bodyOptions, setBodyOptions] = useState<BodyTreeNode[]>([])
   const [methodOptions, setMethodOptions] = useState<ExamMethod[]>([])
   const [form] = Form.useForm<ItemFormValues>()
@@ -107,7 +109,6 @@ export default function ExamItemPage() {
   const load = useCallback(
     async (query: {
       modality: string
-      groupId?: number
       keyword?: string
       pageNum: number
       pageSize: number
@@ -132,56 +133,45 @@ export default function ExamItemPage() {
     if (modalityOpts.length > 0) setModality(modalityOpts[0].value ?? '')
   }, [modalityOpts])
 
-  // Group options follow the page's modality (the cascade filter source).
-  useEffect(() => {
-    if (!modality) return
-    let alive = true
-    listBodyGroups(modality)
-      .then((rows_) => {
-        if (alive) setGroups(rows_)
-      })
-      .catch(() => {
-        if (alive) setGroups([])
-      })
-    setGroupId(undefined)
-    setPageNum(1)
-    return () => {
-      alive = false
-    }
-  }, [modality])
-
   useEffect(() => {
     if (modality) {
       void load({
         modality,
-        groupId,
         keyword: keyword || undefined,
         pageNum,
         pageSize,
       })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modality, groupId, pageNum, pageSize])
+  }, [modality, pageNum, pageSize])
 
   const search = () => {
     setPageNum(1)
     void load({
       modality,
-      groupId,
       keyword: keyword || undefined,
       pageNum: 1,
       pageSize,
     })
   }
 
-  // ===================== drawer cascade =====================
+  // ===================== drawer picker =====================
+
+  const loadDrawerBodies = useCallback(
+    (target: string) => {
+      listExamBodies(target)
+        .then((forest) => setBodyOptions(forest))
+        .catch(() => setBodyOptions([]))
+    },
+    [],
+  )
 
   const openAdd = () => {
     setEditing(null)
-    setDrawerGroupId(undefined)
     setBodyOptions([])
     form.resetFields()
     setDrawerOpen(true)
+    loadDrawerBodies(modality)
     void listExamMethods(modality)
       .then((methods) => setMethodOptions(methods))
       .catch(() => setMethodOptions([]))
@@ -193,19 +183,13 @@ export default function ExamItemPage() {
       // drawer edits the freshest server state.
       const detail = await getExamItem(row.id)
       setEditing(detail)
-      // Load the FULL forest so the edit drawer can both show the current body and
-      // derive its group (the detail carries bodyId but not groupId).
-      const forest = await listExamBodies(detail.modality).catch(() => [])
-      const flat = forest.flatMap((node) => [node, ...node.children])
-      const currentNode = flat.find((node) => node.id === detail.bodyId)
-      setBodyOptions(forest)
-      setDrawerGroupId(currentNode?.groupId)
+      // The picker reads the WHOLE forest - the stored bodyId echoes directly.
+      loadDrawerBodies(detail.modality)
       form.setFieldsValue({
         code: detail.code ?? undefined,
         externalCode: detail.externalCode ?? undefined,
         deviceDesc: detail.deviceDesc ?? undefined,
         exam: detail.exam,
-        groupId: currentNode?.groupId,
         bodyId: detail.bodyId,
         methodIds: detail.methodIds ?? [],
         sort: detail.sort,
@@ -224,16 +208,6 @@ export default function ExamItemPage() {
     } catch (error) {
       messageApi.error(error instanceof ApiError ? error.msg : '项目详情加载失败')
     }
-  }
-
-  /** The drawer's group select changed: reload body options and CLEAR the stale body. */
-  const onDrawerGroupChange = (value: number) => {
-    setDrawerGroupId(value)
-    form.setFieldValue('bodyId', undefined)
-    setBodyOptions([])
-    void listExamBodies(modality, value)
-      .then((forest) => setBodyOptions(forest))
-      .catch(() => setBodyOptions([]))
   }
 
   const save = async () => {
@@ -288,7 +262,6 @@ export default function ExamItemPage() {
       setDrawerOpen(false)
       await load({
         modality,
-        groupId,
         keyword: keyword || undefined,
         pageNum,
         pageSize,
@@ -312,7 +285,6 @@ export default function ExamItemPage() {
       messageApi.success('删除成功')
       await load({
         modality,
-        groupId,
         keyword: keyword || undefined,
         pageNum,
         pageSize,
@@ -321,6 +293,12 @@ export default function ExamItemPage() {
       messageApi.error(error instanceof ApiError ? error.msg : '删除失败')
     }
   }
+
+  const bodyTreeData = useMemo<BodyOption[]>(() => {
+    const build = (nodes: BodyTreeNode[]): BodyOption[] =>
+      nodes.map((node) => ({ title: node.name, value: node.id, children: build(node.children) }))
+    return build(bodyOptions)
+  }, [bodyOptions])
 
   // the station column defs (console-station-table-web batch 2): comfortable
   // fixed widths (width+minWidth double-pinned, the h-scroll release valve),
@@ -437,15 +415,6 @@ export default function ExamItemPage() {
             onChange={(value) => setModality(value)}
             options={modalityOpts.map((item) => ({ value: item.value, label: item.value }))}
           />
-          <Select
-            aria-label="部位分组"
-            style={{ width: 150 }}
-            allowClear
-            placeholder="部位分组"
-            value={groupId}
-            onChange={(value) => setGroupId(value)}
-            options={groups.map((group) => ({ value: group.id, label: group.name }))}
-          />
           <Input
             aria-label="关键词"
             style={{ width: 200 }}
@@ -466,7 +435,7 @@ export default function ExamItemPage() {
           // ConsoleAction's edit-glyph default) and the 操作 header gains the
           // right-edge refresh affordance re-running the current page query.
           onRefresh={() =>
-            void load({ modality, groupId, keyword: keyword || undefined, pageNum, pageSize })
+            void load({ modality, keyword: keyword || undefined, pageNum, pageSize })
           }
           actions={{
             width: 130,
@@ -549,23 +518,16 @@ export default function ExamItemPage() {
           >
             <Input.TextArea maxLength={60} rows={2} showCount />
           </Form.Item>
-          <Form.Item name="groupId" label="部位分组" rules={[{ required: true, message: '请选择部位分组' }]}>
-            <Select
-              aria-label="部位分组"
-              placeholder="请选择部位分组"
-              onChange={(value) => onDrawerGroupChange(value)}
-              options={groups.map((group) => ({ value: group.id, label: group.name }))}
-            />
-          </Form.Item>
+          // 检查部位 tree picker (body-tree-unify): the whole forest renders as
+          // a tree, EVERY node selectable - former group nodes are ordinary
+          // containers, the chosen node id rides the payload directly.
           <Form.Item name="bodyId" label="检查部位" rules={[{ required: true, message: '请选择检查部位' }]}>
-            <Select
+            <TreeSelect
               aria-label="检查部位"
-              placeholder={drawerGroupId ? '请选择检查部位' : '请先选分组'}
-              disabled={!drawerGroupId}
-              options={bodyOptions.flatMap((node) => [
-                { value: node.id, label: node.name },
-                ...node.children.map((child) => ({ value: child.id, label: `　${child.name}` })),
-              ])}
+              allowClear
+              treeDefaultExpandAll
+              placeholder="请选择检查部位"
+              treeData={bodyTreeData}
             />
           </Form.Item>
           <Form.Item name="methodIds" label="检查方法">

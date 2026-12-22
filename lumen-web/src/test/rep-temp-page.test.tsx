@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RepTemplatePage from '@/pages/setting/rep-template'
 import * as tempApi from '@/api/rep-temp'
 import * as examBodyApi from '@/api/exam-body'
-import * as examBodyGroupApi from '@/api/exam-body-group'
 import { ApiError } from '@/api/client'
 import type { BodyTreeNode, Page, RepTemp, RepTempNode } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -48,7 +47,6 @@ import { themeConfig } from '@/theme'
  */
 vi.mock('@/api/rep-temp')
 vi.mock('@/api/exam-body')
-vi.mock('@/api/exam-body-group')
 vi.mock('@/utils/dict-items', () => ({
   MODALITY_DICT_ID: 1024,
   dictItemsById: vi.fn(),
@@ -219,9 +217,8 @@ beforeEach(() => {
   vi.mocked(tempApi.createRepTemp).mockResolvedValue(50)
   vi.mocked(tempApi.updateRepTemp).mockResolvedValue(true)
   vi.mocked(tempApi.deleteRepTemp).mockResolvedValue(true)
-  // the directory drawer's body select defaults to an empty offer
+  // the directory drawer's body tree picker defaults to an empty forest
   vi.mocked(examBodyApi.listExamBodies).mockResolvedValue([])
-  vi.mocked(examBodyGroupApi.listBodyGroups).mockResolvedValue([])
 })
 
 describe('report template page - scope tabs', () => {
@@ -1431,40 +1428,51 @@ describe('report template page - scope-keyed perms (rep-temp-scope-perms)', () =
   })
 })
 
-describe('report template page - directory body anchor (us-template-body-expand-web)', () => {
+describe('report template page - directory body anchor (body-tree-unify)', () => {
+  // 肺 is a CONTAINER node (covers 左肺 through the ancestor hit rule); 心 a leaf.
   const BODY_FOREST: BodyTreeNode[] = [
-    { id: 7, modality: 'CT', groupId: 3, upId: null, name: '肺', code: null,
-      deviceBodyPart: null, sort: 1, enable: 1, remark: null, children: [] },
-    { id: 8, modality: 'CT', groupId: 3, upId: null, name: '心', code: null,
+    { id: 7, modality: 'CT', upId: null, name: '肺', code: null,
+      deviceBodyPart: null, sort: 1, enable: 1, remark: null, children: [
+        { id: 70, modality: 'CT', upId: 7, name: '左肺', code: null,
+          deviceBodyPart: null, sort: 1, enable: 1, remark: null, children: [] },
+      ] },
+    { id: 8, modality: 'CT', upId: null, name: '心', code: null,
       deviceBodyPart: null, sort: 2, enable: 1, remark: null, children: [] },
   ]
 
-  it('编辑目录 echoes the 部位分组→检查部位 cascade and saves the binding', async () => {
+  it('编辑目录 echoes the stored node id directly and the picker rebinds', async () => {
     vi.mocked(examBodyApi.listExamBodies).mockResolvedValue(BODY_FOREST)
-    vi.mocked(examBodyApi.getExamBody).mockImplementation(async (id: number) => ({
-      id, modality: 'CT', groupId: 3, upId: null, name: id === 7 ? '肺' : '心', code: null,
-      deviceBodyPart: null, sort: 1, enable: 1, remark: null,
-    }))
-    vi.mocked(examBodyGroupApi.listBodyGroups).mockResolvedValue([
-      { id: 3, modality: 'CT', name: '心脏组', sort: 1, enable: 1, remark: null },
-    ])
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('呼吸系统')
     await user.click(screen.getAllByRole('button', { name: '编辑目录' })[0])
     const drawer = screen.getAllByRole('dialog')[0]
-    // the stored anchor's GROUP echoes into the cascade before any interaction
-    await waitFor(() => expect(drawer.querySelector('.ant-select-selection-item[title="心脏组"]')).toBeTruthy())
+    // the stored anchor echoes from the picker itself - no group derive
+    await waitFor(() => expect(drawer.querySelector('.ant-select-selection-item[title="肺"]')).toBeTruthy())
     await user.click(within(drawer).getAllByRole('combobox', { name: '检查部位' })[0])
-    const option = await waitFor(() => {
-      const els = Array.from(document.querySelectorAll('.ant-select-item-option[title="心"]'))
-      if (els.length === 0) throw new Error('body option 心 not found')
-      return els.at(-1) as HTMLElement
-    })
-    await user.click(option)
+    await user.click(await screen.findByTitle('心'))
     await user.click(within(drawer).getByRole('button', { name: /保\s*存/ }))
     await waitFor(() => expect(tempApi.updateRepTemp).toHaveBeenCalledWith(
       31, expect.objectContaining({ bodyId: 8 }),
+    ))
+  })
+
+  it('新建目录 binds a CONTAINER node - the coverage case', async () => {
+    vi.mocked(examBodyApi.listExamBodies).mockResolvedValue(BODY_FOREST)
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+    await user.click(screen.getByRole('button', { name: /新建目录$/ }))
+    const drawer = screen.getAllByRole('dialog')[0]
+    await user.type(within(drawer).getByLabelText('目录名称'), '呼吸目录')
+    await user.click(within(drawer).getByRole('combobox', { name: '检查部位' }))
+    // the picker renders the forest as a TREE (左肺 nested under 肺); binding
+    // the container 肺 covers its descendants through the ancestor hit rule
+    expect(await screen.findByTitle('左肺')).toBeTruthy()
+    await user.click(screen.getByTitle('肺'))
+    await user.click(within(drawer).getByRole('button', { name: /保\s*存/ }))
+    await waitFor(() => expect(tempApi.createRepTemp).toHaveBeenCalledWith(
+      expect.objectContaining({ flag: 0, name: '呼吸目录', bodyId: 7 }),
     ))
   })
 
@@ -1481,7 +1489,7 @@ describe('report template page - directory body anchor (us-template-body-expand-
     ))
   })
 
-  it('个人 scope renders no cascade fields', async () => {
+  it('个人 scope renders no 检查部位 field', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('呼吸系统')
@@ -1489,9 +1497,8 @@ describe('report template page - directory body anchor (us-template-body-expand-
     await screen.findByText('我的短语')
     await user.click(screen.getByRole('button', { name: /新建目录$/ }))
     const drawer = screen.getAllByRole('dialog')[0]
-    expect(within(drawer).queryAllByRole('combobox', { name: '部位分组' })).toHaveLength(0)
     expect(within(drawer).queryAllByRole('combobox', { name: '检查部位' })).toHaveLength(0)
-    expect(within(drawer).queryByText('部位分组')).toBeNull()
+    expect(within(drawer).queryByText('检查部位')).toBeNull()
   })
 
   it('the folder tree echoes the bound body name', async () => {

@@ -3,28 +3,24 @@ import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ExamItemPage from '@/pages/setting/exam-item'
-import * as bodyGroupApi from '@/api/exam-body-group'
 import * as bodyApi from '@/api/exam-body'
 import * as itemApi from '@/api/exam-item'
-import type { BodyTreeNode, ExamBodyGroup, ExamItem, Page } from '@/api/types'
+import type { BodyTreeNode, ExamItem, Page } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { themeConfig } from '@/theme'
 
 /**
- * 检查项目 page (exam-setting-web task 5.1; spec delta `web-system-console`
- * § Exam Item Page): the modality/group/keyword filter bar (the 常用项目 toggle is
- * RETIRED - exam-item-polish-web), the display-resolved table (server-rendered
- * body/method names - D2; the in-hospital code stacks under the 项目 name, the
- * 对照码 / 计费数量 headers, centered count/scores, NO 创建时间 column - the 2026-11-17
- * header polish) with the 备注 column, the drawer's 分组→部位 CASCADE
- * (group change reloads the body options and clears the stale body), the method
- * multi-select ID array, the 常用项目 option line (label + switch on one line,
- * between 检查方法 and the numeric bands), the banded numeric fields with real
- * labels (排序 rides the 4-up band), and 备注 closing the form. Api seam mocked
- * (ruling 2026-11-05).
+ * 检查项目 page (body-tree-unify task 2.2; spec delta `web-system-console`
+ * § Exam Item Page): the filter bar reads 检查类型 / 关键词 - the 部位分组 select
+ * retired with the group layer, the page query carries no groupId. The drawer's
+ * 分组→部位 cascade retired into ONE 检查部位 tree picker over the whole body
+ * forest (any node selectable - former group nodes are ordinary containers).
+ * The display-resolved table (server-rendered body/method names - D2; the
+ * in-hospital code stacks under the 项目 name), the method multi-select ID
+ * array, the 常用项目 option line closing the form and the banded numeric
+ * fields stay. Api seam mocked (ruling 2026-11-05).
  */
 vi.mock('@/api/exam-item')
-vi.mock('@/api/exam-body-group')
 vi.mock('@/api/exam-body')
 vi.mock('@/api/exam-method')
 vi.mock('@/utils/dict-items', () => ({
@@ -44,20 +40,21 @@ const MODALITY_DICT = [
   { code: 2, value: 'MR' },
 ]
 
-const GROUPS: ExamBodyGroup[] = [
-  { id: 1, modality: 'CT', name: '胸部', sort: 1, enable: 1, remark: null },
-  { id: 2, modality: 'CT', name: '头颅', sort: 2, enable: 1, remark: null },
-]
-
+// The whole-modality body forest (body-tree-unify: former groups are ordinary
+// top-level nodes - 头颅 here is a container node with a child part).
 const BODIES: BodyTreeNode[] = [
-  { id: 9, modality: 'CT', groupId: 1, upId: null, name: '胸部', code: null, sort: 1, enable: 1, remark: null, children: [] },
-  { id: 10, modality: 'CT', groupId: 1, upId: 9, name: '肺', code: null, sort: 2, enable: 1, remark: null, children: [] },
-]
-
-/** 头颅 group's own bodies (the cascade mock switches on groupId). */
-const BRAIN_BODIES: BodyTreeNode[] = [
-  { id: 20, modality: 'CT', groupId: 2, upId: null, name: '头颅', code: null, sort: 1, enable: 1, remark: null, children: [] },
-  { id: 21, modality: 'CT', groupId: 2, upId: 20, name: '脑实质', code: null, sort: 2, enable: 1, remark: null, children: [] },
+  {
+    id: 9, modality: 'CT', upId: null, name: '胸部', code: null, sort: 1, enable: 1, remark: null,
+    children: [
+      { id: 10, modality: 'CT', upId: 9, name: '肺', code: null, sort: 2, enable: 1, remark: null, children: [] },
+    ],
+  },
+  {
+    id: 20, modality: 'CT', upId: null, name: '头颅', code: null, sort: 3, enable: 1, remark: null,
+    children: [
+      { id: 21, modality: 'CT', upId: 20, name: '脑实质', code: null, sort: 4, enable: 1, remark: null, children: [] },
+    ],
+  },
 ]
 
 const METHODS = [
@@ -126,10 +123,7 @@ beforeEach(() => {
   useAuthStore.getState().setSession({
     perms: ['setting:item:list', 'setting:item:create', 'setting:item:update', 'setting:item:delete'],
   })
-  vi.mocked(bodyGroupApi.listBodyGroups).mockResolvedValue(GROUPS)
-  vi.mocked(bodyApi.listExamBodies).mockImplementation(async (_modality, groupId) =>
-    groupId === 2 ? BRAIN_BODIES : BODIES,
-  )
+  vi.mocked(bodyApi.listExamBodies).mockResolvedValue(BODIES)
   vi.mocked(methodApi.listExamMethods).mockResolvedValue(METHODS)
   vi.mocked(itemApi.pageExamItems).mockResolvedValue(pageFixture([CHEST_CT]))
   vi.mocked(itemApi.getExamItem).mockResolvedValue(CHEST_CT)
@@ -151,6 +145,10 @@ describe('exam item page - filters and display-resolved table', () => {
     expect(screen.queryByText('常用项目')).toBeNull()
     const query = vi.mocked(itemApi.pageExamItems).mock.calls[0]?.[0]
     expect(query).not.toHaveProperty('isCommon')
+    // The 部位分组 select retired with the group layer (body-tree-unify): the
+    // filter bar offers no group dimension and the query carries no groupId.
+    expect(screen.queryByRole('combobox', { name: '部位分组' })).toBeNull()
+    expect(query).not.toHaveProperty('groupId')
     expect(screen.getAllByText('胸部').length).toBeGreaterThan(0)
     expect(screen.getByText('平扫')).toBeTruthy()
     expect(screen.getByText('XBCT-001')).toBeTruthy()
@@ -261,58 +259,37 @@ describe('exam item page - filters and display-resolved table', () => {
       })
     }
   })
-
-  it('filtering by 部位分组 pages through the group filter', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await screen.findByText('胸部CT平扫')
-    vi.mocked(itemApi.pageExamItems).mockClear()
-
-    await user.click(screen.getByRole('combobox', { name: '部位分组' }))
-    await waitFor(() => {
-      const option = screen
-        .getAllByText('胸部')
-        .find((el) => el.closest('.ant-select-item-option'))
-      if (!option) throw new Error('group option not rendered yet')
-      return option
-    })
-    const option = screen
-      .getAllByText('胸部')
-      .find((el) => el.closest('.ant-select-item-option'))
-    await user.click(option!)
-
-    await waitFor(() => {
-      expect(itemApi.pageExamItems).toHaveBeenCalledWith(
-        expect.objectContaining({ modality: 'CT', groupId: 1 }),
-      )
-    })
-  })
 })
 
-describe('exam item page - drawer cascade and round-trips', () => {
-  it('group selection in the drawer CASCADES the body options', async () => {
+describe('exam item page - drawer tree picker and round-trips', () => {
+  it('the 检查部位 picker is a body tree - any node selectable, the chosen node id rides the payload', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('胸部CT平扫')
 
     await user.click(screen.getByRole('button', { name: /新建项目/ }))
     const drawer = screen.getByRole('dialog')
-    await user.click(within(drawer).getByRole('combobox', { name: '部位分组' }))
-    const groupOption = await waitFor(() => {
-      const found = screen
-        .getAllByText('头颅')
-        .find((el) => el.closest('.ant-select-item-option'))
-      if (!found) throw new Error('group option not rendered yet')
-      return found
+    // the drawer loads the WHOLE forest for the picker (no cascade gate)
+    await waitFor(() => {
+      expect(bodyApi.listExamBodies).toHaveBeenCalledWith('CT')
     })
-    await user.click(groupOption!)
+    await user.click(within(drawer).getByRole('combobox', { name: '检查部位' }))
+    // tree options render nested (脑实质 under 头颅) - select the CONTAINER
+    // node 头颅 itself (any node selectable; former group nodes are containers)
+    await user.click(await screen.findByTitle('头颅'))
+
+    await user.type(within(drawer).getByLabelText('编码'), 'TCT-020')
+    await user.type(within(drawer).getByLabelText('名称'), '头颅CT平扫')
+    await user.click(screen.getByRole('button', { name: /保 存|保存/ }))
 
     await waitFor(() => {
-      expect(bodyApi.listExamBodies).toHaveBeenCalledWith('CT', 2)
+      expect(itemApi.createExamItem).toHaveBeenCalledWith(
+        expect.objectContaining({ modality: 'CT', bodyId: 20 }),
+      )
     })
   })
 
-  it('lays out the drawer: 编码 required, 对照码 below 检查方法, 排序 own row, 常用项目 closes', async () => {
+  it('lays out the drawer: 编码 required, 检查部位 tree picker, 对照码 below 检查方法, 排序 own row, 常用项目 closes', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('胸部CT平扫')
@@ -328,10 +305,10 @@ describe('exam item page - drawer cascade and round-trips', () => {
     for (const label of ['编码', '名称', '对照码', '排序', '单价（元）', '折扣', '计费数量', '诊断得分', '审核得分', '备注', '常用项目']) {
       expect(within(drawer).getByLabelText(label)).toBeTruthy()
     }
-    for (const label of ['部位分组', '检查部位', '检查方法']) {
+    for (const label of ['检查部位', '检查方法']) {
       expect(within(drawer).getByRole('combobox', { name: label })).toBeTruthy()
     }
-    for (const retired of ['项目编码', '项目名称', '对照编码', '诊断计费数量']) {
+    for (const retired of ['部位分组', '项目编码', '项目名称', '对照编码', '诊断计费数量']) {
       expect(within(drawer).queryByLabelText(retired)).toBeNull()
     }
     // 名称 caps at 60 characters.
@@ -369,20 +346,9 @@ describe('exam item page - drawer cascade and round-trips', () => {
     const drawer = screen.getByRole('dialog')
     await user.type(within(drawer).getByLabelText('编码'), 'TCT-001')
     await user.type(within(drawer).getByLabelText('名称'), '头颅MRI平扫')
-    await user.click(within(drawer).getByRole('combobox', { name: '部位分组' }))
-    const groupOption = await waitFor(() => {
-      const found = screen
-        .getAllByText('头颅')
-        .find((el) => el.closest('.ant-select-item-option'))
-      if (!found) throw new Error('group option not rendered yet')
-      return found
-    })
-    await user.click(groupOption!)
     await user.click(within(drawer).getByRole('combobox', { name: '检查部位' }))
     const bodyOption = await waitFor(() => {
-      const found = screen
-        .getAllByText('脑实质')
-        .find((el) => el.closest('.ant-select-item-option'))
+      const found = screen.getAllByTitle('脑实质').find((el) => el.closest('.ant-select-tree-treenode'))
       if (!found) throw new Error('body option not rendered yet')
       return found
     })
@@ -472,20 +438,9 @@ describe('exam item page - drawer cascade and round-trips', () => {
     await user.type(within(drawer).getByLabelText('编码'), 'TCT-009')
     await user.type(within(drawer).getByLabelText('名称'), '头颅MRI平扫')
     await user.type(within(drawer).getByLabelText('对照码'), 'HIS-MRI-1')
-    await user.click(within(drawer).getByRole('combobox', { name: '部位分组' }))
-    const groupOption = await waitFor(() => {
-      const found = screen
-        .getAllByText('头颅')
-        .find((el) => el.closest('.ant-select-item-option'))
-      if (!found) throw new Error('group option not rendered yet')
-      return found
-    })
-    await user.click(groupOption!)
     await user.click(within(drawer).getByRole('combobox', { name: '检查部位' }))
     const bodyOption = await waitFor(() => {
-      const found = screen
-        .getAllByText('脑实质')
-        .find((el) => el.closest('.ant-select-item-option'))
+      const found = screen.getAllByTitle('脑实质').find((el) => el.closest('.ant-select-tree-treenode'))
       if (!found) throw new Error('body option not rendered yet')
       return found
     })

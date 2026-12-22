@@ -707,33 +707,14 @@ export interface RoomPageQuery {
 // DTO truth = the exam-setting spec deltas; every modality value is a dict-1027
 // 检查类型 string, resolved by catalog NAME server-side (design D5 - never an id).
 
-/** Body-group row (`GET /setting/exam-body-groups/list`) - flat, no code column. */
-export interface ExamBodyGroup {
-  id: number;
-  modality: string;
-  name: string;
-  sort: number | null;
-  enable: number;
-  remark: string | null;
-  createTime?: string;
-}
+// body-tree-unify: the 部位分组 layer merged into the body tree (V73) - the
+// ExamBodyGroup family retired, former groups are ordinary top-level exam_body
+// nodes.
 
-export interface CreateBodyGroupBody {
-  modality: string;
-  name: string;
-  sort?: number | null;
-  enable: number;
-  remark?: string | null;
-}
-
-/** Full-replace; absent optionals CLEAR server-side (D9). */
-export type UpdateBodyGroupBody = CreateBodyGroupBody;
-
-/** Body row (`GET /setting/exam-bodies/{id}`) - group-anchored, nesting optional. */
+/** Body row (`GET /setting/exam-bodies/{id}`) - nesting optional. */
 export interface ExamBody {
   id: number;
   modality: string;
-  groupId: number;
   upId: number | null;
   name: string;
   code: string | null;
@@ -752,7 +733,6 @@ export interface BodyTreeNode extends ExamBody {
 
 export interface CreateExamBodyBody {
   modality: string;
-  groupId: number;
   upId?: number | null;
   name: string;
   code?: string | null;
@@ -859,7 +839,6 @@ export interface ExamItemPageQuery {
   pageNum?: number;
   pageSize?: number;
   modality: string;
-  groupId?: number;
   keyword?: string;
 }
 

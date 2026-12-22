@@ -1,4 +1,4 @@
-import { Button, Card, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Radio, Segmented, Select, Tag, message, theme } from 'antd'
+import { Button, Card, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Radio, Segmented, Select, Tag, message, theme, TreeSelect } from 'antd'
 import { DeleteOutlined, DownOutlined, FolderOutlined, PlusOutlined, UpOutlined } from '@ant-design/icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -10,8 +10,7 @@ import {
   updateRepTemp,
 } from '@/api/rep-temp'
 import { ApiError } from '@/api/client'
-import { getExamBody, listExamBodies } from '@/api/exam-body'
-import { listBodyGroups } from '@/api/exam-body-group'
+import { listExamBodies } from '@/api/exam-body'
 import type { BodyTreeNode, Page, RepTemp, RepTempContent, RepTempMeasure, RepTempMeasureNormal, RepTempNode, RepTempSection } from '@/api/types'
 import { MODALITY_DICT_ID } from '@/utils/dict-items'
 import { useDictItems } from '@/hooks/use-dict-items'
@@ -83,9 +82,14 @@ const TYPE_PRIVATE = 2
 interface DirFormValues {
   upId?: number | null
   name: string
-  /** UI-only cascade filter — never sent to the server. */
-  dirGroupId?: number
   bodyId?: number | null
+}
+
+/** TreeSelect node over the body forest - every node selectable. */
+interface DirBodyOption {
+  title: string
+  value: number
+  children?: DirBodyOption[]
 }
 
 interface TplFormValues {
@@ -523,40 +527,30 @@ export default function RepTemplatePage() {
   const [dirSaving, setDirSaving] = useState(false)
   const [dirForm] = Form.useForm<DirFormValues>()
 
-  // The directory drawer's 部位分组 → 检查部位 cascade (us-template-body-expand-web;
-  // the exam-item drawer's pattern) — the flat body list is unreadable against a
-  // grouped 部位字典. Private rows never anchor.
-  const [dirGroupOptions, setDirGroupOptions] = useState<{ label: string; value: number }[]>([])
-  const [dirBodyOptions, setDirBodyOptions] = useState<{ label: string; value: number }[]>([])
-  const loadDirGroups = useCallback(async () => {
+  // The directory drawer's 检查部位 tree picker (body-tree-unify - the cascade
+  // retired): every node selectable - a container covers its descendants through
+  // the ancestor hit rule. Disabled rows never anchor; private rows never anchor.
+  const [dirBodyForest, setDirBodyForest] = useState<BodyTreeNode[]>([])
+  const loadDirBodies = useCallback(async () => {
     if (scope !== TYPE_PUBLIC) return
     try {
-      const groups = await listBodyGroups(modality)
-      setDirGroupOptions(groups
-        .filter((group) => group.enable === 1)
-        .map((group) => ({ value: group.id, label: group.name })))
+      setDirBodyForest(await listExamBodies(modality))
     } catch {
-      setDirGroupOptions([])
+      setDirBodyForest([])
     }
   }, [modality, scope])
-  const loadDirBodies = useCallback(async (groupId: number) => {
-    try {
-      const forest = await listExamBodies(modality, groupId)
-      const out: { value: number; label: string }[] = []
-      const walk = (nodes: BodyTreeNode[], depth: number): void => {
-        for (const node of nodes) {
-          if (node.enable !== 1) continue
-          out.push({ value: node.id, label: depth === 0 ? node.name : `　${node.name}` })
-          walk(node.children, depth + 1)
-        }
+  const dirBodyTreeData = useMemo<DirBodyOption[]>(() => {
+    const build = (nodes: BodyTreeNode[]): DirBodyOption[] => {
+      const out: DirBodyOption[] = []
+      for (const node of nodes) {
+        if (node.enable !== 1) continue
+        const children = build(node.children)
+        out.push({ title: node.name, value: node.id, ...(children.length > 0 ? { children } : {}) })
       }
-      walk(forest, 0)
-      setDirBodyOptions(out)
-    } catch {
-      setDirBodyOptions([])
+      return out
     }
-  }, [modality])
-  const dirGroupIdWatch = Form.useWatch('dirGroupId', dirForm)
+    return build(dirBodyForest)
+  }, [dirBodyForest])
 
   // ===================== template drawer (添加模板 / 编辑模板)
   const [tplDrawerOpen, setTplDrawerOpen] = useState(false)
@@ -715,29 +709,16 @@ export default function RepTemplatePage() {
     setEditingDir(null)
     dirForm.resetFields()
     dirForm.setFieldsValue({ upId: parentId })
-    void loadDirGroups()
-    setDirBodyOptions([])
+    void loadDirBodies()
     setDirDrawerOpen(true)
   }
 
   const openDirectoryEdit = (node: RepTempNode) => {
     setEditingDir(node)
+    // The stored node id echoes directly from the picker (the tree data carries
+    // every node's name - no group derive, no extra fetch).
     dirForm.setFieldsValue({ upId: node.upId, name: node.name, bodyId: node.bodyId ?? null })
-    void loadDirGroups()
-    if (node.bodyId != null) {
-      // The cascade needs the stored anchor's GROUP: resolve it from the body row.
-      void (async () => {
-        try {
-          const body = await getExamBody(node.bodyId as number)
-          dirForm.setFieldValue('dirGroupId', body.groupId)
-          await loadDirBodies(body.groupId)
-        } catch {
-          setDirBodyOptions([])
-        }
-      })()
-    } else {
-      setDirBodyOptions([])
-    }
+    void loadDirBodies()
     setDirDrawerOpen(true)
   }
 
@@ -1225,28 +1206,15 @@ export default function RepTemplatePage() {
             <Input maxLength={128} />
           </Form.Item>
           {scope === TYPE_PUBLIC && (
-            <>
-              <Form.Item name="dirGroupId" label="部位分组">
-                <Select
-                  aria-label="部位分组"
-                  placeholder="请选择部位分组"
-                  onChange={(value) => {
-                    dirForm.setFieldValue('bodyId', null)
-                    void loadDirBodies(Number(value))
-                  }}
-                  options={dirGroupOptions}
-                />
-              </Form.Item>
-              <Form.Item name="bodyId" label="检查部位">
-                <Select
-                  allowClear
-                  aria-label="检查部位"
-                  disabled={dirGroupIdWatch == null}
-                  placeholder={dirGroupIdWatch == null ? '请先选分组' : '无（不绑定）'}
-                  options={dirBodyOptions}
-                />
-              </Form.Item>
-            </>
+            <Form.Item name="bodyId" label="检查部位">
+              <TreeSelect
+                allowClear
+                aria-label="检查部位"
+                treeDefaultExpandAll
+                placeholder="无（不绑定）"
+                treeData={dirBodyTreeData}
+              />
+            </Form.Item>
           )}
         </Form>
       </Drawer>
