@@ -19,6 +19,7 @@ INSERT INTO system.exam_body (modality, group_id, up_id, name, sort, enable, cod
 SELECT g.modality, g.id, NULL, g.name, g.sort, g.enable, '__v73_group_node__'
 FROM system.exam_body_group g
 WHERE g.deleted = 0
+  AND g.name NOT LIKE 'ut组\_%'
   AND NOT EXISTS (SELECT 1 FROM system.exam_body b
                   WHERE b.group_id = g.id AND b.code = '__v73_group_node__');
 

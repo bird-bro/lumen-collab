@@ -86,11 +86,11 @@ public class RepTempServiceImpl implements RepTempService {
         this.repTempMapper = repTempMapper;
     }
 
-    /** Body lookup for the anchor guard + the bodyName echo + the modality guard (additive DI - the constructor stays byte-identical). */
+    /** Body lookup for the anchor guard + the bodyName echo + the modality guard (dep retired by body-tree-unify). */
     @Autowired
     private ExamBodyService examBodyService;
 
-    /** Item lookup for the expand-keys anchor set (additive DI - the constructor stays byte-identical). */
+    /** Item lookup for the expand-keys anchor set (dep retired by body-tree-unify). */
     @Autowired
     private ExamItemMapper examItemMapper;
 
