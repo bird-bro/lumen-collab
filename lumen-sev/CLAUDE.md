@@ -21,7 +21,7 @@ You are a **Backend Agent**. Your scope: server-side logic, APIs, data access, b
 - `lumen-bom` - dependency versions (single source, only place versions are declared; OPS managed set 1:1)
 - `framework` + `common` - OPS-lineage shared platform layer (packages `org.birdbro.framework` / `org.birdbro.common`); base of all Servlet services; EVOLVABLE on the OPS basis per user decision 2026-11-03 - additive-first adaptations recorded in the coordination doc (six as of 2026-11-03)
 - `lumen-core` - ★ exam workflow kernel: booking → registration → exam → report state machine (services + extension points, **no controllers**)
-- `lumen-api/{patient-api,integration-api}` - inter-service contracts (OpenFeign interfaces + DTO, add-only)
+- `lumen-feign` - inter-service contracts (OpenFeign interfaces + DTO, add-only; packages `org.birdbro.lumen.feign.{patient,number,integration}`)
 - `lumen-system` - users / roles / departments / permissions / dicts / log query (JWT issuer; renamed from lumen-auth, 2026-11-03) + the hosted 检查设置 domain (exam catalog + report templates, package `org.birdbro.lumen.setting`, URL `/api/v1/setting/**`; the former standalone `lumen-setting` service merged in by merge-setting-into-system, 2026-11-13) · `lumen-patient` (EMPI) · `lumen-radiology` (v1 ★, radiology) · `lumen-us` / `lumen-endo` (v2) · `lumen-integration` (DICOM MWL/MPPS SCP + HL7v2, routes by department)
 - **No Java gateway** - nginx is the unified API entry (`/api/v1/<service>/**`, port 80/443); Spring Cloud Gateway is a future cloud-form change
 - Packages: copied modules keep `org.birdbro.{framework,common}`; new modules use `org.birdbro.lumen.*`; layering `controller → service → mapper` per service (see `.claude/rules/naming.md`)
@@ -36,6 +36,8 @@ You are a **Backend Agent**. Your scope: server-side logic, APIs, data access, b
 - Sensitive config (DB passwords) via env vars / the gitignored application-dev.yml (随访 fu-launch pattern, design D8 - no Nacos since 2026-11-03) - never committed
 
 ## Coding Standards
+- Prefer existing utilities and shared helpers before adding new code; keep implementations small and direct
+- Comments: only non-obvious facts (invariants, constraints, external rules, why); no narration, spec/history recaps, or restatement of obvious conditions
 - Layering: controller → service → mapper; DTOs never leak into domain entities
 - Additive DI: when an existing constructor must stay byte-identical (never-modify rule), add the new dependency as an `@Autowired` field - documented precedent `LogController` (sign-log-query b2 review, 2026-11-05)
 - Unified response + global exception handler from the copied `framework` (`GlobalResponseAdvice` / `GlobalExceptionHandler`); error codes per `../openspec/specs/errors/spec.md`
@@ -61,10 +63,25 @@ You are a **Backend Agent**. Your scope: server-side logic, APIs, data access, b
 ## Build Commands
 ```
 export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-11.jdk/Contents/Home   # OPS-verified train runs on JDK 11
-./mvnw compile -q                # all modules, from lumen-sev/ (wrapper pins Maven 3.9.9)
+./mvnw compile -q                # all modules, main sources only, from lumen-sev/ (wrapper pins Maven 3.9.9)
 ./mvnw test -q                   # all tests (zero infrastructure required - no Nacos/PG/Redis/MQ)
 ./mvnw -pl lumen-radiology -am test -q   # one service + its dependencies
 ```
 Reactor-only rule: children resolve `lumen-bom` through the aggregator's import (the BOM is
 a standalone reactor module - Batch 1 decision), so build from the aggregator; a standalone
 `mvn -f <module>/pom.xml` fails until `./mvnw -pl lumen-bom install` has been run.
+
+Dev-loop speed rule (user ruling 2026-12-09): `mvn test` is the VERIFY-GATE tool, never
+the daily loop. The day-to-day cycle = IDEA incremental build + running the AFFECTED
+test class(es) from the editor's gutter run (renderer change → GoldenTests; resolve
+change → the resolve suites). `./mvnw compile -q` checks main-only. Full-suite
+`mvn test` runs are reserved for `/opsx:verify` and the archive gate.
+
+Test-code principle (user ruling 2026-12-09): test classes must NEVER block development
+progress or the build/run loop - business code that compiles IS buildable. Command-line
+main-only paths never touch test sources (`./mvnw compile -q`; `package -Dmaven.test.skip=true`
+skips test compile AND run). In IDEA, the lumen-system run configuration's before-launch
+step should be "Build, no error check" so mid-refactor test sources cannot stop an app
+launch. The agent-side obligation that pairs with this: a contract change carries its
+test-source fixes IN THE SAME BATCH - the working tree never stays red across a session
+boundary; that is what keeps "test compile errors" from existing in the first place.

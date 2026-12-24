@@ -506,7 +506,13 @@ unimplemented 2026-11-03, served by the dev mock) is retired by this change.
 `lumen-system` SHALL expose a read-only lookup `GET /api/v1/system/dicts/detail/items/{catalogName}`
 that resolves one dict catalog by its unique `name` and returns its live, enabled
 details as a slim `{code, value}[]` (the V9/V12 single-text model) in the standard
-envelope. The endpoint is for label-resolution consumers such as the role console and is
+envelope, ordered by `sort` ascending, plus an OPTIONAL `tag` display-metadata key
+(the V9 spare pair — the registration-order-status-dict color carrier, user ruling
+2026-11-26): items whose detail row carries a `tag` serialize the third key, items
+without one keep the strict two-key `{code, value}` shape (`@JsonInclude(NON_NULL)`
+— existing consumers unaffected). The twin `items-by-id/{catalId}` lookup (the
+dict-lookup-by-id ruling, id-anchored) carries the same shape. The endpoint is for
+label-resolution consumers such as the role console and is
 authenticated-only (no permission string — see auth-rbac).
 
 #### Scenario: Items returned for a known catalog
@@ -531,7 +537,55 @@ authenticated-only (no permission string — see auth-rbac).
 - **THEN** the request succeeds (`code: "200"`) — the dict page gate does not apply
 - **AND** an unauthenticated call is rejected like every other endpoint
 
-<!-- synced from: role-type-dict-api 2026-11-09 -->
+#### Scenario: Tagged items carry the optional display metadata
+
+- **WHEN** a detail row carries a `tag` value (e.g. the 1031 登记单状态 color token)
+- **THEN** the item serializes the third `tag` key alongside `code` and `value`
+- **AND** a detail row without a `tag` keeps the strict two-key `{code, value}` shape
+  (the key never serializes as an explicit null)
+
+### Requirement: Dict Items Batch Map
+
+`lumen-system` SHALL expose a read-only batch lookup
+`GET /api/v1/system/dicts/detail/map` (no parameters) that resolves EVERY live+enabled dict
+catalog in ONE call: the response `data` is a JSON object keyed by catalog id (the
+`Map<Integer, List<DictItemDto>>` integer keys serialize as decimal strings) whose values carry
+the SAME slim `{code, value}[]` projection (plus the OPTIONAL `tag` display-metadata key,
+`@JsonInclude(NON_NULL)`) as the `items-by-id/{catalId}` twin, ordered by `sort` ascending
+within each catalog. A catalog with no live+enabled details - unknown, deleted, or disabled
+catalog, or zero enabled detail rows - is ABSENT from the map (the caller normalizes an absent
+key to an empty vocabulary). The endpoint is for page-vocabulary consumers such as the
+workbenches and is authenticated-only (no permission string - see auth-rbac). The
+single-catalog lookups (`GET /api/v1/system/dicts/detail/items-by-id/{catalId}`,
+`GET .../items/{catalogName}`) remain live and unchanged.
+
+#### Scenario: Every live catalog resolved in one call
+
+- **WHEN** an authenticated client calls `GET /api/v1/system/dicts/detail/map`
+- **THEN** the envelope carries `code: "200"` with a `data` object carrying a key per live+
+  enabled catalog (e.g. `"1004"`), each value the catalog's live enabled details as
+  `{code, value}[]` (plus the optional `tag` key where configured) ordered by `sort` ascending
+
+#### Scenario: Catalog without enabled details is absent, not an error
+
+- **WHEN** the live catalog set includes one whose details are all disabled, or a catalog is
+  disabled/deleted outright
+- **THEN** the envelope still carries `code: "200"` and that catalog id has NO key in `data`
+  (the absent key is the caller's empty-vocabulary signal, mirroring the single lookup's
+  empty-array degradation)
+
+#### Scenario: Batch lookup requires authentication but no permission string
+
+- **WHEN** an authenticated user WITHOUT `system:dict:list` calls the endpoint
+- **THEN** the request succeeds (`code: "200"`) - the dict page gate does not apply
+- **AND** an unauthenticated call is rejected like every other endpoint
+
+#### Scenario: Single-catalog lookups stay live
+
+- **WHEN** any client calls `GET /api/v1/system/dicts/detail/items-by-id/1004`
+- **THEN** the response is unchanged from the existing contract (the batch endpoint is additive)
+
+<!-- synced from: dict-batch-map-sev 2026-12-03 -->
 
 ### Requirement: Menu Tree Endpoint
 `lumen-system` SHALL expose `GET /api/v1/system/menus/tree` returning the directory/menu/button
@@ -712,6 +766,7 @@ gate is `system:device:list`; mutating methods additionally pin
   feeds from the room's own 负责科室)
 
 <!-- synced from: org-device-drop-box 2026-11-19 -->
+
 ### Requirement: Device Create Validation
 
 Device create SHALL require `code`, `name`, `type` (the dict-1024 VALUE token, e.g.
@@ -801,7 +856,13 @@ Room create SHALL require `oid`, `did`, `name`, and `enable`; `devId` and the
 2026-11-12). `devId` MUST identify a live device of the same org; `oid`
 and `did` MUST identify live parent rows, with `did` in the same org. A violation
 SHALL reject `"A0400"` with no row created. The room stores only the device
-reference; no device access field is copied onto the room.
+reference; no device access field is copied onto the room. A device binds to at
+most ONE live room (user ruling 2026-12-01): a `devId` already bound by another
+live room SHALL reject `"A0400"` on create and on update; the room's own current
+binding does not block its update (exclude-self). Binding occupies regardless of
+the binding room's enable status; logically-deleted rooms never occupy.
+
+<!-- synced from: room-device-exclusive-binding 2026-12-01 -->
 
 #### Scenario: Create room binds a device by reference
 
@@ -816,6 +877,22 @@ reference; no device access field is copied onto the room.
   missing `oid`, a missing `did`, or a `did` outside the org
 - **THEN** the envelope rejects with `code: "A0400"` and `data` null
 - **AND** no room row is created
+
+#### Scenario: Room create rejects a device bound to another room
+
+- **WHEN** the create body carries a `devId` that another live room (any department,
+  any enable status) already binds
+- **THEN** the envelope rejects with `code: "A0400"` and `data` null
+- **AND** no room row is created
+
+#### Scenario: Room update rejects rebinding to an occupied device
+
+- **WHEN** the update body rebinds the room to a `devId` that another live room
+  (any department, any enable status) already binds
+- **THEN** the envelope rejects with `code: "A0400"` and the room's stored binding
+  is unchanged
+- **AND** an update that keeps or restores the room's OWN bound device succeeds
+  (exclude-self), and a device freed by an update rebinds successfully afterwards
 
 ### Requirement: Exam Room Update and Delete
 
@@ -834,3 +911,123 @@ missing room id SHALL reject `A0400`.
 - **WHEN** an authenticated client sends `DELETE /api/v1/system/org-rooms/{id}`
 - **THEN** the row is logically deleted and `code: "200"` returns `true`
 - **AND** a missing room id rejects `"A0400"`
+
+<!-- synced from: us-registration-redesign-api 2026-11-24 -->
+
+### Requirement: Saved Search Filter Endpoints
+
+The system service SHALL expose generic saved-search persistence over
+`/api/v1/system/search-filters` for every workbench list: list by page key, create, update,
+delete, and set-default. Rows are USER-OWNED (`uid` scoping — a user never sees or mutates
+another user's filters), authenticated-only WITHOUT a permission family (the dict-lookup
+authenticated-only precedent — saving a personal search is not an admin surface). The
+`query` jsonb passes through verbatim (the per-page filter shape belongs to each workbench);
+the `pageKey` discriminates pages; the default flag holds ONE default per (uid, pageKey).
+The response envelope and ID serialization follow the house rules.
+
+#### Scenario: List returns the caller's filters for a page
+
+- **WHEN** an authenticated user lists filters for a `pageKey`
+- **THEN** only that user's live rows for that page return, ordered by update time descending
+
+#### Scenario: Create stores a named filter
+
+- **WHEN** an authenticated user creates a filter (pageKey, name, query jsonb, optional
+  default flag)
+- **THEN** the row stores uid-owned with the query jsonb verbatim and returns the row
+
+#### Scenario: Set default replaces the previous default
+
+- **WHEN** an authenticated user sets one of their filters as the page default
+- **THEN** the row's default flag turns on and the user's previous default for the SAME
+  pageKey turns off (one default per uid + pageKey)
+
+#### Scenario: Update and delete touch only the owner's rows
+
+- **WHEN** an authenticated user updates or deletes a filter they own
+- **THEN** the mutation applies
+- **WHEN** the same attempt targets another user's filter id
+- **THEN** the row is not found for the caller (uid scoping — no cross-user access)
+
+#### Scenario: Unauthenticated access is refused
+
+- **WHEN** an unauthenticated client calls any search-filter endpoint
+- **THEN** the authentication layer refuses
+
+<!-- synced from: us-order-exam-room-sev 2026-11-26 -->
+
+### Requirement: Internal Exam Room Reads
+
+`lumen-system` SHALL expose INTERNAL exam-room reads for service-to-service
+consumers — `GET /api/v1/system/internal/org-rooms/list?depId=` (the department's
+ENABLED rooms as slim `{id, name}` rows ordered by id) and
+`GET /api/v1/system/internal/org-rooms/{id}` (the room row carrying `id`, `oid`,
+`did`, `name`, `enable`). Both SHALL sit OUTSIDE the JWT permission gates and be
+guarded by the shared internal key (the `InternalKeyInterceptor` registration — the
+`/api/v1/system/number-rules` internal family precedent): a caller without the key
+is refused; the console registry endpoints (`/api/v1/system/org-rooms/**`) are
+UNTOUCHED and stay JWT + `system:room:*` gated.
+
+#### Scenario: Internal list returns the department's enabled rooms
+
+- **WHEN** a service consumer calls the internal list with a department id and the
+  shared internal key
+- **THEN** the envelope carries that department's enabled rooms as `{id, name}` rows
+  ordered by id — no device join payload (the consumers pick rooms, not devices)
+
+#### Scenario: Internal detail carries the validation fields
+
+- **WHEN** a service consumer calls the internal detail for a room id
+- **THEN** the envelope carries the room row with `did` and `enable` — the fields the
+  station's create-time validation (department match + enabled) reads
+
+#### Scenario: Missing internal key is refused
+
+- **WHEN** any caller hits an internal rooms endpoint without the shared internal key
+- **THEN** the request is refused before the controller body runs
+
+### Requirement: Internal User Directory Read
+
+The system service SHALL expose ONE machine-facing user read behind the internal surface:
+`GET /api/v1/system/internal/users/list?ids={id,id,…}` (the `InternalUserController`, the
+internal org-rooms family precedent — X-Internal-Key guarded, NO JWT, outside the
+permission family). It answers the slim `{id, name}` rows for the EXISTING, live uids
+( missing/deleted ids are OMITTED — the unresolvable registrar degrades to a null name
+downstream, never a failed page); payloads ride the unified envelope. The consumers
+(us-station) resolve a page's DISTINCT `create_by` set in ONE call. The console user
+endpoints stay JWT + permission gated and are NOT this contract.
+
+#### Scenario: The internal list answers existing uids only
+
+- **WHEN** the internal user list receives an id set covering live, missing, and
+  logically-deleted uids with the correct internal key
+- **THEN** it answers 200 carrying ONLY the live ids' `{id, name}` rows (the omitted ids
+  degrade downstream), and a keyless call is refused 401 before the controller body
+
+### Requirement: Internal Exam-Item Catalog Read
+
+The system service SHALL expose ONE machine-facing exam-item catalog read behind the
+internal surface: `GET /api/v1/setting/internal/exam-items/list?ids={id,id,…}` — the
+internal user-directory read family precedent (X-Internal-Key guarded, NO JWT, outside
+the permission family). It answers the slim `{id, modality, bodyName}` rows for the
+EXISTING, live item ids (missing/logically-deleted ids are OMITTED — the unresolvable
+item degrades to a null projection downstream, never a failed page); each row's
+`bodyName` is display-resolved through the item's body-part binding by the setting side
+(a dangling body binding degrades to a null `bodyName`); payloads ride the unified
+envelope. The consumer (us-station) resolves a page's DISTINCT itemId set in ONE call.
+The console exam-item endpoints stay JWT + permission gated and are NOT this contract.
+
+#### Scenario: The internal list answers live items with resolved body names
+
+- **WHEN** the internal exam-item list receives an id set covering live, missing, and
+  logically-deleted item ids with the correct internal key
+- **THEN** it answers 200 carrying ONLY the live ids' `{id, modality, bodyName}` rows
+  (the omitted ids degrade downstream; a live item whose body binding dangles carries
+  a null `bodyName`), and a keyless call is refused before the controller body runs
+
+#### Scenario: The internal family stays machine-facing
+
+- **WHEN** any caller hits the internal exam-items endpoints
+- **THEN** the endpoints sit outside the JWT permission gates (the internal-surface
+  precedent), behind the shared internal-key check, and the console exam-item family
+  is untouched

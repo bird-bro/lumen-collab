@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>患者档案修正页 — 入口与形态原型</title>
+<style>
+  /* ============ 产品令牌（与 lumen-web theme/tokens.ts、antd 默认对齐） ============ */
+  :root {
+    --primary: #3178fc;
+    --primary-weak: #f0f8ff;
+    --primary-border: #91caff;
+    --ink-1: rgba(0,0,0,0.88);
+    --ink-2: rgba(0,0,0,0.65);
+    --ink-3: rgba(0,0,0,0.45);
+    --ink-4: rgba(0,0,0,0.25);
+    --line: #f0f0f0;
+    --line-2: #d9d9d9;
+    --card: #ffffff;
+    --page-bg: #f0f2f7;
+    --fill-2: rgba(0,0,0,0.06);
+    --success: #52c41a;  --success-bg: #f6ffed;
+    --warning: #faad14;  --warning-bg: #fffbe6;
+    --error:   #ff4d4f;
+    --cyan: #13c2c2;
+    --mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+    --font: -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--page-bg); color: var(--ink-1);
+    font-family: var(--font); font-size: 14px; padding: 28px 20px 60px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .head { max-width: 1280px; margin: 0 auto 6px; }
+  .head h1 { font-size: 20px; font-weight: 700; letter-spacing: .2px; }
+  .head p  { color: var(--ink-2); margin-top: 6px; line-height: 1.7; max-width: 1040px; }
+  .head b  { color: var(--primary); }
+
+  .board { max-width: 1280px; margin: 22px auto 0; display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+  .variant { flex: 1 1 560px; }
+  .variant > h2 {
+    font-size: 15px; font-weight: 700; padding: 9px 13px; border-radius: 8px 8px 0 0;
+    background: var(--card); border: 1px solid var(--line); border-bottom: none;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .variant > h2 .rec { font-size: 12px; font-weight: 600; color: var(--primary); background: var(--primary-weak); border: 1px solid var(--primary-border); border-radius: 999px; padding: 1px 9px; }
+  .variant > h2 .tag { font-size: 12px; font-weight: 600; color: var(--ink-3); background: var(--fill-2); border-radius: 999px; padding: 1px 9px; }
+  .frame { border: 1px solid var(--line); border-top: none; border-radius: 0 0 8px 8px; background: var(--card); overflow: hidden; }
+
+  /* ====== 入口① 主视觉：系统管理 console 壳 ====== */
+  .shell { display: flex; min-height: 520px; }
+  .sider { width: 168px; flex: none; background: var(--card); border-right: 1px solid var(--line); padding: 10px 8px; }
+  .sider .cap { font-size: 12px; color: var(--ink-3); padding: 6px 10px 8px; letter-spacing: 1px; }
+  .sider a { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px; color: var(--ink-2); font-size: 13.5px; text-decoration: none; margin-bottom: 2px; }
+  .sider a.on { background: var(--primary-weak); color: var(--primary); font-weight: 600; }
+  .sider .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .55; flex: none; }
+  .main { flex: 1; min-width: 0; padding: 12px 14px 16px; }
+  .crumb { font-size: 12.5px; color: var(--ink-3); margin-bottom: 10px; }
+  .crumb b { color: var(--ink-1); font-weight: 600; }
+
+  .band { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+  .fld { display: flex; align-items: center; gap: 7px; }
+  .fld label { font-size: 13px; color: var(--ink-2); }
+  .inp { height: 32px; border: 1px solid var(--line-2); border-radius: 6px; padding: 0 10px; font-size: 13.5px; color: var(--ink-1); background: var(--card); min-width: 150px; }
+  .inp.mono { font-family: var(--mono); }
+  .inp.sm { min-width: 110px; }
+  .btn { height: 32px; padding: 0 15px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--card); color: var(--ink-1); font-size: 13.5px; }
+  .btn.pri { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+  .band .spacer { flex: 1; }
+  .band .cnt { font-size: 12.5px; color: var(--ink-3); }
+
+  table.grid { width: 100%; border-collapse: collapse; margin-top: 10px; background: var(--card); }
+  .grid th { font-size: 13px; font-weight: 600; color: var(--ink-2); text-align: left; padding: 8px 10px; background: #fafafa; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .grid td { font-size: 13.5px; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .grid td.num { font-family: var(--mono); font-size: 13px; color: var(--ink-2); }
+  .grid tr.hl td { background: var(--primary-weak); }
+  .grid .act { display: flex; gap: 4px; justify-content: flex-end; }
+  .mini { height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--primary-border); background: var(--card); color: var(--primary); font-size: 12.5px; }
+  .mini.ghost { border-color: var(--line-2); color: var(--ink-2); }
+
+  .src { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+  .src.mz { color: #4f7a6d; background: rgba(122,163,147,.14); }
+  .src.zy { color: #5a7099; background: rgba(128,157,196,.16); }
+  .pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 12px; background: var(--fill-2); color: var(--ink-2); }
+  .pill.hot { background: var(--warning-bg); color: #ad6800; font-weight: 600; }
+
+  /* ====== 入口① 修正抽屉（打开态平铺展示） ====== */
+  .drawer { border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow: hidden; box-shadow: -6px 8px 22px rgba(0,0,0,.06); }
+  .dhead { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--line); background: var(--card); }
+  .dhead .t { font-size: 16px; font-weight: 600; }
+  .dhead .no { font-family: var(--mono); font-size: 15px; color: var(--ink-2); }
+  .dhead .x { margin-left: auto; width: 26px; height: 26px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--ink-3); font-size: 15px; border: 1px solid transparent; }
+  .dbody { padding: 13px 14px 6px; }
+  .ro-strip { display: flex; gap: 18px; flex-wrap: wrap; padding: 9px 12px; background: #fafbfc; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 12px; }
+  .ro-strip .it { font-size: 12.5px; color: var(--ink-3); }
+  .ro-strip .it b { font-family: var(--mono); font-weight: 600; color: var(--ink-2); font-size: 13px; margin-left: 4px; }
+  .frm { display: flex; flex-direction: column; gap: 11px; }
+  .frow { display: grid; grid-template-columns: 74px 1fr; align-items: center; gap: 10px; }
+  .frow label { font-size: 13.5px; color: var(--ink-2); text-align: right; }
+  .frow label .req { color: var(--error); margin-left: 2px; }
+  .inp.wide { width: 100%; }
+  .seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 6px; overflow: hidden; }
+  .seg span { padding: 5px 14px; font-size: 13.5px; color: var(--ink-2); border-right: 1px solid var(--line-2); }
+  .seg span.on { background: var(--primary-weak); color: var(--primary); font-weight: 600; }
+  .fieldwarn { display: flex; gap: 7px; align-items: flex-start; margin-top: 6px; padding: 8px 10px; border-radius: 6px; background: var(--warning-bg); border: 1px solid #ffe58f; font-size: 12.5px; color: #874d00; line-height: 1.6; }
+  .hint { margin: 10px -14px 0; padding: 9px 14px; border-top: 1px dashed var(--line-2); background: #fafbfc; font-size: 12.5px; color: var(--ink-3); line-height: 1.7; }
+  .hint b { color: var(--ink-2); }
+  .dfoot { display: flex; justify-content: flex-end; gap: 8px; padding: 11px 14px; border-top: 1px solid var(--line); }
+
+  /* ====== 入口② 修改登记单抽屉的跳转 mock ====== */
+  .amend { border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow: hidden; }
+  .amend .abar { display: flex; align-items: center; gap: 9px; padding: 9px 14px; background: var(--primary-weak); border-bottom: 1px solid var(--primary-border); border-left: 3px solid var(--primary); }
+  .amend .abar .t { font-size: 15px; font-weight: 600; }
+  .amend .abar .no { font-family: var(--mono); font-size: 14.5px; color: var(--ink-2); }
+  .amend .abody { padding: 12px 14px; }
+  .lockrow { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px dashed var(--line-2); border-radius: 6px; background: #fafbfc; font-size: 13.5px; flex-wrap: wrap; }
+  .lockrow .k { color: var(--ink-3); font-size: 12.5px; }
+  .lockrow .v { font-weight: 600; }
+  .lockrow .v.mono { font-family: var(--mono); font-weight: 500; }
+  .lockrow .link { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; color: var(--primary); font-size: 13px; font-weight: 600; border: 1px solid var(--primary-border); border-radius: 6px; padding: 5px 10px; background: var(--card); }
+  .amend .why { margin-top: 10px; font-size: 12.5px; color: var(--ink-3); line-height: 1.7; }
+
+  /* ====== 注记 ====== */
+  .notes { max-width: 1280px; margin: 20px auto 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+  .note { border: 1px dashed var(--line-2); border-radius: 8px; padding: 11px 13px; font-size: 12.5px; color: var(--ink-2); line-height: 1.78; background: rgba(255,255,255,.6); }
+  .note b { color: var(--ink-1); }
+  .note .good { color: var(--success); font-weight: 600; }
+  .note .bad  { color: var(--error); font-weight: 600; }
+  .note h3 { font-size: 13.5px; color: var(--ink-1); margin-bottom: 5px; }
+  .flow { margin-top: 8px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-3); line-height: 1.9; }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <h1>患者档案修正页 — 入口与形态原型</h1>
+  <p>回答"修改入口放哪里"：<b>两个入口、一个页面</b> —— ① 主入口在 <b>系统管理 console 的"患者档案"</b>（患者域是全院共享的 EMPI，修正与合并是跨科室的管理面操作，家在 console，与菜单/组织机构同层）；② 工作流入口在 <b>修改登记单抽屉的身份锁定区</b>放"档案纠错"跳转（spec 已钉死的 the amendment UI links），带患者编号直达修正抽屉。下面左侧是入口① 的页面形态，右侧是修正抽屉与入口② 的样子。</p>
+</div>
+
+<div class="board">
+  <!-- ============ 入口① 主页面 ============ -->
+  <div class="variant">
+    <h2><span class="rec">入口① 主入口</span> 系统管理 → 患者档案</h2>
+    <div class="frame">
+      <div class="shell">
+        <div class="sider">
+          <div class="cap">系统管理</div>
+          <a href="#"><span class="dot"></span>菜单管理</a>
+          <a href="#"><span class="dot"></span>组织机构</a>
+          <a href="#"><span class="dot"></span>角色权限</a>
+          <a href="#" class="on"><span class="dot"></span>患者档案</a>
+          <a href="#"><span class="dot"></span>字典管理</a>
+        </div>
+        <div class="main">
+          <div class="crumb">系统管理 / <b>患者档案</b></div>
+          <div class="band">
+            <div class="fld"><label>证件号</label><input class="inp mono sm" value="330106198802140527"></div>
+            <div class="fld"><label>就诊卡号</label><input class="inp mono sm" placeholder=""></div>
+            <div class="fld"><label>姓名</label><input class="inp sm" value=""></div>
+            <button class="btn pri">查询</button>
+            <button class="btn">重置</button>
+            <div class="spacer"></div>
+            <div class="cnt">命中 1 / 共 86 条</div>
+          </div>
+          <table class="grid">
+            <thead>
+              <tr><th>姓名</th><th>性别</th><th>年龄</th><th>证件号</th><th>联系电话</th><th>档案状态</th><th>更新时间</th><th style="text-align:right">操作</th></tr>
+            </thead>
+            <tbody>
+              <tr class="hl">
+                <td style="font-weight:600">张曼</td><td>女</td><td>38</td>
+                <td class="num">330106198802140527</td>
+                <td><span class="src mz">已建档</span></td>
+                <td class="num">2026-12-01 15:47</td>
+                <td><div class="act"><button class="mini">修正档案</button></div></td>
+              </tr>
+              <tr>
+                <td style="font-weight:600">李慕青</td><td>女</td><td>28</td>
+                <td class="num">330108199706030028</td>
+                <td><span class="src zy">已建档</span></td>
+                <td class="num">2026-11-28 09:12</td>
+                <td><div class="act"><button class="mini">修正档案</button></div></td>
+              </tr>
+              <tr>
+                <td style="font-weight:600">王芳</td><td>女</td><td>45</td>
+                <td class="num">330105197911220041</td>
+                <td><span class="src mz">已建档</span></td>
+                <td class="num">2026-11-20 11:03</td>
+                <td><div class="act"><button class="mini">修正档案</button></div></td>
+              </tr>
+            </tbody>
+          </table>
+          <div style="padding:10px 12px; font-size:12.5px; color:var(--ink-3)">列表列按 <b>wire 真相</b>收敛（渠道/在途单据/卡号不在档案面）；修正保存后在途单据的快照经 outbox 自动刷新——<b>无需逐单修改</b>（回登记页即见）。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 修正抽屉 + 入口② ============ -->
+  <div class="variant" style="flex:1 1 420px; max-width:470px; display:flex; flex-direction:column; gap:18px;">
+    <div>
+      <h2><span class="rec">修正抽屉</span> 点"修正档案"打开</h2>
+      <div class="drawer">
+        <div class="dhead">
+          <span class="t">患者档案修正</span>
+          <span class="no">P00000100</span>
+          <span class="x">✕</span>
+        </div>
+        <div class="dbody">
+          <div class="ro-strip">
+            <span class="it">档案号<b>P00000100</b></span>
+            <span class="it">建档<b>2026-11-20</b></span>
+            <span class="it">最近修正<b>2026-12-01 15:47</b></span>
+                      </div>
+          <div class="frm">
+            <div class="frow"><label>姓名<span class="req">*</span></label><input class="inp wide" value="张曼"></div>
+            <div class="frow"><label>性别</label><div class="seg"><span class="on">女</span><span>男</span></div></div>
+            <div class="frow"><label>出生日期</label><input class="inp wide" value="1988-02-14"></div>
+            <div class="frow">
+              <label>证件号</label>
+              <div>
+                <input class="inp wide mono" value="330106198802140527">
+                <div class="fieldwarn">⚠ 证件号变更会触发<b>重复档案检测</b>：新证件号若已命中其他档案，保存将转为<b>合并确认</b>（resolve-or-merge），不会静默覆盖。</div>
+              </div>
+            </div>
+            <div class="frow"><label>联系电话</label><input class="inp wide mono" value="13800000001"></div>
+          </div>
+          <div class="hint"><b>保存后</b>系统经 <b>PATIENT_CHANGED</b> outbox 自动刷新该患者全部未取消登记单的患者快照——登记台回到登记页即见新档案，不用逐单改。快照里的就诊卡号/证件号等查询条件也随新档案生效。</div>
+        </div>
+        <div class="dfoot">
+          <button class="btn">取消</button>
+          <button class="btn pri">保存档案</button>
+        </div>
+      </div>
+    </div>
+    <div>
+      <h2><span class="tag">入口②</span> 修改登记单抽屉 · 身份锁定区的跳转</h2>
+      <div class="amend">
+        <div class="abar">
+          <span class="t">修改登记单</span>
+          <span class="no">US2612010004</span>
+        </div>
+        <div class="abody">
+          <div class="lockrow">
+            <span><span class="k">患者&nbsp;</span><span class="v">张曼 · 女 · 38岁</span></span>
+            <span><span class="k">证件&nbsp;</span><span class="v mono">3301****0527</span></span>
+            <span class="link">档案纠错 ↗</span>
+          </div>
+          <div class="why">身份字段在登记单上<b>永不可写</b>（coordination ruling 4——防止身份分叉）；发现档案错录时点"档案纠错"带患者编号跳到入口① 的页面并自动展开该患者的修正抽屉。改完回登记页，这张单子的快照已由 outbox 刷新。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="notes">
+  <div class="note">
+    <h3>为什么主入口在系统管理 console（而非 US 工作站侧栏）</h3>
+    患者域是<b>全院共享</b>（EMPI——放射/超声/内镜都挂在同一档案上）；档案修正与合并是跨科室的管理面操作，不是某个工作站的场景页。US 侧栏的 W 节点下挂的是工作站场景（登记/诊断），塞患者档案会错位。页面路由归 <b>/system/patients</b>，后端走既有 <b>/api/v1/patient/**</b>（PUT /{id} 修正端点已存在，本变更主要是前端 + 权限挂接）。
+  </div>
+  <div class="note">
+    <h3>否决过的入口（留档）</h3>
+    <span class="bad">✗ 抽屉里直接改身份字段</span>——违反 ruling 4，身份真相会分叉，正是本页要替代的做法。<br>
+    <span class="bad">✗ US 工作站侧栏加"患者档案"菜单</span>——域错位（见左）；且侧栏是场景页语义。<br>
+    <span class="good">✓ 保留入口② 的理由</span>——登记台的作业动线是"改单时发现档案错"，入口长在错误发生的地方，跳转带回；主入口仍归 console。
+  </div>
+  <div class="note">
+    <h3>数据流（修正为何不用逐单改）</h3>
+    <div class="flow">修正档案 (PUT /patients/{id})<br>&nbsp;&nbsp;→ PATIENT_CHANGED outbox<br>&nbsp;&nbsp;→ 各科室 poller<br>&nbsp;&nbsp;→ kernel refreshPatientSnapshot<br>&nbsp;&nbsp;→ 该患者全部未取消登记单快照刷新</div>
+    这条 wiring 已在 spec（Snapshot Refresh Wiring）落地——本页只补"谁能改、在哪改"。
+  </div>
+  <div class="note">
+    <h3>范围与权限</h3>
+    修正字段：姓名/性别/出生日期/证件号/联系电话/就诊卡号（快照同名键 1:1）。权限新族 <b>patient:archive:update</b>（修正）+ patient:archive:list（查询）；合并走既有 resolve-or-merge 端点、本页只做确认 UI（后续独立提案细化）。证件号变更的重复检测是合并语义的安全网——<b>命中即确认，绝不静默覆盖</b>。
+  </div>
+</div>
+
+</body>
+</html>

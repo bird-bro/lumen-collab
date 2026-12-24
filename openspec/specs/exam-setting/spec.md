@@ -37,49 +37,84 @@ no second `spring.flyway.schemas` value. The domain keeps its own URL prefix
 - **AND** the exam tables follow the `lumen_system_role` grant set like every other
   `system` table
 
-### Requirement: Exam Body Group Columns
-
-The `system` schema SHALL contain `exam_body_group` as the flat body-part group
-registry with `id` integer PK, `modality` NOT NULL (dict 1021 value), `name` NOT NULL,
-`sort`, `enable` (dict 1000 codes), and the EntityBase audit columns. A group name
-SHALL be unique within its modality among non-deleted rows. Zero physical FKs.
-
-#### Scenario: Fresh deployment creates the body-group columns
-
-- **WHEN** Flyway runs on an empty `system` schema
-- **THEN** `exam_body_group` exists with the ruled columns and the per-modality
-  unique rule holds for non-deleted rows
-
 ### Requirement: Exam Body Columns
 
-The `system` schema SHALL contain `exam_body` as the body-part registry with `id`
-integer PK, `modality` NOT NULL, `group_id` NOT NULL (convention reference to
-`exam_body_group`), `up_id` NULL (in-group parent body, convention reference),
-`name` NOT NULL, `code`, `sort`, `enable`, and the EntityBase audit columns. Zero
-physical FKs.
+The `system` schema SHALL contain `exam_body` as the body-part registry — the PURE
+BODY TREE (body-tree-unify 2026-12-22): `id` integer PK, `modality` NOT NULL,
+`up_id` NULL (parent body — the SOLE hierarchy; former group rows are top-level
+nodes), `name` NOT NULL, `code`, `device_body_part` varchar(32) NULL (the DICOM
+Body Part Examined defined term — CHEST / ABDOMEN / LSPINE …, the device-recognized
+term the MWL composer sends verbatim), `sort`, `enable`, and the EntityBase audit
+columns. Zero physical FKs. The body's device field set is this single column —
+no Latin-name column exists. Body names carry NO uniqueness constraint (the former per-group uniqueness
+retired with the group registry — the pure tree tolerates sibling collisions,
+matching the pre-change behavior).
 
 #### Scenario: Body belongs to a group and may nest
+
+*Deprecated 2026-12-22 — superseded by the 「Body nests under its parent part」
+scenario below (body-tree-unify: the group layer retires — nesting is the only
+hierarchy). Body preserved for history.*
 
 - **WHEN** a body row is created under a group with no parent
 - **THEN** `group_id` is set and `up_id` is NULL
 - **WHEN** a body row references a parent body of the same group
 - **THEN** `up_id` carries that parent and the hierarchy resolves within the group
 
+#### Scenario: Body nests under its parent part
+
+- **WHEN** a body row is created with a parent body of the same modality
+- **THEN** `up_id` carries that parent and the hierarchy resolves through the
+  ancestor chain
+- **WHEN** a body row is created with no parent
+- **THEN** `up_id` is NULL — a top-level node (the former groups' organizational
+  role)
+
+#### Scenario: Body carries the device-facing fields
+
+- **WHEN** an administrator maintains a body with a `deviceBodyPart`
+- **THEN** the row stores it verbatim and the admin echo returns it
+- **WHEN** it is not provided
+- **THEN** the column stays NULL (the Chinese `name` remains the only required
+  identity — the device field is optional until an administrator fills it)
+
+#### Scenario: The merge migration converges
+
+- **WHEN** the merge migration runs on a schema carrying `exam_body_group` rows
+  and bodies with `group_id`
+- **THEN** each group becomes a top-level `exam_body` node, its bodies re-parent
+  under that node, `group_id` drops, and the table retires
+- **AND** re-running the migration set on a fresh install (seed → merge) lands the
+  same shape
+
 ### Requirement: Exam Method Columns
 
 The `system` schema SHALL contain `exam_method` with `id` integer PK, `modality` NOT
-NULL, `name` NOT NULL, `code`, `sort`, `enable`, and the EntityBase audit columns.
-Zero physical FKs.
+NULL, `name` NOT NULL, `code`, `device_desc` varchar(128) NULL (the Latin method
+text for charset-strict devices), `sort`, `enable`, and the EntityBase audit
+columns. Zero physical FKs.
 
 #### Scenario: Fresh deployment creates the method columns
 
 - **WHEN** Flyway runs on an empty `system` schema
-- **THEN** `exam_method` exists with the ruled columns
+- **THEN** `exam_method` exists with the ruled columns (including
+  `device_desc` NULL)
+
+#### Scenario: Method carries the device-facing description
+
+- **WHEN** an administrator maintains a method with a `deviceDesc`
+- **THEN** the row stores it verbatim and the admin echo returns it
+- **WHEN** it is not provided
+- **THEN** the column stays NULL (the link table `exam_item_method` carries no
+  text — the method dictionary owns the device wording)
 
 ### Requirement: Exam Item Columns
 
 The `system` schema SHALL contain `exam_item` with `id` integer PK, `modality` NOT
-NULL, `exam` (项目名称) NOT NULL, `code`, `external_code` varchar(32) NULL (对照编码 —
+NULL, `exam` (项目名称) NOT NULL, `code`, `device_desc` varchar(128) NULL (the Latin
+procedure description — the Scheduled Procedure Step Description / Procedure Code
+Meaning the MWL composer sends; the item's `code` serves as the Procedure Code
+Value), `external_code` varchar(32) NULL (对照编码 —
 the generic external-system mapping anchor; HIS is the first consumer), `body_id`
 NOT NULL (convention reference to `exam_body`), `price` numeric, `rate` numeric
 (折扣), `tag` (诊断计费数量), `score_rep` NULL (诊断得分 weight), `score_aud` NULL
@@ -114,6 +149,15 @@ name copies.
 - **WHEN** two live items in the same modality carry the same `externalCode`
 - **THEN** both rows persist — the write is NOT rejected (打包计费 mapping)
 
+#### Scenario: Item carries the device-facing description
+
+- **WHEN** an administrator maintains an item with a `deviceDesc`
+- **THEN** the row stores it verbatim and the admin echo returns it (the future
+  MWL composer reads it by the item id — the order flow never copies it)
+- **WHEN** it is not provided
+- **THEN** the column stays NULL (the Chinese `exam` name remains the only
+  required identity)
+
 ### Requirement: Exam Item Method Binding
 
 The `system` schema SHALL contain `exam_item_method` with `id` integer PK,
@@ -132,15 +176,23 @@ update SHALL replace the binding set within the same transaction as the item row
 The `system` schema SHALL contain `rep_temp` with `id` integer PK, `type` NOT NULL
 (1 公共 / 2 个人), `owner_uid` (NOT NULL when type=2, NULL when type=1), `modality`
 NOT NULL, `flag` NOT NULL (0 目录 / 1 模板), `up_id` NULL (parent folder/template
-node), `name` NOT NULL, `finding` (影像学表现), `impression` (影像学意见),
-`content jsonb NULL` (结构化分节内容, GIN-indexed per the flexible-structures
-architecture rule), and the EntityBase audit columns. Directories (flag=0) carry no
-finding/impression/content; templates (flag=1) do. A template row is EITHER prose
-(`content` IS NULL — `finding`/`impression` carry 影像学表现/意见) OR structured
-(`content` IS NOT NULL — the two columns are not read and are stored NULL); the
-pair is exclusive.
+node), `body_id` NULL (检查部位 anchor to `exam_body` by id, service-enforced —
+public folder rows only), `name` NOT NULL, `finding` (影像学表现), `impression` (影像学意见),
+`content jsonb NULL` (结构化分节内容 — the v3 measurement skeleton, GIN-indexed per
+the flexible-structures architecture rule), and the EntityBase audit columns.
+Directories (flag=0) carry no finding/impression/content; templates (flag=1) do.
+A template row is EITHER simple (`content` IS NULL) OR structured (`content` IS
+NOT NULL — the v3 section measurement skeleton); in BOTH forms the `finding`/
+`impression` pair carries the template's 影像学表现/影像意见 — every template has
+exactly ONE 所见 and ONE 意见 regardless of form (user ruling 2026-12-03: content
+只存分节，所见/意见统一两列; the former D1 exclusivity — structured rows storing
+the pair NULL — is retired). `content` is the measurement configuration ONLY; it
+never carries prose. Public folder rows (flag=0, type=1) MAY carry the `body_id`
+anchor; template rows and private rows never do (us-template-body-expand
+2026-12-21 — the ID anchor replacing EIS's read-time name matching).
 
-<!-- synced from: rep-template-structured-content 2026-11-19 -->
+<!-- synced from: rep-template-structured-content 2026-11-19 (D1 exclusivity superseded by rep-temp-content-v3 2026-12-03) -->
+<!-- synced from: us-template-body-expand-sev 2026-12-21 (body_id anchor column added) -->
 
 #### Scenario: Public and private templates share one tree model
 
@@ -150,7 +202,21 @@ pair is exclusive.
 - **WHEN** a template is created with type=2
 - **THEN** owner_uid records the creating user and the row is private to that user
 
+#### Scenario: The prose pair survives on structured rows
+
+- **WHEN** a template row stores a non-null content value
+- **THEN** its `finding` and `impression` columns STILL carry the template's
+  影像学表现/影像意见 (exactly one pair per template — the write path never
+  nulls them on a structured row)
+- **WHEN** a template row has `content` NULL
+- **THEN** `finding`/`impression` are the template's prose surfaces
+
 #### Scenario: Content and prose columns are exclusive
+
+*Deprecated 2026-12-03 — superseded by the 「The prose pair survives on structured
+rows」 scenario above (rep-temp-content-v3: content 只存分节测量骨架，所见/意见
+所有模板统一走 finding/impression 两列 — the former D1 exclusivity retired). Body
+preserved for history.*
 
 - **WHEN** a template row stores a non-null content value
 - **THEN** its `finding` and `impression` columns are NULL
@@ -218,24 +284,6 @@ create, `PUT /{id}` full update, `DELETE /{id}` logical delete — each gated by
 - **WHEN** a create request arrives without `setting:item:create`
 - **THEN** the service refuses it per the platform auth contract
 
-### Requirement: Body Group and Body Endpoints
-
-The service SHALL expose `/api/v1/setting/exam-body-groups` with `GET /list`
-(modality required), `POST`, `PUT /{id}`, `DELETE /{id}`; and
-`/api/v1/setting/exam-bodies` with `GET /list` (modality required, optional groupId —
-returns bodies nested by up_id), `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}` —
-gated by perms `setting:body:{list,create,update,delete}` covering both resources.
-
-#### Scenario: Group list feeds the item page cascade
-
-- **WHEN** `GET /api/v1/setting/exam-body-groups/list?modality=DR` is requested
-- **THEN** the response lists that modality's non-deleted groups in sort order
-
-#### Scenario: Body tree scoped to a group
-
-- **WHEN** `GET /api/v1/setting/exam-bodies/list?modality=DR&groupId=3` is requested
-- **THEN** the response returns that group's bodies as an up_id-nested tree
-
 ### Requirement: Exam Method Endpoints
 
 The service SHALL expose `/api/v1/setting/exam-methods` with `GET /page` (modality +
@@ -254,14 +302,18 @@ type required — full folder/template tree for the scope), `GET /page` (templat
 under one parent node, name filter, paged), `POST`, `PUT /{id}`, `DELETE /{id}` —
 gated by perms `setting:temp:{list,create,update,delete}`. The create/update
 request bodies and the template row payloads (page response; content is not part of
-the tree node shape) SHALL carry the optional `content` object; tree and page
-behavior is otherwise unchanged. The three mutating endpoints' static pins SHALL
+the tree node shape) SHALL carry the optional `content` object. The create/update
+request bodies SHALL additionally accept the optional `bodyId` (validated per the
+Template Folder Body Anchor requirement) and the tree/page node payloads SHALL
+carry `bodyId` plus the display-resolved `bodyName` echo (NULL on unbound rows;
+template rows carry neither). The three mutating endpoints' static pins SHALL
 admit EITHER family (`hasAnyAuthority` of the base and the public button perms) —
 the scope-precise family is enforced in the service layer per the Scope Enforcement
 requirement (the static pins stay as defense in depth; the class gate
 `setting:temp:list` is unchanged).
 
 <!-- synced from: rep-temp-scope-perms 2026-11-19 -->
+<!-- synced from: us-template-body-expand-sev 2026-12-21 (bodyId on create/update + tree/page bodyName echo) -->
 
 #### Scenario: Tree returns both scopes independently
 
@@ -289,44 +341,57 @@ requirement (the static pins stay as defense in depth; the class gate
 - **THEN** the pin admits the request and the service layer decides by the
   request's scope
 
+#### Scenario: Tree and page echo the folder's body anchor
+
+- **WHEN** a public folder row carries a `body_id` anchor
+- **THEN** the tree and page responses for that row carry `bodyId` and the
+  display-resolved `bodyName` of the bound body part
+- **AND** unbound rows carry null for both
+
 ### Requirement: Structured Template Content
 
 The `content` object SHALL follow the generic section model —
-`{ "version": 2, "sections": [ { "name": string,
-"finding": string|null (节内所见), "measures": [ { "code": string|null,
+`{ "version": 3, "sections": [ { "name": string,
+"measures": [ { "code": string|null,
 "label": string,
-"unit": string|null, "normal": null | { "kind": "range", "min": number|null, "max": number|null } | { "kind": "text", "text": string } } ] } ], "impression": string|null
-(全局结论) }`. The model is DEPARTMENT-AGNOSTIC: a section's `name` is free text
-(超声填 心脏/肝脏, 内镜填 食道/胃, 放射填 右肺上叶 — no organ/part vocabulary
-binding), and any section of any modality MAY carry measures. Validation on write:
-version SHALL be 2 (the server pins it; a v1-shaped write — including a plain-string
-`normal` — SHALL be rejected naming the field); every section SHALL have a non-blank
-name; every measure SHALL have a non-blank label — `code` SHALL be OPTIONAL
-(rep-template-ux-polish 2026-11-20: the printed B-form never shows the 项目 code
-and the UI retired its input; legacy rows keep theirs, new measures ride null,
-API-direct writers may still supply one); a range `normal` SHALL
+"unit": string|null, "normal": null | { "kind": "range", "min": number|null, "max": number|null } | { "kind": "text", "text": string } } ] } ] }`.
+The model is DEPARTMENT-AGNOSTIC: a section's `name` is free text (超声填 心脏/肝脏,
+内镜填 食道/胃, 放射填 右肺上叶 — no organ/part vocabulary binding), and any
+section of any modality MAY carry measures. The section object carries NO prose:
+the former `finding` (节内所见) key and the former top-level `impression` (全局结论)
+key are REMOVED (rep-temp-content-v3 2026-12-03 — sections configure measurements
+only; the prose pair lives in the template's finding/impression columns). Validation
+on write: version SHALL be 3 (the server pins it; a v1-shaped write — including a
+plain-string `normal` — or a v2-shaped write carrying `sections[].finding` or
+`content.impression` SHALL be rejected naming the field); every section SHALL have
+a non-blank name; every measure SHALL have a non-blank label — `code` SHALL be
+OPTIONAL (rep-template-ux-polish 2026-11-20: the printed B-form never shows the
+项目 code and the UI retired its input; legacy rows keep theirs, new measures ride
+null, API-direct writers may still supply one); a range `normal` SHALL
 carry min/max as independently nullable decimals (single-sided open intervals are
 expressed by leaving one end null), SHALL reject min > max, and SHALL reject both
 ends null; a text `normal` SHALL be non-blank and at most 64 characters; a directory
 node (flag=0) SHALL NOT carry content; `sections` SHALL NOT be empty when content is
 present. Update stays full-replace: writing `content: null` over a structured row
-converts it to a prose row (sections are dropped — destructive, and the API surfaces
-no content-salvage). The report-filling side's abnormal-value alerting consumes this
-shape in a FUTURE change and is out of scope here.
+converts it to a simple row — the finding/impression pair SURVIVES the conversion
+(both forms share the pair), while the sections are dropped and the API surfaces no
+content-salvage. The report-filling side's abnormal-value alerting consumes the
+measure shape in a FUTURE change and is out of scope here.
 
 #### Scenario: Structured template stores the section model
 
-- **WHEN** a template is created with content carrying one 心脏 section with
-  measures AO/LAD (code+label+unit+normal as a range union / a text union) and a
-  global impression
-- **THEN** the stored row keeps the content verbatim (version 2) and the
-  finding/impression columns are NULL
+- **WHEN** a template is created with finding/impression texts and content carrying
+  one 心脏 section with measures AO/LAD (code+label+unit+normal as a range union /
+  a text union)
+- **THEN** the stored row keeps the content verbatim (version 3) AND the
+  finding/impression columns keep the row's prose pair
 
 #### Scenario: Invalid content rejected
 
 - **WHEN** a create/update body carries content with a blank section name, a blank
-  measure label, an empty sections array, a version other than 2, a
-  plain-string (v1-shaped) measure normal, a range normal with min > max, a range
+  measure label, an empty sections array, a version other than 3, a v2-shaped
+  `sections[].finding` key or top-level `impression` key, a plain-string
+  (v1-shaped) measure normal, a range normal with min > max, a range
   normal with both ends null, a blank or over-64-character text normal, or a
   directory node targets content
 - **THEN** the service rejects the write with a validation error naming the field
@@ -341,7 +406,8 @@ shape in a FUTURE change and is out of scope here.
 #### Scenario: Full-replace null content converts structured to prose
 
 - **WHEN** an update sets `content: null` on a structured template row
-- **THEN** the row becomes a prose row and its sections are irrecoverable
+- **THEN** the row becomes a simple row keeping its finding/impression pair, and
+  its sections are irrecoverable
 
 #### Scenario: Single-sided range normal is accepted
 
@@ -446,3 +512,290 @@ rows in any listing.
 - **WHEN** a user holding only `setting:temp:list` (no `setting:temp:public:list`)
   requests the public tree (`type=1`)
 - **THEN** the service refuses the read with the A0301 envelope, content-free
+
+### Requirement: Content v3 One-Shot Migration
+
+A one-shot data migration SHALL convert every stored v2 content row to the v3 shape
+(rep-temp-content-v3 2026-12-03, V47 one-shot precedent). The migration SHALL only
+touch rows whose `content.version` is 2 (replay skips v3 rows — idempotent; fresh
+installs with an empty column are a natural no-op). Per v2 row the migration SHALL:
+restore the `impression` column from `content.impression` COALESCEd against the
+column's stored value — a NULL or missing `content.impression` leaves the column AT
+ITS STORED VALUE, never wiping a filled column (on true v2 rows the stored value is
+NULL per the retired D1 exclusivity, so the restore reads as NULL→NULL; hand-aligned
+rows that already carry the pair converge unchanged); leave the `finding` column untouched (v2 rows carry it
+NULL and the per-section findings die with the v2 shape — there is nothing to
+restore); rebuild `content` as the v3 skeleton keeping section order (WITH
+ORDINALITY), every measure object verbatim (code/label/unit/normal), and
+`version` set to 3 — stripping every section's `finding` key and the top-level
+`impression` key. Simple rows (content NULL) and directory rows SHALL NOT be
+touched, and the jsonb column and its GIN index are otherwise untouched.
+
+#### Scenario: A v2 row converts to v3 with the impression restored
+
+- **WHEN** the migration runs over a v2 row whose content carries a global
+  impression 肝胆胰脾肾声像图未见明显异常, two sections each carrying a finding
+  text and measures, and NULL finding/impression columns
+- **THEN** the row is v3 with the impression column carrying the global impression,
+  the finding column still NULL, and the content carrying the same sections in
+  order with the same measures and NO finding/impression keys
+
+#### Scenario: Migration replay is a no-op
+
+- **WHEN** the migration runs a second time over a database whose rows are all v3
+  (or empty)
+- **THEN** zero rows are touched and the content documents are byte-identical
+
+<!-- synced from: report-print-template 2026-12-09 -->
+
+### Requirement: Print Template Columns
+
+The setting schema SHALL own the print template table: `rep_print_template` (id, name,
+title, config jsonb, enable, modality → the ONE dict-1024 modality VALUE token
+(single-select, 2026-12-09 ruling; NULL = 通用, unique among live rows), plus the
+standard audit columns). No explicit default flag exists — a template with no binding
+(modality NULL) IS the 通用 fallback template. The config jsonb carries the
+layout knobs: page margins; header block (title text, title alignment left/center/right,
+hospital name, QR on/off); per-section visibility (patient strip, images, measure
+tables, findings, impression, critical-value mark, signature strip, condensed
+continuation header); per-section font sizes and text alignment (patient strip, images,
+findings, impression); patient-strip FIELD configuration (fixed field set with
+性别+年龄 configured as ONE merged unit; an ordered field flow with insertable ROW
+BREAKS - the user designs how many rows and which fields each row holds; per-unit
+visibility via switch chips with drag reordering; strip-level font size and alignment
+only); measure-table inline group count (1, 2, or 3); image layout (single-image width;
+area alignment default centered; max 4/row is fixed by the pipeline); footer note. A
+print template is department-agnostic — the same model serves every department; v1
+ships the US consumer.
+
+#### Scenario: Template config stores the full knob set
+
+- **WHEN** a print template is created with margins, header text and alignment,
+  section switches, font sizes and alignments, inline group count 2, and a
+  single-image width
+- **THEN** the config jsonb persists all knobs verbatim and reads back identically
+
+#### Scenario: One exam type binds to exactly one template
+
+- **WHEN** a second binding is attempted for a modality token (dict-1024 VALUE, the
+  exam type's token) that already has one
+- **THEN** the write is rejected (unique modality), preserving the first binding
+
+#### Scenario: Patient-strip fields hide, reorder, and re-row freely
+
+- **WHEN** a template hides 临床诊断, moves 申请医生 up, and inserts a row break after
+  申请医生
+- **THEN** the config persists the field flow with its break, the rendered strip omits
+  临床诊断 and starts a new strip line after 申请医生; a segment with no visible
+  fields renders no row
+
+#### Scenario: Every template accepts bindings
+
+- **WHEN** a modality token is bound to any live template (the full-replace
+  update's single-select token), including the currently 通用 unbound one
+- **THEN** the write succeeds under the usual uniqueness rule — no template is
+  excluded from binding
+
+### Requirement: Print Template Endpoints
+
+The setting domain SHALL expose print template management under
+`/api/v1/setting/print-templates/**` with the perms family `setting:printTemp:*`
+(list / get / save / update / delete / bind / renderer asset), following the existing
+report-template endpoint conventions (envelope, perms guard, soft delete). Binding
+writes are full-replace per template (the submitted exam-type id set replaces the
+template's bindings; uniqueness per type is enforced). The renderer asset endpoint
+serves the single-source print renderer (HTML shell + layout script + CSS) consumed by
+all print outlets.
+
+#### Scenario: Template CRUD follows the setting endpoint conventions
+
+- **WHEN** a print template is created, updated, listed, or soft-deleted through the
+  endpoints
+- **THEN** responses use the unified envelope, the perms family guards each operation,
+  and delete is a soft delete that also unbinds its exam-item bindings
+
+#### Scenario: Binding replace keeps uniqueness
+
+- **WHEN** a template's bindings are replaced with a set containing an exam type bound
+  to another template
+- **THEN** the replace is rejected with the conflict type identified
+
+#### Scenario: Renderer asset is served for all outlets
+
+- **WHEN** `GET /api/v1/setting/print-templates/renderer` is called
+- **THEN** the response is the self-contained renderer asset (shell + script + CSS),
+  identical for every consumer
+
+### Requirement: Print Template Resolution and Unbound Fallback
+
+The print pipeline SHALL resolve the template for a report by its modality token
+(dict-1024 VALUE): a live binding for that token picks its template. Reports with a
+blank token or an unbound token SHALL fall back to the 通用 template — the live
+template carrying NO bindings; when several exist, the lowest id wins. When no binding
+matches and no unbound template exists, resolution SHALL return null (the omission IS
+the degrade — no fabricated config). The seeded 标准版式 template ships via Flyway with
+a deterministic id and no bindings, making it the initial 通用 fallback with the US
+title 超声检查报告单.
+
+#### Scenario: Report with an applied template resolves through its type
+
+- **WHEN** a report's modality token (dict-1024 VALUE, the exam type's token) has a
+  live print-template binding
+- **THEN** the print view and the print action use that template's config
+
+#### Scenario: Free-written report falls back to the default template
+
+- **WHEN** a report resolves with a blank token (written without applying a template)
+- **THEN** the 通用 unbound template (类型 通用, lowest id) is used
+
+#### Scenario: Unbound type falls back to the default template
+
+- **WHEN** a report's exam type token has no print-template binding
+- **THEN** the 通用 unbound template (类型 通用, lowest id) is used
+
+#### Scenario: Default switch is atomic
+
+- **WHEN** the operator inspects the print-template management surface
+- **THEN** no default flag or switch exists (the mechanism is removed) — the unbound
+  template IS the fallback, resolved deterministically by lowest id
+
+#### Scenario: No fallback available degrades to null
+
+- **WHEN** no binding matches the token and no unbound template exists
+- **THEN** resolution returns null and the print outlet surfaces the absence (no
+  template invented)
+
+### Requirement: Print Template Menu and Perms Seed
+
+The Flyway seed SHALL add the 打印模板 menu page under the 设置 → 报告配置 group
+(component/perms anchor conventions — never title anchors) with the
+`setting:printTemp:*` perms family, and grant it to role 1 with the same carry-over
+rule as the sibling report-template page (roles holding `setting:temp:list`).
+
+#### Scenario: Seed anchors by perms, not titles
+
+- **WHEN** the menu seed migration runs on a database whose menu titles were edited by
+  users
+- **THEN** the new menu rows anchor on the existing perms/component contracts, and
+  role 1 plus `setting:temp:list` holders gain the page
+
+<!-- synced from: us-template-personal-sev 2026-12-18 -->
+
+### Requirement: Machine-Facing Personal Template Reads
+
+The setting service SHALL expose X-Internal-Key-guarded personal template tree and content
+endpoints for the US service. Both SHALL answer only live `type=2` rows owned by the supplied
+owner uid. A structured personal content row SHALL return v3 sections; a prose personal
+content row SHALL return an empty section list plus the prose pair. Folders, dead rows,
+foreign rows, and public rows SHALL answer null.
+
+#### Scenario: Personal tree is owner-scoped
+
+- **WHEN** the US service requests the personal tree for owner uid 5
+- **THEN** the response contains only live US rows owned by uid 5 and never rows owned by
+  another user or public rows
+
+#### Scenario: Personal content answers structured and prose rows
+
+- **WHEN** the US service requests content for an owned template
+- **THEN** a structured row returns its v3 sections and prose pair; a prose row returns an
+  empty section list and its prose pair; folders, dead rows, foreign rows, and public rows
+  answer null
+
+### Requirement: Machine-Facing Personal Template Create
+
+The setting service SHALL create one private template leaf for the US service behind the
+internal-key guard. It SHALL bind the supplied owner uid, set `type=2` and `flag=1`, validate
+modality/content through the existing template rules, and require an optional parent to be
+the same owner's live personal folder in the same modality.
+
+#### Scenario: Internal personal create binds the owner
+
+- **WHEN** the US service creates a personal template for owner uid 5
+- **THEN** the stored row has `type=2`, `owner_uid=5`, `flag=1`, the supplied US modality,
+  and the validated content/prose pair
+
+#### Scenario: Invalid parent or content refuses
+
+- **WHEN** the create carries a foreign/missing parent or empty/invalid v3 sections
+- **THEN** the service refuses without writing a row
+
+### Requirement: Template Folder Body Anchor
+
+Public template folders (flag=0, type=1) MAY bind ONE 检查部位: the create/update
+requests accept `bodyId` only for folder rows; the value MUST reference an enabled
+`exam_body` row of the folder's own modality; template rows (flag=1) and private
+rows (type=2) refuse a non-null `bodyId` content-free; a null/absent `bodyId`
+unbinds the folder. The anchor is an ID reference — no name matching against body
+part names anywhere in the write or read paths.
+
+#### Scenario: A folder binds one enabled body part of its modality
+
+- **WHEN** a public folder is created or updated with the `bodyId` of an enabled
+  `exam_body` row of the folder's modality
+- **THEN** the row stores the anchor and subsequent tree/page reads echo
+  `bodyId` with the body part's display name
+
+#### Scenario: Template and private rows refuse a body anchor
+
+- **WHEN** a create/update targets a template row (flag=1) or a private row
+  (type=2) with a non-null `bodyId`
+- **THEN** the request fails content-free and no row is mutated
+
+#### Scenario: Clearing the anchor unbinds the folder
+
+- **WHEN** an anchored folder is updated with `bodyId` null
+- **THEN** the anchor clears and the expand-keys computation stops matching the
+  folder
+
+### Requirement: Template Expand Keys (Internal)
+
+The service SHALL expose the internal machine read
+`GET /api/v1/setting/internal/rep-temps/expand-keys?modality=&itemIds=` (item ids,
+comma-separated) returning the DISTINCT public folder ids (flag=0, type=1,
+modality match, not deleted) that the caller's template tree should expand:
+folders whose `body_id` is in the anchor set — the items' non-null
+`exam_item.body_id` values ∪ their `exam_body.up_id` ancestor body-part chain —
+plus those folders' `up_id` folder-ancestor chain and their immediate child
+folders. Dangling or unknown item ids are skipped; no anchor hit answers an empty
+list; the read never errors on resolution gaps. The path joins the rep-temps
+internal machine-read permit-all family with its static pin test.
+
+#### Scenario: Expand keys resolve hit folders through the body tree
+
+- **WHEN** the queried items resolve to body parts whose own id, or an ancestor
+  body part's id, is bound to public folders of the modality
+- **THEN** the response lists those folders, their folder-ancestor chain, and
+  their immediate child folders
+
+#### Scenario: Dangling items and missing anchors degrade to an empty list
+
+- **WHEN** the item ids reference unknown or deleted items, or no public folder's
+  `body_id` falls in the anchor set
+- **THEN** the response is an empty list — never an error
+
+#### Scenario: The internal read stays machine-facing
+
+- **WHEN** the expand-keys path is checked by the internal permit-all pin test
+- **THEN** the path is admitted machine-facing like the rest of the rep-temps
+  internal family
+
+### Requirement: Body Endpoints
+
+The service SHALL expose `/api/v1/setting/exam-bodies` with `GET /list` (modality
+required — returns the whole `up_id`-nested body forest; former group rows are
+top-level nodes), `GET /{id}`, `POST`, `PUT /{id}`, `DELETE /{id}` — gated by the
+`setting:body:{list,create,update,delete}` perms family. A body delete SHALL be
+refused content-free when child bodies exist (the tree must not dangle).
+
+#### Scenario: Body list returns the whole forest
+
+- **WHEN** `GET /api/v1/setting/exam-bodies/list?modality=DR` is requested
+- **THEN** the response returns the modality's whole up_id-nested forest — every
+  former group renders as an ordinary top-level node
+
+#### Scenario: Body CRUD unchanged under the same family
+
+- **WHEN** a body is created, updated or deleted through the endpoints
+- **THEN** the behavior and the `setting:body:*` gating are unchanged from the
+  former combined requirement

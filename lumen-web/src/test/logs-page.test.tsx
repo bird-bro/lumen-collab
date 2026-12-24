@@ -5,7 +5,6 @@ import dayjs from 'dayjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LogsPage from '@/pages/system/logs'
 import * as logsApi from '@/api/logs'
-import * as dictUtils from '@/utils/dict-items'
 import type { DictItem } from '@/api/types'
 import type { LogItem, Page } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -23,12 +22,35 @@ import { themeConfig } from '@/theme'
  */
 vi.mock('@/api/logs')
 vi.mock('@/utils/dict-items', () => ({
-  ROLE_TYPE_DICT_NAME: '角色类型',
-  AUDIT_LOG_TYPE_DICT_NAME: '审计日志类型',
-  dictItemsByName: vi.fn(),
+  AUDIT_LOG_TYPE_DICT_ID: 1030,
   resolveDictLabel: (items: { code: number; value: string }[], code: number) =>
     items.find((item) => item.code === code)?.value ?? String(code),
 }))
+const { dictState } = vi.hoisted(() => ({
+  dictState: {
+    map: {} as Record<number, unknown[]>,
+    error: null as string | null,
+    toasted: false,
+  },
+}))
+vi.mock('@/hooks/use-dict-items', async () => {
+  const { useEffect } = await import('react')
+  return {
+    useDictItems: (ids: number[], messageApi?: { error: (msg: string) => void }) => {
+      // the production hook toasts ONCE per mount on batch failure (the effect)
+      useEffect(() => {
+        if (dictState.error && !dictState.toasted) {
+          dictState.toasted = true
+          messageApi?.error(dictState.error)
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [])
+      const out: Record<number, { code: number; value: string }[]> = {}
+      for (const id of ids) out[id] = dictState.error ? [] : ((dictState.map[id] ?? []) as { code: number; value: string }[])
+      return out
+    },
+  }
+})
 
 const AUDIT_TYPE_DICT: DictItem[] = [
   { code: 1, value: '新增' },
@@ -75,7 +97,8 @@ const LOGS: LogItem[] = [
   log({ id: 1, actionTime: '2026-11-02 10:00:00', dateYm: 202610 }),
 ]
 
-/** A sign-family row: Sign-IN event, no method/url values (em-dash cells). */
+/** A sign-family row: Sign-IN event, no method/url values (BLANK cells — the
+ * no-data-no-display project rule 2026-12-03). */
 const SIGN_ROW: LogItem = log({
   id: 9,
   actionTime: '2026-11-05 10:00:00',
@@ -107,7 +130,9 @@ function renderPage() {
 beforeEach(() => {
   vi.clearAllMocks()
   useAuthStore.getState().setSession({ perms: ['system:log:list'] })
-  vi.mocked(dictUtils.dictItemsByName).mockResolvedValue(AUDIT_TYPE_DICT)
+  dictState.map = { 1030: AUDIT_TYPE_DICT }
+  dictState.error = null
+  dictState.toasted = false
   vi.mocked(logsApi.listLogs).mockResolvedValue(pageFixture(LOGS))
 })
 
@@ -132,8 +157,6 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
     const table = await screen.findByRole('table')
     expect(await within(table).findByText('删除')).toBeInTheDocument()
     expect(within(table).getAllByText('新增').length).toBeGreaterThanOrEqual(1)
-    expect(dictUtils.dictItemsByName).toHaveBeenCalledWith('审计日志类型')
-    expect(dictUtils.dictItemsByName).toHaveBeenCalledTimes(1)
   })
 
   it('sends 类别 + 账号 + 日期段 (beginDate/endDate) on 查询 — 操作人ID/月份 inputs are gone', async () => {
@@ -168,8 +191,7 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
       expect(el).not.toBeNull()
       return el as HTMLElement
     })
-    await user.click(await within(pickerDropdown).findByText('今日'))
-    await user.click(screen.getByRole('button', { name: /查询/ }))
+    await user.click(await within(pickerDropdown).findByText('今天'))
     const todayIso = dayjs().format('YYYY-MM-DD')
     await waitFor(() =>
       expect(logsApi.listLogs).toHaveBeenCalledWith(
@@ -194,7 +216,6 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
       return el as HTMLElement
     })
     await user.click(await within(pickerDropdown).findByText('近7天'))
-    await user.click(screen.getByRole('button', { name: /查询/ }))
     await waitFor(() =>
       expect(logsApi.listLogs).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -215,7 +236,7 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
       expect(el).not.toBeNull()
       return el as HTMLElement
     })
-    await user.click(await within(pickerDropdown).findByText('今日'))
+    await user.click(await within(pickerDropdown).findByText('今天'))
     // Clear via the range picker's clear affordance, then query — the wire call
     // must carry neither bound.
     const clearIcon = await waitFor(() => {
@@ -224,7 +245,6 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
       return el as HTMLElement
     })
     await user.click(clearIcon)
-    await user.click(screen.getByRole('button', { name: /查询/ }))
     await waitFor(() =>
       expect(logsApi.listLogs).toHaveBeenLastCalledWith(
         expect.not.objectContaining({ beginDate: expect.anything() }),
@@ -233,7 +253,7 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
   })
 
   it('degrades to raw codes with one error message when the dict fetch fails', async () => {
-    vi.mocked(dictUtils.dictItemsByName).mockRejectedValue(new Error('boom'))
+    dictState.error = '审计日志类型字典加载失败'
     renderPage()
     // Raw-code fallback: the seeded type 3 renders as "3", not a blank cell.
     expect(await screen.findByText('2026-11-04 10:00:00')).toBeInTheDocument()
@@ -243,16 +263,18 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
     expect(screen.getByRole('table')).toBeInTheDocument()
   })
 
-  it('renders em-dash cells for sign rows in the operation-only 方法/URL columns', async () => {
+  it('renders BLANK cells for sign rows in the operation-only 方法/URL columns (没有数据不要显示)', async () => {
     vi.mocked(logsApi.listLogs).mockResolvedValue(pageFixture([SIGN_ROW], 1))
     renderPage()
     expect(await screen.findByText('Sign-IN')).toBeInTheDocument()
     const table = screen.getByRole('table')
     const row = screen.getByText('Sign-IN').closest('tr') as HTMLElement
     const cells = within(row).getAllByRole('cell').map((el) => el.textContent)
-    // 方法 (index after 时间/类别/标题/描述/操作人/IP/操作系统/浏览器) and URL show —
-    const dashCount = cells.filter((t) => t === '—').length
-    expect(dashCount).toBeGreaterThanOrEqual(2)
+    // 方法 (index after 日期/操作人/类别/标题/描述/IP/操作系统/浏览器) and URL render
+    // BLANK — the no-data rule (never an em-dash filler)
+    expect(cells[3]).toBe('')
+    expect(cells[9]).toBe('')
+    expect(cells.filter((t) => t === '—')).toHaveLength(0)
     expect(within(table).getByText('登录成功，用户operator')).toBeInTheDocument()
   })
 
@@ -261,7 +283,6 @@ describe('audit-logs page - dict-driven unified view (audit-log-unify-web 2.1)',
     renderPage()
     await screen.findByText('2026-11-04 10:00:00')
     await user.type(screen.getByLabelText('账号'), 'admin')
-    await user.click(screen.getByRole('button', { name: /查询/ }))
     await user.click(screen.getByRole('button', { name: /重\s*置/ }))
     await waitFor(() =>
       expect(logsApi.listLogs).toHaveBeenLastCalledWith(

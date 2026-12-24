@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>US 报告页 · 申请单原型 v1（演示数据）</title>
+  <!--
+    US 报告页「申请单」UI 原型 v1（非权威，供评审）：
+    整体弹窗结构参照 RCP ApplicationForm，患者区字段排版参照当前报告打印
+    print-renderer 的 patient-strip（红上边线 + 黑下边线，加粗字段标签）。
+    字段命名按 lumen 申请单口径，登记/执行阶段生成的影像号、检查号、检查室不进入申请单。
+    只读事实单：无表单控件、无空值补线、footer 仅关闭。
+    演示数据全部为静态硬编码，不通过 src/api/。
+  -->
+  <style>
+    :root {
+      --page-bg: #f0f2f7;
+      --card: #ffffff;
+      --line: #e5e9f2;
+      --line-strong: #d4dbe8;
+      --ink: #1f2733;
+      --ink-2: #5b6b85;
+      --ink-3: #94a3b8;
+      --primary: #2b5fd9;
+      --primary-deep: #1e49b8;
+      --primary-weak: #eef3ff;
+      --primary-line: #d8e2ff;
+      --gray-weak: #f5f7fb;
+      --radius: 12px;
+      --shadow: 0 18px 60px rgba(15, 33, 82, .18), 0 2px 10px rgba(15, 33, 82, .08);
+      --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+      --mono: "SF Mono", "Menlo", "Consolas", monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: var(--sans);
+      color: var(--ink);
+      background:
+        radial-gradient(900px 420px at 10% 0%, #f7faff 0%, transparent 58%),
+        var(--page-bg);
+      padding: 38px 36px 72px;
+    }
+    .page { max-width: 1180px; margin: 0 auto; }
+
+    .proto-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 18px;
+      margin-bottom: 22px;
+    }
+    .proto-title { display: flex; align-items: baseline; gap: 12px; }
+    .proto-title h1 { margin: 0; font-size: 21px; letter-spacing: .04em; }
+    .proto-title strong { color: var(--primary); }
+    .proto-badge {
+      padding: 4px 11px; border: 1px solid var(--primary-line);
+      border-radius: 999px; background: var(--primary-weak);
+      color: var(--primary-deep); font-size: 12px; white-space: nowrap;
+    }
+    .proto-note {
+      margin: 0 0 20px; font-size: 13px; line-height: 1.8; color: var(--ink-2);
+    }
+    .proto-note b { color: var(--ink); }
+
+    .report-shell {
+      position: relative;
+      min-height: 460px;
+      padding: 24px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fbfcfe;
+      box-shadow: 0 1px 2px rgba(15,33,82,.05), 0 8px 24px rgba(15,33,82,.06);
+      overflow: hidden;
+    }
+    .shell-bar {
+      display: flex; align-items: center; gap: 8px; justify-content: space-between;
+      padding-bottom: 16px; margin-bottom: 18px; border-bottom: 1px solid var(--line);
+    }
+    .shell-title { font-size: 16px; font-weight: 650; color: var(--ink-2); }
+    .tool-strip { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tool {
+      min-width: 74px; height: 44px; padding: 6px 10px;
+      display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      border: 1px solid var(--line-strong); border-radius: 10px;
+      background: #fff; color: var(--ink-2); font-size: 12px;
+    }
+    .tool .glyph { width: 8px; height: 8px; border-radius: 3px; background: currentColor; opacity: .48; }
+    .tool.active {
+      color: var(--primary);
+      border-color: var(--primary);
+      background: var(--primary-weak);
+      font-weight: 600;
+      box-shadow: 0 0 0 3px rgba(43, 95, 217, .08);
+    }
+    .tool.active .glyph { opacity: 1; }
+    .shell-placeholder {
+      height: 300px; border-radius: 10px; border: 1px dashed var(--line-strong);
+      background: repeating-linear-gradient(180deg, #ffffff 0 34px, #f6f8fc 34px 35px);
+      color: var(--ink-3); display: flex; align-items: center; justify-content: center;
+      font-size: 13px; letter-spacing: .08em;
+    }
+
+    .overlay {
+      position: absolute; inset: 0;
+      background: rgba(23, 35, 58, .36);
+      backdrop-filter: blur(1px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 28px;
+    }
+    .modal {
+      width: min(900px, 100%);
+      max-height: min(640px, calc(100vh - 120px));
+      display: flex; flex-direction: column;
+      border-radius: 10px;
+      background: var(--card);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .modal-head {
+      height: 52px; padding: 0 18px;
+      display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, #ffffff 0%, #fafbfe 100%);
+    }
+    .modal-title { font-size: 16px; font-weight: 650; }
+    .close {
+      width: 28px; height: 28px; border: 0; border-radius: 7px;
+      background: transparent; color: var(--ink-3); cursor: pointer; font-size: 18px; line-height: 1;
+    }
+    .close:hover { color: var(--ink); background: var(--gray-weak); }
+    .modal-body { padding: 24px 30px 28px; overflow: auto; }
+    .apply-sheet { color: var(--ink); }
+
+    .sheet-header { text-align: center; padding-bottom: 16px; }
+    .sheet-title { margin-top: 6px; font-size: 24px; font-weight: 700; letter-spacing: 2px; line-height: 1.25; }
+    .sheet-title small { font-size: 22px; font-weight: 700; }
+
+    /* The report-print patient-strip face: no box/fill, a red rule above and a
+       black rule below. Labels stay visible even when a value is blank. */
+    .print-strip {
+      border-top: 2px solid #cb2634;
+      border-bottom: 2px solid #333;
+      padding: 8px 0;
+      margin-bottom: 20px;
+      font-size: 15px;
+      line-height: 1.7;
+    }
+    .strip-head {
+      display: flex; justify-content: space-between; gap: 16px;
+      padding: 0 2px; margin-bottom: 6px;
+    }
+    /* Equal columns keep the second row aligned under the first: 姓名/就诊卡号
+       share column 1, 性别年龄/住院号床号 share column 2, 联系电话 owns column 3; 患者类型 fills column 3 on row 2. */
+    .strip-row {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 2px 4px; margin-top: 2px; padding: 0 2px;
+    }
+    .strip-cell {
+      min-width: 0; overflow: hidden;
+      white-space: nowrap; text-overflow: ellipsis;
+    }
+    .strip-head strong, .strip-cell strong { font-weight: 700; }
+
+    .content-card {
+      padding: 16px 18px 18px;
+      border: 1px solid #1f2733;
+      border-radius: 3px;
+    }
+    .info-item + .info-item { margin-top: 20px; }
+    .info-label { color: var(--ink); font-size: 16px; font-weight: 600; margin-bottom: 10px; }
+    .info-text {
+      padding-left: 2em; font-size: 16px; line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere;
+    }
+    .item-list { display: flex; flex-wrap: wrap; gap: 8px 14px; padding-left: 2em; }
+    .exam-chip {
+      padding: 5px 10px; border-radius: 999px;
+      background: var(--gray-weak); border: 1px solid var(--line);
+      color: var(--ink); font-size: 15px;
+    }
+
+    .sheet-footer {
+      display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+      padding-top: 20px; margin-top: 22px; border-top: 1px solid var(--line);
+    }
+    .footer-item { display: flex; align-items: baseline; gap: 8px; min-width: 180px; }
+    .footer-item .value { flex: 1 1 auto; }
+    .label { flex: 0 0 auto; color: var(--ink-2); font-size: 14px; white-space: nowrap; }
+    .label::after { content: "："; }
+    .value { color: var(--ink); font-size: 16px; min-width: 0; overflow-wrap: anywhere; }
+
+    .modal-foot {
+      padding: 13px 18px; border-top: 1px solid var(--line); background: #fafbfe;
+      display: flex; justify-content: flex-end;
+    }
+    .ghost-btn {
+      min-width: 74px; height: 32px; padding: 0 14px;
+      border: 1px solid var(--line-strong); border-radius: 7px;
+      background: #fff; color: var(--ink-2); cursor: pointer; font-size: 14px;
+    }
+    .ghost-btn:hover { color: var(--primary); border-color: var(--primary); }
+
+    @media (max-width: 900px) {
+      body { padding: 24px 16px 54px; }
+      .strip-row { grid-template-columns: minmax(0, 1fr); }
+      .strip-cell { white-space: normal; overflow-wrap: anywhere; }
+      .modal-body { padding: 20px 20px 24px; }
+      .footer-item { min-width: calc(50% - 12px); }
+    }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .proto-head, .proto-note, .shell-placeholder, .overlay + .overlay { display: none !important; }
+      .report-shell { border: 0; background: #fff; box-shadow: none; min-height: 0; padding: 0; overflow: visible; }
+      .overlay { position: static; padding: 0; background: none; backdrop-filter: none; align-items: stretch; }
+      .modal { width: 100%; max-height: none; box-shadow: none; border: 0; }
+      .modal-head, .modal-foot { display: none; }
+      .modal-body { overflow: visible; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="proto-head">
+      <div class="proto-title">
+        <h1>US 报告页 · <strong>申请单</strong>原型 v1</h1>
+        <span class="proto-badge">演示数据 · 非权威</span>
+      </div>
+    </header>
+    <p class="proto-note">
+      原型参照 <b>RCP ApplicationForm</b> 的居中标题、上下分区和黑框内容卡。<b>字段按 lumen 当前可用数据映射</b>，
+      不新增申请单接口；弹窗保持只读事实单，空值不补线，底部仅提供「关闭」。
+    </p>
+
+    <section class="report-shell" aria-label="报告页申请单弹窗原型">
+      <div class="shell-bar">
+        <span class="shell-title">US 诊断工作台 · 申请单入口</span>
+        <div class="tool-strip">
+          <span class="tool"><span class="glyph"></span>危急值</span>
+          <span class="tool active"><span class="glyph"></span>申请单</span>
+          <span class="tool"><span class="glyph"></span>信息修改</span>
+          <span class="tool"><span class="glyph"></span>存模板</span>
+        </div>
+      </div>
+      <div class="shell-placeholder">REPORT PAGE BACKGROUND</div>
+
+      <div class="overlay">
+        <div class="modal" role="dialog" aria-label="检查申请单">
+          <div class="modal-head">
+            <span class="modal-title">检查申请单</span>
+            <button class="close" type="button" aria-label="关闭">×</button>
+          </div>
+
+          <div class="modal-body">
+            <article class="apply-sheet">
+              <header class="sheet-header">
+                <div class="sheet-title"><small>US</small>检查申请单</div>
+              </header>
+
+              <div class="strip-head">
+                <span><strong>申请科室：</strong>消化内科</span>
+                <span><strong>申请单号：</strong>AP202612170036</span>
+              </div>
+
+              <div class="print-strip">
+                <div class="strip-row">
+                  <span class="strip-cell"><strong>姓名：</strong>李婉清</span>
+                  <span class="strip-cell"><strong>性别：</strong>女　<strong>年龄：</strong>34 岁</span>
+                  <span class="strip-cell"><strong>联系电话：</strong>138****3620</span>
+                </div>
+
+                <div class="strip-row">
+                  <span class="strip-cell"><strong>就诊卡号：</strong>M2026011842</span>
+                  <span class="strip-cell"><strong>住院号：</strong>ZY-2026-08314　<strong>床号：</strong>12</span>
+                  <span class="strip-cell"><strong>患者类型：</strong>住院</span>
+                </div>
+              </div>
+
+              <div class="content-card">
+                <div class="info-item">
+                  <div class="info-label">临床诊断</div>
+                  <div class="info-text">上腹痛待查；泌尿系结石复查</div>
+                </div>
+                <div class="info-item">
+                  <div class="info-label">检查项目</div>
+                  <div class="info-text">腹部常规超声、泌尿系超声</div>
+                </div>
+              </div>
+
+              <footer class="sheet-footer">
+                <div class="footer-item">
+                  <span class="label">申请医生</span>
+                  <span class="value">陈亦明</span>
+                </div>
+                <div class="footer-item">
+                  <span class="label">申请时间</span>
+                  <span class="value mono">2026-12-17 09:24</span>
+                </div>
+              </footer>
+            </article>
+          </div>
+
+          <div class="modal-foot">
+            <button class="ghost-btn" type="button">关闭</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

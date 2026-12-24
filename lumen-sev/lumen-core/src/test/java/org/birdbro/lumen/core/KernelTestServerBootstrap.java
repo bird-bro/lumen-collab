@@ -31,7 +31,7 @@ import java.sql.Statement;
 public final class KernelTestServerBootstrap {
 
     /** The kernel-tests-only schema (design D9; not env-configurable). */
-    static final String CORE_SCHEMA = "core";
+    public static final String CORE_SCHEMA = "core";
 
     private static final Object BOOTSTRAP_LOCK = new Object();
     private static volatile boolean bootstrapped;

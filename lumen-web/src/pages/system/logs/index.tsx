@@ -1,17 +1,19 @@
 import { Button, DatePicker, Input, Select, Typography, message } from 'antd'
-import type { TableColumnsType } from 'antd'
-import dayjs, { type Dayjs } from 'dayjs'
+import { type Dayjs } from 'dayjs'
+import { rangePresets } from '@/utils/date-presets'
 import { useCallback, useEffect, useState } from 'react'
 import { listLogs } from '@/api/logs'
 import { ApiError } from '@/api/client'
-import type { DictItem, LogItem, Page } from '@/api/types'
+import type { LogItem, Page } from '@/api/types'
 import { usePerm } from '@/utils/perm'
-import { AUDIT_LOG_TYPE_DICT_NAME, dictItemsByName, resolveDictLabel } from '@/utils/dict-items'
+import { AUDIT_LOG_TYPE_DICT_ID, resolveDictLabel } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 import {
   ConsolePage,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
 } from '../console-shell'
 
@@ -55,20 +57,8 @@ export default function LogsPage() {
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS)
   const [applied, setApplied] = useState<Filters>(EMPTY_FILTERS)
-  const [auditTypeItems, setAuditTypeItems] = useState<DictItem[]>([])
   const [messageApi, messageHolder] = message.useMessage()
-
-  // One wire call per catalog per session (session-cached resolver); a failed
-  // fetch surfaces one message and degrades the labels to raw codes — never
-  // blocks the page (role-type-dict D4 pattern).
-  useEffect(() => {
-    dictItemsByName(AUDIT_LOG_TYPE_DICT_NAME)
-      .then(setAuditTypeItems)
-      .catch((error: unknown) => {
-        messageApi.error(error instanceof ApiError ? error.msg : '审计日志类型字典加载失败')
-      })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  const auditTypeItems = useDictItems([AUDIT_LOG_TYPE_DICT_ID], messageApi)[AUDIT_LOG_TYPE_DICT_ID]
 
   const reload = useCallback(
     async (nextPage = page, nextSize = pageSize, filters = applied) => {
@@ -105,13 +95,15 @@ export default function LogsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, pageSize])
 
-  const runQuery = () => {
-    setApplied(draft)
+  const runQueryWith = (filters: Filters) => {
+    setApplied(filters)
     setPage(1)
     // Explicit reload: when page is already 1 no state flips, so the
-    // page/pageSize effect would not fire - the click must query now.
-    void reload(1, pageSize, draft)
+    // page/pageSize effect would not fire - the query must run now.
+    void reload(1, pageSize, filters)
   }
+
+  const runQuery = () => runQueryWith(draft)
 
   const reset = () => {
     setDraft(EMPTY_FILTERS)
@@ -128,32 +120,51 @@ export default function LogsPage() {
   }))
 
   // 日期段 quick presets (log-query-date-range D4: 今日 / 近7天 / 近30天 / 本月).
-  const rangePresets: { label: string; value: [Dayjs, Dayjs] }[] = [
-    { label: '今日', value: [dayjs(), dayjs()] },
-    { label: '近7天', value: [dayjs().subtract(6, 'day'), dayjs()] },
-    { label: '近30天', value: [dayjs().subtract(29, 'day'), dayjs()] },
-    { label: '本月', value: [dayjs().startOf('month'), dayjs()] },
-  ]
 
-  const columns: TableColumnsType<LogItem> = [
-    { title: '日期', dataIndex: 'actionTime', width: 220, render: (v: string) => (
-      <Typography.Text style={{ fontVariantNumeric: 'tabular-nums' }}>{v}</Typography.Text>
-    ) },
-    { title: '操作人', dataIndex: 'account', width: 180 },
-    { title: '类别', dataIndex: 'type', width: 180, render: (v: number) => resolveDictLabel(auditTypeItems, v) },
-    { title: '方法', dataIndex: 'method', width: 120, onCell: () => ({ style: { textAlign: 'center' } }), render: (v: string) => (
-      v ? <Typography.Text code>{v}</Typography.Text> : '—'
-    ) },
-    { title: '标题', dataIndex: 'title', width: 200, render: (v: string) => v ?? '—' },
-    { title: '描述', dataIndex: 'descr', render: (v: string) => v ?? '—' },
-    { title: 'IP', dataIndex: 'ip', width: 130, onCell: () => ({ style: { textAlign: 'center' } }), render: (v: string) => v || '—' },
-    { title: '操作系统', dataIndex: 'os', width: 110, render: (v: string) => v || '—' },
-    { title: '浏览器', dataIndex: 'browser', width: 180, render: (v: string) => v || '—' },
-    { title: 'URL', dataIndex: 'url', render: (v: string) => (
-      v ? (
-        <Typography.Text type="secondary" style={{ wordBreak: 'break-all' }}>{v}</Typography.Text>
-      ) : '—'
-    ) },
+  // the station column defs (console-station-table-web batch 1): comfortable
+  // fixed widths (width+minWidth double-pinned, the h-scroll release valve), the
+  // centered stamp families at the DEFAULT font, 没有数据不要显示 — absent values
+  // render BLANK (the em-dash filler retires); the ellipsis'd long text keeps
+  // the span-cap + native title affordance (the worklist note-cell pattern).
+  const columns: ConsoleStationColumn<LogItem>[] = [
+    { key: 'actionTime', title: '日期', width: 200, align: 'center', ink: 'secondary',
+      render: (row) => <span style={{ fontVariantNumeric: 'tabular-nums' }}>{row.actionTime ?? ''}</span> },
+    { key: 'account', title: '操作人', width: 180, render: (row) => row.account ?? '' },
+    { key: 'type', title: '类别', width: 180, render: (row) => resolveDictLabel(auditTypeItems, row.type) },
+    { key: 'method', title: '方法', width: 120, align: 'center', ink: 'secondary',
+      render: (row) => (
+        row.method ? (
+          <span title={row.method}><Typography.Text code>{row.method}</Typography.Text></span>
+        ) : ''
+      ) },
+    { key: 'title', title: '标题', width: 200, ink: 'secondary',
+      render: (row) => (
+        <span style={{ display: 'inline-block', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.title ?? undefined}>
+          {row.title ?? ''}
+        </span>
+      ) },
+    { key: 'descr', title: '描述', width: 240, ink: 'secondary',
+      render: (row) => (
+        <span style={{ display: 'inline-block', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.descr ?? undefined}>
+          {row.descr ?? ''}
+        </span>
+      ) },
+    { key: 'ip', title: 'IP', width: 130, align: 'center', ink: 'secondary', render: (row) => row.ip ?? '' },
+    { key: 'os', title: '操作系统', width: 110, ink: 'secondary', render: (row) => row.os ?? '' },
+    { key: 'browser', title: '浏览器', width: 180, ink: 'secondary',
+      render: (row) => (
+        <span style={{ display: 'inline-block', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.browser ?? undefined}>
+          {row.browser ?? ''}
+        </span>
+      ) },
+    { key: 'url', title: 'URL', width: 260, ink: 'secondary',
+      render: (row) => (
+        row.url ? (
+          <span title={row.url} style={{ display: 'inline-block', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            <Typography.Text type="secondary">{row.url}</Typography.Text>
+          </span>
+        ) : ''
+      ) },
   ]
 
   return (
@@ -185,19 +196,29 @@ export default function LogsPage() {
             aria-label="日期段"
             placeholder={['开始日期', '结束日期']}
             value={draft.dateRange}
-            presets={rangePresets}
-            onChange={(dates) =>
-              setDraft((prev) => ({
-                ...prev,
+            presets={rangePresets()}
+            onChange={(dates) => {
+              const next: Filters = {
+                ...draft,
                 dateRange: dates && dates[0] && dates[1] ? [dates[0], dates[1]] : null,
-              }))
-            }
+              }
+              setDraft(next)
+              // pick-and-go (user ruling 2026-12-17): the date range IS the query
+              // trigger both ways - completing it re-queries with the bounds,
+              // clearing re-queries without them; type/account keep the 查询 click
+              runQueryWith(next)
+            }}
           />
           <ConsoleQueryButton onClick={runQuery} />
           <Button onClick={reset}>重置</Button>
         </ConsoleToolRow>
 
-        <ConsoleTable<LogItem>
+        {/* the station grammar (console-station-table-web batch 1): the card
+            clips and the table scrolls INSIDE it - the width+minWidth columns
+            hold their px on narrow viewports (the horizontal scrollbar is the
+            release valve), the date column pins left, headers center, and the
+            row-hover fill + sticky header ride the shared component. */}
+        <ConsoleStationTable<LogItem>
           rowKey={(row) => row.id}
           columns={columns}
           dataSource={logs}

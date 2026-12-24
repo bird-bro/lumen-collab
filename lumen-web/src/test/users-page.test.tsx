@@ -112,7 +112,7 @@ async function expectDialogClosed() {
  * `getByText` ambiguous.
  */
 function rowOf(username: string): HTMLElement {
-  const table = document.querySelector('.ant-table') as HTMLElement
+  const table = document.querySelector('[data-station-card]') as HTMLElement
   const cell = within(table).getByText(username)
   const row = cell.closest('tr') as HTMLElement
   expect(row).toBeTruthy()
@@ -149,12 +149,11 @@ beforeEach(() => {
     current: 1,
     pages: 1,
   })
-  vi.mocked(dictsApi.fetchDictItemsByName).mockImplementation(async (name: string) => {
-    if (name === '性别') return dictItems([[100401, '男'], [100402, '女']])
-    if (name === '职称') return dictItems([[100501, '主任医师'], [100503, '主治医师']])
-    if (name === '设备类型') return dictItems([[1, 'DR'], [2, 'CT'], [3, 'MR'], [5, 'US']])
-    if (name === '审核权限') return dictItems([[0, '不参与'], [1, '报告医生'], [2, '初审医生'], [3, '终审医生']])
-    return []
+  vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+    1004: dictItems([[100401, '男'], [100402, '女']]),
+    1005: dictItems([[100501, '主任医师'], [100503, '主治医师']]),
+    1024: dictItems([[1, 'DR'], [2, 'CT'], [3, 'MR'], [5, 'US']]),
+    1022: dictItems([[0, '不参与'], [1, '报告医生'], [2, '初审医生'], [3, '终审医生']]),
   })
   vi.mocked(depsApi.listDeps).mockResolvedValue([dep({ id: 5, name: '放射科' }), dep({ id: 6, name: '超声科' })])
   vi.mocked(usersApi.createUser).mockResolvedValue(4)
@@ -205,7 +204,7 @@ describe('users page - profile list (spec: Paged user list / List columns / Role
     renderPage()
     await screen.findByText('wangq')
 
-    const headers = Array.from(document.querySelectorAll('.ant-table-thead th'))
+    const headers = Array.from(document.querySelectorAll('.station-otable thead th'))
       .map((cell) => cell.textContent)
     expect(headers).toEqual([
       '用户', '启用', '角色', '科室', '职称', '手机号', '邮箱', '创建人 / 创建时间', '操作',
@@ -216,7 +215,7 @@ describe('users page - profile list (spec: Paged user list / List columns / Role
     const enableCell = within(wangRow).getByRole('switch').closest('td')
     expect(enableCell?.style.textAlign).toBe('center')
     const roleTag = wangRow.querySelector<HTMLElement>('.ant-tag')
-    expect(roleTag?.style.fontSize).toBe('18px')
+    expect(roleTag?.style.fontSize).toBe('16px')
     // The creator name resolves from the same authoritative user list.
     expect(within(wangRow).getAllByText('系统管理员').length).toBe(2)
     expect(within(wangRow).getByText('2026-11-04 09:00:00')).toBeInTheDocument()
@@ -240,7 +239,7 @@ describe('users page - profile list (spec: Paged user list / List columns / Role
     expect(actionNames).toEqual(['重置密码', '修改', '删除'])
     await userEvent.setup().hover(within(rowOf('wangq')).getByRole('button', { name: '重置密码' }))
     const tooltip = await screen.findByText('重置密码')
-    expect(tooltip.closest('.ant-tooltip-inner')).toHaveStyle({ fontSize: '18px' })
+    expect(tooltip.closest('.ant-tooltip-inner')).toHaveStyle({ fontSize: '16px' })
   })
 
   it('renders dict labels for the title code and falls back to the raw code', async () => {
@@ -262,14 +261,14 @@ describe('users page - profile list (spec: Paged user list / List columns / Role
     renderPage()
     await screen.findByText('barec')
     const row = rowOf('barec')
-    // no roleNames -> no chip; the unbound cells render the dash
+    // no roleNames -> no chip; the unbound cells render BLANK (没有数据不要显示 —
+    // the no-data project rule 2026-12-03, never a dash filler)
     expect(within(row).queryByText('未提供')).not.toBeInTheDocument()
-    const dashes = within(row).getAllByText('—')
-    expect(dashes.length).toBeGreaterThanOrEqual(4)
+    expect(within(row).queryAllByText('—')).toHaveLength(0)
   })
 
   it('a failed dict fetch degrades with one message and never blocks the list', async () => {
-    vi.mocked(dictsApi.fetchDictItemsByName).mockRejectedValue(new ApiError('B0005', '查询失败'))
+    vi.mocked(dictsApi.fetchDictItemsMap).mockRejectedValue(new ApiError('B0005', '查询失败'))
     renderPage()
     await screen.findByText('wangq')
     // the list still renders; title codes fall back to raw

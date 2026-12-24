@@ -37,7 +37,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * the real security chain, proven through {@code TestRestTemplate}.</p>
  *
  * <p>The Feign seam stubs (batch 3, design D8 - the patient base precedent): the
- * lumen-api clients this service consumes ({@code PatientApi} / {@code NumberApi}) are
+ * lumen-feign clients this service consumes ({@code PatientApi} / {@code NumberApi}) are
  * {@code @MockBean}'d HERE so EVERY suite shares ONE context - no counterpart service
  * runs in this JVM, and the adapters must never fabricate an identity or a number, so
  * the seam is stubbed with LENIENT unique-band defaults (distinctive {@code us3} bands
@@ -72,14 +72,102 @@ public abstract class UsIntegrationTestBase {
             new java.util.concurrent.atomic.AtomicInteger(0);
 
     /**
+     * The minimal renderer shell stub (report-print-template batch 3): carries the
+     * SAME payload seam the real print-shell.html does - the archive injects the
+     * {@code window.__PRINT_DATA__} literal into this line.
+     */
+    public static final String PRINT_SHELL_STUB = "<!DOCTYPE html><html><head>"
+            + "<meta charset=\"UTF-8\"></head><body><div id=\"print-root\"></div>"
+            + "<script>window.__PRINT_DATA__ = window.__PRINT_DATA__ || null;</script>"
+            + "</body></html>";
+
+    /**
+     * The capture staging pool's test storage root (us-report-workflow-sev batch 3): a
+     * per-JVM temp dir injected as {@code upload.home} so the capture uploads land
+     * outside the module tree (the OrgLogoUploadTests storage precedent, shared HERE so
+     * the ONE-context family keeps a single context instead of a dedicated per-suite
+     * boot; the files live in java.io.tmpdir - swept by the OS, never the repo).
+     */
+    private static final java.nio.file.Path UPLOAD_TEST_HOME = createUploadTestHome();
+
+    /**
      * The Feign seam stubs (design D8): lenient unique-band defaults every suite
      * inherits - the adapters' counterparties never answer in this JVM.
      */
     @org.springframework.boot.test.mock.mockito.MockBean
-    protected org.birdbro.lumen.api.patient.PatientApi patientApi;
+    protected org.birdbro.lumen.feign.patient.PatientApi patientApi;
 
     @org.springframework.boot.test.mock.mockito.MockBean
-    protected org.birdbro.lumen.api.number.NumberApi numberApi;
+    protected org.birdbro.lumen.feign.number.NumberApi numberApi;
+
+    /**
+     * The system rooms seam (us-order-exam-room-sev task 2.3): the room directory +
+     * validation read the station consumes - room tests override per-case; the default
+     * stub answers an EMPTY directory (the honest no-rooms band).
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SystemRoomApi systemRoomApi;
+
+    /** The user-directory internal client (us-order-registrar-column): the registrar
+     * name read joins the ONE-context seam family - every suite shares the mock. */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
+
+    /**
+     * The setting exam-item catalog seam (us-order-type-body-projection): the order
+     * page's 检查类型/检查部位 read joins the ONE-context seam family - every suite
+     * shares the mock. WITHOUT it the real Feign factory bean (an explicit
+     * {@code @EnableFeignClients} client, empty direct-URL default in tests) would
+     * route load-balanced at bean creation and fail EVERY suite's context (no
+     * loadbalancer on the classpath). The default stub answers the HONEST EMPTY
+     * catalog (the fallback shape - the page read degrades to null projections);
+     * catalog-join tests override per-case in their own {@code @BeforeEach}.
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SettingExamItemApi settingExamItemApi;
+
+    /**
+     * The report-template internal seam (us-report-workflow-sev batch 4, task 4.1):
+     * the writing workbench's template tree + apply content read joins the ONE-context
+     * seam family - every suite shares the mock (the same FeignAutoConfiguration
+     * classpath trap as the exam-item seam above). The default stub answers the
+     * HONEST EMPTY tree (the fallback shape - the panel degrades to an empty tree) and
+     * a null content; template tests override per-case in their own
+     * {@code @BeforeEach}.
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SettingRepTempApi settingRepTempApi;
+
+    /**
+     * The print-template internal seam (report-print-template batch 3): the print
+     * surface's resolve + renderer-shell reads join the ONE-context seam family (the
+     * same FeignAutoConfiguration classpath trap). The default stub answers the
+     * HONEST DEFAULT-TEMPLATE resolution (the seeded default shape the print log
+     * records) and a MINIMAL renderer shell carrying the payload seam.
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SettingPrintTemplateApi settingPrintTemplateApi;
+
+    /**
+     * The renderer-sidecar seam (report-print-template batch 3, design D2): the PDF
+     * archive's render call joins the ONE-context seam family. The default stub
+     * answers NULL = ARCHIVE-UNAVAILABLE (the honest fallback shape - the sidecar is
+     * runtime-optional and the suites assert the FAILED degrade); success-path suites
+     * override with real bytes in their own {@code @BeforeEach}.
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.render.RenderClient renderClient;
+
+    /**
+     * The PDF archive's executor seam (2026-12-10 async face): the ONE-context mock
+     * replaces the prod single-thread pool and RUNS INLINE (stub below) so the
+     * archive suites keep their synchronous assertions - the endpoint response sees
+     * the settled row exactly as before the async flip. The NAME is mandatory: the
+     * context holds FOUR Executor beans (framework ThreadPoolConfig's trio + this
+     * one) - a type-only mock cannot pick its replace target.
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean(name = "pdfArchiveExecutor")
+    protected java.util.concurrent.Executor pdfArchiveExecutor;
 
     @org.junit.jupiter.api.BeforeEach
     void stubFeignCounterparties() {
@@ -87,10 +175,10 @@ public abstract class UsIntegrationTestBase {
         org.mockito.Mockito.when(patientApi.resolveOrRegister(
                         org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
-                        org.birdbro.lumen.api.patient.PatientResolveOrRegisterResult.builder()
-                                .result(org.birdbro.lumen.api.patient
+                        org.birdbro.lumen.feign.patient.PatientResolveOrRegisterResult.builder()
+                                .result(org.birdbro.lumen.feign.patient
                                         .PatientResolveOrRegisterResult.RESULT_MATCHED)
-                                .identity(org.birdbro.lumen.api.patient
+                                .identity(org.birdbro.lumen.feign.patient
                                         .PatientIdentityResponse.builder()
                                         .patUid(STUB_UID_BASE + seq.incrementAndGet())
                                         .patId(STUB_ACCESSION_PREFIX + "PAT" + seq.get())
@@ -101,15 +189,96 @@ public abstract class UsIntegrationTestBase {
                                 .build()));
         org.mockito.Mockito.when(patientApi.lookup(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
-                        org.birdbro.lumen.api.patient.PatientLookupResult.builder()
-                                .result(org.birdbro.lumen.api.patient
+                        org.birdbro.lumen.feign.patient.PatientLookupResult.builder()
+                                .result(org.birdbro.lumen.feign.patient
                                         .PatientLookupResult.RESULT_NONE)
                                 .build()));
         org.mockito.Mockito.when(numberApi.issue(org.mockito.ArgumentMatchers.any()))
                 .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
-                        org.birdbro.lumen.api.number.NumberIssueResponse.builder()
+                        org.birdbro.lumen.feign.number.NumberIssueResponse.builder()
                                 .number(STUB_ACCESSION_PREFIX + seq.incrementAndGet())
                                 .build()));
+        // the system user seam default (us-report-record-doctor-sev): the HONEST EMPTY
+        // directory (both the picker source and name-resolution read) - name joins
+        // degrade to null names, never a fabricated identity
+        org.mockito.Mockito.when(systemUserApi.listInternalEnabled())
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        java.util.Collections.emptyList()));
+        org.mockito.Mockito.when(systemUserApi.listInternalByIds(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        java.util.Collections.emptyList()));
+        // the system rooms seam defaults (us-order-exam-room-sev): a VALID room for
+        // any id (did 307 = the suite's station binding below, enable 1 - the create
+        // gate passes for bodies carrying roomId) and an EMPTY directory (the page's
+        // read-time name join degrades to null names = the honest '—' band)
+        org.mockito.Mockito.when(systemRoomApi.getInternalRoom(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        org.birdbro.lumen.feign.system.RoomDetailDto.builder()
+                                .id((Integer) inv.getArgument(0))
+                                .oid(885000).did(307).name("307 诊室").enable(1)
+                                .build()));
+        org.mockito.Mockito.when(systemRoomApi.listInternal(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        java.util.Collections.emptyList()));
+        // the setting exam-item catalog defaults (us-order-type-body-projection): an
+        // HONEST EMPTY answer (the fallback shape) - the page's read-time 检查类型/
+        // 检查部位 join degrades to null projections (the UI renders '—'), never a
+        // fabricated column
+        org.mockito.Mockito.when(settingExamItemApi.listInternalByIds(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        java.util.Collections.emptyList()));
+        // the report-template seam defaults (us-report-workflow-sev batch 4): the
+        // HONEST EMPTY tree (the fallback shape) + a null content (the apply read
+        // fail-closes downstream on the omission - never a fabricated skeleton)
+        org.mockito.Mockito.when(settingRepTempApi.listInternalTree(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        java.util.Collections.emptyList()));
+        org.mockito.Mockito.when(settingRepTempApi.getInternalContent(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(null));
+        // the print-template seam defaults (report-print-template batch 3): the
+        // honest unbound-fallback resolution (the seeded shape the print log's
+        // template_id records) + a minimal shell carrying the payload seam the
+        // archive injects into
+        org.mockito.Mockito.when(settingPrintTemplateApi.resolveInternal(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        org.birdbro.lumen.feign.system.PrintTemplateResolved.builder()
+                                .id(1).name("标准版式").title("超声检查报告单")
+                                .enable(1)
+                                .config(printTemplateConfigStub())
+                                .build()));
+        org.mockito.Mockito.when(settingPrintTemplateApi.getRendererShell())
+                .thenReturn(PRINT_SHELL_STUB);
+        // the renderer-sidecar seam default (report-print-template batch 3): NULL =
+        // ARCHIVE-UNAVAILABLE - the honest fallback shape the FAILED-degrade suites
+        // assert; success suites override with real bytes per-case
+        org.mockito.Mockito.when(renderClient.render(
+                        org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> null);
+        // the archive executor runs its task INLINE (the deterministic test face)
+        org.mockito.Mockito.doAnswer(inv -> {
+            ((Runnable) inv.getArgument(0)).run();
+            return null;
+        }).when(pdfArchiveExecutor)
+          .execute(org.mockito.ArgumentMatchers.any(Runnable.class));
+    }
+
+    /** The stub print-template config (the renderer's knob object, verbatim map). */
+    private static java.util.Map<String, Object> printTemplateConfigStub() {
+        java.util.Map<String, Object> config = new java.util.LinkedHashMap<>();
+        config.put("version", 1);
+        return config;
+    }
+
+    /** The test upload root (the capture storage + the print-pdf archive tree). */
+    public static java.nio.file.Path uploadTestHome() {
+        return UPLOAD_TEST_HOME;
     }
 
     /**
@@ -124,6 +293,11 @@ public abstract class UsIntegrationTestBase {
                 UsTestEnv.PG_HOST, UsTestEnv.PG_PORT, UsTestEnv.PG_USER,
                 UsTestEnv.PG_PASSWORD, UsTestEnv.REDIS_HOST, UsTestEnv.REDIS_PORT);
         String database = env.optional(UsTestEnv.DB, UsTestEnv.DEFAULT_DB);
+        // the suite's station department binding (us-order-exam-room-sev): the create
+        // gate + the directory scope anchor - the base room stub answers did=307
+        registry.add("lumen.us.station-dept-id", () -> "307");
+        // the capture upload root (us-report-workflow-sev batch 3) - see UPLOAD_TEST_HOME
+        registry.add("upload.home", () -> UPLOAD_TEST_HOME.toString());
         String redisPassword = env.optional(UsTestEnv.REDIS_PASSWORD, null);
 
         String pgHost = required.get(UsTestEnv.PG_HOST);
@@ -171,6 +345,14 @@ public abstract class UsIntegrationTestBase {
         } catch (NumberFormatException e) {
             throw new IllegalStateException(name + " must be an integer, but was: '"
                     + raw + "'", e);
+        }
+    }
+
+    private static java.nio.file.Path createUploadTestHome() {
+        try {
+            return java.nio.file.Files.createTempDirectory("us-upload-home");
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("cannot create the test upload.home temp dir", e);
         }
     }
 }

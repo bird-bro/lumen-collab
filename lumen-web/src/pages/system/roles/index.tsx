@@ -12,7 +12,7 @@ import {
   message,
   theme,
 } from 'antd'
-import type { TableColumnsType, TreeDataNode } from 'antd'
+import type { TreeDataNode } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   assignRoleMenus,
@@ -24,8 +24,9 @@ import {
 } from '@/api/roles'
 import { menuTree } from '@/api/menus'
 import { ApiError } from '@/api/client'
-import type { DictItem, MenuNode, Page, RoleItem } from '@/api/types'
-import { dictItemsByName, resolveDictLabel, ROLE_TYPE_DICT_NAME } from '@/utils/dict-items'
+import type { MenuNode, Page, RoleItem } from '@/api/types'
+import { resolveDictLabel, ROLE_TYPE_DICT_ID } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 import { usePerm } from '@/utils/perm'
 import {
   ConsoleAction,
@@ -33,7 +34,8 @@ import {
   ConsolePage,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
   readForm,
 } from '../console-shell'
@@ -130,7 +132,7 @@ export default function RolesPage() {
   // The 「角色类型」 dict items (role-type-dict-web D4): loaded ONCE on mount -
   // the resolver's session cache dedupes, and a failed fetch degrades to raw
   // codes with one message (the page never blocks).
-  const [roleTypeItems, setRoleTypeItems] = useState<DictItem[]>([])
+  const roleTypeItems = useDictItems([ROLE_TYPE_DICT_ID], messageApi)[ROLE_TYPE_DICT_ID]
 
   const [createOpen, setCreateOpen] = useState(false)
   // The drawer 类型 Select options come straight from the 「角色类型」 dict
@@ -172,15 +174,6 @@ export default function RolesPage() {
     void reload(page, pageSize)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, pageSize])
-
-  useEffect(() => {
-    dictItemsByName(ROLE_TYPE_DICT_NAME)
-      .then(setRoleTypeItems)
-      .catch((error: unknown) => {
-        messageApi.error(error instanceof ApiError ? error.msg : '角色类型字典加载失败')
-      })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   const queryMounted = useRef(false)
   useEffect(() => {
@@ -303,24 +296,29 @@ export default function RolesPage() {
     }
   }, [assignTarget, assignTree, checked, closeAssign, messageApi, reload])
 
-  const columns: TableColumnsType<RoleItem> = [
+  // the station column defs (console-station-table-web batch 1): comfortable
+  // fixed widths (width+minWidth double-pinned, the h-scroll release valve), the
+  // centered families at the default font, 没有数据不要显示 — absent values render
+  // BLANK (the em-dash fillers retire).
+  const columns: ConsoleStationColumn<RoleItem>[] = [
     {
       // No leading icon, no inline tag (user rulings 2026-11-09) - the type
       // moved to its own styled column below; the width carries long names.
+      key: 'name',
       title: '名称',
-      dataIndex: 'name',
       width: 260,
+      render: (row) => row.name,
     },
     {
       // 状态 switch (role-type-dict-web D7): the orgs/deps chrome, centered -
       // the org-status-toggle mirror with the enable vocabulary.
+      key: 'enable',
       title: '状态',
-      dataIndex: 'enable',
       width: 120,
       align: 'center',
-      render: (enable: number, row: RoleItem) => (
+      render: (row) => (
         <Switch
-          checked={enable === 1}
+          checked={row.enable === 1}
           disabled={!canUpdate}
           aria-label={`启用 ${row.name}`}
           checkedChildren="✓"
@@ -332,39 +330,56 @@ export default function RolesPage() {
     {
       // 类型 from the 「角色类型」 dict (role-type-dict-web D4): label = dict value
       // matched by code, raw-number fallback for a dict miss. Chrome generalizes
-      // the 2026-11-09 ruling: code 10 blue, everything else cyan.
+      // the 2026-11-09 ruling: code 10 blue, everything else cyan. 没有数据不要
+      // 显示 — a null type renders BLANK.
+      key: 'type',
       title: '类型',
-      dataIndex: 'type',
       width: 150,
       align: 'center',
-      render: (type: number | null) => {
-        if (type == null) return '—'
+      render: (row) => {
+        if (row.type == null) return ''
         return (
           <Tag
-            color={type === 10 ? 'blue' : 'cyan'}
+            color={row.type === 10 ? 'blue' : 'cyan'}
             bordered={false}
             style={{ marginInlineEnd: 0, fontSize: token.fontSize }}
           >
-            {resolveDictLabel(roleTypeItems, type)}
+            {resolveDictLabel(roleTypeItems, row.type)}
           </Tag>
         )
       },
     },
-    // Bounded instead of stretching across the rest of the row; long remarks
-    // truncate (user request 2026-11-09).
-    { title: '备注', dataIndex: 'remark', ellipsis: true, render: (remark: string | null) => remark ?? '—' },
+    {
+      // Bounded instead of stretching across the rest of the row; long remarks
+      // truncate via the span cap + the native title (the station grammar, user
+      // request 2026-11-09). 没有数据不要显示 — absent renders BLANK.
+      key: 'remark',
+      title: '备注',
+      width: 200,
+      render: (row) => (
+        <span
+          style={{ display: 'inline-block', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          title={row.remark ?? undefined}
+        >
+          {row.remark ?? ''}
+        </span>
+      ),
+    },
     {
       // Stacked audit cell per the orgs precedent; the API exposes the
       // audit creator as a numeric UID, so the cell keeps `UID n` without
       // inventing a client-side join. Font and width follow orgs (2026-11-11).
+      // 没有数据不要显示 — a null creator renders NO first line (never the dash).
+      key: 'createTime',
       title: '创建人 / 创建时间',
-      dataIndex: 'createTime',
       width: 170,
-      render: (_: unknown, row: RoleItem) => (
+      render: (row) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {row.createBy === null ? '—' : `UID ${row.createBy}`}
-          </span>
+          {row.createBy !== null && (
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {`UID ${row.createBy}`}
+            </span>
+          )}
           <span
             style={{
               fontSize: token.fontSizeSM,
@@ -403,7 +418,10 @@ export default function RolesPage() {
           <ConsoleQueryButton onClick={runQuery} />
         </ConsoleToolRow>
 
-        <ConsoleTable<RoleItem>
+        {/* the station grammar (console-station-table-web batch 1): the 名称
+            column pins left, the ops column pins right with the refresh glyph,
+            and the row-hover fill + sticky header ride the shared component. */}
+        <ConsoleStationTable<RoleItem>
           rowKey={(row) => row.id}
           columns={columns}
           dataSource={roles}

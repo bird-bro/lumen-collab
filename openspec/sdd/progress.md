@@ -1,5 +1,69 @@
 # SDD Progress Ledger
 
+## Change: us-template-body-expand-sev
+## Execution Mode: SDD
+## Started: 2026-12-21
+## Base: 830b7a7 (branch: dev-US)
+
+### Batch 1: body anchor column + validation + console echo (tasks 1.1–2.1)
+- Status: Complete + Approved (commit 86f4fa3)
+- Review: Approved — V71 FK/replay guard, content-free A0400 guard before any write, full-replace unbind semantics, echo + isMissingNode assertions verified; 7 API methods map the delta scenarios 1:1; file set exactly the brief's 7 files
+- Follow-up registered: `SettingIntegrationTestBase` sweep deletes exam_body (~line 340) BEFORE rep_temp (~349) — a stranded anchored row after a hard JVM kill would FK-fail later sweeps; fix rides batch 2 (move the rep_temp delete above exam_body)
+- Notes: tree omits bodyId/bodyName keys on template rows (isMissingNode asserted); page rows serialize keys-as-null (flag=1-only today) — the web batch must treat absent == null; soft-deleted bound body → bodyName null (no-data-no-display)
+
+### Batch 2: internal expand-keys + permit pin + Feign + sweep fix (tasks 3.1–3.3)
+- Status: Complete + Approved (commit 288febb)
+- Review: Approved — both walks cycle-guarded, degrade content-free everywhere, additive-only interfaces, permit yml +2 lines with the pin asserting the exact new path, sweep fix a byte-identical re-order; fallback contract test pins the degraded empty-list form for batch 3
+- Follow-up from batch 1 resolved: `SettingIntegrationTestBase` now deletes rep_temp before exam_body
+- Notes (Minors, no action): per-item fresh walked set re-reads shared bodies (bounded, real order sizes); empty `?itemIds=` rides Spring's empty-string→empty-list conversion (implementer flagged for verify)
+
+### Batch 3: US expand-keys endpoint (task 4.1)
+- Status: Complete + Approved (commit 95325df) — all 7/7 tasks done, pending user IDEA test run
+- Review: Approved — both delta scenarios end-to-end; degrade faces (unknown order / empty items / fallback / failed envelope / transport throw) all answer 200+empty with `verify(never())` pins on the two no-Feign faces; perm gate exactly the sibling reads'; path ambiguity ruled clear; batch-2 Feign signature matched
+- Blank-modality judgment endorsed by review: degrade-not-refuse (expand-keys' empty answer cannot mislead, unlike the tree's A0400 scope guard) — do NOT add the 4-line guard at verify
+- Notes (Minors, HERO-dropped): interface javadoc recaps the D4 hit rule; unreachable orderId null ternary
+
+### Test run (user-delegated, in-session — "测试类你去执行吧")
+- Run 1: BUILD FAILURE — 2 test-code defects, implementation untouched: `RepTempBodyAnchorApiTests` read the tree BEFORE creating the unbound fixture (stale tree → MissingNode); the migration replay's `;` splitter did not strip `--` comments and V71's header carries two semicolons. lumen-us was not reached (its on-disk reports were stale 12-17 files)
+- Fix 27203e5 (tests only). V71 left byte-identical: already applied to the test DB, an edit would break the Flyway checksum. Known harmless inaccuracy: V71's own comment claims its comment lines carry no semicolons
+- Run 2: BUILD SUCCESS — 46/46 fresh (system: 7 + 7 + 2 + 1; us: 8 + 21), exit 0
+
+### Web batch: Batch Inline in-context (tasks 1.1–4.1)
+- Status: Complete — 4/4 tasks; vitest RED→GREEN per task (client 4/4, helper 5/5, panel 6/6, page 89/89, console 49/49); pnpm build green
+- Self-review correction en route: the no-hit fallback originally expanded top-level + child folders — corrected to TOP-LEVEL ONLY per the ruling wording (顶层各展开一层); design.md + contract D1 updated and the contract hash refreshed
+- Notes: the template tree is now controlled `expandedKeys` (defaultExpandAll removed — the latent mount-time no-op); the personal scope never anchors; the console 个人-scope-hiding case doubles as a regression guard
+- Cascade follow-up (user ruling 2026-12-22): the drawer's flat body list was unreadable against the grouped 部位字典 — the 检查部位 select now rides a 部位分组 cascade (the exam-item drawer's pattern; delta scenario + design D3 updated, contract hash refreshed); console tests 49/49, build green
+
+---
+
+## Change: number-rule-modality-scope
+## Execution Mode: SDD
+## Started: 2026-11-20
+## Base: 74d8123 (branch: dev-US)
+
+### Batch 1: lumen-system scoped rule model + issuer resolution (tasks 1.1-1.3)
+- Status: Complete + Approved (coordinator commit this batch)
+- Review: Approved - zero Critical/Important; all three deviations from the literal brief load-bearing and documented in-code (mapper scoped query named `selectScopedActiveForUpdate` - MyBatis keys statements by method name, same-name overload silently ignored by MP; duplicate-active message prefix drop; single-arg SQL narrowing to `modality IS NULL`)
+- Notes: review 3 Minors fixed inline (seed COUNT=3 -> per-family >=1 shared-server robustness; toggle-informational pin test; modality trim-to-null RED->GREEN); TDD 4 RED rounds -> 32/32 green (Issuer 11 / Api 16 / Seed 5) + reactor compile green
+
+### Batch 2: contracts + kernel + US plumbing (tasks 2.1-2.3)
+- Status: Complete + Approved (coordinator commit this batch)
+- Review: Approved - F1 ruled in-batch root fix (ACCEPTED): pre-existing MP 3.5.3.1 collection-jsonb limitation (List<LinkedHashMap>) first exposed by the typed element access; new ExamItemRefListJsonbTypeHandler on the complete two-field set, write path untouched, HIS tests as regression RED; independently verified the latency claim (4 consumers, none pre-batch accessed elements)
+- Notes: 51 tests green (core 22 / US 29) across 4 RED rounds; review 2 Minors fixed (assertion message wording; Arrays.asList fixed-size javadoc note); US passthrough zero-code-change proven by reference assignment + e2e
+
+### Batch 3: web console page + registration form (tasks 3.1-3.2)
+- Status: Complete + Approved (commit fabc64c)
+- Review: Approved - all 8 targeted checks traced (''/NULL sentinel both directions pinned; A0714 verbatim via messageApi.error + drawer open on failure; edit body echo backed by the sev-side double guard; US payload row-derived, no hardcoded US; TEMP PROBE removal = debug garbage; zero foreign changes)
+- Notes: 27/27 across the two touched files + pnpm build green (4 RED concrete failures); 2 review Minors: edit-save wire echo unpinned (backend double-guard, no action) + delta prose dict-name->value-token wording fixed before archive sync; user waived the sev real-machine gate 2026-11-23
+
+### Batch 4: verify (tasks 4.1-4.2)
+- Status: Complete - verify.md overall PASS (archive-ready)
+- L1: backend reactor compile exit 0; web tsc+vite exit 0
+- L2: 33/33 IMPLEMENTED (independent auditor, cross-domain evidence isolation held, full-chain cross-check coherent)
+- L3: backend full reactor 449/0/0 exit 0; web full suite 462/462 exit 0 (quiet-machine rerun; two loaded-machine runs had 1 nondeterministic antd Popconfirm pollution failure each, both files isolated-green, recorded honestly in verify.md issues note)
+
+---
+
 ## Change: init-backend-skeleton
 ## Execution Mode: SDD
 ## Started: 2026-10-29
@@ -1003,3 +1067,570 @@ map for /opsx:verify). Guard applying->verifying PASS; phase: verifying. 12/12 t
 - Status: Complete, review in progress (commit b28c0d5; us 49/49; L1 ✓)
 - Scope landed: PatientSnapshotPoller(ack-after-success/poison 隔离/传输错不 ack/ISSUED 拒绝确定性 ack)+Rider1 ext 审计字段剥离(实锤真注入)+Rider2 sweep 语义钉(B3 评审前提不成立,括号本在)
 - 上抛裁决中: MERGED 载荷仅 {survivorId,mergedId} 无档案字段——repoint ✓ 但幸存者快照刷新落空(空覆盖),reviewer 裁定 accept+debt vs 小骑手 widening
+
+---
+
+## Change: registration-order-status-dict-sev + -web
+## Execution Mode: Batch Inline (SDD-seeded mode; in-context sequential, no subagent dispatch)
+## Started: 2026-11-26
+## Branch: dev-US (dirty shared workspace)
+
+### Apply: sev (registration-order-status-dict-sev)
+- Status: Complete - phase verifying (guard PASS; 9/9 tasks incl. mid-apply 2b color scope)
+- TDD: state-machine tests rewritten to the six-state contract RED (missing enum constants) -> enum+EDGES GREEN; V55 dict seed test RED (empty array) -> seed GREEN; tag-carrier test RED (size 2) -> DictItemDto+projection GREEN (blank-tag normalization for the empty-string legacy rows)
+- Kernel: ExamOrderStatus collapsed to six (BOOKED/BOOKING_CANCELLED removed); forward-permissive EDGES; cancel single-landing; us register endpoint removed; lumen-us notIn narrowed (4 sites); fixtures re-seeded REGISTERED/IN_EXAM
+- Migrations: V55 (1031 seed, codes = catalId*100+seq 103101-103106 per user correction, tag color seeds + idempotent backfill; replayed twice via the sanctioned history-row drop) + V56 (legacy remap BOOKED->REGISTERED, BOOKING_CANCELLED->CANCELLED, IN_PROGRESS->IN_EXAM)
+- Note: bare `-pl` runs resolved a stale ~/.m2 framework jar (missing the 8-arg getPage) - always `-am` from here
+
+### Apply: web (registration-order-status-dict-web)
+- Status: Complete - phase verifying (guard PASS; 6/6 tasks)
+- TDD: union narrowing RED (14 tsc errors) -> fallout GREEN; resolver tests RED (hue undefined) -> bridge 103101-103106 + hue passthrough GREEN; page tests 37/37 GREEN (chips dict-ordered with data-status-hue, cancel affordance on the three live states, dict-failure bridge-fallback meter)
+- Page: RAIL_HEAD_STATUSES six states, LIVE_STATES = REGISTERED/IN_EXAM/IN_DIAGNOSIS, hueChipColors token map (blue/green/amber/red/gray -> antd tokens), STATUS_LABELS retired, datenav untouched (user reworked it into a calendar Popover mid-session)
+
+### Regression evidence
+- backend: full reactor 322 tests exit 0 (1 shared-DB connection flake, isolated rerun green) pre-color; dict tests 6/6 post-color; full suite re-runs at verify
+- web: vitest 521/521 (36 files) exit 0 + pnpm build exit 0 post-color
+
+## Change: us-order-exam-room-sev (+ coordination us-order-exam-room; -web pair planned)
+## Execution Mode: SDD (workspace precedent: in-context sequential, no subagent dispatch)
+## Started: 2026-11-26
+## Branch: dev-US (dirty shared workspace; stacks on registration-order-status-dict pair)
+
+### Mid-apply rewind (2c): provider internal rooms family
+- 发现: lumen-system 房间读是 JWT+system:room:list 门控（Feign 无 JWT 撞门）→ 回退 proposing 修订: 提供方新增 /api/v1/system/internal/org-rooms/{list,{id}}（InternalKeyInterceptor 家族, NumberIssueController 先例; console 端点不动）, Feign SystemRoomApi 复用既有 lumen.feign.system.url 键; spec/api delta ADDED "Internal Exam Room Reads"; contract 重新生成+hash 刷新
+
+### Apply: batch 1 kernel column (tasks 1.1-1.3)
+- Status: Complete (RED 编译失败 setRoomId → GREEN core aggregate 6/6)
+- Kernel: ExamOrder.roomId (javadoc: nullable, surface-enforced); kernel V4 源文件 + us V57 vendor copy (V56 归 status-dict); UsSchemaMigrationTests 列序断言补 room_id (6/6)
+
+### Apply: batch 2 provider + feign (tasks 2.1-2.5)
+- Status: Complete (RED 3/3 fail → GREEN 3/3; fallback 契约 RED 包不存在 → GREEN 3/3)
+- Provider: OrgRoomService.listInternalByDepartment/getInternalById + InternalRoomController + InternalRoomApiWebConfig(新 configurer, additive) + yml permit-all 两行
+- 测试脚注: disableRoom fixture 参数序错位(token 位传了 body)致 203 — 修正后绿; SystemRoomApi 分裂 fallback: list→empty / detail→throw C0001 (fail-closed)
+- UsApplication EnableFeignClients + SystemRoomApi; UsIntegrationTestBase @MockBean seam; lumen.us.station-dept-id 旋钮(yml 注释: 缺省=目录空+创建拒, fail closed)
+
+### Apply: batch 3 directory endpoint (tasks 3.1-3.2)
+- Status: Complete (RED UsStationProperties 不存在 → GREEN 4/4)
+- StationRoomService/Impl + StationRoomController (GET /api/v1/us/rooms, us:order:create 门控)
+- 教训: 端点层模拟 fallback 抛异常会漏到全局处理器变 C0001 — 生产路径降级发生在 fallback 类内部(应答而非抛出); 端点测试改为验证降级带量(空列表)穿透真实链路
+- 注意: UsStationRoomsApiTests 用 ReflectionTestUtils 改单例 bean → 需恢复纪律(@BeforeEach/@AfterAll restore 307), 防共享上下文测试污染
+
+### Apply: batch 4 create gate + view (tasks 4.1-4.3)
+- Status: Complete (RED 5 fail+1 error → GREEN 6/6)
+- RegistrationCreateRequest.roomId; create() 第 0 步 requireValidRoom(port resolve 之前=连患者档案都不落); newOrder() 单盖章点双分支; RegistrationOrderView.roomId/roomName + applyRoomNames(一次目录读解全页名, 悬空 id→null 名)
+- 涟漪: UsRegistrationApiTests 19 体 sed 补 roomId:90307 + NOUNID/ambiguous 两处手工(保测试意图); snapshot poller 1 体; 基座默认 stub(有效房 any-id did=307 + 空目录) + station-dept-id=307 property
+- 盲 sed 事故: 未转义 "examItems" 命中 Java 断言 path("examItems") 一处 → 已修复(教训: 替换须匹配转义形态)
+- 全量 us 套件回归后台运行中
+
+### Review (batches 1-4) + stacking resolution
+- Verdict: **Approved** (subagent review, WHEN/THEN 六维) — Important fix landed: UsStationRoomsApiTests 补 @AfterAll 恢复 stationDeptId=307（null 变异测试的共享上下文污染，回归 10/10 绿）
+- 叠放已解: registration-order-status-dict 归档 2ac1a99 显式 co-riding 携带本 change 已应用切片（SystemRoomApi + internal 房间端点 + 创建门禁 + 目录端点 + V57 + 测试涟漪修补都在该 commit 内），剩余任务随本 change 归档落地
+- 上抛（他 change 归属）: rail-quick-search 切片把 RegistrationOrderPageQuery.keyword 字段插错位（注解错绑 keyword、applyTimeStart 丢查询绑定元数据）— 归该 change owner 处理
+
+### Batch 5 (task 5.1) + the keyword hotfix (user-authorized)
+- Reactor 第一次(与归档/并发编辑全程并行) 14+3 红 → 定性"并行套件互删夹具"(行消失形态: 检查单不存在/计数对半/ext 读空) 不可信
+- 树落定后 reactor: core 325 + patient 58 + system 全绿; us 95 仅 1 红 = applyTimeRange — 根因实锤 rail-quick-search 切片把 keyword 字段插进 applyTimeStart 注解与字段之间(注解错绑, @DateTimeFormat 被剥)
+- 用户拍板"我顺手修": 注解移回原位(keyword 保留 javadoc + placement note), UsRegistrationApiTests 34/34 绿; us 模块完整绿证重跑中
+
+## Change: us-order-exam-room-web
+## Execution Mode: Batch Inline (in-context sequential)
+## Started: 2026-11-26
+
+### Apply: all 5 batches (tasks 1.1-5.1)
+- Status: Complete - phase verifying (guard PASS; 9/9 tasks)
+- TDD: client RED (export missing) -> listStationRooms GREEN (no org/dep ids on the wire); room-select RED x4 (no 检查室 combobox) -> GREEN 4/4 (refusal/pre-select+roomId/switch+persist/failure band); dialog RED x3 (确定 not gated) -> GREEN 3/3 (slot AND room gate + bookingTime+roomId 组合提交 + 清除预约不连清房间); display RED x2 -> GREEN 2/2 (卡片时间行挂房间 + 宽表列'—'带)
+- 涟漪: 4 个既有 describe beforeEach 统一垫 rooms seam + us-last-room 种子（提交路径全带 roomId，房间专项 describe 自己开空态）
+- jsdom 事故三则（皆 memory 既知家族）: antd 关闭动画 DOM 幽灵（改 getAllByText/按钮缺席断言）; Modal 关闭不卸载内容（同名双节点 -> getAllByText）; 表头列序与数据行错位（修补脚本插错 td 位 -> 列序索引断言经表头定位）
+- L3: vitest 534/534 (36 files) exit 0
+
+## Change: us-nav-calendar-day-counts
+## Execution Mode: Inline
+## Completed: 2026-11-26
+
+### Apply + verify + archive
+- Status: Complete - archived (verify PASS: L1 exit 0; L2 4/4; L3 537/537 after one popconfirm-flake rerun)
+- Loader: ONE pageOrders per displayed-month day (pageSize 1 + exact range bounds, total-as-count), Promise.allSettled (a failed day = no badge, never a partial-month abort), gated on datePopOpen (the rail's load cycle untouched); refetch on open/month flip
+- Render: cells 26 -> 34, the count badge (fontSize 10 primary tint, count > 0 only) under the day number - the booking-dialog badge family; the selected cell reads white-on-primary
+- jsdom 教训一则: rc-motion 永不完成 -> 弹层关闭不留痕(节点恒带 visible band), 断言行为不断动画(点日跳轨 + onClick 里 setDatePopOpen(false) 即契约); 跨用例弹层幽灵取 last-match 亦不可靠, 一并弃断言
+
+## Change: patient-identity-card-projection
+## Execution Mode: Inline
+## Started: 2026-11-26
+
+### Apply: task 1 (TDD)
+- Status: task 1 complete (RED cardNo 缺失断言 -> GREEN 10/10)
+- 根因链: 档案卡号存 patient_identifier(id_type 'card') 而身份投影只读 PatientMaster -> PatientIdentityResponse 结构性无 cardNo -> web 回填映射(:522)与类型(:180)早已预留却永远拿到 null
+- Fix: Feign DTO +cardNo(可空); toIdentity 注入 PatientIdentifierMapper 投影最新 live card(id desc LIMIT 1 = 当前就诊卡); 无卡投影 null
+- web 零改动(us 直通层原样转发 Feign 结果; UsPatientIdentity.cardNo 已存在)
+- 全量 reactor 后台运行中
+
+## Change: patient-resolve-demographics-enrichment
+## Execution Mode: Inline
+## Started: 2026-11-26
+
+### Apply: task 1 (TDD)
+- Status: task 1 complete (RED sparse 档案不富集 -> GREEN 11/11 含 A0715 backstop 回归)
+- 根因确认: composite 命中分支从不写回(卡片 00114 第二次提交的手机号只进订单快照, 档案 2244 恒 sparse) - 用户裁决"应该 update 患者信息"
+- Fix: resolveOrRegister 的 MATCHED 分支事务内 enrichMatchedArchive: 最小合并(仅填空字段 name/gender/id_type/id_no/phone/birth_date, 永不覆盖) + absent card 追加标识行(idempotent); lookup 无副作用不动; id_no 冲突安全靠链序(被占用的 id_no 会先决命中其主档)
+- 事故一则: 结构重组时 try/catch 与方法体错位(编译红) - 手工重排收口; selectCount 返回 Long 类型修正
+- 全量 reactor 后台运行中
+
+## Change: us-order-edit-sev
+## Execution Mode: SDD
+## Started: 2026-11-27
+
+### Apply: batch 1 (kernel amendment, tasks 1.1-1.3, TDD)
+- Status: implementer DONE (commit 7293560, 4 new files; RED 缺符号 -> GREEN 4/4, lumen-core 全模块 69/69), reviewer dispatched
+- 结构: ExamOrderAmendmentService/Impl (patch-scoped SET 把 accession/patient/snapshot/status 排除在 UPDATE 外; 清约走 wrapper 显式 .set 写 NULL - null-ignoring updateById 写不进 NULL) + service/support/EntryCategoryPolicy (派生 invoked-not-copied; host 建单分支的 inline 戳不可达, 批 2 amend 路径注入同 bean)
+- 平台事实一则: update_time 在本 OPS 线不随 update 走 (EntityBase 无 FieldFill.UPDATE, MetaObjectConfig 只填 update_by) - 按平台原样, 测试钉 update_by=501
+- 设计修正回执: D2 overload 误判已改 caller-side 计数 .ne(id) (校验器收 caller 预算计数, dance 本在 host)
+### Apply: batch 1 review
+- Verdict: Approved (0 Critical / 0 Important; 5 minor 均为文档/测试补强, 批 2 吸收: policy javadoc 补 host inline 戳说明、emgFlag null->0 与 检查单不存在 两个一行测试、RED 证据未留档仅 GREEN 实证)
+- 边界事实确认: host 现行语义 = NULL 分支才戳 WALK_IN(:190) / 非 NULL 分支先拒 past(:241) 再戳 PRE_REGISTERED(:264) - 与内核主规格散文 "NULL/now/past" 有历史分歧, 非本 diff 修正项
+### Apply: batch 2 (us amendment surface, tasks 2.1-2.3, TDD)
+- Status: implementer DONE (commit a17f0f1, 7 files +981; RED 10/10 404 形 -> GREEN 10/10; lumen-core 6/6 含批1两 minor; 邻套件 36/36+6/6), reviewer dispatched
+- 共享文件纪律实锤: RegistrationOrderServiceImpl 与并行 us-order-query-extend 会话同文件共脏 -> 逐 hunk 过滤暂存(git apply --cached), 提交 blob 零外来内容, 残留 worktree diff 恰为其两 hunk 原样保留
+- 结构: PUT /orders/{id} @PreAuthorize us:order:update; host dance=count(.ne(id))+validator(签名零动)+NULL bookingTime 不跑 dance; 内核 amend REQUIRED 入 host 事务; ext 1:1 全量替换+无 ext 行补插; 视图 tx 后重建
+- EntryCategoryPolicy 不注入 host(内核 amend 消费之); 角落: null ext 块=行不动(规格未钉, web 恒送全块)
+
+## Change: us-registration-wide-web
+## Execution Mode: SDD
+## Started: 2026-11-27
+## Base: 7293560 (branch: dev-US)
+
+### Batch 1: 查询区两层重排 (tasks 1.1-1.3)
+- Status: Complete + Approved (commit: feat(us-web) two-layer band)
+- Review: APPROVED - RED 4/539 -> GREEN 36 files/543; frozen lines held (Band A + compact untouched);
+  roomId additive; no new glyphs
+- Deviations ruled: D1 picker value DERIVES from filter fields (parallel applyRange would drift
+  against the frozen shiftDate clearing) ACCEPTED load-bearing; 保存条件 kept until batch 4 (its
+  removal = task 4.1 Red) ACCEPTED
+- Carry-over: review Important finding -> NEW task 1.4 (meter parity: loadCounts must send the
+  composed conditions; delta「Wide conditions compose」THEN clause) scheduled into Batch 2
+### Apply: batch 2 review
+- Verdict: Approved (0 Critical / 0 Important; 3 minor 处置: ①空 items+预约 先撞 未开通预登记=建单路径同序, web design D6 钉 UI 恒送非空 items ②null ext 块 no-op 钉进 sev/web 两 delta ③dance 双处=pending 未来合并, 不动)
+### Apply: batch 3 (regression, task 3.1)
+- Status: complete - ./mvnw test -q (reactor, JDK11 pinned) EXIT=0; surefire 聚合 567 tests / 0 failures / 0 errors (报告时间戳 16:23 当日新鲜); log=reports/batch3-test.log
+- 7/7 tasks done. 两次批次审查均 Approved; 批1 minors 已被批2吸收, 批2 minors 已钉入工件(网页批 D6 + 两 delta null-ext no-op)
+### Verify: us-order-edit-sev (2026-11-27)
+- Verdict: PASS - L1 compile exit=0; L2 10/10 IMPLEMENTED (kernel 4 + us-station 6, 全场景 file:line 实证+测试对应); L3 ./mvnw test exit=0 (567/0/0, 16:39 新鲜); verify.md 已写
+- Minor 两条挂账(非阻塞): null-ext no-op 无专测钉(代码+DTO javadoc 证据在); runAmendSlotDance 双处留待未来合并
+- 下一步: web 批 /opsx:apply us-order-edit-web (真后端联调) -> 双栈 verify 齐后按协调文档批量归档
+
+### Batch 2: 宽表 9 列重组 (tasks 2.1-2.3 + carry-over 1.4)
+- Status: Complete + Approved after fix round 1 (commit: feat(us-web) wide-table columns)
+- Review: round 1 NEEDS_FIXES (2 Important: meter parity missing accessionNo; sticky th translucent
+  bleed-through) -> fix round 1 verified (arg set COMPLETE vs page query; stickyHeadStyle opaque
+  composite scoped to the wide thead only) -> APPROVED
+- TDD: RED 9F/542P -> GREEN 66/66 -> fix round RED 2F -> GREEN 36 files/552; tsc 0
+- Deviations ruled: bookingTime||createTime anchor read accepted (string field, falsy = null/'');
+  keyed-column architecture proportionate (D3 prerequisite for batch 3 drag); page-scoped <style>
+  hover injection accepted (us-otable scoped, tokens only; the brief's us-ocard-hover pointer was
+  phantom — prototype tr:hover was the real precedent)
+- Notes: categoryTag fn removed with its sole consumer; localStorage orphan keys harmless;
+  loaded-machine flake (2 unrelated files, isolated green) deferred to batch 6 full suite
+### Change: us-order-edit-web
+## Execution Mode: Batch Inline
+## Started: 2026-11-27
+
+### Apply (tasks 1.1-4.1, in-context TDD)
+- Status: complete - commit 1efb6a4 (4 files +728/-22, 路径隔离; 并行会话 index.tsx 改动已先落库, diff 无外来 hunk)
+- TDD: 每批 RED 确认 -> GREEN (client 1 + entry 4 + banner 1 + locked 1 + foot/submit 4 = 10 新测试); 事故一则: amendOrder 漏值导入 -> ReferenceError 被 void 吞掉(探针 waitFor 定位)
+- 类型坑一则: token.colorCyanBg/colorCyan 不在 GlobalToken - preset 色板键为 cyan1..cyan10(无横杠); resolveDictLabel 需 gender 判空守卫
+- 回归: us-registration-page 76/76 + api-clients 48/48; 全量前端套件 36 文件 562/562 绿 (SUITE_EXIT=0, log=logs/test-lumen-web.log); pnpm build exit=0
+
+### Batch 3: 列设置拖拽排序 (tasks 3.1-3.3)
+- Status: Complete + Approved (coordinator commit this batch)
+- Review: APPROVED - frozen zones exactly six hunks; patient unhidable through EVERY path
+  (toggle guard / reader hideable-filter / legacy branch strips 患者 / reset empty); legacy
+  `patient:true` migration bug caught by tests and pinned; jsdom DnD mechanics pinned
+  (lowercase bubbling events + createEvent clientY stamping, both halves asserted); net
+  coverage +7 (the two retired Dropdown tests superseded)
+- Deviations ruled: 8-key full-permutation order shape ACCEPTED (design.md D3 self-inconsistent;
+  brief + prototype + normalizeOrder patient-pin = the intent; flip localized to normalizeOrder
+  if ever revisited)
+- Minors: gear-in-comment cleaned by the coordinator (prose only); normalizeOrder dedupe guard
+  DECLINED per HERO scope (reviewer: not blocking, speculative)
+- TDD: RED 9F/562P -> GREEN 83/83 targeted; tsc 0
+
+### Batch 4: 我的查询 Popover 化 (tasks 4.1-4.2)
+- Status: Complete + Approved (coordinator commit this batch)
+- Review: APPROVED - persistence byte-identical (zero diff lines on the REST calls + auto-apply
+  effect; prefetch moved into onOpenChange guarded by if(open), every open refetches); both
+  deletions real (保存条件 button + searchListOpen Modal, zero dead refs); jsdom presence/behavior
+  only; hunk scan clean incl. the parallel us-order-edit surfaces
+- Minors (no action): report hunk-count 7 vs actual 9; applySavedSearch row aria-label consistent
+  with the retired Modal pattern
+- Deviation ruling: D+1 floor booking-dialog test = deterministic month-end landmine (proven on
+  HEAD via stash; reproduced 2026-11-30) -> SCHEDULED as task 5.0 into batch 5 (one-assertion fix;
+  otherwise the batch-6 verify gate eats a month-end red)
+- TDD: RED 5F -> batch-4 green; file-scoped 85P/1F (the landmine only); tsc 0
+### Verify: us-order-edit-web (2026-11-30)
+- Verdict: PASS - L1 build exit=0; L2 6/6 IMPLEMENTED (全场景 web 侧 file:line 实证); L3 572/572 绿 (36 文件, 09:46 新鲜); verify.md 已写
+- 外来热修 bd8a26e(用户授权): 预约弹窗日历月界时间炸弹 - 弹窗开明天月, 月末今天不在展示月, 既有测试无条件断言今天格 -> 加展示月限定; 页面行为本就正确
+- 双栈 verify 齐 PASS -> 下一步按协调文档批量归档 us-order-edit-sev/-web
+### Archive: us-order-edit-sev + us-order-edit-web (2026-11-30)
+- Verdict: 双栈批量归档 commit 0cba5d0 (26 files, 路径隔离 add + staged 清单核对; 含 UI 权威原型 + 协调文档 + 三条 ADDED 需求同步进主规格)
+- 同步: kernel +Order Amendment(4 场景) / us-station +Registration Order Amendment(6) / web-us-station +Registration Order Edit Mode(6) — 逐字并入, 无 delta 头残留
+- 护士改单全链路收口: 提案->双栈实现(SDD/BatchInline)->双 verify PASS->批量归档; 后续挂账 = 患者档案修正页(患者域提案) + slot dance 双处合并(未来触碰建单路径时)
+
+### Batch 5: icon 扫尾 + 预设标签 + D+1 floor (tasks 5.0-5.2)
+- Status: Complete + Approved (coordinator commit this batch)
+- Review: APPROVED - rotate via inline transition (prototype idiom, no keyframe lib); preset
+  array 2-line change to the compact form; test diff pure-append (+117); zero literal glyphs in
+  index.tsx incl. comments (grep exit 1); batch-1 commit-cycle jsdom pattern replicated
+- Deviations ruled: 5.0 overlap via the parallel session's bd8a26e ACCEPTED (the exact
+  month-gate form, meaning preserved); the scan test's document.body superset kept (stricter
+  than the anchor); pnpm filter quirk noted for batch 6 (the --run passthrough runs all 36
+  files/572 tests; the honest affected set = pnpm exec vitest run <file>)
+- TDD: RED -> GREEN 89/89 file-scoped + tsc 0; the landmine gone (fully green)
+
+### Batch 6: verify (tasks 6.1-6.2)
+- Status: verify.md overall PASS (6.1 done; 6.2's visual half awaits the user per the house rule)
+- L1: pnpm build exit 0 (2.07s); L3: full configured suite exit 0, 36 files / 575 tests, zero
+  flakes (the month-end landmine stayed green via bd8a26e)
+- L2: 11/11 IMPLEMENTED (coordinator audit on the SDD trail: 5 implementer batches + 5 reviewer
+  verdicts + one verified fix round)
+- Next: user visual pass -> tick 6.2 -> guard applying->verifying -> batch archive both changes
+
+### Batch 7: 宽表横向滚动 + 操作列钉右 + EIS 列序 (tasks 7.1-7.3)
+- Status: Complete + Approved (coordinator commit this batch)
+- Review: APPROVED - the scroll CAUSE pinned (per-column min-widths + wrapper overflowX/Y
+  longhands, the cssstyle shorthand caveat documented); the pin composes (th double-sticky +
+  td opaque composite + left shadow; stripes/hover never bleed through the pinned cells);
+  检查医生 reads the live registrarName (null = em dash, no fabricated wire value); the
+  placeholders carry NO wire field; EIS order verbatim vs the spec; the 列设置 DEFAULT_ORDER
+  derives from WIDE_COLUMNS (auto-sync); landed order tests strengthened (toEqual exact
+  arrays, no membership weakening)
+- Parallel hunks: CLEAN (the us-order-edit session's import/roValueStyle/edit-banner hunks
+  zero-overlap with batch-7 territory)
+- Minors (accepted): 创建时间 min-90 wraps under extreme squeeze (visual-review record);
+  the pinned td rides positioned-element paint order (attribution corrected); the hover
+  !important priority untestable in jsdom (cause-assertion discipline holds)
+- TDD: RED 14F/80P -> GREEN 94/94 + tsc 0
+
+### Batch 8: 宽表内编辑抽屉 (tasks 8.1-8.3, the final rework batch)
+- Status: Complete + Approved (coordinator commit after the parallel-session split)
+- Review: APPROVED - byte-preservation VERIFIED via whitespace-normalized diffs (banner /
+  locked block / sections 2+3 / item dialog / slot dialog / saveAmend body byte-identical
+  modulo editingOrder->order; gates REGISTERED-only + us:order:update intact; the prefill
+  carries every row-derived fact); the drawer rulings all present; mode never flips
+  (setMode('compact') 0 occurrences); state isolation tested
+- Minors (no action): the create-lookup wipes dropped from openEdit (documented D9 delta);
+  the surface refetches slot options per mount (one extra mocked GET); the commit-coupling
+  note resolved by coordinating the parallel session first (16977bf + 36bbba0 landed, then
+  the path-scoped split verified: zero chip markers in the remaining diff)
+- TDD: RED 10F -> GREEN 104/104 + tsc 0; the landed bench-host body test + the new
+  drawer-host body test pin both hosts
+
+### Batch 9: re-verify after the rework (tasks 6.1 done / 6.2 visual pending)
+- Status: verify.md regenerated, overall PASS (14/14)
+- L1: pnpm build exit 0; L3: the loaded full run 1F/589P (the KNOWN 带载抖动 family, named
+  in the batch-4 review) -> the file isolated-green 104/104 -> the quiet-machine full-suite
+  rerun 36 files / 590 tests exit 0 (the honest-record pattern)
+- L2: 14/14 (the 11 original + the 3 amendment scenarios); the 9-column scenario's column
+  list synced to the EIS evolution pre-archive (internal supersession)
+- Cross-change note: the parallel session's landed commits (16977bf/36bbba0) alter the
+  card-anatomy facts — THEIR spec territory, recorded in verify.md issues
+
+### Batch 1: backend query widen (tasks 1.1–1.3) — in progress, resumed
+- implementer dispatched (brief: sdd/reports/us-order-query-extend-2-batch1-brief.md); RED tests
+  landed (+311 lines, 4 @Test, US3/APPLY family) then the user paused mid-RED-run for a DB switch
+- agent killed mid-run; orphan fixture (us.exam_order 2319 US3-PREREG-*) hard-deleted + its ext
+  row, zero US3% leftovers verified; no commit, no prod-code touch, contract hash intact
+- resumed same agent: re-baseline (RED re-run on the fresh DB; NEEDS_CONTEXT if the new
+  connection fails) -> GREEN -> path-scoped commit -> report
+- RESUMED RUN: DONE. RED 113/6F (right reasons) -> GREEN 113/0/0 (14 classes); commit 866fd86
+  (path-scoped, 3 files +442/-23, openspec/ untouched). Deviations: single-ended hisApply range
+  binds one end; room-shape test folded into the UsRegistrationApiTests compose family.
+  Task 1.3 stays OPEN (frontend client half; the api/spec delta half was a verified no-op —
+  openspec/specs/api/spec.md carries no us query contract).
+- REVIEW (batch 1): PASS-WITH-NOTES. Major = D3 cast hole (shape regex admits calendar-invalid
+  dates -> ::date throws -> 500, violates "never errors"); design.md D3 hardened to the
+  zero-throw round-trip shape (loose regex + lenient to_date + to_char equality), fix
+  dispatched back to the implementer with 3 minor test pins (calendar-invalid pair, end-only
+  range, source meter parity). Task 1.3 = batch 2's client half (the api/spec half verified
+  no-op); frontend batch 2 running in parallel against the green wire shape.
+### Batch 2: frontend 14-field band (tasks 2.1–2.3)
+- DONE: commit 9360d00 (path-scoped 3 files); tsc 0 + 109/109; RED 9F (right reasons) -> GREEN
+- notes: brief said 8 new keys, actual 9 (agent verified vs DTO — correct); serializeOrderQuery
+  exported as test seam; beyond-brief = applySavedQuery shared normalization covering the
+  MOUNT-time default apply + roomId in SAVED_FILTER_KEYS (arrays would silently drop from
+  default searches otherwise) — reviewer ruling pending
+- backend review-fix commit b6a25d8 landed (constructed-date zero-throw + 3 pins, 114/0/0);
+  my to_date-lenient premise empirically WRONG on this server (to_date throws) — implementer
+  proved it and replaced with (YYYY-MM-01)::date + (day-1) construction + round-trip
+- residual: '0000-01-01'::date also throws (empirically probed) -> year-segment bound
+  `[1-9]\d{3}` micro-fix dispatched
+- year-0000 micro-fix LANDED: bbdaf64 (path-scoped 2 files +34/-22), RED fixture reproduced the
+  500 then GREEN 114/0/0; year segment bounded [1-9]\d{3} — the cast family is now fully
+  zero-throw (shape-bound digits only reach the arithmetic). Backend line COMPLETE: 866fd86 ->
+  b6a25d8 -> bbdaf64, all review findings addressed. Awaiting batch-2 reviewer verdict.
+- REVIEW (batch 2): PASS-WITH-NOTES. BLOCKER = PRE-EXISTING bug surfaced: keyword never entered
+  serializeOrderQuery -> rail quick-search dead on the real wire since 9ca86f4 (11-26); seam-level
+  tests masked it. Fix dispatch: keyword one-liner (RED-first wire-shape pin) + SAVED_FILTER_KEYS
+  gains the 3 new TEXT keys (reportDoc/hisApplyDoctor/hisApplyDept; range pairs stay excluded per
+  the applyTime* precedent) + 2 test gaps (no-placeholder scan; mount-branch array normalization).
+  Rulings: 9-keys correct (brief miscounted); export seam OK; beyond-brief helper both correct
+  AND necessary (old guard would drop arrays AND numeric scalars at mount).
+- review-fix LANDED: 77c8ad8 (keyword one-liner + 3 text keys into SAVED_FILTER_KEYS + placeholder
+  scan + mount-branch pin), tsc 0, 113/113. ALL 9 tasks' code work complete (1.3's api/spec half =
+  verified no-op; client half = 9360d00). Evidence on final SHAs: backend 114/0/0 @ bbdaf64,
+  frontend tsc 0 + 113/113 @ 77c8ad8 (agents' own gate runs; no ceremonial re-run per the
+  2026-11-26 ruling). Proceeding to the apply->verify gate.
+### Verify (us-order-query-extend-2) — L1/L2 done, L3 rerunning
+- L1: backend compile exit 0; lumen-web pnpm build exit 0 (logs under the change's logs/)
+- L2: 26/26 scenarios IMPLEMENTED (backend 12 + frontend 14; evidence pinned to current lines;
+  the two batch reviews' semantic walks + fresh line-number anchors)
+- L3 r1: frontend 2F/597P = the KNOWN popconfirm tooltip flake family (isolated 31/31 green);
+  backend 326P/1F = AuthDictItemsLookupTests asserting the OLD 登记号 — attributed to the
+  interleaved edc5881 rename commit (kernel token + V57 migration + 3 tests) MISSING that one
+  file; our lumen-us 114 all green
+- cross-change repair: fix(system) 238c1dc aligned the dict-by-id assertion to 检查号 (one line,
+  provenance comment, bypass direct-change) — committed OUTSIDE the verify workflow, suites
+  rerunning (r2) for the honest credential
+- L3 r2: backend exit 0 (full green after 238c1dc); frontend 2F/597P again but DIFFERENT victims
+  (exam-item popconfirm + the birthdate backfill ghost-residue) — four victims/three files across
+  two runs, ALL isolated-green (31/31, 113/113) = the named flake family, disposition per protocol
+- verify.md WRITTEN: overall PASS (backend 12/12 + frontend 14/14, L1 both PASS, the flake trail
+  + the 238c1dc attribution documented). Ready for /opsx:archive (batch-archive discipline).
+### ARCHIVED (2026-12-01): us-order-query-extend-2
+- gate: verify PASS + guard verifying->archived PASS + phase=archived pre-move; 9/9 tasks
+- sync: both deltas merged into the main specs (supersets validated 9/9 content checks, zero
+  delta headers, sync comments in); archive moved to changes/archive/2026-12-01-us-order-query-extend-2
+- auto-commit 1391fbd path-scoped (11 files: the archived change + the two main specs; zero
+  unrelated files — WorkstationChip/us-worklist-web/.baks untouched)
+- change lineage: 866fd86 b6a25d8 bbdaf64 (backend) + 9360d00 77c8ad8 (frontend) + 238c1dc (repair)
+
+## Change: us-worklist-web
+## Execution Mode: SDD
+## Started: 2026-11-30
+## Base: dev-US (shared dirty tree with us-order-query-extend-2 - commits path-scoped per ruling 2026-11-19)
+
+### Batch plan (execution order = 1 -> 3 -> 2 -> 4; 3 before 2 because the
+## router's lazy import needs the page file for the per-batch L1 gate)
+### Batch 1: lumen-us V58 menu seed + seed test (tasks 1.1-1.2) — backend
+- Status: Complete + Approved (commit: batch-1 path-scoped; review APPROVED, 2 Minors:
+  unused PAGE_COMPONENT removed + test-compile exit 0; .bak files exclusion noted)
+- Notes: known cross-impact pre-adjudicated in brief - UsMenuSeedTests exclusivity
+  assertion re-anchors from perms to component (V58 reuses us:order:list)
+
+### Batch 3: worklist page + page tests + console-shell `enter` verb (tasks 3.1-3.3) — web
+- Status: Complete + Approved (commit 3c40473; review APPROVED after the 2c band
+  realignment - grid band rides the live registration idiom post-2026-12-01 rulings;
+  3 Minors resolved: extras order unified to the registration sequence + 检查项目 kept
+  as the worklist-only tail extra, spec wording fixed, route tracking note -> batch 2;
+  8 page cases + scoped consumers 22/22 + build exit 0)
+- Notes: console-shell ACTION_ICONS gains `enter` (ArrowRightOutlined) - the one
+  allowed existing-file change; scope recorded in proposal.md Impact
+
+### Batch 2: routes + mapping + /us/diagnosis placeholder (tasks 2.1-2.2) — web
+- Status: In progress (implementer dispatched 2026-12-01)
+
+### Batch 4: full build/tests + WHEN/THEN cross-check (tasks 4.1-4.2)
+- Status: Pending
+### 2c rewind event (2026-12-01, batch 3 mid-flight)
+- Trigger: the parallel session's landed work re-made the registration wide band
+  (2026-12-01 rulings: RCP auto-fill grid minmax(380px,1fr), default six-key field row,
+  restored 更多条件 toggle, IN-set multi-selects, 登记时间 owns the day default) AND
+  archived us-order-query-extend-2 (wire gained createTime pair + hisApply family +
+  truthful-empty report pair). The brief's morning-snapshot band idiom diverged from the
+  live registration band - the user's unify-styling ruling wins.
+- Resolution: spec delta + proposal + design amended (band grammar / field vocabulary /
+  default口径 anchor), contract hash refreshed (c6b55cc1...), batch-3 implementer resumed
+  in place with the realignment instruction. Phase stayed applying (amendment completed
+  within the turn; no scope change beyond following the live idiom).
+
+### Batch 4: full build/tests + WHEN/THEN cross-check (tasks 4.1-4.2)
+- Status: Complete - 9/9 tasks, guard applying->verifying PASS (phase verifying)
+- 4.1 web: build exit 0; full suite 605/608 - 3 loaded-run failures ALL the known
+  Popconfirm/tooltip flake family (exam-method/number-rule tooltip duplication +
+  menus-page 用户权限, pre-dating this change per batch-2 report), isolated re-run
+  46/46 green (the number-rule batch-4 precedent for loaded-run flakes)
+- Backend full reactor: 325/327 - 2 failures in NumberRuleSeedTests (lumen-system,
+  number-rule-modality-scope domain) = SHARED TEST DB DRIFT, not this change's
+  footprint (this change touches lumen-us only, its suites 117/0/0): live toggles
+  deactivated the global 检查号/预约号 rules + added the US-scoped rule, breaking the
+  seed test's exact-3/all-active hard expectations. Surfaced to the user - the
+  /opsx:verify L3 run will re-expose it; belongs to the number-rule owner or a
+  shared-server robustness hardening (per-family >=1 active OR global, the afe3941
+  precedent extended to deactivation drift).
+- 4.2 scenarios: 5/5 IMPLEMENTED (seed tests 3/3 incl. re-run no-op; mapping test;
+  page tests: default mount / diagnosis navigation / chips IN-filter / dead-verb
+  absence; Menu wiring via promoted-bar machinery unchanged)
+
+### us-worklist-web — ARCHIVED 2026-12-01
+- verify PASS (L1 x2 / L2 6/6 / L3 x2) after the user-ruled NumberRuleSeedTests
+  hardening (standalone commit); specs synced (web-us-station +Worklist Page,
+  us-station Menu and Perms Seed superset); guard verifying->archived PASS;
+  archived to openspec/changes/archive/2026-12-01-us-worklist-web/
+
+## 2026-12-03 08:46 — us-order-type-body-projection
+- Batch A (tasks 1.1–2.2): DONE_WITH_CONCERNS → commit a37a9ae (10 files +505, additive). Concern: permit-all entry for the internal path added (brief gap; design D1 + user-family precedent line 84 same shape) — accepted. lumen-system 338/338 green.
+- Reviewer dispatched (a37a9ae diff vs provider-side spec scenarios + D1–D4).
+- Batch A review: **Approved** — provider scenarios all compliant, permit-all addition accepted (D1-forced, precedent line 84 same shape). 3 minors: tasks.md 1.3 wording AMENDED (done); 2.2 seam clause deferred to C (disclosed); containsKey+get double lookup cosmetic (noted, skipped).
+
+## Change: us-report-workflow-sev
+## Execution Mode: SDD
+## Started: 2026-12-03
+## Base: dev-US @ 4229508 (branch: dev-US)
+
+### Batch 1: 报告域地基 (tasks 1.1-1.5)
+- Status: Complete + Approved (commit fc5edeb；follow-ups: tasks 5.3 hand-sync 挂账、4.2 索引挂账)
+- Implementer: 2 RED rounds; new suites 23/23 green (Schema 7 / Perms 3 / RoundTrip 2 / Validator 11); full reactor 634 exit 0
+- Declared deviations: full audit block + deleted col (house iron rule); text-variant normal field `text` not `raw`; V58 no-F invariant superseded (UsWorklistMenuSeedTests amended); perms ids 900-907 band above shared-DB ceiling 118
+- Notes: parallel session landed 6c2bf0d mid-batch (excluded from fc5edeb); one shared-DB checksum repair after comment-only edit
+- Batch C (tasks 3.1–3.4): DONE_WITH_CONCERNS → commit 6c2bf0d (view +2 fields, applyExamCatalogJoin, UsApplication +SettingExamItemApi, UsIntegrationTestBase seam +21 [4th file, justified: 57 context-boot errors without the @MockBean], 5 scenario tests). RED 4/5-fail → GREEN; full reactor exit 0; lumen-us 151/0/0 after rider.
+- RIDER commit 8fd7b9c: SystemUserApi latent prod-boot breaker CONFIRMED (only registration surface = the clients array; pre-C array lacked it; masked by @MockBean seams + stale running instance). Fix = one array element + reflection guard test (RED asserted absent → GREEN). lumen-us 151/0/0 fresh surefire.
+- Reviewer dispatched for 6c2bf0d + 8fd7b9c.
+- Batch C review: **Approved** — S1/S2/S3 all pinned (LinkedHashSet dedupe, invocation-count via ArgumentCaptor, never() empty-page), D5/D6 compliant, rider verified end-to-end (no scanning, no spring.factories — array is the only path), 4th-file deviation upheld (5th @MockBean mirrors the four base seams). 1 minor: guard test name overpromises discovery — accepted as-is.
+- Web Batch W1 (tasks 1.1–1.4): DONE → commit ec7f6d8 (two pages identical surgery, keys v1→v2/v2→v3, 5 files). TDD: 142 baseline → RED 6/16 → 22 → RED 14/107 → 121 → 143 green + tsc clean.
+- W1 reviewer dispatched (pinned range ec7f6d8^..ec7f6d8); W2 implementer dispatched in parallel (ops RCP grammar).
+- W1 review: **Approved** — projection/merged/mirror/key-bump all pinned (zero new imports = no catalog read; stale-key test proves old record inert). 2 minors: worklist suite lacks DOM-level applyDocDept assertions (registration-side only, preserves existing coverage shape); report wording. Not blockers.
+
+### Batch 2: 生命周期 HTTP (tasks 2.1-2.6)
+- Status: Complete + Approved (commit fe262e2)；1 Important（GET read 端点未排程→已补 batch3 简报 3.1b）+ 5 Minor（3 条小修已修 ce86af3 RED 先行：消息状态化/update_by 落章/enter 竞态收窄——竞态修复顺带钉死 COMPLETED 单 enter 可写实例的真 bug；残留观察：enter upsert DO-UPDATE 分支 update_by 未落——终审挂账；2 条挂 batch4 简报：stale 措辞改判 + flags 归源对齐）
+- Implementer: 1 RED round (12 fail + 1 err); module 164 green; reactor 648 exit 0
+- Declared coordination points: enter skeleton=空 content（套用客户端驱动，spec 措辞归档对齐→tasks 5.4）; 409→house envelope A0440; predicate split（submit 不可能完成 REGISTERED）; 检查开始→exam_execution.start_time 首次置位
+- Web Batch W2 (tasks 2.1–2.3): DONE → commit f31a709 (ops trio + 4 ACTION_ICONS keys + 申请单 modal + hints; 3 files). TDD: RED 5/21 → GREEN 26/26; console-shell suite 16/16; tsc clean. Reviewer dispatched.
+- W2 review: **Approved** — trio/hints/modal/D1-D3 all pinned, RCP hover deliberately not ported, overlay discipline correct. 3 minors (popover-open-behind-modal cosmetic; ConsoleAction onClick-required no-op; brief FOUR-vs-five wording). Full suite 656/656 + pnpm build clean → task 3.1 done (8/10).
+
+### Batch 3: 临时池与贴图 (tasks 3.1-3.4 incl. 3.1b)
+- Status: Complete + Approved（6679a9a + 跟修 118c84e 复核 APPROVED：锁序三方法全修 RED 复现、死代码兜底删除、A0440/readOnly 生效；并发 pin 实跑绿；一条非门观察已记录——interleave 就绪探针在并行会话下可能弱化 RED 复现但不假失败）
+- Implementer: 1 RED round (25 fail + 1 err); 26 new green (Capture 10 / Image 16); lifecycle re-run 17/17 byte-identical; module 194; reactor 678 exit 0
+- Declared deviations: image writes carry owner+IN_DIAGNOSIS guard（签发后不可改贴图集）; reorder requires exact live set; upload validates order existence; void-delete 204; per-JVM temp upload.home; numbering serializes via kernel FOR UPDATE row lock
+- Storage: org-logo-upload 惯例 1:1（upload.capture /profile/captures，匿名 /profile/** 服务）
+
+### Batch 4: 模板汇聚与跨单历史 (tasks 4.1-4.4)
+- Status: Complete + APPROVED（7e1840b → 24f8bea → 13cc11d 终核全过：守卫位置/pin 双面真实性/全量 null 审计干净/独立复证；finding 台账全部关闭；flags anchor 归宿定型=内核 overload 已提交有 pin）
+- 事件：API 重置误判旧代理死亡→重派新代理→旧代理迟到完成（7e1840b 落地）→新代理即刻 TaskStop（零写入，停在最终反应堆验证阶段）
+- Implementer: 1 RED round (22 fail); 23 new green (Template 8 / History 9 / Provider 4 / flags pins 2); lifecycle 19/19; reactor 714 exit 0
+- 关键交付：lumen-system provider internal family（X-Internal-Key、PUBLIC rows only、omission IS degrade）+ Feign SettingRepTempApi + US 聚合面 + flags 归源（server-held anchorNormals，tampered-echo pin RED 先行）+ 历史（身份出自 order aggregate 无冗余拷贝、医生名批量 join）+ V64 同名 jsonb 表达式索引
+- 挂账：并行会话的 kernel computeOverRangeFlags 双参 overload（未提交在途）与本提交 anchorNormals 方案**双实现并存**——终审合并（原代理报告 reconcile-time flag）
+
+### Batch 5: 收口 (tasks 5.1-5.4)
+- Status: in flight — reactor full run (5.1) + final review (cross-batch coherence + 挂账) 并行
+
+### Post-archive: us.station 域包对齐 (2026-12-03)
+- Status: Complete — commit 4f9bcb5 (refactor(us): the station domain package alignment)；反应堆 715 绿
+- us 平铺登记侧收进 us.station.{controller,dto,entity,mapper,service,hook,poller,adapter,config}（27 main + 14 test）；根留 UsApplication + security（域中立 auth 壳）；us.report 不动；UsStationProperties 的 us.station.* 前缀与包名天然一致
+- ⚠️ 混合归属：4f9bcb5 同时卷入并行会话暂存区的 system 包对称化（250 lumen-system 文件：SystemApplication → system 根、manage/** → system.manage/**）——其新提交（275d984/70302c2 web）已叠于其上，且其仍在继续编辑 search 域（在途 M 文件）；树绿、未推送；**不重写历史**，归属以本账为准
+
+### Post-archive: 全模块包层级统一 (2026-12-03)
+- Status: Complete — commits 4f9bcb5 (us.station 对齐, 含并行会话 system 对称化混合归属) + 170d0b3 (core.exam 折叠) + 31ab913 (naming.md 同步)
+- 终态：system = system.{manage,search,setting}；us = us.{station,report}（根 = app + security 壳）；core = core.{exam,number,patient,report} 四域（内核 ExamOrder 聚合/状态机/容量/HIS/钩子/快照折叠入 exam，测试树镜像：基座/shell 留测试根）；patient = 单域平铺（合规）；feign = feign.{number,patient,system}（合规）；bom 纯 pom
+- 反应堆 715 绿 × 2 轮（us 对齐后 / core 对齐后）
+
+## Change: us-report-workflow-web
+## Execution Mode: Batch Inline
+## Started: 2026-12-04
+## Base: dev-US @ 5373fe9 (branch: dev-US)
+
+### Batch 1: 共享 rail 提取 (tasks 1.1-1.3)
+- Status: 1.1 ✓ (byte baseline: 四变体卡 outerHTML 字节快照 + 壳锚集；字典桩 code 对齐 fixture、快照等字典稳态两教训) / 1.2 ✓ (QueueOrderCard 卡解剖逐字 + QueueRail 三原语 QuickSearchInput/AutoRefreshSwitch/CardListContainer；双态头留登记页；字节快照零改动 + 121/121) / 1.3 RED 落位（us-report-page.test.tsx：import 失败即红，2.1-2.3 绿之）
+- Commits: 基线 (331 行) → 7c129aa (QueueOrderCard) → 05ffcf3 (QueueRail 原语) → 5373fe9 (红测)
+- 教训：resolveDictLabel raw-code 兜底会把数字码钉进快照（桩 code 必须对齐 fixture）；快照须等字典解析稳态（首绘/解析后两态抖动）
+
+## Change: us-operation-log
+## Execution Mode: SDD
+## Started: 2026-12-14
+## Base: dev-US @ 83c485e (branch: dev-US)
+
+### Batch 1: 后端 AMEND diff (tasks 1.1-1.3)
+- Status: 1.1 ✓ RED 意图落位（UsRegistrationAmendApiTests 两例：变更字段恰名 diff + 无变化 detail=null；用户 IDEA 跑） / 1.2 ✓（amendDiffText/diffField/cap/joinDiff 私有助手；十对话框字段 diff、单值 40 字符帽、255 逐字段截断带 …；仅 AMEND 写点接线） / 1.3 ✓ 范围守卫（其余写点 byte 不动）
+- Commits: b3d68a4
+- 关注点：性别 diff 现原码（1→2）——lumen-us 无 dict 标签助手，按简报 no-new-infra 分支；3.1 页面核对时向用户呈现
+- Review: Approved（零 Critical/Important；Minor×2：性别原码=sanctioned 分支待用户 3.1 拍板、注释引 change id=cosmetic；复核实证 null 语义不扭曲 diff、diff 先于 merge 真存储行、容量数学成立、测试走真 DB 行断言）
+
+### Batch 2: web 时间线抽屉 (tasks 2.1-2.3)
+- Status: 2.1 ✓ RED（3 failed|35 passed，占位测试重写计入） / 2.2 ✓（orderId prop、14 码 OPERATION_ACTION_LABELS 裸 token 兜底、alive-flag 每开即拉、空态暂无操作记录、operator null=空槽） / 2.3 ✓（38/38 + build exit 0）
+- Commits: c4d7ec2（含 batch 0 抽屉壳改造随行）+ 66cf2f1（复核 Minor×2 当场收：onClose 同步清 operations 防重开残影、对比测试补 no-stack 钉子）
+- Review: Approved（零 Critical/Important；测试计数 36→38 对账成立）
+- 12-15 用户反馈轮：抽屉时间轴化（AntD Timeline）、同操作者连续 ENTER 折叠 ×N（跨操作者不并、append-only 不动）、宽 560、字号回显 16/14；spec+design 同步 Decision 6，39/39 + build 绿
+- 12-15 detail 清理裁决：REOPEN 枚举→中文（已诊断/已打印）、PASTE/UNPIN/DELETE_CAPTURE id detail 置 null（internal ids never reach the UI）；UsReportLifecycleApiTests:217 断言同步已诊断；spec 收口；commit 97f681c
+## Verify (2026-12-15): overall PASS
+- L1 双栈 PASS（backend mvnw compile / web pnpm build）; L3 双栈 PASS（backend 全 reactor exit 0；web 44 文件 743 例绿）; L2 9/9 IMPLEMENTED（证据见 verify.md）
+- 门禁 proposing→applying→verifying 双 PASS；契约重生成（Decision 6 + detail 清理入锁）hash 3d5b92…；loop-state 修正 --update 粘行坑
+## Verify re-run + Archive (2026-12-15): overall PASS → archived
+- 扩 scope 后全量重验：L1 双栈 0/0、L3 backend 全 reactor exit 0 + web 44 文件 745 例、L2 12/12（backend 7/7 + web 5/5，证据见归档 verify.md）
+- 门禁 verifying→archived PASS；openspec archive → archive/2026-12-15-us-operation-log，主 spec openspec/specs/us-operation-log/spec.md 新建 +6 需求（无 delta 头残留）
+- 归档提交（pathspec 隔离，29 文件 +1667/-223）；竞态残留（AMEND 重构为 amendDiffChanges→formatAmendDetail）补跑受影响两类 exit 0 后 amend 入账；工作区仅剩 .agents/
+
+## Change: us-same-name-date-query
+## Execution Mode: SDD
+## Started: 2026-12-16
+## Base: 2f81604 (branch: dev-US)
+
+### Batch 1: backend booking window + bookingTime (tasks 1.1-1.2)
+- Status: In progress (implementer dispatched, brief us-same-name-date-query-backend.md)
+- Status: implementer DONE_WITH_CONCERNS (commit aed5ba4); reviewer Approved, 0 Critical/Important, 3 Minor
+- Deviation accepted: no mapper statement exists (read = two LambdaQueryWrapper in service impl); window predicate rides both wrappers via applyBookingWindow helper — D2/D3/D5 intent held
+- Minor fixes in flight (test-file only): 1) fixture anchor-column discrimination (signed_at in-window vs booking_time out), 2) malformed bookingStart binding-shape assert; Minor 3 (sub-second 23:59:59 bound) record-only
+- Tests pending user IDEA run: UsReportHistoryApiTests (3 new cases + full-class regression)
+- Minor fixes committed: 829f5d0 (W1 signed_at in-window vs booking_time out — anchor pinned; malformed bookingStart asserts framework binding envelope; Minor 3 noted in report)
+- Status: batch 1 code-complete (aed5ba4 + 829f5d0), awaiting user IDEA run of UsReportHistoryApiTests
+- Compile fix 1 (user IDEA run): Date.from(ZonedDateTime) type error in window bounds — .toInstant() added (be36613); ExamOrder.bookingTime is java.util.Date
+- User authorized agent-run tests (2026-12-17): UsReportHistoryApiTests 13/13 green exit=0 via ./mvnw -pl lumen-us -am test (JDK 11, shared test PG up); batch 1 COMPLETE, tasks 1.1+1.2 done
+
+### Batch 2: frontend manual same-name query (tasks 2.1-2.3)
+- Status: In progress (implementer dispatched, brief us-same-name-date-query-frontend.md)
+- Status: implementer DONE (commit aa04547, selectively staged to exclude parallel session's uncommitted dock-feature hunks in index.tsx/test file); TDD RED 6f/56p -> GREEN 62/62; full suite 768/768 (known unrelated worker-race flake cleared via credential protocol single-file + --no-file-parallelism); reviewer dispatched
+- Review verdict: Approved; Important fixed in-coordinator (patient-switch during in-flight query bricked the 查询 spinner — setSameNameLoading(false) added to the reset effect; RED test 'releases the 查询 loading state...' reproduced the brick first, then GREEN); Minor (catch->empty wording) left per house catch->[] precedent
+- Post-fix: file 63/63; pnpm build exit 0; full suite 769/769 exit 0. Batch 2 COMPLETE (commits aa04547 + loading-release fix), tasks 2.1-2.3 done
+- Mid-flight additions (user ruling 2026-12-17): RangePicker presets 今天/昨天/最近7天 (最近7天 = incl. today, preset fills only — manual 查询 ruling intact; RED->GREEN case added), query strip styled as a token toolbar band, same-name drawer body padding 6px (历史 untouched, offered dual apply). Commit "presets and styled query bar" + artifacts commit; contract hash refreshed (2abdb6f1). tasks 6/7 done (2.4 added)
+- Unification round (user rulings 2026-12-17): shared src/utils/date-presets.ts rangePresets() (今天/昨天/近7天/近30天, incl-today, function not module const — dayjs must recompute per render); 4 pages re-pointed (registration/worklist/logs converged from 今日+本月 outlier, report) + rail; same-name drawer = pick-and-go (auto-query on completed range, 查询 button removed, loading = Spin in the query band); tests rewritten (197/197 across us-report/logs/registration; build exit 0 after dropping logs' unused dayjs import)
+- Open question to user: does pick-and-go also roll out to the other pages' date controls (currently only presets are shared; their 查询 buttons stay)
+- Rollout done (user confirmed 2026-12-17): registration/worklist already auto-query on filters (effects) — verified, zero change; logs wired pick-and-go via runQueryWith (complete/clear both fire; RED 2 failed -> GREEN 10/10; build exit 0); new delta web-system-console Uniform Date Query Controls; task 3.1 user-confirmed [x]; scope grew into the same change per user approval, artifacts hash refreshed (1fbb1319)
+
+## Change: us-report-record-doctor-sev
+## Execution Mode: SDD
+## Started: 2026-12-17
+## Base: 829f5d0 (branch: dev-US)
+
+### Batch 1: backend record doctor (tasks 1.1-3.2)
+- Status: code-complete, awaiting user IDEA run
+- Landed: V72 record_by; three new owner/stage-pinned mapper verbs (selection, submit fallback,
+  abandon clear); internal enabled-user directory provider + Feign method/fallback; record-doctor
+  options + update endpoints; view identity fields + resolver-aware assembly; SET_RECORD_DOCTOR
+  operation log; print signing recordDoctor/recordDoctorSig
+- Notes: v1 picker eligibility = all enabled live users (no record-doctor role/config yet); names
+  never persist or come from the browser; directory outage degrades to empty/null, not a guess
+- Tests written: UsReportRecordDoctorApiTests (options, owner selection, non-owner/signed refusals,
+  submit fallback, abandon clear/reopen preserve, print payload); regression list in change tasks
+- Tests pending user IDEA run: UsReportRecordDoctorApiTests + listed regressions
+- Verify (2026-12-17): L1 both PASS; L2 18/18 IMPLEMENTED; L3 web serial 770/770 exit 0 (first parallel run 1 known pollution flake, isolated-green); L3 backend full reactor 830 tests — ONLY failing class = foreign UNTRACKED UsReportRecordDoctorApiTests (parallel session's record-doctor WIP, 3 failures); every committed class green incl. UsReportHistoryApiTests 13/13. verify.md overall=FAIL with foreign-WIP attribution. Archive pending user decision: (a) wait for parallel commit + re-verify, or (b) exclude foreign class + scoped archive commit
+
+### Batch 2: web record doctor (us-report-record-doctor-web tasks 1.1-3.2)
+- Status: code-complete; build/full vitest green; awaiting real-backend browser pass
+- Landed: typed options/update clients; instance identity fields; searchable record-doctor Select;
+  immediate PUT + response refresh; failure keeps prior value; unsigned default = session operator;
+  signed strip uses backend recordByName/signedByName/signedAt and is read-only
+- Compare current signedByName switched from session-profile inference to backend truth
+- Verification: pnpm build exit 0; pnpm test 44 files / 773 tests exit 0
+- User ruling 2026-12-17: unsigned strip previews the current operator as 诊断医生 and shows
+  诊断时间 = 未签署 (backend 提交即签 semantics unchanged); spec delta + tests updated
+- Verification rerun: pnpm build exit 0; full vitest 44 files / 773 tests exit 0
+- Browser pass confirmed 2026-12-17: record doctor picker persists; unsigned strip previews the
+  current operator with 诊断时间=未签署; signed strip stays read-only
+- Backend targeted Maven run exit 0: 76 tests / 0 failures / 0 errors (RecordDoctor 5, Lifecycle 21,
+  Image 19, Print 11, PrintSchema 11, Schema 7, SystemUserFallback 2)
+- Fixes during verification: null-safe doctor-name list for the first picker write; V73 widens
+  operation-log action to varchar(32) so SET_RECORD_DOCTOR fits; signed-refusal test pins the
+  explicit choice before submit
+- Both record-doctor changes verified PASS; ready to batch-archive
+
+## Change: body-tree-unify
+## Execution Mode: SDD
+## Started: 2026-12-22
+
+### Batch 2: console pages → body tree pickers (tasks 2.1–2.3)
+- Status: Complete + Approved (commit c2e2044; JSX-text comment fix amended in)
+- Review: Approved — group remnants grep-clean, any-node picker semantics verified via esbuild compile; one Critical fixed (3 bare // lines rendered as visible drawer text — wrapped to a JSX comment); 48 files / 815 tests green, build green
+- Minors deferred: ExamItem.groupName TS sweep rides batch 1's item-side task; picker enable=1 asymmetry (rep-template filters, exam-item does not) noted for the coordination doc
+
+### Batch 1: dictionary merge + group retirement (tasks 1.1–1.3)
+- Status: Complete + Approved (commit b540851; review fixes committed — ut-group exclusion in V73, false sibling-uniqueness SHALL amended, stale DI comment reworded)
+- Review: Approved-with-fixes — merge determinism verified (group_id-marker join beats the unsafe name join), knock-ons ruled legitimate, migration test deviation honored; ut-fixture poisoning ruled OUT only with the exclusion (parallel suite boots are routine)
+- Note: the implementer commit 782e7ca was re-created as b540851 during an index-contamination repair (amend swept the parallel batch's staged files; content identical)
+
+### Verify: PASS (L1/L2 31/31/L3) — backend full reactor exit=0 zero failures; web 48 files / 815 passed (evidence reuse from the final web tree); verify.md written

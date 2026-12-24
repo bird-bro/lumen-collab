@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: verifying
+change: us-report-workflow-web
+execution_mode: SDD
+tasks_total: 20
+tasks_done: 20
+workflow_mode: full
+artifacts_hash: 1ff464c62a87e61015c8d6d714a3f646db4900fedfb470dcb9bb4f982ba21f1a

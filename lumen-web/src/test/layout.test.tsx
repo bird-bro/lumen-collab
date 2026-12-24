@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { BasicLayout } from '@/layouts/BasicLayout'
+import { BasicLayout, MenuIcon } from '@/layouts/BasicLayout'
 import { RequireAuth } from '@/components/RequireAuth'
 import { useAuthStore } from '@/stores/auth'
 import { themeConfig } from '@/theme'
@@ -103,15 +103,15 @@ function seedAdminSession() {
   })
 }
 
-/** The admin tree PLUS a radiology L1 (V21 marker) - the multi-station session shape. */
+/** The admin tree PLUS a radiology station (V22 seed shape: RELATIVE W paths) - the multi-station session shape. */
 function multiStationMenus(): MenuNode[] {
   return [
     ...adminMenus(),
     menuNode({
-      mid: 30, title: '放射工作站', upId: 0, type: 'W', path: '/radiology',
+      mid: 30, title: '放射工作站', upId: 0, type: 'W', path: 'radiology',
       children: [menuNode({ mid: 31, title: '登记预约', upId: 30, type: 'C', path: '/radiology/register' })],
     }),
-    menuNode({ mid: 40, title: '超声工作站', upId: 0, type: 'W', path: '/us' }),
+    menuNode({ mid: 40, title: '超声工作站', upId: 0, type: 'W', path: 'us' }),
   ]
 }
 
@@ -121,6 +121,61 @@ function seedMultiStationSession() {
     profile: ADMIN_PROFILE,
     menus: multiStationMenus(),
     perms: ['system:user:list'],
+  })
+}
+
+/**
+ * The REAL current station shape (V22 seed verbatim: RELATIVE W paths
+ * radiology/us/endo; user report 2026-11-24): 放射 childless (no pages yet),
+ * 超声 carries the promoted 登记 C page (component-keyed route).
+ */
+function usStationMenus(): MenuNode[] {
+  return [
+    ...adminMenus(),
+    menuNode({ mid: 30, title: '放射工作站', upId: 0, type: 'W', path: 'radiology' }),
+    menuNode({
+      mid: 40, title: '超声工作站', upId: 0, type: 'W', path: 'us',
+      children: [menuNode({ mid: 41, title: '登记预约', upId: 40, type: 'C', path: 'registration', component: 'us/registration/index' })],
+    }),
+  ]
+}
+
+/**
+ * The 设置 console tree (the V30 menu-settings-root L1 + the V62 booking-rules
+ * regroup, shape verbatim from the seeds): the L1 设置 (M, /setting) → the L2
+ * 检查配置 group (pure catalog after the V62 move) + the L2 预约规则 group → the C
+ * leaves. Two leaves so the sider-leaf CLICK is exercised from a sibling page
+ * (the user-reported flow), not from the destination itself.
+ */
+function settingMenus(): MenuNode[] {
+  return [
+    menuNode({
+      mid: 50, title: '设置', upId: 0, type: 'M', path: '/setting', icon: 'sliders',
+      children: [
+        menuNode({
+          mid: 51, title: '检查配置', upId: 50, type: 'M', icon: 'sliders',
+          children: [
+            menuNode({ mid: 52, title: '检查项目', upId: 51, type: 'C', path: 'exam-item', component: 'setting/exam-item/index' }),
+          ],
+        }),
+        menuNode({
+          mid: 54, title: '预约规则', upId: 50, type: 'M', icon: 'schedule',
+          children: [
+            menuNode({ mid: 53, title: '放号设置', upId: 54, type: 'C', path: 'exam-slot', component: 'setting/exam-slot/index' }),
+            menuNode({ mid: 55, title: '号码规则', upId: 54, type: 'C', path: 'number-rules', component: 'system/number-rule/index' }),
+          ],
+        }),
+      ],
+    }),
+  ]
+}
+
+function seedSettingSession() {
+  useAuthStore.getState().setSession({
+    token: 't-shell',
+    profile: ADMIN_PROFILE,
+    menus: settingMenus(),
+    perms: ['setting:slot:list'],
   })
 }
 
@@ -135,6 +190,13 @@ function renderShell(initialPath: string) {
             <Route path="/radiology" element={<div>RADIOLOGY_MARKER</div>} />
             <Route path="/radiology/register" element={<div>REGISTER_MARKER</div>} />
             <Route path="/radiology/register" element={<div>REGISTER_MARKER</div>} />
+            <Route path="/us/registration" element={<div>US_REG_MARKER</div>} />
+            {/* setting console pages (检查配置 + the V62 预约规则 group) */}
+            <Route path="/setting/exam-items" element={<div>EXAM_ITEM_MARKER</div>} />
+            <Route path="/setting/exam-slots" element={<div>EXAM_SLOT_MARKER</div>} />
+            {/* station HOME placeholders (design D8, mirrored from the real router) */}
+            <Route path="/ultrasound" element={<div>ULTRASOUND_MARKER</div>} />
+            <Route path="/endoscopy" element={<div>ENDOSCOPY_MARKER</div>} />
           </Route>
           <Route path="/login" element={<div>LOGIN_MARKER</div>} />
         </Routes>
@@ -253,6 +315,21 @@ describe('three-zone shell metrics (web-foundation-auth-console 5.4)', () => {
     const railItems = document.querySelectorAll<HTMLElement>('.lumen-rail-item')
     const registerItem = [...railItems].find((el) => el.textContent?.includes('登记预约'))
     expect(registerItem).toHaveClass('lumen-rail-item-active')
+  })
+})
+
+describe('设置 sider leaf navigation (the V62 放号设置 leaf, ex V51 预约设置 拍板 06-A)', () => {
+  it('clicking the 放号设置 sider row navigates to its registered route (user report 2026-11-24: the click was a silent no-op)', async () => {
+    seedSettingSession()
+    renderShell('/setting/exam-items')
+
+    expect(screen.getByText('EXAM_ITEM_MARKER')).toBeInTheDocument()
+    // the sider leaf row (plain text label - the .ant-layout-sider query would
+    // hit the dark RAIL first, which carries no leaf rows)
+    await userEvent.click(screen.getByText('放号设置'))
+
+    expect(await screen.findByText('EXAM_SLOT_MARKER')).toBeInTheDocument()
+    expect(screen.queryByText('EXAM_ITEM_MARKER')).not.toBeInTheDocument()
   })
 })
 
@@ -401,5 +478,154 @@ describe('workstation chip + append sidebar (workstation-context-web 3.1/3.2)', 
     const rail = container.querySelector<HTMLElement>('.lumen-rail')!
     expect(within(rail).getAllByText('系统管理').length).toBeGreaterThan(0)
     expect(within(rail).getAllByText('登记预约').length).toBeGreaterThan(0)
+  })
+
+  it('switching to a childless station lands on the first permitted RESIDENT page (user ruling 2026-11-24)', async () => {
+    const user = userEvent.setup()
+    useAuthStore.getState().setSession({
+      token: 't-shell', profile: ADMIN_PROFILE, menus: usStationMenus(), perms: ['system:user:list'],
+    })
+    const { container } = renderShell('/us/registration')
+    expect(await screen.findByText('US_REG_MARKER')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /工作站切换/ }))
+    await user.click(await screen.findByRole('menuitem', { name: /放射工作站/ }))
+
+    // 放射 has NO page: the switch must leave the US page and land on the first
+    // page the user is still permitted to use (the resident 系统管理 leaf) - the
+    // menu bar keeps 系统管理/设置 usable and the chip shows the chosen station
+    expect(await screen.findByText('ORGS_MARKER')).toBeInTheDocument()
+    expect(screen.queryByText('US_REG_MARKER')).not.toBeInTheDocument()
+    expect(useAuthStore.getState().activeWorkstation).toBe(30)
+    const chip = container.querySelector('[aria-label="工作站切换"]')!
+    expect(chip.textContent).toContain('放射工作站')
+    expect(chip.textContent).not.toContain('超声工作站')
+  })
+
+  it('a childless station with NO resident pages falls back to the station HOME placeholder', async () => {
+    const user = userEvent.setup()
+    // station-only grant: no 系统管理/设置 in the tree at all
+    useAuthStore.getState().setSession({
+      token: 't-shell', profile: ADMIN_PROFILE, perms: ['us:order:list'],
+      menus: [
+        menuNode({ mid: 30, title: '放射工作站', upId: 0, type: 'W', path: 'radiology' }),
+        menuNode({
+          mid: 40, title: '超声工作站', upId: 0, type: 'W', path: 'us',
+          children: [menuNode({ mid: 41, title: '登记预约', upId: 40, type: 'C', path: 'registration', component: 'us/registration/index' })],
+        }),
+      ],
+    })
+    renderShell('/us/registration')
+    expect(await screen.findByText('US_REG_MARKER')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /工作站切换/ }))
+    await user.click(await screen.findByRole('menuitem', { name: /放射工作站/ }))
+
+    // nothing resident to land on: the department placeholder is the last resort
+    expect(await screen.findByText('RADIOLOGY_MARKER')).toBeInTheDocument()
+  })
+
+  it('switching back to a station WITH a leaf navigates to its page', async () => {
+    const user = userEvent.setup()
+    useAuthStore.getState().setSession({
+      token: 't-shell', profile: ADMIN_PROFILE, menus: usStationMenus(), perms: ['system:user:list'],
+    })
+    const { container } = renderShell('/radiology')
+    expect(await screen.findByText('RADIOLOGY_MARKER')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /工作站切换/ }))
+    await user.click(await screen.findByRole('menuitem', { name: /超声工作站/ }))
+
+    expect(await screen.findByText('US_REG_MARKER')).toBeInTheDocument()
+    expect(useAuthStore.getState().activeWorkstation).toBe(40)
+    const chip = container.querySelector('[aria-label="工作站切换"]')!
+    expect(chip.textContent).toContain('超声工作站')
+  })
+
+  it('on a station page the chip follows the URL owner, not the stale store value (user report 2026-11-24)', () => {
+    useAuthStore.getState().setSession({
+      token: 't-shell', profile: ADMIN_PROFILE, menus: usStationMenus(), perms: ['system:user:list'],
+    })
+    // the desync state (the old first-W clobber / the login-landing shape):
+    // store says 放射 while the ROUTE serves the 超声 station page
+    useAuthStore.setState({ activeWorkstation: 30 })
+    const { container } = renderShell('/us/registration')
+
+    expect(screen.getByText('US_REG_MARKER')).toBeInTheDocument() // content IS the US page
+    const chip = container.querySelector('[aria-label="工作站切换"]')!
+    expect(chip.textContent).toContain('超声工作站')
+    expect(chip.textContent).not.toContain('放射工作站')
+    // the promoted bar follows the URL owner too: the 超声 station's 登记 leads
+    const rail = container.querySelector<HTMLElement>('.lumen-rail')!
+    expect(within(rail).getAllByText('登记预约').length).toBeGreaterThan(0)
+    // full-width leaf-L1 layout (ruling 2026-11-20): the C page renders WITHOUT the sider
+    expect(container.querySelector('.lumen-side')).toBeNull()
+  })
+
+  it('a station page writes its owner back to the store (console fallback shows the working station, user report 2026-11-24)', () => {
+    useAuthStore.getState().setSession({
+      token: 't-shell', profile: ADMIN_PROFILE, menus: usStationMenus(), perms: ['system:user:list'],
+    })
+    // the ghost shape: the store holds the login-derived 放射 while the ROUTE serves 超声
+    useAuthStore.getState().setActiveWorkstation(30)
+    renderShell('/us/registration')
+    expect(screen.getByText('US_REG_MARKER')).toBeInTheDocument()
+    // no explicit switch happened - the route-owned station records itself
+    expect(useAuthStore.getState().activeWorkstation).toBe(40)
+  })
+})
+
+describe('menu icon mapping (MENU_ICON_BY_NAME)', () => {
+  it('the 登记 rail slot maps register -> the RCP thin document+pen port, not the radar fallback', () => {
+    const { container } = render(<MenuIcon name="register" size={26} />)
+    const svg = container.querySelector('svg')!
+    // the ops-icon family contract: monochrome via the svg root currentColor
+    expect(svg.getAttribute('fill')).toBe('currentColor')
+    // the verbatim RCP `icon-register` form-line subpath (ops-icons RegisterDocIcon;
+    // 2026-12-01 swap - the EIS dengji pen read too heavy beside the zhenduan sibling)
+    expect(svg.querySelector('path')!.getAttribute('d')).toContain('M540.3 456.2')
+    // the radar fallback would carry no such path
+    expect(svg.querySelector('path')!.getAttribute('d')).not.toContain('RadarChart')
+  })
+
+  it('the 诊断 rail slot maps worklist -> the EIS zhenduan stethoscope port, not the radar fallback', () => {
+    const { container } = render(<MenuIcon name="worklist" size={26} />)
+    const svg = container.querySelector('svg')!
+    // the ops-icon family contract: monochrome via the svg root currentColor
+    expect(svg.getAttribute('fill')).toBe('currentColor')
+    // the verbatim EIS `icon-zhenduan` stethoscope main-body subpath (ops-icons DiagnosisIcon)
+    expect(svg.querySelector('path')!.getAttribute('d')).toContain('M851.456 734.72')
+    // the radar fallback would carry no such path
+    expect(svg.querySelector('path')!.getAttribute('d')).not.toContain('RadarChart')
+  })
+
+  it('the 数据 rail slot maps database -> the AntD DatabaseOutlined, not the radar fallback', () => {
+    // V60 patient-archive seed: the 数据 root (icon='database') rides the stock
+    // AntD glyph per the antd-icons-first ruling (no ported glyph needed).
+    // Its ink spans the FULL viewBox height, so MenuIcon applies the 0.8
+    // optical scale (user feedback 2026-12-03: it read taller than the rail
+    // family) - 26 * 0.8 rounds to a 21px icon.
+    const { container } = render(<MenuIcon name="database" size={26} />)
+    expect(container.querySelector('.anticon-database')).not.toBeNull()
+    expect(container.querySelector('.anticon-radar-chart')).toBeNull()
+    expect(container.querySelector('.anticon-database')!.getAttribute('style')).toContain('font-size: 21px')
+    // the optical scale must NOT shrink the layout box (26px wrapper keeps
+    // centered contexts unchanged and left-aligned rows on their column)
+    expect(container.querySelector('.anticon-database')!.parentElement!.getAttribute('style')).toContain('width: 26px')
+  })
+
+  it('the 档案 section maps folder -> the AntD FolderOutlined, not the radar fallback', () => {
+    // V60 patient-archive seed: the 档案 group (icon='folder') rides the stock
+    // AntD glyph - the icon renders in the secondary-sidebar section title.
+    // Its 89.3%-wide boxy frame is the widest of the group-icon family, so
+    // MenuIcon applies the 0.85 optical scale (user feedback 2026-12-03: it
+    // read bigger than the OPS siblings) - 24 * 0.85 rounds to a 20px icon.
+    const { container } = render(<MenuIcon name="folder" size={24} />)
+    expect(container.querySelector('.anticon-folder')).not.toBeNull()
+    expect(container.querySelector('.anticon-radar-chart')).toBeNull()
+    expect(container.querySelector('.anticon-folder')!.getAttribute('style')).toContain('font-size: 20px')
+    // the optical scale must NOT shrink the layout box: the group label's
+    // text column rides a 24px icon slot (15 padding + 24 box + 6 gap = 45px)
+    expect(container.querySelector('.anticon-folder')!.parentElement!.getAttribute('style')).toContain('width: 24px')
   })
 })

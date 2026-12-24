@@ -18,7 +18,6 @@ import {
   message,
   theme,
 } from 'antd'
-import type { TableColumnsType } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createDevice, deleteDevice, getDevice, pageDevice, updateDevice } from '@/api/orgDevice'
@@ -26,8 +25,8 @@ import { listDeps } from '@/api/org-deps'
 import { orgTree } from '@/api/orgs'
 import { ApiError } from '@/api/client'
 import type { CreateDeviceBody, DevicePageQuery, OrgDep, OrgDevice, OrgNode, Page } from '@/api/types'
-import { dictItemsByName, resolveDictLabel, resolveDictLabelByValue } from '@/utils/dict-items'
-import type { DictItem } from '@/api/types'
+import { DEVICE_OWNER_DICT_ID, DEVICE_STATUS_DICT_ID, MODALITY_DICT_ID, resolveDictLabel, resolveDictLabelByValue } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 import { usePerm } from '@/utils/perm'
 import {
   ConsoleAction,
@@ -36,7 +35,8 @@ import {
   ConsolePanel,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
   ConsoleWorkArea,
 } from '../console-shell'
@@ -70,9 +70,6 @@ import { OrgTree } from '../org-tree'
 const PAGE_SIZE = 20
 
 /** The dict catalog NAMES (the by-name lookup contract, design D5). */
-const DICT_DEVICE_TYPE = '设备类型'
-const DICT_DEVICE_STATUS = '设备状态'
-const DICT_TAG = '归属类型'
 
 interface DeviceFormValues {
   code: string
@@ -131,9 +128,6 @@ export default function DevicePage() {
   const [orgTreeLoading, setOrgTreeLoading] = useState(true)
   const [selectedOrgId, setSelectedOrgId] = useState<number | null>(null)
   const [deps, setDeps] = useState<OrgDep[]>([])
-  const [deviceTypes, setDeviceTypes] = useState<DictItem[]>([])
-  const [deviceStatuses, setDeviceStatuses] = useState<DictItem[]>([])
-  const [tags, setTags] = useState<DictItem[]>([])
   const [keywordDraft, setKeywordDraft] = useState('')
   const [keyword, setKeyword] = useState('')
   const [typeFilter, setTypeFilter] = useState<string | null>(null)
@@ -149,6 +143,11 @@ export default function DevicePage() {
   /** 是否剪裁 drives the 剪裁 offset rows' conditional render (ruling 2026-11-19). */
   const pruneOn = Form.useWatch('prune', form)
 
+  const dicts = useDictItems([MODALITY_DICT_ID, DEVICE_STATUS_DICT_ID, DEVICE_OWNER_DICT_ID], messageApi)
+  const deviceTypes = dicts[MODALITY_DICT_ID]
+  const deviceStatuses = dicts[DEVICE_STATUS_DICT_ID]
+  const tags = dicts[DEVICE_OWNER_DICT_ID]
+
   const selectedOrg = selectedOrgId === null ? null : findNode(orgs, selectedOrgId)
   /** Root (upId 0) = all campuses: the query omits orgId entirely (design D10). */
   const isCampusSelected = selectedOrg !== null && selectedOrg.upId !== 0
@@ -159,25 +158,17 @@ export default function DevicePage() {
     return map
   }, [deps])
 
-  // Tree + deps + dicts: one fetch each on mount (deps span every campus so the
-  // 负责科室 column resolves under the root-means-all view too).
+  // Tree + deps: one fetch each on mount (deps span every campus so the
+  // 负责科室 column resolves under the root-means-all view too; dicts ride the
+  // session batch through useDictItems).
   useEffect(() => {
     let alive = true
     void (async () => {
       try {
-        const [tree, depRows, typeItems, statusItems, tagItems] = await Promise.all([
-          orgTree(),
-          listDeps(),
-          dictItemsByName(DICT_DEVICE_TYPE),
-          dictItemsByName(DICT_DEVICE_STATUS),
-          dictItemsByName(DICT_TAG),
-        ])
+        const [tree, depRows] = await Promise.all([orgTree(), listDeps()])
         if (!alive) return
         setOrgs(tree)
         setDeps(depRows)
-        setDeviceTypes(typeItems)
-        setDeviceStatuses(statusItems)
-        setTags(tagItems)
       } catch (error) {
         if (alive) messageApi.error(error instanceof ApiError ? error.msg : '页面数据加载失败')
       } finally {
@@ -269,6 +260,10 @@ export default function DevicePage() {
       // narrows the Dayjs-to-string converted patch to the wire type.
       const body = {
         ...values,
+        // the campus anchor (the room page's derivation precedent): the form has no
+        // oid item - the backend's oid @NotNull rejected EVERY UI create/update
+        // before this; the chosen department carries the campus
+        oid: deps.find((dep) => dep.id === values.did)?.orgId ?? 0,
         productionDate: values.productionDate ? values.productionDate.format('YYYY-MM-DD') : null,
         purchaseDate: values.purchaseDate ? values.purchaseDate.format('YYYY-MM-DD') : null,
         acceptanceDate: values.acceptanceDate ? values.acceptanceDate.format('YYYY-MM-DD') : null,
@@ -340,11 +335,15 @@ export default function DevicePage() {
     [isCampusSelected, keyword, loadPage, messageApi, pageNum, pageSize, selectedOrgId, statusFilter, typeFilter],
   )
 
-  const columns: TableColumnsType<OrgDevice> = [
+  // the station column defs (console-station-table-web batch 2): the fixed
+  // width+minWidth double pins, 没有数据不要显示 — absent values render BLANK;
+  // the 名称/编号 stacked identity cell pins first.
+  const columns: ConsoleStationColumn<OrgDevice>[] = [
     {
+      key: 'name',
       title: '名称 / 编号',
-      dataIndex: 'name',
-      render: (_, row) => (
+      width: 200,
+      render: (row) => (
         <div>
           <div>{row.name}</div>
           <div style={{ fontSize: token.fontSizeSM, color: token.colorTextSecondary }}>
@@ -354,42 +353,43 @@ export default function DevicePage() {
       ),
     },
     {
+      key: 'status',
       title: '状态',
-      dataIndex: 'status',
       width: 96,
       align: 'center',
-      render: (status: number) => (
-        <Tag>{resolveDictLabel(deviceStatuses, status)}</Tag>
+      render: (row) => (
+        <Tag>{resolveDictLabel(deviceStatuses, row.status)}</Tag>
       ),
     },
     {
+      key: 'type',
       title: '类型',
-      dataIndex: 'type',
       width: 96,
       align: 'center',
-      render: (type: string) => (
-        <Tag color="blue">{resolveDictLabelByValue(deviceTypes, type)}</Tag>
+      render: (row) => (
+        <Tag color="blue">{resolveDictLabelByValue(deviceTypes, row.type)}</Tag>
       ),
     },
     {
+      key: 'did',
       title: '科室',
-      dataIndex: 'did',
       width: 110,
-      render: (did: number | null) => (did === null ? '—' : (depNameById.get(did) ?? String(did))),
+      render: (row) => (row.did === null ? '' : (depNameById.get(row.did) ?? String(row.did))),
     },
     {
+      key: 'startDate',
       title: '使用期限',
-      dataIndex: 'startDate',
       width: 200,
-      render: (_, row) =>
-        row.startDate === null ? '—' : `${row.startDate}${row.endDate ? ` 至 ${row.endDate}` : ''}`,
+      render: (row) =>
+        row.startDate === null ? '' : `${row.startDate}${row.endDate ? ` 至 ${row.endDate}` : ''}`,
     },
     {
+      key: 'brand',
       title: '品牌 / 型号',
-      dataIndex: 'brand',
-      render: (_, row) => (
+      width: 200,
+      render: (row) => (
         <div>
-          <div>{row.brand ?? '—'}</div>
+          <div>{row.brand ?? ''}</div>
           {(row.model || row.spec) && (
             <div style={{ fontSize: token.fontSizeSM, color: token.colorTextSecondary }}>
               {[row.model, row.spec].filter(Boolean).join(' · ')}
@@ -476,7 +476,7 @@ export default function DevicePage() {
           </ConsoleToolRow>
 
           <ConsolePanel>
-            <ConsoleTable<OrgDevice>
+            <ConsoleStationTable<OrgDevice>
               rowKey={(row) => row.id}
               columns={columns}
               dataSource={page?.records ?? []}

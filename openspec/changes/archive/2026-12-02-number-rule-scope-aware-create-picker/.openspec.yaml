@@ -1,0 +1,8 @@
+schema: spec-driven
+created: 2026-12-01
+goal: "Fix: the create drawer's type picker disabled a family once ANY active
+  rule existed, so a scoped rule (per-modality) could never be added alongside
+  the family's global rule - the picker must key the family x scope pair (V49
+  uk_number_rule_active + design D2: scoped coexists with global), disabling a
+  scope only for the selected family and a family only when every scope is
+  taken"

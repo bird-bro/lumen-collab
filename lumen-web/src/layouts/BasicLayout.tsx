@@ -1,24 +1,29 @@
 import {
   ApartmentOutlined,
+  DatabaseOutlined,
+  FolderOutlined,
   LockOutlined,
   MenuUnfoldOutlined,
   MenuFoldOutlined,
   RadarChartOutlined,
   SafetyCertificateOutlined,
+  ScheduleOutlined,
   SettingOutlined,
   SlidersOutlined,
 } from '@ant-design/icons'
 import { Button, ConfigProvider, Layout, Menu, Popover, Spin, theme } from 'antd'
 import type { ThemeConfig } from 'antd'
 import type { ComponentType, CSSProperties } from 'react'
-import { Suspense, useMemo, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { activeTopLevelNode, firstLeafRouteOf, resolveMenuRoute } from '@/routes/menu-paths'
 import {
+  DiagnosisIcon,
   EndoscopyCameraIcon,
   ExamCatalogIcon,
   OrgBuildingIcon,
   RadiologyFilmIcon,
+  RegisterDocIcon,
   ShieldCheckIcon,
   SystemToolIcon,
   TemplateBookIcon,
@@ -29,7 +34,7 @@ import {
 import headLogo from '@/assets/head.png'
 import { useAuthStore } from '@/stores/auth'
 import { WorkstationChip } from './WorkstationChip'
-import { sidebarMenus } from '@/config/workstations'
+import { activeStationForPath, sidebarMenus } from '@/config/workstations'
 import { themeConfig } from '@/theme'
 import './basic-layout.css'
 
@@ -108,6 +113,9 @@ const MENU_ICON_BY_NAME: Record<string, IconComponent> = {
   exam: ExamCatalogIcon,
   temp: TemplateBookIcon,
   tune: TuneIcon,
+  // the V62 booking-rules group (预约规则 under 设置): the stock AntD schedule glyph
+  // per the antd-icons-first ruling - no ported glyph needed.
+  schedule: ScheduleOutlined,
   // V36 the department workstation glyphs (eis-workstation-icons, user ruling
   // 2026-11-16): the EIS reference glyphs for the three department W nodes
   // (radiology / us / endo = the seed path values), ported in ops-icons.tsx -
@@ -116,6 +124,21 @@ const MENU_ICON_BY_NAME: Record<string, IconComponent> = {
   radiology: RadiologyFilmIcon,
   us: UltrasoundProbeIcon,
   endo: EndoscopyCameraIcon,
+  // the US 登记 promoted C leaf (user ruling 2026-11-24, restyled 2026-12-01): the
+  // EIS `dengji` filled pen read too heavy beside the zhenduan sibling - the rail
+  // rides the RCP `register` thin document+pen drawing (RegisterDocIcon). The seed
+  // UPDATE sets icon='register' (V58 backend side; the mapping rides the same name).
+  register: RegisterDocIcon,
+  // the US 诊断 promoted C leaf (user ask 2026-12-01): the EIS `zhenduan` stethoscope
+  // glyph (DiagnosisIcon) - the seed UPDATE sets icon='worklist' on the
+  // component-anchored row (us ledger V59, backend side; the mapping rides the same
+  // name).
+  worklist: DiagnosisIcon,
+  // the 数据 root + 档案 group (V60 patient-archive seed, user ask 2026-12-02): the
+  // seed already writes icon='database' / icon='folder'; both ride the stock AntD
+  // glyphs per the antd-icons-first ruling - no ported glyph needed.
+  database: DatabaseOutlined,
+  folder: FolderOutlined,
 }
 
 /**
@@ -175,9 +198,40 @@ const SIDE_MENU_THEME: ThemeConfig = {
   },
 }
 
+/**
+ * Optical-size overrides for stock AntD glyphs whose ink fills their viewBox
+ * beyond the ported-OPS family band (ops-icons.tsx: family ink ~72-84% of the
+ * viewBox). DatabaseOutlined spans the FULL viewBox height (y 64..960 of
+ * "64 64 896 896") - a tall three-row stack that read taller than every rail
+ * sibling (user feedback 2026-12-03); 0.8 lands it mid-band, mirroring the
+ * 0.8 <g>-scale idiom ops-icons.tsx uses for oversized verbatim ink.
+ * FolderOutlined rides 89.3% wide - the widest of the group-icon family
+ * (ported siblings <= 84%) - and its boxy hollow frame read bigger than the
+ * airy OPS glyphs (user feedback 2026-12-03); 0.85 lands the width mid-band
+ * (its height already sat at the band floor, so the scale targets width).
+ * ScheduleOutlined (the V62 预约规则 group) is another full-bleed boxy calendar
+ * frame - ink ~90% of the viewBox on both axes (user feedback 2026-12-03);
+ * 0.85 mirrors the folder precedent.
+ * The factors ride the fontSize so every rail/sider call site shrinks together.
+ */
+const ICON_OPTICAL_SCALE: Record<string, number> = { database: 0.8, folder: 0.85, schedule: 0.85 }
+
 export function MenuIcon({ name, size }: { name: string | null; size: number }) {
   const Icon = (name && MENU_ICON_BY_NAME[name]) || RAIL_FALLBACK_ICON
-  return <Icon style={{ fontSize: size }} />
+  const optical = (name && ICON_OPTICAL_SCALE[name]) || 1
+  if (optical === 1) return <Icon style={{ fontSize: size }} />
+  // Optical down-scale keeps the LAYOUT box at `size` and shrinks only the
+  // glyph inside a centered wrapper: left-aligned rows (the sidebar group
+  // label drives the leaf text column at 15 + 24 + 6 = 45px) must not shift
+  // when a glyph rides an optical scale (user feedback 2026-12-03: shrinking
+  // the folder fontSize moved the 档案 label 4px off the sibling columns).
+  return (
+    <span
+      style={{ display: 'inline-flex', width: size, height: size, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Icon style={{ fontSize: Math.round(size * optical) }} />
+    </span>
+  )
 }
 
 export function BasicLayout() {
@@ -193,7 +247,31 @@ export function BasicLayout() {
   // two L2 buttons lit at once read as a bug).
   const [openSectionKey, setOpenSectionKey] = useState<string | null>(null)
 
-  const sidebarTree = useMemo(() => sidebarMenus(menus, activeWorkstation), [menus, activeWorkstation])
+  // URL-ownership (user report 2026-11-24): on a station page the displayed
+  // station context follows the ROUTE - the chip and the promoted bar may never
+  // disagree with the page being served, however the store value got there
+  // (a refresh resume or a login landing at a non-first station). The store
+  // value only governs console views, where no station owns the route.
+  const urlStation = useMemo(() => activeStationForPath(menus, pathname), [menus, pathname])
+  const activeWsMid = urlStation?.mid ?? activeWorkstation
+  const setActiveWorkstation = useAuthStore((state) => state.setActiveWorkstation)
+  // URL-ownership WRITE-BACK (user report 2026-11-24): a station page also RECORDS
+  // itself in the store. Console views own no route and fall back to the store, so
+  // without this the chip resurrected the login-derived value (the pageless first W,
+  // 放射) on 设置/系统 pages after the user had been working in 超声 - the "automatic
+  // station switch" with no switch clicked. The write fires ONLY when the ROUTE'S
+  // owner changes (ref baseline), never on a store-driven re-render: an explicit
+  // chip switch batched with its navigation renders a STALE route first (old owner
+  // + new store), and a naive effect there would resurrect the old station and
+  // overwrite the explicit pick. Leaving a station page just resets the baseline.
+  const lastOwnedMid = useRef<number | null>(null)
+  useEffect(() => {
+    const owned = urlStation?.mid ?? null
+    if (owned === lastOwnedMid.current) return
+    lastOwnedMid.current = owned
+    if (owned !== null && owned !== activeWorkstation) setActiveWorkstation(owned)
+  }, [urlStation, activeWorkstation, setActiveWorkstation])
+  const sidebarTree = useMemo(() => sidebarMenus(menus, activeWsMid), [menus, activeWsMid])
   const activeL1 = useMemo(() => activeTopLevelNode(sidebarTree, pathname), [sidebarTree, pathname])
 
   const logout = () => {
@@ -258,11 +336,25 @@ export function BasicLayout() {
     return sections
   }, [activeL1])
 
+  // Leaf L1s carry the page THEMSELVES (user ruling 2026-11-20, generalized):
+  // any active top-level node that IS an actual page (type C - the US 登记 page
+  // promoted from its W node, department/standalone pages alike) renders WITHOUT
+  // the secondary sider - the sider would hold zero or one self-link inside
+  // ant-layout-sider-children for nothing, so the content runs full-width.
+  // Directory L1s (M with children) and multi-page stations keep the sider.
+  const singlePageStation =
+    activeL1?.type === 'C' || (activeL1?.type === 'W' && sidebarSections.length <= 1)
+
   return (
     <Layout
       style={
         {
-          minHeight: '100vh',
+          // VIEWPORT LOCK (the EIS shell recipe, user ruling 2026-11-25: the
+          // registration workbench must never page-scroll): the app shell is
+          // exactly the viewport and never grows - long pages scroll INSIDE
+          // the Content pane (el-main equivalent), not the document.
+          height: '100vh',
+          overflow: 'hidden',
           // CSS custom properties consumed by ./basic-layout.css - every value
           // comes from the token pipeline (the CSS file itself holds no colors).
           '--lumen-title-color': token.colorText,
@@ -280,6 +372,8 @@ export function BasicLayout() {
           // Console-table current-row chrome (OPS dict-page highlight-current-row).
           '--lumen-row-current-bar': token.colorPrimary,
           '--lumen-row-current-bg': token.colorBgContainer,
+          // The 急诊 flag switch's checked background (alarm red, not action blue).
+          '--lumen-switch-emg-bg': token.colorError,
           // Console-table zebra + row ruling (OPS parity, user review
           // 2026-11-09): the line var is the raw primary - basic-layout.css
           // color-mixes it to the 15% alpha of OPS --table-border so it
@@ -343,7 +437,7 @@ export function BasicLayout() {
         })}
       </Layout.Sider>
 
-      <Layout>
+      <Layout style={{ flex: '1 1 0%', minWidth: 0, overflow: 'hidden' }}>
         {/* zone 2: 60px white header */}
         <Layout.Header
           style={{
@@ -358,7 +452,7 @@ export function BasicLayout() {
           }}
         >
           <span className="lumen-header-title">LumenCollab</span>
-          <WorkstationChip />
+          <WorkstationChip active={activeWsMid} />
           <div style={{ marginLeft: 'auto' }}>
             <Popover trigger="click" placement="bottomRight" content={userPopContent}>
               <button type="button" className="lumen-header-user" title="用户区">
@@ -375,7 +469,8 @@ export function BasicLayout() {
         </Layout.Header>
 
         {/* zone 3 + content */}
-        <Layout hasSider>
+        <Layout hasSider={!singlePageStation} style={{ flex: '1 1 0%', minHeight: 0, overflow: 'hidden' }}>
+          {!singlePageStation && (
           <Layout.Sider
             className="lumen-side"
             width={SIDER_WIDTH}
@@ -518,10 +613,11 @@ export function BasicLayout() {
               </button>
             )}
           </Layout.Sider>
+          )}
           {/* Gray page tint (the theme pins colorBgLayout to the OPS page
               tint): the query rows and white table cards float on non-white. */}
           <Layout.Content
-            style={{ padding: CONTENT_PADDING, minWidth: 0, background: token.colorBgLayout }}
+            style={{ padding: CONTENT_PADDING, minWidth: 0, flex: '1 1 0%', minHeight: 0, overflow: 'auto', background: token.colorBgLayout }}
           >
             <Suspense
               fallback={

@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.birdbro.framework.security.filter.JwtAuthenticationTokenFilter;
 import org.birdbro.framework.security.handle.AuthenticationEntryPointImpl;
 import org.birdbro.framework.security.handle.LogoutSuccessHandlerImpl;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -29,7 +30,7 @@ import org.springframework.web.filter.CorsFilter;
 @EnableGlobalMethodSecurity(prePostEnabled = true, securedEnabled = true)
 public class SecurityConfig extends WebSecurityConfigurerAdapter {
 
-    private final UserDetailsService userDetailsService;
+    private final ObjectProvider<UserDetailsService> userDetailsService;
 
 
     /**
@@ -134,7 +135,12 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
         // encoder 必须显式 NoOp(明文比对):缺省 DelegatingPasswordEncoder 要求密码带 {xxx} 前缀,
         // 对裸 MD5 会抛 "There is no PasswordEncoder mapped for the id \"null\""。
         // 零引用≠死代码:encoder 由 Spring Security 按类型消费,勿删(c214bd1 曾误删,2026-10-21 登录全断)。
-        auth.userDetailsService(userDetailsService)
-                .passwordEncoder(NoOpPasswordEncoder.getInstance());
+        UserDetailsService uds = userDetailsService.getIfAvailable();
+        if (uds != null) {
+            auth.userDetailsService(uds)
+                    .passwordEncoder(NoOpPasswordEncoder.getInstance());
+        }
+        // 无登录能力的服务(JWT claims 认证链)无 UserDetailsService bean - 跳过用户名/密码提供器
+        // 装配,不强制占位 bean(security-config-optional-userdetails)。
     }
 }

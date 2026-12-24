@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-19
+goal: US report locked-state visibility
+skip_specs: true

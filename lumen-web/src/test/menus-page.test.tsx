@@ -105,8 +105,8 @@ const TREE: MenuNode[] = [
 
 /** Expand one row's tree affordance; controlled tree expansion is async-safe. */
 async function expandRow(title: string): Promise<void> {
-  const icon = rowOf(title).querySelector('.ant-table-row-expand-icon') as HTMLElement | null
-  if (!icon) throw new Error(`No expand icon on row: ${title}`)
+  const icon = rowOf(title).querySelector('button[data-tree-toggle]') as HTMLElement | null
+  if (!icon) throw new Error(`No expand caret on row: ${title}`)
   await userEvent.setup().click(icon)
 }
 
@@ -180,12 +180,12 @@ describe('menus page - management (spec: Menu Management)', () => {
 
     await userEvent
       .setup()
-      .click(rowOf('用户权限').querySelector('.ant-table-row-expand-icon') as HTMLElement)
+      .click(rowOf('用户权限').querySelector('button[data-tree-toggle]') as HTMLElement)
     expect(screen.getByText('用户管理')).toBeInTheDocument()
 
     await userEvent
       .setup()
-      .click(rowOf('用户管理').querySelector('.ant-table-row-expand-icon') as HTMLElement)
+      .click(rowOf('用户管理').querySelector('button[data-tree-toggle]') as HTMLElement)
     expect(screen.getByText('用户删除')).toBeInTheDocument()
   })
 
@@ -249,13 +249,13 @@ describe('menus page - management (spec: Menu Management)', () => {
     })
   })
 
-  it('renders the visible column as an icon and shows "-" for button rows', async () => {
+  it('renders the visible column as an icon and BLANK for button rows (没有数据不要显示)', async () => {
     renderPage()
     await screen.findByText('系统管理')
     await expandRow('用户权限')
     expect(screen.getAllByLabelText('显示').length).toBeGreaterThan(0)
     const buttonRow = rowOf('报告审核')
-    expect(within(buttonRow).getByText('-')).toBeInTheDocument()
+    expect(within(buttonRow).queryByText('-')).not.toBeInTheDocument()
   })
 
   it('filters the tree by 菜单名 on 查询 (subtree keeps, ancestor chain kept)', async () => {

@@ -31,3 +31,12 @@ spring:
         max-active: 8
         max-idle: 8
         min-idle: 2
+
+# PDF renderer sidecar (report-print-template design D2): the headless-Chromium
+# HTML-to-PDF service (docker compose entry, task 4.1). Runtime-OPTIONAL - without
+# it, printing stays paper-only and archive log rows record the failure state.
+# The committed application.yml default (http://localhost:8765) already degrades
+# safely; set the REAL sidecar address here once the compose entry runs.
+pdf:
+  render:
+    url: http://localhost:8765

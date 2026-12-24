@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 /**
  * Token contract of `src/theme/tokens.ts` (batch 2 of
  * web-foundation-auth-console, design D1): the OPS deep-blue palette, the
- * 18px type scale, and the MiSans font stack. Global-token assertions read
+ * 16px type scale, and the MiSans font stack. Global-token assertions read
  * the exported `themeTokens`; the component-token mapping (Layout / Menu /
  * Table) is probed through the exported `themeConfig` so a dropped mapping
  * fails here before a page ever renders the wrong chrome.
@@ -17,8 +17,8 @@ describe('themeTokens - OPS global tokens (web-foundation-auth-console 2.2)', ()
     expect(themeTokens.colorLink).toBe('#3178fc')
   })
 
-  it('uses the OPS 18px base type scale', () => {
-    expect(themeTokens.fontSize).toBe(18)
+  it('uses the 16px base type scale', () => {
+    expect(themeTokens.fontSize).toBe(16)
   })
 
   it('points the font stack at the bundled MiSans family', () => {

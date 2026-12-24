@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>对比抽屉测量区布局 · 三方案原型</title>
+<style>
+  /* ===== product tokens (src/theme/tokens.ts verbatim) ===== */
+  :root {
+    --primary: #3178fc;
+    --primary-bg: rgba(49, 120, 252, .12);
+    --text: #333;
+    --text-2: #666;
+    --text-3: #999;
+    --border: #d7dbe2;
+    --border-light: #eceff3;
+    --fill-quaternary: #f7f8fa;
+    --bg-layout: #f3f5f7;
+    --danger: #ff4d4f;
+    --success: #52c41a;
+    --font: 'MiSans', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: var(--font);
+    font-size: 16px;
+    color: var(--text);
+    background:
+      radial-gradient(1200px 400px at 15% -5%, rgba(49,120,252,.06), transparent 60%),
+      var(--bg-layout);
+    padding: 40px 24px 80px;
+  }
+  .page { max-width: 1360px; margin: 0 auto; }
+
+  /* ===== page chrome ===== */
+  .page-head { margin-bottom: 28px; }
+  .page-head .kicker {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 13px; letter-spacing: .2em; color: var(--primary); font-weight: 600;
+  }
+  .page-head .kicker::before { content: ''; width: 22px; height: 2px; background: var(--primary); }
+  .page-head h1 { font-size: 26px; font-weight: 700; margin: 10px 0 6px; letter-spacing: .01em; }
+  .page-head p { color: var(--text-2); font-size: 15px; line-height: 1.7; max-width: 900px; }
+
+  .matrix { width: 100%; border-collapse: collapse; margin: 24px 0 40px; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(11,37,64,.06); font-size: 14.5px; }
+  .matrix th, .matrix td { padding: 10px 14px; border-bottom: 1px solid var(--border-light); text-align: left; vertical-align: top; line-height: 1.55; }
+  .matrix th { background: var(--fill-quaternary); font-weight: 600; color: var(--text-2); white-space: nowrap; }
+  .matrix td:first-child { font-weight: 600; white-space: nowrap; }
+  .matrix .good { color: #1a7f37; }
+  .matrix .bad { color: #b45309; }
+
+  section.option { margin-bottom: 56px; }
+  .option-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+  .option-head .chip {
+    font-size: 15px; font-weight: 700; color: #fff; background: var(--primary);
+    padding: 3px 12px; border-radius: 999px; letter-spacing: .06em;
+  }
+  .option-head h2 { font-size: 20px; font-weight: 700; }
+  .option-desc { color: var(--text-2); font-size: 14.5px; line-height: 1.7; margin-bottom: 14px; max-width: 980px; }
+  .height-badge {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2);
+    background: #fff; border: 1px solid var(--border); border-radius: 999px; padding: 3px 12px; margin-bottom: 12px;
+  }
+  .height-badge b { color: var(--primary); font-variant-numeric: tabular-nums; }
+
+  /* ===== drawer mockup chrome ===== */
+  .drawer {
+    background: #fff; border-radius: 12px; overflow: hidden; width: 100%;
+    box-shadow: 0 10px 40px rgba(11,37,64,.14), 0 2px 8px rgba(11,37,64,.08);
+    border: 1px solid var(--border);
+  }
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-bottom: 1px solid var(--border-light);
+  }
+  .drawer-head .title { font-size: 17px; font-weight: 700; }
+  .drawer-head .x { color: var(--text-3); font-size: 16px; cursor: default; font-family: sans-serif; }
+  .drawer-body { position: relative; }
+
+  /* shared atoms */
+  .tag-current {
+    display: inline-block; padding: 0 8px; font-size: 12px; line-height: 20px;
+    color: #fff; background: var(--primary); border-radius: 4px 4px 4px 0; font-weight: 500;
+  }
+  .btn-sm {
+    display: inline-block; font-size: 13px; line-height: 1; padding: 5px 12px;
+    border: 1px solid var(--border); border-radius: 6px; background: #fff;
+    color: var(--text); cursor: pointer; user-select: none; transition: all .15s;
+  }
+  .btn-sm:hover { color: var(--primary); border-color: var(--primary); }
+  .btn-sm.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .muted { color: var(--text-3); }
+  .toast {
+    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%) translateY(6px);
+    background: rgba(51,51,51,.92); color: #fff; font-size: 13px; padding: 7px 16px;
+    border-radius: 8px; opacity: 0; pointer-events: none; transition: all .25s;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ===== Option A: per-report panels (print-sheet style) ===== */
+  .pa-strip { display: flex; gap: 8px; padding: 12px 16px 0; }
+  .pa-strip .restore-chip {
+    display: none; font-size: 13px; color: var(--primary); background: var(--primary-bg);
+    border: 1px dashed var(--primary); border-radius: 999px; padding: 4px 12px; cursor: pointer;
+  }
+  .pa-wrap { display: flex; gap: 14px; padding: 12px 16px 16px; overflow-x: auto; }
+  .panel {
+    width: 430px; flex-shrink: 0; border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden; display: flex; flex-direction: column; background: #fff;
+  }
+  .panel.is-current { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+  .panel-head { position: relative; padding: 12px 14px 10px; background: var(--fill-quaternary); border-bottom: 1px solid var(--border-light); }
+  .panel-head .exam { font-size: 16px; font-weight: 700; padding-right: 74px; }
+  .panel-head .meta { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 13px; color: var(--text-2); margin-top: 5px; }
+  .panel-head .meta .lbl { color: var(--text-3); margin-right: 3px; }
+  .panel-head .corner { position: absolute; top: 0; right: 0; }
+  .panel-head .ops { margin-top: 8px; display: flex; gap: 8px; }
+  .panel-head .hide { position: absolute; top: 8px; right: 10px; color: var(--text-3); cursor: pointer; font-size: 14px; padding: 2px 6px; }
+  .panel-head .hide:hover { color: var(--danger); }
+  .panel.is-current .panel-head .ops { display: none; }
+  .panel-body { padding: 4px 14px 12px; }
+
+  .sec-band {
+    display: flex; align-items: center; gap: 8px; margin: 10px -14px 6px; padding: 5px 14px;
+    background: var(--fill-quaternary); font-size: 14px; font-weight: 600; color: var(--text);
+  }
+  .sec-band::before { content: ''; width: 3px; height: 12px; background: var(--primary); border-radius: 2px; }
+  .mgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--border-light); border: 1px solid var(--border-light); border-radius: 6px; overflow: hidden; }
+  .mcell { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 6px 10px; background: #fff; min-width: 0; }
+  .mcell .lbl { color: var(--text-2); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mcell .val { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mcell .val .u { font-size: 11.5px; font-weight: 400; color: var(--text-3); margin-left: 2px; }
+  .prose-block { margin-top: 8px; }
+  .prose-block .cap { font-size: 13.5px; font-weight: 600; margin-bottom: 4px; }
+  .prose-block .txt { font-size: 14px; line-height: 1.65; color: var(--text); white-space: pre-wrap; }
+  .thumbs { display: flex; gap: 6px; margin-top: 10px; }
+  .thumb {
+    width: 64px; height: 64px; border-radius: 6px; flex-shrink: 0;
+    background: radial-gradient(ellipse 42px 26px at 50% 46%, #cfd6dd 0%, #7d8894 58%, #2e353d 100%);
+    border: 1px solid var(--border);
+  }
+  .no-img { color: var(--text-3); font-size: 13px; padding: 8px 0 2px; }
+
+  /* ===== Option B / C: transposed table ===== */
+  .cards { display: flex; gap: 8px; padding: 12px 16px 0; overflow-x: auto; }
+  .card {
+    position: relative; width: 250px; flex-shrink: 0; text-align: left; cursor: pointer;
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: #fff;
+    transition: all .15s; font-family: var(--font);
+  }
+  .card.on { border-color: var(--primary); background: var(--primary-bg); }
+  .card .exam { font-weight: 600; font-size: 15px; margin-bottom: 2px; }
+  .card .line { font-size: 12.5px; color: var(--text-2); }
+  .card .line .lbl { color: var(--text-3); margin-right: 4px; }
+  .card .tick {
+    position: absolute; right: 6px; bottom: 6px; width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 11px;
+  }
+  .card .corner { position: absolute; top: 0; right: 0; border-radius: 0 8px 0 8px; }
+
+  .tscroll { overflow: auto; margin: 12px 16px 16px; border: 1px solid var(--border-light); border-radius: 8px; }
+  .tgrid { display: grid; grid-template-columns: minmax(120px, max-content) 1fr 1fr; min-width: min-content; }
+  .tgrid > div { padding: 8px 10px; font-size: 16px; border-bottom: 1px solid var(--border-light); border-right: 1px solid var(--border-light); min-width: 0; }
+  .tgrid > div.tend { border-right: none; }
+  .tlabel { position: sticky; left: 0; z-index: 1; background: #fff; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+  .tlabel .u { font-size: 12px; color: var(--text-3); }
+  .tband { background: var(--fill-quaternary); font-weight: 600; grid-column: 1 / -1; padding: 6px 10px !important; font-size: 15px; }
+  .tband-lbl { background: var(--fill-quaternary); font-weight: 600; font-size: 15px; }
+  .tband-cell { background: var(--fill-quaternary); }
+  .tband.with-ops { display: flex; align-items: center; justify-content: space-between; }
+  .tband .ops { display: flex; gap: 8px; }
+  .tsec { background: var(--fill-quaternary); font-weight: 600; font-size: 14.5px; }
+  .tcell-value { font-variant-numeric: tabular-nums; }
+  .tcell-prose { white-space: pre-wrap; word-break: break-word; font-size: 15px; line-height: 1.6; }
+  .band-btn { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 8px; }
+  .band-btn .arrow { display: inline-block; transition: transform .2s; color: var(--text-3); font-size: 12px; }
+  .collapsed .band-btn .arrow { transform: rotate(-90deg); }
+  .tgrid.collapsed .m-row { display: none; }
+
+  /* Option C density overrides */
+  .dense .tgrid > div { padding: 4px 9px; font-size: 13px; }
+  .dense .tlabel { font-size: 13px; }
+  .dense .tlabel .u { font-size: 10.5px; }
+  .dense .tcell-prose { font-size: 13px; line-height: 1.55; }
+  .dense .tband { font-size: 13px; padding: 3px 9px !important; }
+  .dense .tsec { font-size: 12.5px; }
+  .dense .cards .card { width: 220px; padding: 8px 10px; }
+  .dense .cards .card .exam { font-size: 13.5px; }
+
+  .footnote { color: var(--text-3); font-size: 13px; margin-top: 10px; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <span class="kicker">US-COMPARE-DRAWER-REDESIGN · LAYOUT CHOICE</span>
+    <h1>对比抽屉测量区布局 · 三方案原型</h1>
+    <p>同一份真实数据（超声心动图常规模板 · 3 节 13 项 · 当前草稿 + 一份已签发历史）分别渲染成三种布局。所有示例可点：方案 A 可隐藏/恢复面板，方案 B 的测量组可折叠展开，页面实时标注每种布局抽屉内容的实际高度。</p>
+    <table class="matrix">
+      <tr><th>方案</th><th>抽屉高度</th><th>跨报告逐项对齐</th><th>阅读形态</th><th>实现改动</th></tr>
+      <tr>
+        <td>A · 每报告一块面板</td>
+        <td class="good">最短（测量两列排布）</td>
+        <td class="bad">弱（各面板独立，同模板时纵向大体对齐）</td>
+        <td>贴近报告纸/打印页的阅读习惯</td>
+        <td>中等（转置表改面板组，测量并集逻辑删除）</td>
+      </tr>
+      <tr>
+        <td>B · 转置表 + 测量折叠</td>
+        <td class="good">折叠时最短，展开时最长</td>
+        <td class="good">强（逐行对齐，缺项空白）</td>
+        <td>数据表视角，逐项核对最直接</td>
+        <td>最小（现有结构 + 一组折叠）</td>
+      </tr>
+      <tr>
+        <td>C · 转置表紧凑化</td>
+        <td>约缩短 1/4</td>
+        <td class="good">强</td>
+        <td>同 B，密度更高、字号变小</td>
+        <td>最小（纯样式收紧）</td>
+      </tr>
+    </table>
+  </header>
+
+  <!-- ============ 方案 A ============ -->
+  <section class="option" id="opt-a">
+    <div class="option-head">
+      <span class="chip">方案 A</span>
+      <h2>每报告一块面板（打印样式测量表）</h2>
+    </div>
+    <p class="option-desc">每份报告自成一个"报告纸"面板：头部带元信息与切换/反写操作，测量按节两列排布（打印 sheet 的密度），所见/意见/贴图随面板。面板可隐藏（最少保留一块，隐藏后顶部出现恢复芯片）。<b>试一下：点面板右上角 ×</b></p>
+    <span class="height-badge">面板高度（当前报告）≈ <b id="h-a">—</b>px</span>
+    <div class="drawer">
+      <div class="drawer-head"><span class="title">检查对比</span><span class="x">✕</span></div>
+      <div class="drawer-body">
+        <div class="pa-strip" id="pa-strip"></div>
+        <div class="pa-wrap" id="pa-wrap"></div>
+        <div class="toast" id="toast-a">至少保留一块报告面板</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 方案 B ============ -->
+  <section class="option" id="opt-b">
+    <div class="option-head">
+      <span class="chip">方案 B</span>
+      <h2>转置表 + 测量组折叠</h2>
+    </div>
+    <p class="option-desc">现有逐行对齐表不动，只给"测量"组加折叠：默认收起（一行组带），点带子展开全部测量行。核对测量时展开，平时只看所见/意见。<b>试一下：点「测量（13 项）」组带</b></p>
+    <span class="height-badge">抽屉内容高度 ≈ <b id="h-b">—</b>px（折叠态）</span>
+    <div class="drawer">
+      <div class="drawer-head"><span class="title">检查对比</span><span class="x">✕</span></div>
+      <div class="drawer-body">
+        <div class="cards" id="cards-b"></div>
+        <div class="tscroll"><div class="tgrid collapsed" id="grid-b"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 方案 C ============ -->
+  <section class="option" id="opt-c">
+    <div class="option-head">
+      <span class="chip">方案 C</span>
+      <h2>转置表紧凑化（密度收紧）</h2>
+    </div>
+    <p class="option-desc">结构同方案 B（展开态），仅收紧行距与字号（13px / 4px 行距 / 窄色带）。一眼可对比全部数据，但字号变小、屏幕上仍长。</p>
+    <span class="height-badge">抽屉内容高度 ≈ <b id="h-c">—</b>px</span>
+    <div class="drawer dense">
+      <div class="drawer-head"><span class="title">检查对比</span><span class="x">✕</span></div>
+      <div class="drawer-body">
+        <div class="cards" id="cards-c"></div>
+        <div class="tscroll"><div class="tgrid" id="grid-c"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <p class="footnote">数据说明：测量结构与取值来自测试库真实模板「超声心动图（常规）」（rep_temp 1295 / us_report 1552 同构）；当前列为草稿（部分项未录值 → 空白展示，不填占位符）。原型为静态页，仅示意布局与密度，非最终实现。</p>
+</div>
+
+<script>
+/* ================= demo data (real cardiac template) ================= */
+const CURRENT = {
+  key: 'current', current: true,
+  exam: '超声心动图（常规）', acc: 'US2612150002', doctor: '', time: '',
+  patient: '测试-0 / 男',
+  sections: [
+    { name: '心腔及大血管', measures: [
+      ['主动脉根部内径', 'mm', '32'], ['左房前后径', 'mm', '38'],
+      ['右室内径', 'mm', ''], ['左室舒张末期内径', 'mm', '46'],
+      ['左室收缩末期内径', 'mm', '30'], ['室间隔厚度', 'mm', '9'],
+      ['左室后壁厚度', 'mm', '9'], ['主肺动脉内径', 'mm', ''],
+    ]},
+    { name: '心功能', measures: [
+      ['每搏输出量', 'ml', '58'], ['射血分数', '%', '62'], ['短轴缩短率', '%', '32'],
+    ]},
+    { name: '瓣膜', measures: [
+      ['二尖瓣E峰流速', 'm/s', '0.8'], ['二尖瓣A峰流速', 'm/s', '0.6'],
+    ]},
+  ],
+  findings: '左房增大。二尖瓣回声纤细，CDFI 未见明显反流。左室壁运动未见明显异常。',
+  impression: '左房增大\n左室收缩功能未见明显异常',
+  images: 3,
+}
+const HISTORY = {
+  key: '701', current: false,
+  exam: '超声心动图（常规）', acc: 'US2612040001', doctor: '王医生', time: '2026-12-15 12:24',
+  patient: '测试-0 / 男',
+  sections: [
+    { name: '心腔及大血管', measures: [
+      ['主动脉根部内径', 'mm', '28'], ['左房前后径', 'mm', '35'],
+      ['右室内径', 'mm', '20'], ['左室舒张末期内径', 'mm', '44'],
+      ['左室收缩末期内径', 'mm', '28'], ['室间隔厚度', 'mm', '9'],
+      ['左室后壁厚度', 'mm', '8'], ['主肺动脉内径', 'mm', '22'],
+    ]},
+    { name: '心功能', measures: [
+      ['每搏输出量', 'ml', '60'], ['射血分数', '%', '58'], ['短轴缩短率', '%', '30'],
+    ]},
+    { name: '瓣膜', measures: [
+      ['二尖瓣E峰流速', 'm/s', '0.9'], ['二尖瓣A峰流速', 'm/s', '0.5'],
+    ]},
+  ],
+  findings: '各心腔内径正常范围。房室间隔连续完整。CDFI：未见明显血流分流。',
+  impression: '超声心动图未见明显异常\n建议定期复查',
+  images: 1,
+}
+const REPORTS = [CURRENT, HISTORY]
+
+/* ================= Option A: panels ================= */
+const paWrap = document.getElementById('pa-wrap')
+const paStrip = document.getElementById('pa-strip')
+const toastA = document.getElementById('toast-a')
+
+function thumbRow(n) {
+  if (!n) return '<div class="no-img">（无贴图）</div>'
+  return '<div class="thumbs">' + '<div class="thumb"></div>'.repeat(n) + '</div>'
+}
+
+function panelHtml(r) {
+  const ops = r.current ? '<span class="tag-current corner">当前</span>'
+    : `<span class="hide" data-hide="${r.key}" title="移出对比">✕</span>
+       <div class="ops"><span class="btn-sm" data-wb="replace">替换</span><span class="btn-sm" data-wb="insert">插入</span></div>`
+  const secs = r.sections.map(s => `
+    <div class="sec-band">${s.name}</div>
+    <div class="mgrid">${s.measures.map(([l, u, v]) => `
+      <div class="mcell"><span class="lbl">${l}</span><span class="val">${v ? v : ''}${u ? `<span class="u">${u}</span>` : ''}</span></div>
+    `).join('')}</div>`).join('')
+  return `
+  <div class="panel ${r.current ? 'is-current' : ''}" data-panel="${r.key}">
+    <div class="panel-head">
+      <div class="exam">${r.exam}</div>
+      <div class="meta">
+        <span><span class="lbl">患者</span>${r.patient}</span>
+        <span><span class="lbl">签发时间</span><span class="mono">${r.time || ''}</span></span>
+        <span><span class="lbl">检查号</span><span class="mono">${r.acc}</span></span>
+        <span><span class="lbl">报告医生</span>${r.doctor || ''}</span>
+      </div>
+      ${ops}
+    </div>
+    <div class="panel-body">${secs}
+      <div class="prose-block"><div class="cap">影像学所见</div><div class="txt">${r.findings}</div></div>
+      <div class="prose-block"><div class="cap">影像学意见</div><div class="txt">${r.impression}</div></div>
+      ${thumbRow(r.images)}
+    </div>
+  </div>`
+}
+
+function renderA(visible) {
+  paWrap.innerHTML = REPORTS.filter(r => visible.has(r.key)).map(panelHtml).join('')
+  const hidden = REPORTS.filter(r => !visible.has(r.key))
+  paStrip.innerHTML = hidden.map(r =>
+    `<span class="restore-chip" data-restore="${r.key}" style="display:inline-block">+ 恢复「${r.exam} ${r.acc}」</span>`
+  ).join('')
+}
+let visibleA = new Set(REPORTS.map(r => r.key))
+renderA(visibleA)
+
+paWrap.addEventListener('click', (e) => {
+  const hide = e.target.closest('[data-hide]')
+  if (!hide) return
+  if (visibleA.size <= 1) { toastA.classList.add('show'); setTimeout(() => toastA.classList.remove('show'), 1600); return }
+  visibleA.delete(hide.dataset.hide)
+  renderA(visibleA)
+})
+paStrip.addEventListener('click', (e) => {
+  const restore = e.target.closest('[data-restore]')
+  if (!restore) return
+  visibleA.add(restore.dataset.restore)
+  renderA(visibleA)
+})
+
+/* ================= Options B / C: transposed ================= */
+function cardsHtml(reports) {
+  return reports.map(r => `
+    <button class="card on" type="button">
+      ${r.current ? '<span class="tag-current corner">当前</span>' : ''}
+      <div class="exam">${r.exam}</div>
+      <div class="line"><span class="lbl">患者</span>${r.patient}</div>
+      <div class="line"><span class="lbl">签发时间</span><span class="mono">${r.time || ''}</span></div>
+      <div class="line"><span class="lbl">检查号</span><span class="mono">${r.acc}</span></div>
+      <span class="tick">✓</span>
+    </button>`).join('')
+}
+document.getElementById('cards-b').innerHTML = cardsHtml(REPORTS)
+document.getElementById('cards-c').innerHTML = cardsHtml(REPORTS)
+
+const MEASURE_COUNT = REPORTS[0].sections.reduce((n, s) => n + s.measures.length, 0)
+
+function gridHtml() {
+  const rows = []
+  rows.push('<div class="tband tend">检查信息</div>')
+  const info = [
+    ['检查号', r => `<span class="mono">${r.acc}</span>`],
+    ['检查项目', r => r.exam],
+    ['报告医生', r => r.doctor || ''],
+    ['签发时间', r => `<span class="mono">${r.time || ''}</span>`],
+  ]
+  for (const [label, get] of info) {
+    rows.push(`<div class="tlabel">${label}</div>` + REPORTS.map((r, i) => `<div class="tcell-value${i === REPORTS.length - 1 ? ' tend' : ''}">${get(r)}</div>`).join(''))
+  }
+  rows.push(`<div class="tband with-ops tend"><span class="band-btn" data-toggle-b><span class="arrow">▼</span>测量（${MEASURE_COUNT} 项）</span></div>`)
+  for (const s of CURRENT.sections) {
+    rows.push(`<div class="tsec m-row tend" style="grid-column:1/-1">${s.name}</div>`)
+    for (let i = 0; i < s.measures.length; i++) {
+      const [label, unit] = s.measures[i]
+      const cells = REPORTS.map((r, ci) => {
+        const m = r.sections.find(x => x.name === s.name).measures[i]
+        return `<div class="tcell-value m-row${ci === REPORTS.length - 1 ? ' tend' : ''}">${m[2] || ''}</div>`
+      }).join('')
+      rows.push(`<div class="tlabel m-row">${label}${unit ? ` <span class="u">${unit}</span>` : ''}</div>` + cells)
+    }
+  }
+  rows.push('<div class="tband-lbl">报告信息</div><div class="tband-cell"></div><div class="tband-cell tend" style="text-align:center"><span class="btn-sm">替换</span> <span class="btn-sm">插入</span></div>')
+  rows.push('<div class="tlabel">影像学所见</div>' + REPORTS.map((r, i) => `<div class="tcell-prose${i === REPORTS.length - 1 ? ' tend' : ''}">${r.findings}</div>`).join(''))
+  rows.push('<div class="tlabel">影像学意见</div>' + REPORTS.map((r, i) => `<div class="tcell-prose${i === REPORTS.length - 1 ? ' tend' : ''}">${r.impression}</div>`).join(''))
+  rows.push('<div class="tlabel">贴图</div>' + REPORTS.map((r, i) => `<div class="${i === REPORTS.length - 1 ? 'tend' : ''}">${thumbRow(r.images)}</div>`).join(''))
+  return rows.join('')
+}
+const gridB = document.getElementById('grid-b')
+gridB.innerHTML = gridHtml()
+document.getElementById('grid-c').innerHTML = gridHtml()
+
+gridB.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-toggle-b]')) return
+  gridB.classList.toggle('collapsed')
+  measureHeights()
+})
+
+/* ================= live height badges ================= */
+function bodyHeightOf(sectionId) {
+  const drawer = document.querySelector(`#${sectionId} .drawer-body`)
+  return drawer.scrollHeight
+}
+function measureHeights() {
+  const ha = Math.max(...[...document.querySelectorAll('#opt-a .panel')].map(p => p.offsetHeight), 0)
+  document.getElementById('h-a').textContent = ha
+  document.getElementById('h-b').textContent = bodyHeightOf('opt-b')
+  document.getElementById('h-c').textContent = bodyHeightOf('opt-c')
+}
+window.addEventListener('load', measureHeights)
+measureHeights()
+</script>
+</body>
+</html>

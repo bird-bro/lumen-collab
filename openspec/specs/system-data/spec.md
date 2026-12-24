@@ -441,12 +441,14 @@ the new nodes via guarded inserts.
 
 <!-- synced from: menu-settings-root 2026-11-13 -->
 
+<!-- synced from: us-registration-redesign-api 2026-11-24 -->
+
 ### Requirement: Exam Setting Menu Pages
 
 The `system` schema menu tree SHALL carry the exam-setting console group as the L1
 directory 「设置」 — a sibling of the system root (menu 1, titled 「系统」 per the
 same ruling), between it (sort 1) and the workstation W nodes (sort 10+) — with the
-four C pages grouped under two L2 icon-bearing directories 「检查配置」 (icon
+C pages grouped under two L2 icon-bearing directories 「检查配置」 (icon
 `exam`, sort 1) and 「报告配置」 (icon `temp`, sort 2), all seeded in
 the V28 CONTENT-guarded serial-insert discipline (ids are data, perms are the
 contract; the L2 groups are type M with NULL perms). The L1 directory's rail icon
@@ -463,6 +465,9 @@ glyphs (V33, task 1.5 — the rcp-test dict_menu rows for the same console domai
     `setting:body:list`
   - 检查方法 — path `exam-method`, component `setting/exam-method/index`, perms
     `setting:method:list`
+  - 预约设置 — path `exam-slot`, component `setting/exam-slot/index`, perms
+    `setting:slot:list` (us-registration-redesign-api: the per-modality
+    pre-registration capacity policy, 拍板 06-A — additive leaf, no directory rename)
 - 报告配置 — icon `temp`, under the L1 设置 row
   - 报告模板 — path `rep-template`, component `setting/rep-template/index`, perms
     `setting:temp:list`
@@ -471,8 +476,8 @@ glyphs (V33, task 1.5 — the rcp-test dict_menu rows for the same console domai
 
 - **WHEN** the menu migrations run on a fresh database
 - **THEN** the L1 「设置」 directory carries the two L2 groups at their ruled
-  icons, the four pages live under their groups at the ruled paths and perms
-  strings, and the system root is titled 「系统」
+  icons, the five pages live under their groups at the ruled paths and perms
+  strings (预约设置 under 检查配置), and the system root is titled 「系统」
 
 #### Scenario: Migrated database keeps non-admin grants alive
 
@@ -488,17 +493,25 @@ glyphs (V33, task 1.5 — the rcp-test dict_menu rows for the same console domai
 - **THEN** no duplicate live menu rows appear (the soft-deleted L2 row stays dead,
   one live row per L2 group) and the sequences converge past MAX(id)
 
+#### Scenario: The 预约设置 leaf seeds additively
+
+- **WHEN** the slot-config menu migration runs (fresh or already-migrated database)
+- **THEN** the 检查配置 group gains the 预约设置 C page (path `exam-slot`, perms
+  `setting:slot:list`) with the admin role auto-granted, the four existing leaves
+  stay untouched, and the re-run adds no duplicate live rows (CONTENT-guarded)
+
 ### Requirement: Exam Setting Button Perms
 
 Each exam-setting C page SHALL carry F button nodes 新建/编辑/删除 with perms
-`setting:<resource>:{create,update,delete}` (`item` / `body` / `method` / `temp`),
-seeded in the V15 CONTENT-guard discipline keyed by perms, with the admin role
+`setting:<resource>:{create,update,delete}` (`item` / `body` / `method` / `temp` /
+`slot`), seeded in the V15 CONTENT-guard discipline keyed by perms, with the admin role
 auto-granted.
 
 #### Scenario: Admin role receives the button grants
 
 - **WHEN** the button-node migration section completes
-- **THEN** the admin role's menu set includes every exam-setting F node
+- **THEN** the admin role's menu set includes every exam-setting F node (the `slot`
+  family 新建/编辑/删除 arriving with the 预约设置 page)
 
 ### Requirement: Report Template Scope Button Perms
 
@@ -579,3 +592,111 @@ The system data SHALL seed an enabled stamp-format dictionary catalog (id 1029) 
 - **THEN** existing seeded rows are unchanged and dictionary sequences remain past the deterministic ids
 
 <!-- synced from: number-rule-format-dict-sev 2026-11-20 (V43 seed + V45 rename; consumers anchor by the stable id per the 2026-11-19 id-anchor ruling) -->
+
+<!-- synced from: us-registration-redesign-api 2026-11-24 -->
+
+### Requirement: Search Filter Table
+
+The `system` schema SHALL carry the generic saved-search table `search_filter` (拍板 07-A):
+`uid` (the owning user), `page_key` (the workbench page discriminator), `name`, `query`
+jsonb (the per-page filter shape, passed through verbatim), the default flag, and the house
+audit columns — seeded by the system migration (V50, together with the 预约设置 menu leaf).
+ONE default per (uid, page_key) among live rows. The table is workbench-agnostic — every
+list page may persist filters against it; column settings deliberately stay localStorage
+(frontend-only, the EIS useHeaderColumn pattern).
+
+#### Scenario: The table lands with the house shape
+
+- **WHEN** the system migration runs
+- **THEN** `search_filter` exists in the system schema with the uid/page_key/name/query
+  jsonb/default flag columns and the EntityBase audit column set
+
+#### Scenario: One default per user and page
+
+- **WHEN** a second row is flagged default for the same (uid, page_key)
+- **THEN** the partial unique index refuses the second live default (one default per
+  uid + page_key among live rows; setting a new default goes through the endpoint's
+  full-replace semantics)
+
+### Requirement: Per-modality report-status vocabulary catalogs
+
+The seed SHALL provide the three per-modality report-status dict catalogs (报告状态) as the
+diagnostic surfaces' label authorities (user ruling 2026-12-02, ids assigned): `1032 超声报告状态`
+with FIVE details, `1033 内镜报告状态` and `1034 放射报告状态` with EIGHT details each (the
+two-level audit chain — RCP `RayReportStatusEnum` shape, 含已拒绝; rows without a producing
+kernel machine state today are the DORMANT vocabulary authority for the report-audit workflow).
+Detail ids follow the catalId*1000 + seq family (1032001–1032005, 1033001–1033008,
+1034001–1034008); detail codes follow the catalId*100 + seq family (103201–103205,
+103301–103308, 103401–103408 — the 103101 anchor-family shape); `value` = the 中文 label, `tag`
+= the color token, `sort` = the chip order. The stored exam-order status token is UNAFFECTED —
+the catalogs are the label authority only (the 1031 stance). The generic items-by-id lookup
+serves the catalogs unchanged. A re-run MUST be a no-op that never overwrites operator edits
+(`ON CONFLICT (id) DO NOTHING`), and the application-side sequences MUST stay clear of the
+seeded ids (the setval tails, the V44 discipline).
+
+#### Scenario: The US catalog seeds five live rows
+
+- **WHEN** the seed migration applies on a fresh ledger
+- **THEN** catalog `1032 超声报告状态` holds five enabled details — codes 103201–103205 with
+  values 待诊断/诊断中/已诊断/已打印/已取消, tags blue/amber/green/green/gray, sort 1–5 —
+  where 103201 待诊断 is the merged chip covering the machine tokens `REGISTERED` and `IN_EXAM`
+  (the coordination doc's bridge table is the recorded contract)
+
+#### Scenario: The endo and radiology catalogs seed the audit chain
+
+- **WHEN** the seed migration applies on a fresh ledger
+- **THEN** catalogs `1033 内镜报告状态` and `1034 放射报告状态` each hold eight enabled
+  details — codes x01–x08 with values 待诊断/诊断中/待初审/待终审/审核中/已审核/已打印/已拒绝,
+  tags blue/amber/amber/amber/amber/green/green/red, sort 1–8 (x = 1033 / 1034) — of which
+  待初审/待终审/审核中/已审核/已拒绝 have no producing kernel machine state today (dormant by
+  ruling) and EIS's never-assigned 待二审 is not carried
+
+#### Scenario: The lookup serves the seeded catalogs by id
+
+- **WHEN** the items-by-id lookup is queried with `caId` 1032 / 1033 / 1034
+- **THEN** each response lists that catalog's details in `sort` order carrying `code`, `value`
+  and the `tag` color token — the same projection the 1031 lookup returns
+
+#### Scenario: Re-run and operator edits survive
+
+- **WHEN** the seed migration re-applies (or the ledger replays) after an operator has retuned
+  labels/tags through 字典管理
+- **THEN** the `ON CONFLICT (id) DO NOTHING` inserts skip every existing row — operator edits
+  are never overwritten — and the catalog/detail sequence tails remain clear of the seeded ids
+
+<!-- synced from: report-print-template 2026-12-09 -->
+### Requirement: User Preference Storage
+
+The system schema SHALL own a generic per-user preference store: `user_pref` (id,
+user_id, pref_key, pref_value, unique on (user_id, pref_key), plus the standard audit
+columns) with endpoints under `/api/v1/system/user-prefs/{key}` (GET reads the current
+authenticated user's value, PUT writes it; the user always derives from the token — no
+cross-user access). Keys are a server-side registry: PUT rejects unregistered keys and
+values outside the key's allowed set. The first registered key is
+`us.report.editorFontSize` with allowed values 13 / 15 / 16 / 18 (the editor font-size
+ladder); an absent row means the default 14. The store is generic so later
+preferences (window layout, defaults) reuse it without new tables.
+
+#### Scenario: Preference persists per user
+
+- **WHEN** the current user PUTs 16 for key `us.report.editorFontSize` and later GETs
+  the same key
+- **THEN** the value 16 is returned; another user's GET of the same key still returns
+  their own row (or default)
+
+#### Scenario: Unregistered key is rejected
+
+- **WHEN** a PUT targets a key that is not in the server-side registry
+- **THEN** the write is rejected with a validation error and nothing is stored
+
+#### Scenario: Out-of-ladder value is rejected
+
+- **WHEN** a PUT sets `us.report.editorFontSize` to 14 (not on the 13/15/16/18 ladder)
+- **THEN** the write is rejected; a subsequent GET returns the previously stored value
+  (or the default when none)
+
+#### Scenario: Absent preference reads as default
+
+- **WHEN** a GET targets a registered key with no row for the current user
+- **THEN** the response carries the null value (client applies the key's documented
+  default, 14 for the editor font size)

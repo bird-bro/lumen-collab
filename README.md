@@ -11,8 +11,11 @@ runs dcm4chee and needs a lightweight RIS - LumenCollab is built for that gap.**
 > 中文说明：[docs/README.zh-CN.md](docs/README.zh-CN.md)
 
 **Status: 🚧 active development.** The backend *system service* (auth, RBAC, org tree,
-users, roles, menus, dictionaries, operation logs) is implemented, verified and documented;
-the web console is the work in progress.
+users, roles, menus, dictionaries, operation logs), the *patient service* (EMPI) and the
+web system-administration console are implemented, verified and documented; the
+**ultrasound department** — the `lumen-us` backend plus its web station (registration,
+exam worklist, diagnosis report workbench) — is complete. Radiology and endoscopy are
+next.
 
 ## What it does (v1)
 
@@ -26,6 +29,9 @@ the web console is the work in progress.
   services in a `public` schema
 - **PACS pairing** — studies linked by Accession Number via dcm4chee-arc-light's QIDO-RS;
   MWL/MPPS + HL7v2 handled by a dedicated integration service
+- **Ultrasound department (shipped)** — registration station → exam worklist → diagnosis
+  report workbench: report templates, image capture + video recording, multi-report
+  compare, critical values, printing
 
 ## Repository layout
 
@@ -34,7 +40,10 @@ the web console is the work in progress.
 | `lumen-sev/` | Backend — Maven multi-module aggregator (Java 11 · Spring Boot 2.5.15) |
 | ├ `lumen-bom` | Single version source (OPS-verified release train, pinned 1:1) |
 | ├ `framework` / `common` | OPS-lineage shared platform layer: security chain (JWT filter, token service), response envelope, audit fill, dict/log machinery, A-class error codes |
-| ├ `lumen-system` | **The live service** — auth + RBAC + org/department/user/role/menu + dict/log administration (port 8081) |
+| ├ `lumen-core` | Exam-workflow kernel (booking → registration → exam → report) shared by department services |
+| ├ `lumen-patient` | **Live service** — EMPI (master patient index) + exam-number rule administration (port 8082) |
+| ├ `lumen-system` | **Live service** — auth + RBAC + org/department/user/role/menu + dict/log administration (port 8081) |
+| ├ `lumen-us` | **Live service** — ultrasound department backend: registration / worklist / report (port 8083) |
 | `lumen-web/` | Frontend SPA (React 18 · TypeScript · Vite · Ant Design 5, pnpm) |
 | `docker/` | Reserved for lumen app containers + the nginx entry — **never deploys data services** |
 | `openspec/` | Spec-driven development: `specs/` (authoritative behavior contracts) + `changes/` (proposals → apply → verify → archive) |
@@ -60,7 +69,8 @@ cp lumen-sev/lumen-system/src/main/resources/application-dev.yml.example \
    lumen-sev/lumen-system/src/main/resources/application-dev.yml
 #    → fill in your PostgreSQL/Redis addresses + credentials (gitignored, never commit)
 
-# 3. Build and run the backend (port 8081)
+# 3. Build and run the backend (system service on port 8081; run lumen-patient /
+#    lumen-us the same way via -pl, ports 8082 / 8083)
 cd lumen-sev
 ./mvnw install -DskipTests
 ./mvnw -pl lumen-system org.springframework.boot:spring-boot-maven-plugin:run
@@ -102,12 +112,15 @@ proposal summaries live in `docs/proposals/*.zh.md`; the guide is `docs/GUIDE.zh
 
 - [x] `lumen-system` — auth loop (JWT + Redis sessions), RBAC, org tree, departments,
       users, roles + menu assignment, dictionaries, operation/sign logs
-- [ ] Web console — OPS-style design system, auth flow, dynamic navigation, system
-      administration pages *(in progress)*
-- [ ] `lumen-patient` — EMPI (master patient index)
+- [x] `lumen-patient` — EMPI (master patient index) + exam-number rule administration
+- [x] Web console — OPS-style design system, auth flow, dynamic navigation, system
+      administration pages
+- [x] Ultrasound department — `lumen-us` + web station: registration station, exam
+      worklist, diagnosis report workbench (report templates, image capture + video
+      recording, multi-report compare, critical values, printing)
 - [ ] Radiology (v1 core) — exam workflow on `lumen-core`, DICOM MWL/MPPS + HL7v2 via
       `lumen-integration`, dcm4chee-arc-light linkage
-- [ ] Ultrasound / endoscopy department services
+- [ ] Endoscopy department service *(prototyping)*
 
 ## License
 

@@ -1,0 +1,11 @@
+{
+  "entries": [
+    {
+      "path": "~/my-skills",
+      "include_only": [
+        "frontend-design",
+        "webapp-testing"
+      ]
+    }
+  ]
+}

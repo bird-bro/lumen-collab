@@ -9,7 +9,9 @@ PACS，LumenCollab 负责影像之外的临床/医技业务流程。包括放射
 > English documentation: [README.md](../README.md)
 
 **状态：🚧 积极开发中。** 后端 *system 服务*（认证、RBAC、机构树、用户、角色、菜单、
-字典、操作日志）已实现、验证并归档规格；Web 控制台是当前进行中的工作。
+字典、操作日志）、*patient 服务*（EMPI）与 Web 系统管理控制台已实现、验证并归档规格；
+**超声科室**（`lumen-us` 后端 + Web 工作站：登记台、检查工作列表、诊断报告工作台）已完成。
+下一步：放射科与内镜。
 
 ## v1 能做什么
 
@@ -21,6 +23,8 @@ PACS，LumenCollab 负责影像之外的临床/医技业务流程。包括放射
 - **系统数据** —— 字典（label↔value）与操作/登录日志，落于 `public` schema 全平台共享
 - **对接 PACS** —— 按 Accession Number 经 dcm4chee-arc-light 的 QIDO-RS 关联影像；
   MWL/MPPS + HL7v2 由独立集成服务负责
+- **超声科室（已交付）** —— 登记台 → 检查工作列表 → 诊断报告工作台：报告模板、
+  采集 + 视频录制、多报告对比、危急值、打印
 
 ## 仓库结构
 
@@ -29,7 +33,10 @@ PACS，LumenCollab 负责影像之外的临床/医技业务流程。包括放射
 | `lumen-sev/` | 后端 —— Maven 多模块聚合器（Java 11 · Spring Boot 2.5.15） |
 | ├ `lumen-bom` | 唯一版本源（OPS 验证过的版本火车，1:1 钉版） |
 | ├ `framework` / `common` | OPS 血统共享平台层：安全链（JWT 过滤器、token 服务）、统一信封、审计填充、字典/日志机制、A 类错误码 |
-| ├ `lumen-system` | **当前唯一活服务** —— 认证 + RBAC + 机构/科室/用户/角色/菜单 + 字典/日志管理（端口 8081） |
+| ├ `lumen-core` | 检查流程内核（预约 → 登记 → 检查 → 报告），各科室服务共享 |
+| ├ `lumen-patient` | **活服务** —— EMPI（主患者索引）+ 检查号规则管理（端口 8082） |
+| ├ `lumen-system` | **活服务** —— 认证 + RBAC + 机构/科室/用户/角色/菜单 + 字典/日志管理（端口 8081） |
+| ├ `lumen-us` | **活服务** —— 超声科室后端：登记/工作列表/报告（端口 8083） |
 | `lumen-web/` | 前端 SPA（React 18 · TypeScript · Vite · Ant Design 5，pnpm） |
 | `docker/` | 预留给 lumen 应用容器 + nginx 入口——**从不部署数据服务** |
 | `openspec/` | 规格驱动开发：`specs/`（权威行为契约）+ `changes/`（提案 → apply → verify → archive） |
@@ -54,7 +61,8 @@ cp lumen-sev/lumen-system/src/main/resources/application-dev.yml.example \
    lumen-sev/lumen-system/src/main/resources/application-dev.yml
 #    → 填入你的 PostgreSQL/Redis 地址与凭据（gitignored，绝不提交）
 
-# 3. 构建并运行后端（端口 8081）
+# 3. 构建并运行后端（system 服务端口 8081；lumen-patient / lumen-us 同法 -pl 启动，
+#    端口 8082 / 8083）
 cd lumen-sev
 ./mvnw install -DskipTests
 ./mvnw -pl lumen-system org.springframework.boot:spring-boot-maven-plugin:run
@@ -94,11 +102,13 @@ change 走 提案 → 设计 → 任务 → TDD 实现 → 三层验证 → 归�
 
 - [x] `lumen-system` —— 认证闭环（JWT + Redis 会话）、RBAC、机构树、科室、用户、
       角色 + 菜单分配、字典、操作/登录日志
-- [ ] Web 控制台 —— OPS 风格设计系统、认证流、动态导航、系统管理页面（*进行中*）
-- [ ] `lumen-patient` —— EMPI（主患者索引）
+- [x] `lumen-patient` —— EMPI（主患者索引）+ 检查号规则管理
+- [x] Web 控制台 —— OPS 风格设计系统、认证流、动态导航、系统管理页面
+- [x] 超声科室 —— `lumen-us` + Web 工作站：登记台、检查工作列表、诊断报告工作台
+      （报告模板、采集 + 视频录制、多报告对比、危急值、打印）
 - [ ] 放射科（v1 核心）—— `lumen-core` 检查流程、`lumen-integration` 的 DICOM
       MWL/MPPS + HL7v2、dcm4chee-arc-light 对接
-- [ ] 超声 / 内镜科室服务
+- [ ] 内镜科室服务（*原型中*）
 
 ## 许可证
 

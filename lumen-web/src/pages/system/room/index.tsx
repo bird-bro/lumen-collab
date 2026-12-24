@@ -12,12 +12,12 @@ import {
   message,
   theme,
 } from 'antd'
-import type { TableColumnsType } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   createRoom,
   deleteRoom,
   getRoom,
+  listRooms,
   pageRoom,
   setRoomStatus,
   updateRoom,
@@ -26,8 +26,9 @@ import { listDevices } from '@/api/orgDevice'
 import { listDeps } from '@/api/org-deps'
 import { orgTree } from '@/api/orgs'
 import { ApiError } from '@/api/client'
-import type { OrgDep, OrgDevice, OrgNode, Page, RoomRow } from '@/api/types'
-import { dictItemsByName, resolveDictLabelByValue } from '@/utils/dict-items'
+import type { OrgDep, OrgDevice, OrgNode, OrgRoom, Page, RoomRow } from '@/api/types'
+import { MODALITY_DICT_ID, resolveDictLabelByValue } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 import type { DictItem } from '@/api/types'
 import { usePerm } from '@/utils/perm'
 import {
@@ -37,7 +38,8 @@ import {
   ConsolePanel,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
   ConsoleWorkArea,
 } from '../console-shell'
@@ -57,7 +59,6 @@ import { OrgTree } from '../org-tree'
 
 const PAGE_SIZE = 20
 
-const DICT_DEVICE_TYPE = '设备类型'
 
 interface RoomFormValues {
   did: number
@@ -103,7 +104,6 @@ export default function RoomPage() {
   const [orgTreeLoading, setOrgTreeLoading] = useState(true)
   const [selectedOrgId, setSelectedOrgId] = useState<number | null>(null)
   const [deps, setDeps] = useState<OrgDep[]>([])
-  const [deviceTypes, setDeviceTypes] = useState<DictItem[]>([])
   const [depFilter, setDepFilter] = useState<number | null>(null)
   const [nameDraft, setNameDraft] = useState('')
   const [nameFilter, setNameFilter] = useState('')
@@ -120,6 +120,8 @@ export default function RoomPage() {
   /** Reactive did (Form.useWatch) - the picker button/scope depend on it live. */
   const watchedDid = Form.useWatch('did', form)
 
+  const deviceTypes = useDictItems([MODALITY_DICT_ID], messageApi)[MODALITY_DICT_ID]
+
   const selectedOrg = selectedOrgId === null ? null : findNode(orgs, selectedOrgId)
   const isCampusSelected = selectedOrg !== null && selectedOrg.upId !== 0
 
@@ -133,15 +135,10 @@ export default function RoomPage() {
     let alive = true
     void (async () => {
       try {
-        const [tree, depRows, devTypes] = await Promise.all([
-          orgTree(),
-          listDeps(),
-          dictItemsByName(DICT_DEVICE_TYPE),
-        ])
+        const [tree, depRows] = await Promise.all([orgTree(), listDeps()])
         if (!alive) return
         setOrgs(tree)
         setDeps(depRows)
-        setDeviceTypes(devTypes)
       } catch (error) {
         if (alive) messageApi.error(error instanceof ApiError ? error.msg : '页面数据加载失败')
       } finally {
@@ -337,11 +334,16 @@ export default function RoomPage() {
     [currentQuery, loadPage, messageApi],
   )
 
-  const columns: TableColumnsType<RoomRow> = [
+  // the station column defs (console-station-table-web batch 2): the fixed
+  // width+minWidth double pins; the 诊室/编码 stacked identity cell pins first.
+  // The 未绑定 note STAYS — it is a semantic state (no device bound), not a
+  // filler.
+  const columns: ConsoleStationColumn<RoomRow>[] = [
     {
+      key: 'name',
       title: '诊室 / 编码',
-      dataIndex: 'name',
-      render: (_, row) => (
+      width: 200,
+      render: (row) => (
         <div>
           <div>{row.name}</div>
           {row.code && (
@@ -353,11 +355,11 @@ export default function RoomPage() {
       ),
     },
     {
+      key: 'enable',
       title: '状态',
-      dataIndex: 'enable',
       width: 110,
       align: 'center',
-      render: (_, row) => (
+      render: (row) => (
         <Switch
           aria-label={`${row.name}启停`}
           checked={row.enable === 1}
@@ -369,10 +371,10 @@ export default function RoomPage() {
       ),
     },
     {
+      key: 'devName',
       title: '设备',
-      dataIndex: 'devName',
       width: 230,
-      render: (_, row) =>
+      render: (row) =>
         row.devId === null ? (
           <span style={{ color: token.colorTextTertiary }}>未绑定</span>
         ) : (
@@ -387,10 +389,10 @@ export default function RoomPage() {
         ),
     },
     {
+      key: 'did',
       title: '科室',
-      dataIndex: 'did',
       width: 150,
-      render: (did: number) => depNameById.get(did) ?? String(did),
+      render: (row) => depNameById.get(row.did) ?? String(row.did),
     },
   ]
 
@@ -460,7 +462,7 @@ export default function RoomPage() {
           </ConsoleToolRow>
 
           <ConsolePanel>
-            <ConsoleTable<RoomRow>
+            <ConsoleStationTable<RoomRow>
               rowKey={(row) => row.id}
               columns={columns}
               dataSource={page?.records ?? []}
@@ -697,38 +699,59 @@ export default function RoomPage() {
           picked={pickerPicked}
           deviceTypes={deviceTypes}
           scope={pickerScope()}
+          selfDevId={editing?.devId ?? null}
         />
       </Modal>
     </div>
   )
 }
 
-/** The picker's org-scoped list (fetched on open; single-select rows). */
+/**
+ * The picker's org-scoped list (fetched on open; single-select rows). Exclusive
+ * device binding (room-device-exclusive-binding): a device held by ANOTHER room of
+ * the org renders disabled with the 已绑定 tag; the edited room's own device stays
+ * selectable (当前绑定) - the backend guard remains the authoritative fallback.
+ */
 function PickerList({
   onPick,
   picked,
   deviceTypes,
   scope,
+  selfDevId,
 }: {
   onPick: (id: number | null) => void
   picked: number | null
   deviceTypes: DictItem[]
   scope: { orgId: number; depId: number } | null
+  /** The edited room's PERSISTED binding (exclude-self mirror of the backend guard). */
+  selfDevId: number | null
 }) {
   const { token } = theme.useToken()
   const [devices, setDevices] = useState<OrgDevice[]>([])
+  const [boundRooms, setBoundRooms] = useState<Map<number, string>>(new Map())
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
     if (scope == null) return
     let alive = true
     setLoading(true)
-    void listDevices(scope.orgId, scope.depId)
-      .then((rows) => {
-        if (alive) setDevices(rows)
+    void Promise.all([listDevices(scope.orgId, scope.depId), listRooms(scope.orgId)])
+      .then(([rows, rooms]) => {
+        if (!alive) return
+        setDevices(rows)
+        setBoundRooms(
+          new Map<number, string>(
+            rooms
+              .filter((room): room is OrgRoom & { devId: number } => room.devId !== null)
+              .map((room) => [room.devId, room.name]),
+          ),
+        )
       })
       .catch(() => {
-        if (alive) setDevices([])
+        if (alive) {
+          setDevices([])
+          setBoundRooms(new Map())
+        }
       })
       .finally(() => {
         if (alive) setLoading(false)
@@ -743,31 +766,41 @@ function PickerList({
   }
   return (
     <div style={{ maxHeight: 320, overflow: 'auto' }}>
-      {devices.map((device) => (
-        <div
-          key={device.id}
-          role="button"
-          tabIndex={0}
-          onClick={() => onPick(device.id)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            padding: '11px 12px',
-            border: `1px solid ${picked === device.id ? token.colorPrimary : token.colorBorder}`,
-            borderRadius: token.borderRadius,
-            marginBottom: 8,
-            cursor: 'pointer',
-            background: picked === device.id ? token.colorPrimaryBg : undefined,
-          }}
-        >
-          <b>{device.name}</b>
-          <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>{device.code}</span>
-          <span style={{ marginLeft: 'auto' }}>
-            <Tag color="blue">{resolveDictLabelByValue(deviceTypes, device.type)}</Tag>
-          </span>
-        </div>
-      ))}
+      {devices.map((device) => {
+        const holderRoom = device.id === selfDevId ? null : (boundRooms.get(device.id) ?? null)
+        const held = holderRoom !== null
+        return (
+          <div
+            key={device.id}
+            role="button"
+            tabIndex={0}
+            aria-disabled={held || undefined}
+            onClick={() => {
+              if (!held) onPick(device.id)
+            }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              padding: '11px 12px',
+              border: `1px solid ${picked === device.id ? token.colorPrimary : token.colorBorder}`,
+              borderRadius: token.borderRadius,
+              marginBottom: 8,
+              cursor: held ? 'not-allowed' : 'pointer',
+              background: picked === device.id ? token.colorPrimaryBg : undefined,
+              color: held ? token.colorTextTertiary : undefined,
+            }}
+          >
+            <b>{device.name}</b>
+            <span style={{ color: 'rgba(0,0,0,0.65)', fontSize: 12 }}>{device.code}</span>
+            <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
+              <Tag color="blue">{resolveDictLabelByValue(deviceTypes, device.type)}</Tag>
+              {held && <Tag title={`已绑定·${holderRoom}`}>已绑定</Tag>}
+              {device.id === selfDevId && <Tag>当前绑定</Tag>}
+            </span>
+          </div>
+        )
+      })}
       {!loading && devices.length === 0 && (
         <div style={{ textAlign: 'center', color: 'rgba(0,0,0,0.45)', padding: 16 }}>
           该科室暂无设备

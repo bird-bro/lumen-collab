@@ -1,0 +1,9 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: archived
+change: us-template-body-expand-sev
+execution_mode: SDD
+tasks_total: 7
+tasks_done: 7
+retry_count: 0
+workflow_mode: full
+artifacts_hash: 4d5704e0a9585ebad8aa3958c18883782ea4272f4f6565ac582c737ee008ae14

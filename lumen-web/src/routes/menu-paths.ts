@@ -36,9 +36,56 @@ const CONSOLE_ROUTE_BY_COMPONENT: Record<string, string> = {
   'setting/exam-body/index': '/setting/exam-bodies',
   'setting/exam-method/index': '/setting/exam-methods',
   'setting/rep-template/index': '/setting/rep-templates',
+  // 打印模板 (report-print-template batch 5 - component key verbatim from the V64 seed).
+  'setting/print-template/index': '/setting/print-templates',
+  // 预约设置 (us-registration-redesign 拍板 06-A - component key verbatim from the V51 seed).
+  'setting/exam-slot/index': '/setting/exam-slots',
   // 患者配置 (patient-domain task 5.1 - component key verbatim from the V2 seed).
   'system/number-rule/index': '/system/number-rules',
+  // 患者档案 (patient-archive-correction-sev V60 seed - component key verbatim from
+  // the seed; the 数据 → 档案 → 患者档案 governance page, user ruling A 案 2026-12-02).
+  'system/patients/index': '/system/patients',
+  // US 工作站 (us-station-registration-sev V3 seed / us-station-registration-web
+  // task 1.1 - the first department-workstation page; promoted W-child click).
+  'us/registration/index': '/us/registration',
+  // 诊断 (us-worklist-web task 2.1 - component key verbatim from the V58 seed;
+  // the US station's second promoted W-child page; the V61 ledger rename titled
+  // the menu 诊断).
+  'us/worklist/index': '/us/worklist',
 };
+
+/**
+ * Station HOME routes for the type-W L1 nodes (user report 2026-11-24): a
+ * childless station (no navigable page of its own yet) still needs a URL to
+ * land on when picked - its department placeholder route, never the page of
+ * another station. Keys mirror the V22 seed's RELATIVE path column verbatim
+ * (radiology / us / endo), the same fixture-verbatim mapping discipline as
+ * CONSOLE_ROUTE_BY_COMPONENT; the router's department placeholders (design D8)
+ * spell ultrasound/endoscopy.
+ */
+const STATION_HOME_BY_PATH: Record<string, string> = {
+  radiology: '/radiology',
+  us: '/ultrasound',
+  endo: '/endoscopy',
+};
+
+/** The placeholder HOME route of a type-W station node (null when unmapped). */
+export function stationHomeRoute(node: MenuNode): string | null {
+  return STATION_HOME_BY_PATH[node.path ?? ''] ?? null;
+}
+
+/**
+ * The first granted page OUTSIDE any station (the resident M-type L1s only) -
+ * the landing for a childless-station switch (user ruling 2026-11-24): the
+ * station's own space is empty, but the user's 系统管理/设置 pages remain
+ * usable, so the switch lands there instead of dead-ending on the station
+ * placeholder. Station-owned pages are excluded by the W filter - landing on
+ * ANOTHER station's page under the new station's chip would recreate the
+ * context/content desync.
+ */
+export function firstResidentRoute(menus: MenuNode[]): string | null {
+  return firstGrantedRoute(menus.filter((m) => m.type !== 'W'));
+}
 
 /**
  * The route a single node navigates to, or null when the node is not a

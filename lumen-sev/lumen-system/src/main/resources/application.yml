@@ -71,6 +71,45 @@ security:
     # ONLY permit-all entry that mints anything, so the key config below is MANDATORY
     # (fail-closed: an unconfigured key rejects every call).
     - /api/v1/system/number-rules/issue
+    # The INTERNAL exam-room reads (us-order-exam-room-sev): the station room
+    # directory + the create-time room validation - exempt from user-token auth,
+    # guarded by the X-Internal-Key interceptor instead (the /issue family precedent;
+    # the console /org-rooms endpoints stay JWT + system:room:* gated).
+    - /api/v1/system/internal/org-rooms/list
+    - /api/v1/system/internal/org-rooms/*
+    # The INTERNAL user-directory read (us-order-registrar-column): the station's
+    # 检查医生 column resolves the order's create_by registrar name - exempt from
+    # user-token auth, guarded by the X-Internal-Key interceptor (the org-rooms
+    # family precedent; the console user endpoints stay JWT + perm gated).
+    - /api/v1/system/internal/users/list
+    # The INTERNAL exam-item catalog read (us-order-type-body-projection): the US
+    # station's order page projects 检查类型/检查部位 onto the order rows from the
+    # items' ids - exempt from user-token auth, guarded by the X-Internal-Key
+    # interceptor (the internal-users family precedent; the console exam-item
+    # endpoints stay JWT + setting:* gated).
+    - /api/v1/setting/internal/exam-items/list
+    # The INTERNAL report-template reads (us-report-workflow-sev batch 4) + the
+    # PERSONAL family (us-template-personal-sev): the US report surface's template
+    # tree + apply content aggregation and the personal tree/content/create -
+    # exempt from user-token auth, guarded by the X-Internal-Key interceptor (the
+    # exam-item family precedent; the console rep-temp endpoints stay JWT +
+    # setting:temp:* gated). The machine-read families here must ship together -
+    # dropping one family token-guards the US reads that ride it (pinned by
+    # InternalPermitAllConfigTests).
+    - /api/v1/setting/internal/rep-temps/tree
+    - /api/v1/setting/internal/rep-temps/*/content
+    # the expand-keys folder-anchor read (us-template-body-expand-sev) joins the family
+    - /api/v1/setting/internal/rep-temps/expand-keys
+    - /api/v1/setting/internal/rep-temps/personal
+    - /api/v1/setting/internal/rep-temps/personal/tree
+    - /api/v1/setting/internal/rep-temps/personal/*/content
+    # The INTERNAL print-template reads (report-print-template batch 3): the print
+    # pipeline's resolve + renderer-shell aggregation (the US print view + the PDF
+    # archive) - exempt from user-token auth, guarded by the X-Internal-Key
+    # interceptor (the rep-temps family precedent; the console print-template
+    # endpoints stay JWT + setting:printTemp:* gated).
+    - /api/v1/setting/print-templates/internal/resolve
+    - /api/v1/setting/print-templates/internal/renderer
     # The SM2 public-key distribution for password transport encryption (coordinate D3):
     # the login page must fetch the key BEFORE it can produce a login body, so the key
     # endpoint is anonymous like /login itself.

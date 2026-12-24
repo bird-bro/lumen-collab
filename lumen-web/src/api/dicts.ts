@@ -2,13 +2,16 @@
  * Dictionary typed clients (task 4.3). Paths verbatim from the
  * web-system-console spec delta section "Dictionary Management" -
  * `/system/dicts/catal/**` catalogs (IPage list) and `/system/dicts/detail/**`
- * per-catalog details (plain array ordered by `sort` asc).
+ * per-catalog details (plain array ordered by `sort` asc). The by-name/by-id
+ * single lookups are retired frontend-side (dict-batch-map-web) - the batch map
+ * in `@/utils/dict-items` is the vocabulary transport; the by-name/by-id
+ * ENDPOINT contracts stay live in the backend.
  */
 import { apiRequest } from './client';
 import type {
   CityDict,
-  DictItem,
   CreateDictCatalBody,
+  DictItem,
   CreateDictDetailBody,
   DictCatal,
   DictDetail,
@@ -33,13 +36,14 @@ export function createCatal(body: CreateDictCatalBody): Promise<number> {
   return apiRequest<number>('/system/dicts/catal', { method: 'POST', body });
 }
 
-/** GET /system/dicts/detail/items-by-id/{catalId} - the ID-ANCHORED label lookup
- * (dict-lookup-by-id ruling 2026-11-19: the catalog id never moves; the by-name
- * twin breaks whenever an operator renames). Same slim `{code, value}[]`
- * projection; an unknown/deleted/disabled catalog resolves to an empty array.
- * Uncached transport - cache via `dictItemsById` in `@/utils/dict-items`. */
-export function fetchDictItemsById(catalId: number): Promise<DictItem[]> {
-  return apiRequest<DictItem[]>(`/system/dicts/detail/items-by-id/${catalId}`, {
+/**
+ * GET /system/dicts/detail/map - the BATCH map lookup (dict-batch-map-web): EVERY
+ * live+enabled catalog in one call, the catalog-id-keyed object out (JSON keys =
+ * the ids as decimal strings). A catalog with no enabled details is ABSENT.
+ * Uncached transport - the session batch lives in `@/utils/dict-items`.
+ */
+export function fetchDictItemsMap(): Promise<Record<string, DictItem[]>> {
+  return apiRequest<Record<string, DictItem[]>>(`/system/dicts/detail/map`, {
     method: 'GET',
   });
 }
@@ -114,20 +118,4 @@ export function listCityDicts(params: { level?: number; upId?: number }): Promis
   })
   CITY_DICT_CACHE.set(key, request)
   return request
-}
-
-/**
- * GET /system/dicts/detail/items/{catalogName} - the label-lookup endpoint
- * (role-type-dict-web): the enabled catalog's live details as the slim
- * `{code, value}[]` projection, sort ascending. The catalog name rides the
- * path RAW (the recorded cross-stack contract - pre-encoded %XX segments land
- * on the security entry point; the fetch layer encodes automatically). An
- * unknown or disabled catalog resolves to an empty array, never an error.
- * Cached per name - use `dictItemsByName` from `@/utils/dict-items` (session
- * cache) for page consumers; this raw client is the uncached transport.
- */
-export function fetchDictItemsByName(catalogName: string): Promise<DictItem[]> {
-  return apiRequest<DictItem[]>(`/system/dicts/detail/items/${catalogName}`, {
-    method: 'GET',
-  });
 }

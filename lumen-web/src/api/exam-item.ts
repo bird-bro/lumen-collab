@@ -14,9 +14,10 @@ import type {
 } from './types';
 
 /**
- * GET /setting/exam-items/page - the 检查项目 table's server-side query; the
- * 部位分组 filter derives through the body join server-side. No 常用项目 filter
- * (retired by exam-item-polish-web - the flag stays a row fact, not a list filter).
+ * GET /setting/exam-items/page - the 检查项目 table's server-side query (the
+ * 部位分组 filter retired with the group layer, body-tree-unify). No 常用项目
+ * filter (retired by exam-item-polish-web - the flag stays a row fact, not a
+ * list filter).
  */
 export function pageExamItems(query: ExamItemPageQuery): Promise<Page<ExamItem>> {
   return apiRequest<Page<ExamItem>>('/setting/exam-items/page', {
@@ -25,7 +26,6 @@ export function pageExamItems(query: ExamItemPageQuery): Promise<Page<ExamItem>>
       pageNum: query.pageNum ?? 1,
       pageSize: query.pageSize ?? 20,
       modality: query.modality,
-      groupId: query.groupId,
       keyword: query.keyword,
     },
   });

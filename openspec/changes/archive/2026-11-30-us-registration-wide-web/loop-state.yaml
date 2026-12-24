@@ -1,0 +1,22 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+# Phases: proposing -> applying -> verifying -> archived | abandoned (terminal).
+#   debugging side-path: applying -> debugging (3-strike) -> applying | proposing (rewind)
+# Copy into each change directory: openspec/changes/<name>/loop-state.yaml.
+# The global openspec/loop-state.yaml is the legacy shared default - prefer this file.
+phase: archived
+change: null
+current_task: null
+tasks_total: 0
+tasks_done: 0
+retry_count: 0
+debt_count: 0
+debug_attempts: 0
+workflow_mode: null
+artifacts_hash: 7851df2838b6c1b6c5112b4982c48970c432e4a2935b8bbc3b58a733fce720df
+contract_hash: null
+execution_mode: SDD
+batches_completed: 0
+last_updated: null
+
+workflow_mode: full
+phase: archived

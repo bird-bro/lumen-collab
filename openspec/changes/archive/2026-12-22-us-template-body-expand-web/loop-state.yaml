@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: archived
+change: us-template-body-expand-web
+execution_mode: Batch Inline
+tasks_total: 5
+tasks_done: 5
+workflow_mode: full
+artifacts_hash: 5cec153291071b75d6024e7a975c9784b95a7e0e925e56402a9facfe38d2e20c

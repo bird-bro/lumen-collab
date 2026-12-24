@@ -18,15 +18,41 @@ import { themeConfig } from '@/theme'
 vi.mock('@/api/roles')
 vi.mock('@/api/menus')
 vi.mock('@/api/dicts')
-// The utils RESOLVER is mocked at this seam (not @/api/dicts): the real utils
-// module carries a session cache whose state would leak across tests; the cache
-// semantics are covered by dict-items.test.ts with fresh modules per test.
+// The utils RESOLVER helpers are mocked at this seam (not @/api/dicts): the real
+// utils module carries a session cache whose state would leak across tests; the
+// cache semantics are covered by dict-items.test.ts with fresh modules per test.
 vi.mock('@/utils/dict-items', () => ({
-  ROLE_TYPE_DICT_NAME: '角色类型',
-  dictItemsByName: vi.fn(),
+  ROLE_TYPE_DICT_ID: 1020,
   resolveDictLabel: (items: { code: number; value: string }[], code: number) =>
     items.find((item) => item.code === code)?.value ?? String(code),
 }))
+// The dict HOOK is mocked at its seam with the production contract: ids → the
+// loaded vocabularies; a failed batch → empty vocabularies + ONE page toast.
+const { dictState } = vi.hoisted(() => ({
+  dictState: {
+    map: {} as Record<number, unknown[]>,
+    error: null as string | null,
+    toasted: false,
+  },
+}))
+vi.mock('@/hooks/use-dict-items', async () => {
+  const { useEffect } = await import('react')
+  return {
+    useDictItems: (ids: number[], messageApi?: { error: (msg: string) => void }) => {
+      // the production hook toasts ONCE per mount on batch failure (the effect)
+      useEffect(() => {
+        if (dictState.error && !dictState.toasted) {
+          dictState.toasted = true
+          messageApi?.error(dictState.error)
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [])
+      const out: Record<number, { code: number; value: string }[]> = {}
+      for (const id of ids) out[id] = dictState.error ? [] : ((dictState.map[id] ?? []) as { code: number; value: string }[])
+      return out
+    },
+  }
+})
 
 function role(partial: Partial<RoleItem> & { id: number; name: string }): RoleItem {
   return {
@@ -97,7 +123,6 @@ function renderPage() {
   )
 }
 
-import * as dictUtils from '@/utils/dict-items'
 
 const ROLE_TYPE_DICT = [
   { code: 10, value: '系统角色' },
@@ -106,7 +131,9 @@ const ROLE_TYPE_DICT = [
 
 beforeEach(() => {
   vi.clearAllMocks()
-  vi.mocked(dictUtils.dictItemsByName).mockResolvedValue(ROLE_TYPE_DICT)
+  dictState.map = { 1020: ROLE_TYPE_DICT }
+  dictState.error = null
+  dictState.toasted = false
   useAuthStore.getState().setSession({ perms: ['system:role:list', 'system:role:create', 'system:role:update', 'system:role:delete', 'system:role:assign'] })
   vi.mocked(rolesApi.listRoles).mockResolvedValue(pageFixture([ROLE_A]))
   vi.mocked(menusApi.menuTree).mockResolvedValue(TREE)
@@ -199,13 +226,16 @@ describe('roles page - list columns (UI polish 2026-11-09)', () => {
     expect(screen.getByText('2026-11-04 09:00:00')).toBeInTheDocument()
   })
 
-  it('falls back to — when the audit creator is null', async () => {
+  it('renders NO creator line when the audit creator is null (没有数据不要显示)', async () => {
     vi.mocked(rolesApi.listRoles).mockResolvedValue(
       pageFixture([role({ id: 10, name: '远程组', createBy: null, remark: '外部协作', menuIds: [1] })]),
     )
     renderPage()
     await screen.findByText('远程组')
-    expect(screen.getByText('—')).toBeInTheDocument()
+    // the no-data project rule 2026-12-03: the creator line renders NOTHING
+    // (never the dash); the timestamp line keeps its slot
+    expect(screen.queryByText('—')).not.toBeInTheDocument()
+    expect(screen.getByText('2026-11-04 09:00:00')).toBeInTheDocument()
   })
 
   it('renders the name cell without the team icon (user ruling 2026-11-09)', async () => {
@@ -214,14 +244,17 @@ describe('roles page - list columns (UI polish 2026-11-09)', () => {
     expect(document.querySelector('.anticon-team')).toBeNull()
   })
 
-  it('bounds the remark column with ellipsis', async () => {
+  it('bounds the remark column with the span cap + title (the station grammar)', async () => {
     vi.mocked(rolesApi.listRoles).mockResolvedValue(
       pageFixture([role({ id: 11, name: '超长组', remark: 'x'.repeat(80) })]),
     )
     renderPage()
     await screen.findByText('超长组')
-    const cell = screen.getByText(/^x{80}$/).closest('td')
-    expect(cell).toHaveClass('ant-table-cell-ellipsis')
+    const remarkSpan = screen.getByText(/^x{80}$/).closest('span') as HTMLElement
+    expect(remarkSpan.style.overflow).toBe('hidden')
+    expect(remarkSpan.style.textOverflow).toBe('ellipsis')
+    expect(remarkSpan.style.maxWidth).toBe('180px')
+    expect(remarkSpan.getAttribute('title')).toBe('x'.repeat(80))
   })
 })
 
@@ -246,9 +279,7 @@ describe('roles page - dict-driven type vocabulary (role-type-dict-web)', () => 
   })
 
   it('dict fetch failure degrades: one message, raw codes, CRUD intact', async () => {
-    vi.mocked(dictUtils.dictItemsByName).mockRejectedValue(
-      new (await import('@/api/client')).ApiError('A0301', 'denied'),
-    )
+    dictState.error = 'denied'
     renderPage()
     await screen.findByText('系统管理员')
     // Raw codes render (the seeded admin role is type 10).
@@ -273,7 +304,6 @@ describe('roles page - dict-driven type vocabulary (role-type-dict-web)', () => 
     vi.mocked(rolesApi.listRoles).mockClear()
     await userEvent.setup().click(screen.getByRole('button', { name: '刷新列表' }))
     await waitFor(() => expect(rolesApi.listRoles).toHaveBeenCalledTimes(1))
-    expect(dictUtils.dictItemsByName).toHaveBeenCalledTimes(1)
   })
 })
 

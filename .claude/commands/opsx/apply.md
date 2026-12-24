@@ -40,7 +40,7 @@ If unsure, default to `full`. Persist: set `workflow_mode: <tweak|hotfix|full>` 
      (a) **Reproduce**: write a minimal reproducer (test or script) that reliably triggers the failure. If you cannot reproduce it, you cannot fix it - say so.
      (b) **Root cause**: use `git bisect` or binary-search the change to find what introduced the issue. Read the failing code path end-to-end. State the root cause in one sentence.
      (c) **Minimal fix**: fix ONLY the root cause - no refactoring, no new features. Smallest change that makes the reproducer pass.
-     (d) **Regression guard**: add a test covering the root cause scenario (or append to debt.md if legacy). Run full suite to confirm no regressions.
+     (d) **Regression guard**: add a test covering the root cause scenario (or append to debt.md if legacy). Run the smallest affected tests to confirm the fix; leave the configured suite/build to verify.
    - After debugging: set `phase: applying`, reset `retry_count: 0`, reset `debug_attempts: 0`. If debugging reveals spec/contract is wrong -> rewind to `proposing` (see 2c).
    - If `debug_attempts >= 2` for the SAME task -> STOP, escalate to user: architecture or spec assumption is likely wrong.
    Reset `retry_count` to 0 when moving to the next task.
@@ -64,7 +64,7 @@ If unsure, default to `full`. Persist: set `workflow_mode: <tweak|hotfix|full>` 
    - For Batch Inline mode: implement tasks sequentially in-context (no subagent dispatch).
    - For Inline mode: implement directly (no subagent, no batch).
 3. After each task code change: **`code-review`** the diff against the spec WHEN/THEN.
-4. **Per-task build check (L1 quick verify):** after the code change, before marking the task done, run the affected stack build command from `openspec/verify.config.yaml` inside that stack dir. On PASS print `✓ 构建检查通过`; on FAIL do NOT mark done - pause and report. (Reuses the same config as /opsx:verify - one source of truth.)
+4. **Per-task verification (affected tests only):** after the code change, before marking the task done, run the task-specific RED/GREEN tests; on PASS print `✓ affected tests green`; on FAIL do NOT mark done - pause and report. Do not run the configured build/full suite; those belong to `/opsx:verify`.
 5. On full completion: **`verification-before-completion`**, then suggest `/opsx:verify <change>` (not archive directly).
 6. **Phase gate (apply -> verify - programmatic):** run `bash openspec/guard.sh applying verifying <change-dir>`. Non-zero exit -> STOP. This checks: tasks complete + contract fresh. On PASS, update `<change-dir>/loop-state.yaml`: set `phase: verifying`.
 <!-- /LoopForge: superpowers-trigger-apply -->

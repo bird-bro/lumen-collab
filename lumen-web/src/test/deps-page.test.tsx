@@ -221,7 +221,7 @@ describe('dep page - server-side table (delta: Department Table Management)', ()
     renderPage()
     await waitForRow('radiology')
 
-    const headers = Array.from(document.querySelectorAll('.ant-table-thead th'))
+    const headers = Array.from(document.querySelectorAll('.station-otable thead th'))
       .map((cell) => cell.textContent)
       .filter((text): text is string => text !== null)
     expect(headers).toEqual(['科室', '状态', '院区', '创建人 / 创建时间', '操作'])
@@ -232,7 +232,9 @@ describe('dep page - server-side table (delta: Department Table Management)', ()
     // Status is a toggle Switch (mirrors the org page), never a static tag.
     expect(within(row).getByRole('switch', { name: '启用 放射科' })).toBeChecked()
     expect(within(row).getByText('总院区')).toBeInTheDocument()
-    expect(within(row).getByText('—')).toBeInTheDocument()
+    // 没有数据不要显示 (project rule 2026-12-03): the null creator line renders
+    // NOTHING (never the dash); the timestamp keeps its slot
+    expect(within(row).queryByText('—')).not.toBeInTheDocument()
     expect(within(row).getByText('2026-11-06 10:00:00')).toBeInTheDocument()
   })
 

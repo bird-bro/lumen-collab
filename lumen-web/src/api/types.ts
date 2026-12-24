@@ -374,6 +374,9 @@ export type UpdateDictCatalBody = Partial<CreateDictCatalBody>;
 export interface DictItem {
   code: number | null;
   value: string | null;
+  /** Optional display metadata (the V9 spare string column — the 1031 登记单状态
+   * color token; absent on untagged catalogs, registration-order-status-dict-sev). */
+  tag?: string | null;
 }
 
 /**
@@ -704,36 +707,19 @@ export interface RoomPageQuery {
 // DTO truth = the exam-setting spec deltas; every modality value is a dict-1027
 // 检查类型 string, resolved by catalog NAME server-side (design D5 - never an id).
 
-/** Body-group row (`GET /setting/exam-body-groups/list`) - flat, no code column. */
-export interface ExamBodyGroup {
-  id: number;
-  modality: string;
-  name: string;
-  sort: number | null;
-  enable: number;
-  remark: string | null;
-  createTime?: string;
-}
+// body-tree-unify: the 部位分组 layer merged into the body tree (V73) - the
+// ExamBodyGroup family retired, former groups are ordinary top-level exam_body
+// nodes.
 
-export interface CreateBodyGroupBody {
-  modality: string;
-  name: string;
-  sort?: number | null;
-  enable: number;
-  remark?: string | null;
-}
-
-/** Full-replace; absent optionals CLEAR server-side (D9). */
-export type UpdateBodyGroupBody = CreateBodyGroupBody;
-
-/** Body row (`GET /setting/exam-bodies/{id}`) - group-anchored, nesting optional. */
+/** Body row (`GET /setting/exam-bodies/{id}`) - nesting optional. */
 export interface ExamBody {
   id: number;
   modality: string;
-  groupId: number;
   upId: number | null;
   name: string;
   code: string | null;
+  /** 部位token - the DICOM Body Part Examined defined term (MWL device-facing). */
+  deviceBodyPart?: string | null;
   sort: number | null;
   enable: number;
   remark: string | null;
@@ -747,10 +733,10 @@ export interface BodyTreeNode extends ExamBody {
 
 export interface CreateExamBodyBody {
   modality: string;
-  groupId: number;
   upId?: number | null;
   name: string;
   code?: string | null;
+  deviceBodyPart?: string | null;
   sort?: number | null;
   enable: number;
   remark?: string | null;
@@ -765,6 +751,8 @@ export interface ExamMethod {
   modality: string;
   name: string;
   code: string | null;
+  /** 设备描述 - the Latin method text for charset-strict devices (MWL device-facing). */
+  deviceDesc?: string | null;
   sort: number | null;
   enable: number;
   remark: string | null;
@@ -775,6 +763,7 @@ export interface CreateExamMethodBody {
   modality: string;
   name: string;
   code?: string | null;
+  deviceDesc?: string | null;
   sort?: number | null;
   enable: number;
   remark?: string | null;
@@ -802,6 +791,8 @@ export interface ExamItem {
   code: string | null;
   /** 对照编码 - external-system mapping anchor (HIS first; NOT unique, 打包计费 legal). */
   externalCode: string | null;
+  /** 设备描述 - the Latin procedure description the MWL composer sends (charset-strict devices). */
+  deviceDesc?: string | null;
   bodyId: number;
   price: number | null;
   rate: number | null;
@@ -826,6 +817,8 @@ export interface CreateExamItemBody {
   exam: string;
   code?: string | null;
   externalCode?: string | null;
+  /** 设备描述 - the Latin procedure description (MWL device-facing, optional). */
+  deviceDesc?: string | null;
   bodyId: number;
   methodIds?: number[];
   price?: number | null;
@@ -846,7 +839,6 @@ export interface ExamItemPageQuery {
   pageNum?: number;
   pageSize?: number;
   modality: string;
-  groupId?: number;
   keyword?: string;
 }
 
@@ -856,6 +848,10 @@ export interface RepTempNode {
   name: string;
   flag: number;
   upId: number | null;
+  /** 检查部位 anchor - folder rows only; absent-or-null when unbound (the house serializer drops nulls). */
+  bodyId?: number | null;
+  /** Server display-resolved body name (no client join); absent-or-null likewise. */
+  bodyName?: string | null;
   children: RepTempNode[];
 }
 
@@ -880,22 +876,25 @@ export interface RepTempMeasure {
   normal: RepTempMeasureNormal | null;
 }
 
-/** One section of a structured template (节名 free text; 内镜-style sections may carry no measures). */
+/**
+ * One section of a structured template (v3, rep-temp-content-v3 2026-12-03:
+ * sections carry the 节名 + measure rows ONLY — no prose key; every template's
+ * 所见/意见 live in the finding/impression columns).
+ */
 export interface RepTempSection {
   name: string;
-  finding: string | null;
   measures: RepTempMeasure[];
 }
 
 /**
- * Structured template content (`rep_temp.content` jsonb, D2 shape; version is
- * pinned to 2 server-side since rep-temp-normal-range - the v1 shape was retired
- * by the V47 one-shot migration).
+ * Structured template content (`rep_temp.content` jsonb, v3 shape since
+ * rep-temp-content-v3 — sections carry name + measures only, no prose keys).
+ * Version is pinned to 3 server-side; the v2 shape was retired by the V63
+ * one-shot migration.
  */
 export interface RepTempContent {
   version: number;
   sections: RepTempSection[];
-  impression: string | null;
 }
 
 /** Template row (`GET /setting/rep-temps/page` - flag=1 files under one parent). */
@@ -909,8 +908,11 @@ export interface RepTemp {
   name: string;
   finding: string | null;
   impression: string | null;
-  /** D1 互斥: content != null = structured (prose columns unread/NULL); null = prose. */
+  /** v3: content != null = structured (the pair columns STILL carry the 所见/意见 — D1 互斥 retired); null = prose. */
   content: RepTempContent | null;
+  /** 检查部位 anchor echo - null on template page rows (the anchor is folder-only). */
+  bodyId?: number | null;
+  bodyName?: string | null;
   createTime?: string;
 }
 
@@ -922,8 +924,10 @@ export interface CreateRepTempBody {
   name: string;
   finding?: string | null;
   impression?: string | null;
-  /** null/absent = prose; structured templates carry the D2 content object. Directories (flag=0) never carry it (D8). */
+  /** null/absent = prose; structured templates carry the v3 content object (sections of name + measures only). Directories (flag=0) never carry it. */
   content?: RepTempContent | null;
+  /** 检查部位 anchor - public folder rows only (flag=0); null/absent unbinds. */
+  bodyId?: number | null;
 }
 
 /**
@@ -937,8 +941,10 @@ export interface UpdateRepTempBody {
   name: string;
   finding?: string | null;
   impression?: string | null;
-  /** Full-replace: content null = prose (a structured row converts destructively, spec-declared); directories never carry it (D8). */
+  /** Full-replace: content null = prose; structured rows carry the v3 content object and the pair columns ride normally. Directories never carry it. */
   content?: RepTempContent | null;
+  /** 检查部位 anchor - public folder rows only (flag=0); null/absent unbinds (full-replace). */
+  bodyId?: number | null;
 }
 
 export interface RepTempPageQuery {

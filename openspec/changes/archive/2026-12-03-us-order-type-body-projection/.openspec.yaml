@@ -1,0 +1,5 @@
+schema: spec-driven
+created: 2026-12-02
+goal: "us-worklist-ops-columns: US order read carries examType/examBody via one
+  batched setting internal join (registrarName precedent); see
+  openspec/coordination/us-worklist-ops-columns.md"

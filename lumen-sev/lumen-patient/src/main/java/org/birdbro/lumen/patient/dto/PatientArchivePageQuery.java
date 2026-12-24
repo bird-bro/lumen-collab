@@ -30,6 +30,10 @@ public class PatientArchivePageQuery extends PageSizeConfig {
     @ApiModelProperty("证件号码精确过滤")
     private String idNo;
 
+    @ApiModelProperty("就诊卡号精确过滤（patient-archive-correction-sev：卡号住在 "
+            + "identifier 行 - type card，走 EXISTS 探针而非主表列）")
+    private String cardNo;
+
     @ApiModelProperty("联系电话包含过滤")
     private String phone;
 }

@@ -4,8 +4,9 @@ import { ConfigProvider } from 'antd'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RepTemplatePage from '@/pages/setting/rep-template'
 import * as tempApi from '@/api/rep-temp'
+import * as examBodyApi from '@/api/exam-body'
 import { ApiError } from '@/api/client'
-import type { Page, RepTemp, RepTempNode } from '@/api/types'
+import type { BodyTreeNode, Page, RepTemp, RepTempNode } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { themeConfig } from '@/theme'
 
@@ -30,8 +31,13 @@ import { themeConfig } from '@/theme'
  * panes; the server keeps private rows owner-scoped. Structured-content delta
  * (2026-11-18): the template drawer is DUAL-FORM (类型 radio (2026-11-20 ex-Select) - 简单模板/分节模板;
  * 2026-11-19 rename+restyle ex-模板形态 radio, fixed 960 width) with section
- * cards serializing content jsonb; edits backfill by the
- * row's content; conversions mapped/refused per D6; table summary per D7).
+ * cards serializing content jsonb — content v3 since rep-temp-content-v3
+ * (2026-12-03): sections carry name + measures ONLY, the 影像学表现/影像意见
+ * pair inputs ride BOTH modes at the drawer top reading the finding/impression
+ * COLUMNS (D1 互斥 retired), edits backfill the sections from the row's
+ * content and the pair from the columns, conversions map NOTHING
+ * (分节→简单 still refused), and the right table's 意见 cell reads the
+ * impression column for all rows.
  * Scope-keyed perms delta (rep-temp-scope-perms 2026-11-19): the Segmented
  * 公共 option needs `setting:temp:public:list`, the default scope is lazy
  * (个人 without it), and every action consults the CURRENT scope's family -
@@ -40,6 +46,7 @@ import { themeConfig } from '@/theme'
  * Api seam mocked (ruling 2026-11-05).
  */
 vi.mock('@/api/rep-temp')
+vi.mock('@/api/exam-body')
 vi.mock('@/utils/dict-items', () => ({
   MODALITY_DICT_ID: 1024,
   dictItemsById: vi.fn(),
@@ -58,7 +65,9 @@ const MODALITY_DICT = [
 
 const PUBLIC_TREE: RepTempNode[] = [
   {
-    id: 31, name: '呼吸系统', flag: 0, upId: null, children: [
+    id: 31, name: '呼吸系统', flag: 0, upId: null,
+    bodyId: 7, bodyName: '肺',
+    children: [
       { id: 32, name: '肺结节随访', flag: 1, upId: 31, children: [] },
     ],
   },
@@ -87,29 +96,29 @@ function pageFixture(records: RepTemp[], total = records.length): Page<RepTemp> 
   return { records, total, size: 20, current: 1, pages: 1 }
 }
 
-/** Structured row (delta 2026-11-18; v2 unions since rep-temp-normal-range): 2 sections /
- * 5 range measures, prose columns NULL (D1 互斥). */
+/** Structured row (delta 2026-11-18; v3 content since rep-temp-content-v3): 2 sections /
+ * 5 range measures — sections carry name + measures only; the pair rides the
+ * finding/impression COLUMNS (D1 互斥 retired). */
 const STRUCTURED_TEMP: RepTemp = {
   id: 36, type: 1, ownerUid: null, modality: 'CT', flag: 1, upId: 31,
-  name: '心脏超声', finding: null, impression: null,
+  name: '心脏超声', finding: '左房增大。', impression: '先随访后复查。',
   content: {
-    version: 2,
+    version: 3,
     sections: [
       {
-        name: '心腔', finding: '左房增大。', measures: [
+        name: '心腔', measures: [
           { code: null, label: '左房内径', unit: 'mm', normal: { kind: 'range', min: 19, max: 40 } },
           { code: 'AO', label: '主动脉根部内径', unit: 'mm', normal: { kind: 'range', min: 20, max: 37 } },
         ],
       },
       {
-        name: '心功能', finding: null, measures: [
+        name: '心功能', measures: [
           { code: 'EF', label: '射血分数', unit: '%', normal: { kind: 'range', min: 50, max: 75 } },
           { code: 'FS', label: '短轴缩短率', unit: '%', normal: { kind: 'range', min: 25, max: 45 } },
           { code: 'SV', label: '每搏输出量', unit: 'ml', normal: { kind: 'range', min: 55, max: 90 } },
         ],
       },
     ],
-    impression: '先随访后复查。',
   },
   createTime: '2026-11-18 09:00:00',
 }
@@ -133,7 +142,12 @@ function drawerWrapper(): HTMLElement {
  * dropdown returned to a single-select radio per user ruling — the checked
  * radio's value maps back to its label for the label-style assertions). */
 function shownTemplateType(): string | null {
-  const checked = screen.getByRole('dialog').querySelector('input[type=radio]:checked') as
+  // The mode-switch confirm dialog can STAY in the DOM after closing (rc-motion
+  // never fires transitionend under jsdom) - the drawer is always the FIRST
+  // dialog node (mounted before any confirm), so query within it, not the
+  // ambiguous single-dialog `screen.getByRole('dialog')`.
+  const drawer = screen.getAllByRole('dialog')[0]
+  const checked = drawer.querySelector('input[type=radio]:checked') as
     | HTMLInputElement
     | null
   if (!checked) return null
@@ -151,8 +165,8 @@ async function pickTemplateType(user: ReturnType<typeof userEvent.setup>, label:
  * matching option row (`.at(-1)` because antd keeps the previous dropdown in
  * the DOM while it animates closed; option titles 区间/文本 are unique - the
  * drawer's 类型 select offers 简单模板/分节模板). */
-async function pickNormalKind(user: ReturnType<typeof userEvent.setup>, scope: HTMLElement, label: string) {
-  await user.click(within(scope).getByRole('combobox', { name: '正常范围类型' }))
+async function pickNormalKind(user: ReturnType<typeof userEvent.setup>, scope: HTMLElement, label: string, index = 0) {
+  await user.click(within(scope).getAllByRole('combobox', { name: '正常范围类型' })[index])
   const option = await waitFor(() => {
     const els = Array.from(document.querySelectorAll(`.ant-select-item-option[title="${label}"]`))
     if (els.length === 0) throw new Error(`normal kind option ${label} not found`)
@@ -203,6 +217,8 @@ beforeEach(() => {
   vi.mocked(tempApi.createRepTemp).mockResolvedValue(50)
   vi.mocked(tempApi.updateRepTemp).mockResolvedValue(true)
   vi.mocked(tempApi.deleteRepTemp).mockResolvedValue(true)
+  // the directory drawer's body tree picker defaults to an empty forest
+  vi.mocked(examBodyApi.listExamBodies).mockResolvedValue([])
 })
 
 describe('report template page - scope tabs', () => {
@@ -523,7 +539,7 @@ describe('report template page - structured form (dual mode)', () => {
     expect(within(headRow).getByText('节 1')).toBeTruthy()
   })
 
-  it('分节模板 swaps prose fields for section editors at the fixed 960 width', async () => {
+  it('分节模板 keeps the shared pair inputs BELOW the section cards — 节区 → 表现 → 意见 (no per-section 所见) at the fixed 960 width', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('呼吸系统')
@@ -533,14 +549,22 @@ describe('report template page - structured form (dual mode)', () => {
     await pickTemplateType(user, '分节模板')
 
     expect(drawerWrapper().style.width).toBe('960px')
-    expect(within(drawer).queryByLabelText('影像学表现')).toBeNull()
+    // v3 (rep-temp-content-v3): the pair inputs ride BOTH modes BELOW the
+    // section cards — the cards carry NO per-section 所见 textarea.
+    expect(within(drawer).getByLabelText('影像学表现')).toBeTruthy()
+    expect(within(drawer).getByLabelText('影像意见')).toBeTruthy()
+    expect(within(drawer).queryByLabelText('所见')).toBeNull()
     expect(within(drawer).getByLabelText('节名')).toBeTruthy()
-    expect(within(drawer).getByLabelText('所见')).toBeTruthy()
     expect(within(drawer).getByRole('button', { name: '添加测量项' })).toBeTruthy()
     expect(within(drawer).getByRole('button', { name: '添加节' })).toBeTruthy()
     expect(within(drawer).getByRole('button', { name: '删除节' })).toBeTruthy()
-    // The global 影像意见 stays available in both modes.
-    expect(within(drawer).getByLabelText('影像意见')).toBeTruthy()
+    // The section cards come FIRST; the pair textareas sit BELOW them (the
+    // paper's three-block order, order ruling 2026-12-03).
+    const finding = within(drawer).getByLabelText('影像学表现')
+    const impression = within(drawer).getByLabelText('影像意见')
+    const card = within(drawer).getByRole('group', { name: '节卡片 1' })
+    expect(card.compareDocumentPosition(finding) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(card.compareDocumentPosition(impression) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('structured save validates 节名 and measure 名称 (the 项目 code input is retired), naming the field', async () => {
@@ -551,6 +575,8 @@ describe('report template page - structured form (dual mode)', () => {
     await user.click(screen.getByRole('button', { name: /添加模板/ }))
     const drawer = screen.getByRole('dialog')
     await user.type(within(drawer).getByLabelText('名称'), '心脏超声')
+    // v3: the pair rides both modes — the shared 表现 field fills before save.
+    await user.type(within(drawer).getByLabelText('影像学表现'), '左房增大。')
     await pickTemplateType(user, '分节模板')
 
     await user.click(within(drawer).getByRole('button', { name: /保 存|保存/ }))
@@ -571,19 +597,19 @@ describe('report template page - structured form (dual mode)', () => {
       expect(tempApi.createRepTemp).toHaveBeenCalledWith(
         expect.objectContaining({
           flag: 1, name: '心脏超声',
+          finding: '左房增大。', impression: null,
           content: {
-            version: 2,
+            version: 3,
             sections: [
-              { name: '心腔', finding: null, measures: [{ code: null, label: '左房内径', unit: null, normal: null }] },
+              { name: '心腔', measures: [{ code: null, label: '左房内径', unit: null, normal: null }] },
             ],
-            impression: null,
           },
         }),
       )
     })
   })
 
-  it('structured save serializes sections/measures into content and nulls the prose columns', async () => {
+  it('structured save serializes v3 content (name + measures only) and submits the pair columns', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('呼吸系统')
@@ -592,12 +618,16 @@ describe('report template page - structured form (dual mode)', () => {
     const drawer = screen.getByRole('dialog')
     await user.type(within(drawer).getByLabelText('名称'), '心脏超声')
     await pickTemplateType(user, '分节模板')
+    // v3: 所见/意见 ride the SHARED pair inputs (the per-section 所见 textarea
+    // is retired; the bottom 影像意见 block is gone — the pair sits BELOW the
+    // section cards).
+    await user.type(within(drawer).getByLabelText('影像学表现'), '左房增大。')
     const card = within(drawer).getByRole('group', { name: '节卡片 1' })
     await user.type(within(card).getByLabelText('节名'), '心腔')
-    await user.type(within(card).getByLabelText('所见'), '左房增大。')
     await user.click(within(card).getByRole('button', { name: '添加测量项' }))
     await user.type(within(card).getByLabelText('项目'), '左房内径')
     await user.type(within(card).getByLabelText('单位'), 'mm')
+    await pickNormalKind(user, card, '区间')
     await user.type(within(card).getByLabelText('正常范围最小值'), '19')
     await user.type(within(card).getByLabelText('正常范围最大值'), '40')
     await user.type(within(drawer).getByLabelText('影像意见'), '先随访后复查。')
@@ -607,17 +637,20 @@ describe('report template page - structured form (dual mode)', () => {
       expect(tempApi.createRepTemp).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 1, modality: 'CT', flag: 1, upId: 31, name: '心脏超声',
-          finding: null, impression: null,
+          finding: '左房增大。', impression: '先随访后复查。',
           content: {
-            version: 2,
+            version: 3,
             sections: [
-              { name: '心腔', finding: '左房增大。', measures: [{ code: null, label: '左房内径', unit: 'mm', normal: { kind: 'range', min: 19, max: 40 } }] },
+              { name: '心腔', measures: [{ code: null, label: '左房内径', unit: 'mm', normal: { kind: 'range', min: 19, max: 40 } }] },
             ],
-            impression: '先随访后复查。',
           },
         }),
       )
     })
+    // v3 shape pin: NO section finding key, NO top-level impression key.
+    const arg = vi.mocked(tempApi.createRepTemp).mock.calls.at(-1)?.[0]
+    expect(arg?.content && 'impression' in arg.content).toBe(false)
+    expect(arg?.content?.sections[0] && 'finding' in arg.content.sections[0]).toBe(false)
   })
 
   it('添加测量项/删除测量项/添加节/删除节 keep the serialized shape in sync', async () => {
@@ -628,6 +661,7 @@ describe('report template page - structured form (dual mode)', () => {
     await user.click(screen.getByRole('button', { name: /添加模板/ }))
     const drawer = screen.getByRole('dialog')
     await user.type(within(drawer).getByLabelText('名称'), '心脏超声')
+    await user.type(within(drawer).getByLabelText('影像学表现'), '左房增大。')
     await pickTemplateType(user, '分节模板')
     const card = within(drawer).getByRole('group', { name: '节卡片 1' })
     await user.type(within(card).getByLabelText('节名'), '心腔')
@@ -648,12 +682,12 @@ describe('report template page - structured form (dual mode)', () => {
     await waitFor(() => {
       expect(tempApi.createRepTemp).toHaveBeenCalledWith(
         expect.objectContaining({
+          finding: '左房增大。', impression: null,
           content: {
-            version: 2,
+            version: 3,
             sections: [
-              { name: '心腔', finding: null, measures: [{ code: null, label: '左房内径', unit: null, normal: null }] },
+              { name: '心腔', measures: [{ code: null, label: '左房内径', unit: null, normal: null }] },
             ],
-            impression: null,
           },
         }),
       )
@@ -661,8 +695,8 @@ describe('report template page - structured form (dual mode)', () => {
   })
 })
 
-describe('report template page - mode conversion (3.3)', () => {
-  it('简单→分节 maps 影像学表现 into the first section 节所见;意见 stays global', async () => {
+describe('report template page - mode conversion (3.3 / rep-temp-content-v3)', () => {
+  it('简单→分节 keeps the pair texts UNTOUCHED and starts an empty sections skeleton', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('呼吸系统')
@@ -673,15 +707,37 @@ describe('report template page - mode conversion (3.3)', () => {
     await user.type(within(drawer).getByLabelText('影像意见'), '建议三个月随访')
     await pickTemplateType(user, '分节模板')
 
-    // Delta: the first section's 节所见 carries the former 表现 text; the 意见
-    // stays as the global conclusion. 节名 stays empty for the user to fill
-    // (backend @NotBlank is the validation guard).
-    expect((within(drawer).getByLabelText('所见') as HTMLTextAreaElement).value).toBe('左肺上叶磨玻璃结节')
+    // v3 (rep-temp-content-v3): conversion maps NOTHING — the pair texts stay
+    // exactly as typed (both modes share the columns; the former
+    // 表现→首节所见 mapping and the content.impression write are retired).
+    expect((within(drawer).getByLabelText('影像学表现') as HTMLTextAreaElement).value).toBe('左肺上叶磨玻璃结节')
     expect((within(drawer).getByLabelText('影像意见') as HTMLTextAreaElement).value).toBe('建议三个月随访')
+    expect(within(drawer).queryByLabelText('所见')).toBeNull()
+    // The content starts as an EMPTY sections skeleton — 节名 left empty for
+    // the user, no measure rows.
     expect((within(drawer).getByLabelText('节名') as HTMLInputElement).value).toBe('')
+    const card = within(drawer).getByRole('group', { name: '节卡片 1' })
+    expect(within(card).queryByLabelText('项目')).toBeNull()
   })
 
-  it('分节→简单 is refused with a warning and stays in 分节模式', async () => {
+  it('分节→简单: an unconfigured skeleton switches DIRECTLY (no confirm)', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+
+    await user.click(screen.getByRole('button', { name: /添加模板/ }))
+    const drawer = screen.getByRole('dialog')
+    await pickTemplateType(user, '分节模板')
+    // The auto-created empty节 carries no 节名 and no measure rows - switching
+    // back is direct (user ruling 2026-12-04), no confirm dialog at all.
+    await user.click(within(drawer).getByRole('radio', { name: '简单模板' }))
+
+    expect(within(drawer).queryByLabelText('节名')).toBeNull()
+    expect(within(drawer).getByLabelText('影像学表现')).toBeTruthy()
+    expect(shownTemplateType()).toBe('简单模板')
+  })
+
+  it('分节→简单: configured sections confirm first; cancel keeps 分节模式', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('呼吸系统')
@@ -692,16 +748,37 @@ describe('report template page - mode conversion (3.3)', () => {
     await user.type(within(drawer).getByLabelText('节名'), '心腔')
     await pickTemplateType(user, '简单模板')
 
-    // Delta: switching back would drop sections - warn and keep 分节模式.
-    await screen.findByText('切换为简单模板将丢失分节内容')
+    // The confirm names the dropped section count; the shared pair inputs stay.
+    expect(await screen.findByText('将丢弃 1 节测量配置，影像学表现/影像意见保留')).toBeTruthy()
+    await user.click(within(document.body.querySelector('.ant-modal-confirm') as HTMLElement).getByRole('button', { name: /取\s*消/ }))
     expect(within(drawer).getByLabelText('节名')).toBeTruthy()
-    expect(within(drawer).queryByLabelText('影像学表现')).toBeNull()
+    expect(within(drawer).getByLabelText('影像学表现')).toBeTruthy()
     expect(shownTemplateType()).toBe('分节模板')
+  })
+
+  it('分节→简单: confirming the dialog drops the sections and lands on 简单模式', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+
+    await user.click(screen.getByRole('button', { name: /添加模板/ }))
+    const drawer = screen.getByRole('dialog')
+    await pickTemplateType(user, '分节模板')
+    await user.type(within(drawer).getByLabelText('节名'), '心腔')
+    await pickTemplateType(user, '简单模板')
+    await screen.findByText('将丢弃 1 节测量配置，影像学表现/影像意见保留')
+    await user.click(within(document.body.querySelector('.ant-modal-confirm') as HTMLElement).getByRole('button', { name: /切\s*换/ }))
+
+    // Sections dropped, the pair fields SURVIVE (both forms share the columns).
+    await waitFor(() => expect(shownTemplateType()).toBe('简单模板'))
+    expect(within(drawer).queryByLabelText('节名')).toBeNull()
+    expect(within(drawer).getByLabelText('影像学表现')).toBeTruthy()
+    expect(within(drawer).getByLabelText('影像意见')).toBeTruthy()
   })
 })
 
-describe('report template page - structured edit backfill (3.4)', () => {
-  it('editing a structured row opens 分节模式 with sections backfilled and PUTs content verbatim', async () => {
+describe('report template page - structured edit backfill (3.4 / rep-temp-content-v3)', () => {
+  it('editing a structured row opens 分节模式 with the pair backfilled from the columns and PUTs v3 content verbatim', async () => {
     const user = userEvent.setup()
     mockPageRows([STRUCTURED_TEMP])
     renderPage()
@@ -709,24 +786,43 @@ describe('report template page - structured edit backfill (3.4)', () => {
 
     await user.click(screen.getByRole('button', { name: '编辑' }))
     const drawer = screen.getByRole('dialog')
-    // content != null lands in 分节模式 at the fixed wide drawer - no prose 表现 field.
+    // content != null lands in 分节模式 at the fixed wide drawer — the pair
+    // inputs ride the drawer top reading the COLUMNS (D1 互斥 retired).
     expect(shownTemplateType()).toBe('分节模板')
     expect(drawerWrapper().style.width).toBe('960px')
-    expect(within(drawer).queryByLabelText('影像学表现')).toBeNull()
+    expect((within(drawer).getByLabelText('影像学表现') as HTMLTextAreaElement).value).toBe('左房增大。')
+    expect((within(drawer).getByLabelText('影像意见') as HTMLTextAreaElement).value).toBe('先随访后复查。')
+    expect(within(drawer).queryByLabelText('所见')).toBeNull()
     const card1 = within(drawer).getByRole('group', { name: '节卡片 1' })
     expect((within(card1).getByLabelText('节名') as HTMLInputElement).value).toBe('心腔')
-    expect((within(card1).getByLabelText('所见') as HTMLTextAreaElement).value).toBe('左房增大。')
     const card2 = within(drawer).getByRole('group', { name: '节卡片 2' })
     expect((within(card2).getByLabelText('节名') as HTMLInputElement).value).toBe('心功能')
-    expect((within(drawer).getByLabelText('影像意见') as HTMLTextAreaElement).value).toBe('先随访后复查。')
 
     await user.click(within(drawer).getByRole('button', { name: /保 存|保存/ }))
     await waitFor(() => {
       expect(tempApi.updateRepTemp).toHaveBeenCalledWith(
         36,
         expect.objectContaining({
-          flag: 1, upId: 31, name: '心脏超声', finding: null, impression: null,
-          content: STRUCTURED_TEMP.content,
+          flag: 1, upId: 31, name: '心脏超声',
+          finding: '左房增大。', impression: '先随访后复查。',
+          content: {
+            version: 3,
+            sections: [
+              {
+                name: '心腔', measures: [
+                  { code: null, label: '左房内径', unit: 'mm', normal: { kind: 'range', min: 19, max: 40 } },
+                  { code: 'AO', label: '主动脉根部内径', unit: 'mm', normal: { kind: 'range', min: 20, max: 37 } },
+                ],
+              },
+              {
+                name: '心功能', measures: [
+                  { code: 'EF', label: '射血分数', unit: '%', normal: { kind: 'range', min: 50, max: 75 } },
+                  { code: 'FS', label: '短轴缩短率', unit: '%', normal: { kind: 'range', min: 25, max: 45 } },
+                  { code: 'SV', label: '每搏输出量', unit: 'ml', normal: { kind: 'range', min: 55, max: 90 } },
+                ],
+              },
+            ],
+          },
         }),
       )
     })
@@ -755,22 +851,21 @@ describe('report template page - structured edit backfill (3.4)', () => {
 })
 
 describe('report template page - normal range union editor (rep-temp-normal-range)', () => {
-  /** v2 union fixture: a range row, a text row, and a null-normal row (version 2). */
+  /** v2 union fixture (v3 content: sections of name + measures only): a range row, a text row, and a null-normal row. */
   const UNION_TEMP: RepTemp = {
     id: 37, type: 1, ownerUid: null, modality: 'CT', flag: 1, upId: 31,
     name: '甲状腺超声', finding: null, impression: null,
     content: {
-      version: 2,
+      version: 3,
       sections: [
         {
-          name: '甲状腺', finding: null, measures: [
+          name: '甲状腺', measures: [
             { code: 'TG', label: '甲状腺左叶', unit: 'mm', normal: { kind: 'range', min: 3, max: 20 } },
             { code: 'NOD', label: '结节边界', unit: null, normal: { kind: 'text', text: '清晰' } },
             { code: 'FLW', label: '血流信号', unit: null, normal: null },
           ],
         },
       ],
-      impression: null,
     },
   }
 
@@ -782,17 +877,20 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
     await user.click(screen.getByRole('button', { name: /添加模板/ }))
     const drawer = screen.getByRole('dialog')
     await user.type(within(drawer).getByLabelText('名称'), '心脏超声')
+    await user.type(within(drawer).getByLabelText('影像学表现'), '左房增大。')
     await pickTemplateType(user, '分节模板')
     const card = within(drawer).getByRole('group', { name: '节卡片 1' })
     await user.type(within(card).getByLabelText('节名'), '心腔')
     await user.click(within(card).getByRole('button', { name: '添加测量项' }))
     // Row 0: two-sided decimal range.
     await user.type(within(card).getByLabelText('项目'), '左房内径')
+    await pickNormalKind(user, card, '区间')
     await user.type(within(card).getByLabelText('正常范围最小值'), '19.5')
     await user.type(within(card).getByLabelText('正常范围最大值'), '40')
     // Row 1: min-only open interval (max left blank).
     await user.click(within(card).getByRole('button', { name: '添加测量项' }))
     await user.type(within(card).getAllByLabelText('项目')[1], '左室内径')
+    await pickNormalKind(user, card, '区间', 1)
     await user.type(within(card).getAllByLabelText('正常范围最小值')[1], '3')
     await user.click(within(drawer).getByRole('button', { name: /保 存|保存/ }))
 
@@ -800,7 +898,7 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
       expect(tempApi.createRepTemp).toHaveBeenCalledWith(
         expect.objectContaining({
           content: expect.objectContaining({
-            version: 2,
+            version: 3,
             sections: [expect.objectContaining({
               measures: [
                 { code: null, label: '左房内径', unit: null, normal: { kind: 'range', min: 19.5, max: 40 } },
@@ -821,6 +919,7 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
     await user.click(screen.getByRole('button', { name: /添加模板/ }))
     const drawer = screen.getByRole('dialog')
     await user.type(within(drawer).getByLabelText('名称'), '心脏超声')
+    await user.type(within(drawer).getByLabelText('影像学表现'), '左房增大。')
     await pickTemplateType(user, '分节模板')
     const card = within(drawer).getByRole('group', { name: '节卡片 1' })
     await user.type(within(card).getByLabelText('节名'), '心腔')
@@ -835,7 +934,7 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
       expect(tempApi.createRepTemp).toHaveBeenCalledWith(
         expect.objectContaining({
           content: expect.objectContaining({
-            version: 2,
+            version: 3,
             sections: [expect.objectContaining({
               measures: [
                 { code: null, label: '二尖瓣反流', unit: null, normal: { kind: 'text', text: '阴性' } },
@@ -855,6 +954,7 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
     await user.click(screen.getByRole('button', { name: /添加模板/ }))
     const drawer = screen.getByRole('dialog')
     await user.type(within(drawer).getByLabelText('名称'), '心脏超声')
+    await user.type(within(drawer).getByLabelText('影像学表现'), '左房增大。')
     await pickTemplateType(user, '分节模板')
     const card = within(drawer).getByRole('group', { name: '节卡片 1' })
     await user.type(within(card).getByLabelText('节名'), '心腔')
@@ -873,6 +973,43 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
     })
   })
 
+  it('无参考范围 serializes null directly and the measure header renders with rows', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+
+    await user.click(screen.getByRole('button', { name: /添加模板/ }))
+    const drawer = screen.getByRole('dialog')
+    await pickTemplateType(user, '分节模板')
+    const card = within(drawer).getByRole('group', { name: '节卡片 1' })
+    // No rows yet - the column header stays hidden.
+    expect(within(card).queryByText('参考范围')).toBeNull()
+    await user.click(within(card).getByRole('button', { name: '添加测量项' }))
+    // Rows present - the header labels appear above the grid.
+    expect(within(card).getByText('项目')).toBeTruthy()
+    expect(within(card).getByText('单位')).toBeTruthy()
+    expect(within(card).getByText('类型')).toBeTruthy()
+    expect(within(card).getByText('参考范围')).toBeTruthy()
+    // A fresh measure row defaults to the explicit 无参考范围 state.
+    expect(
+      within(card)
+        .getByRole('combobox', { name: '正常范围类型' })
+        .closest('.ant-select')?.textContent,
+    ).toContain('无')
+    await user.type(within(drawer).getByLabelText('名称'), '心包超声')
+    await user.type(within(drawer).getByLabelText('影像学表现'), '心包腔内未见明显液性暗区。')
+    await user.type(within(card).getByLabelText('节名'), '心包')
+    await user.type(within(card).getByLabelText('项目'), '心包积液')
+    await user.click(within(drawer).getByRole('button', { name: /保 存|保存/ }))
+
+    await waitFor(() => {
+      const arg = vi.mocked(tempApi.createRepTemp).mock.calls.at(-1)?.[0]
+      const measure = arg?.content?.sections[0]?.measures[0]
+      expect(measure?.label).toBe('心包积液')
+      expect(measure?.normal).toBeNull()
+    })
+  })
+
   it('inverted range is blocked client-side with a naming message and no request', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -881,11 +1018,13 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
     await user.click(screen.getByRole('button', { name: /添加模板/ }))
     const drawer = screen.getByRole('dialog')
     await user.type(within(drawer).getByLabelText('名称'), '心脏超声')
+    await user.type(within(drawer).getByLabelText('影像学表现'), '左房增大。')
     await pickTemplateType(user, '分节模板')
     const card = within(drawer).getByRole('group', { name: '节卡片 1' })
     await user.type(within(card).getByLabelText('节名'), '心腔')
     await user.click(within(card).getByRole('button', { name: '添加测量项' }))
     await user.type(within(card).getByLabelText('项目'), '主动脉')
+    await pickNormalKind(user, card, '区间')
     await user.type(within(card).getByLabelText('正常范围最小值'), '40')
     await user.type(within(card).getByLabelText('正常范围最大值'), '19')
     await user.click(within(drawer).getByRole('button', { name: /保 存|保存/ }))
@@ -909,21 +1048,33 @@ describe('report template page - normal range union editor (rep-temp-normal-rang
     // Row 1 (text): the 文本-mode input EXISTS (only a text-kind row renders it)
     // with the stored phrase - the mode itself is the kind proof.
     expect((within(card).getByLabelText('正常范围') as HTMLInputElement).value).toBe('清晰')
-    // Row 2 (null): 区间 default with empty ends (no third state).
-    expect((within(card).getAllByLabelText('正常范围最小值')[1] as HTMLInputElement).value).toBe('')
+    // Row 2 (null): the explicit 无参考范围 state (user ruling 2026-12-04) —
+    // the kind select shows it and NO value inputs render for the row.
+    // AntD5 mirrors the aria-label on BOTH the select root and its search input -
+// query by combobox role (one per row) and read the selected label off the root.
+    expect(
+      within(card)
+        .getAllByRole('combobox', { name: '正常范围类型' })[2]
+        ?.closest('.ant-select')?.textContent,
+    ).toContain('无')
+    expect(within(card).queryAllByLabelText('正常范围最小值')).toHaveLength(1)
     expect(within(card).getAllByLabelText('正常范围')).toHaveLength(1)
   })
 })
 
-describe('report template page - structured table summary (3.5)', () => {
-  it('structured rows render the 「N 节 · M 项」 summary and content.impression; prose rows unchanged', async () => {
+describe('report template page - structured table cells (3.5 / rep-temp-content-v3)', () => {
+  it('structured rows render the finding COLUMN text (the 「N 节 · M 项」 summary retires) and the impression COLUMN; prose rows unchanged', async () => {
     mockPageRows([PUBLIC_TEMP, STRUCTURED_TEMP])
     renderPage()
     await screen.findByText('心脏超声')
 
-    // D7: the structured row's 表现 cell collapses to the section/measure
-    // summary and the 意见 cell reads content.impression.
-    expect(screen.getByText('2 节 · 5 项')).toBeTruthy()
+    // v3 (rep-temp-content-v3, 表现列全文 ruling 2026-12-03): the structured
+    // row's 表现 cell renders the finding COLUMN text uniformly with prose
+    // rows — the former 「N 节 · M 项」 summary is retired; the 意见 cell
+    // reads the impression COLUMN for ALL rows (content v3 carries no
+    // impression key, so this text can only come from the column).
+    expect(screen.getByText('左房增大。')).toBeTruthy()
+    expect(screen.queryByText('2 节 · 5 项')).toBeNull()
     expect(screen.getByText('先随访后复查。')).toBeTruthy()
     // The prose row's cells render the raw columns as before.
     expect(screen.getByText('右肺上叶见磨玻璃结节影…')).toBeTruthy()
@@ -953,18 +1104,19 @@ describe('report template page - structured save chain (3.6)', () => {
 
   it('structured save surfaces backend ApiError.msg verbatim and keeps the drawer open', async () => {
     const user = userEvent.setup()
-    vi.mocked(tempApi.createRepTemp).mockRejectedValue(new ApiError('A0400', 'content.version 必须为 1'))
+    vi.mocked(tempApi.createRepTemp).mockRejectedValue(new ApiError('A0400', 'content.version 必须为 3'))
     renderPage()
     await screen.findByText('呼吸系统')
 
     await user.click(screen.getByRole('button', { name: /添加模板/ }))
     const drawer = screen.getByRole('dialog')
     await user.type(within(drawer).getByLabelText('名称'), '心脏超声')
+    await user.type(within(drawer).getByLabelText('影像学表现'), '左房增大。')
     await pickTemplateType(user, '分节模板')
     await user.type(within(drawer).getByLabelText('节名'), '心腔')
     await user.click(within(drawer).getByRole('button', { name: /保 存|保存/ }))
 
-    await screen.findByText('content.version 必须为 1')
+    await screen.findByText('content.version 必须为 3')
     expect(screen.getByRole('dialog')).toBeTruthy()
   })
 })
@@ -978,7 +1130,11 @@ describe('report template page - structured save chain (3.6)', () => {
  * first-line indent (the print shape) and, in 分节模式, the B-form mini
  * measure table (拍板点 2: B 测值表式起步); insert affordances are retired (ux-polish follow-up 2026-11-20) — the token types by hand; the
  * save normalizes leading whitespace per line (the indent
- * belongs to the renderer, never the stored text).
+ * belongs to the renderer, never the stored text). v3 (rep-temp-content-v3
+ * 2026-12-03): the 分节 preview renders the report paper's THREE-BLOCK order —
+ * the sections' 节名 + two-up tables first, then the 影像所见 paragraphs (read
+ * from the SHARED 表现 field), then the 影像意见 paragraph; the per-section
+ * 所见 paragraphs are retired (v3 sections carry no prose).
  */
 describe('report template page - placeholder preview (rep-temp-placeholder-preview-web)', () => {
   it('简单模式 预览弹框 renders paragraphs with 2em indent and amber placeholders', async () => {
@@ -1018,9 +1174,12 @@ describe('report template page - placeholder preview (rep-temp-placeholder-previ
     await user.click(within(card).getByRole('button', { name: '添加测量项' }))
     await user.type(within(card).getByLabelText('项目'), '左房内径')
     await user.type(within(card).getByLabelText('单位'), 'mm')
+    await pickNormalKind(user, card, '区间')
     await user.type(within(card).getByLabelText('正常范围最小值'), '19')
     await user.type(within(card).getByLabelText('正常范围最大值'), '40')
-    await user.type(within(card).getByLabelText('所见'), '【左|右】房增大。')
+    // v3: the placeholder token types into the SHARED 表现 field (the
+    // per-section 所见 textarea is retired).
+    await user.type(within(drawer).getByLabelText('影像学表现'), '【左|右】房增大。')
 
     await user.click(within(drawer).getByRole('button', { name: /预 览|预览/ }))
     const preview = await waitFor(() => screen.getByLabelText('报告预览'))
@@ -1045,6 +1204,7 @@ describe('report template page - placeholder preview (rep-temp-placeholder-previ
     await user.click(within(card).getByRole('button', { name: '添加测量项' }))
     await user.type(within(card).getAllByLabelText('项目')[1], '射血分数')
     await user.type(within(card).getAllByLabelText('单位')[1], '%')
+    await pickNormalKind(user, card, '区间', 1)
     await user.type(within(card).getAllByLabelText('正常范围最小值')[1], '50')
     await user.type(within(card).getAllByLabelText('正常范围最大值')[1], '75')
     await user.click(within(drawer).getByRole('button', { name: /预 览|预览/ }))
@@ -1054,6 +1214,49 @@ describe('report template page - placeholder preview (rep-temp-placeholder-previ
       expect(within(preview).getByText('50 ~ 75')).toBeTruthy()
       expect(within(preview).getByText('%')).toBeTruthy()
     })
+  })
+
+  it('分节模式 预览弹框 renders the three-block paper order: sections → 影像所见 → 影像意见 (per-section paragraphs retired)', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+
+    await user.click(screen.getByRole('button', { name: /添加模板/ }))
+    const drawer = screen.getByRole('dialog')
+    await user.type(within(drawer).getByLabelText('名称'), '心脏超声')
+    await pickTemplateType(user, '分节模板')
+    const card = within(drawer).getByRole('group', { name: '节卡片 1' })
+    await user.type(within(card).getByLabelText('节名'), '心功能')
+    await user.click(within(card).getByRole('button', { name: '添加测量项' }))
+    await user.type(within(card).getByLabelText('项目'), '左房内径')
+    // v3: the 所见/意见 paragraphs read the SHARED pair fields.
+    await user.type(within(drawer).getByLabelText('影像学表现'), '两肺纹理增多。')
+    await user.type(within(drawer).getByLabelText('影像意见'), '建议三个月随访。')
+
+    await user.click(within(drawer).getByRole('button', { name: /预 览|预览/ }))
+    const preview = await waitFor(() => screen.getByLabelText('报告预览'))
+    await waitFor(() => {
+      expect(within(preview).getByText('两肺纹理增多。')).toBeTruthy()
+      expect(within(preview).getByText('建议三个月随访。')).toBeTruthy()
+    })
+
+    // Three-block order (the report paper): the sections' 节名 + two-up tables
+    // FIRST, then the 影像所见 paragraphs, then the 影像意见 paragraph.
+    const blocks = Array.from(preview.children) as HTMLElement[]
+    const texts = blocks.map((b) => b.textContent ?? '')
+    const sectionIdx = texts.findIndex((t) => t.includes('心功能'))
+    const findingIdx = texts.findIndex((t) => t.includes('两肺纹理增多。'))
+    const impressionIdx = texts.findIndex((t) => t.includes('建议三个月随访。'))
+    expect(sectionIdx).toBeGreaterThanOrEqual(0)
+    expect(findingIdx).toBeGreaterThan(sectionIdx)
+    expect(impressionIdx).toBeGreaterThan(findingIdx)
+    // The 所见 block rides the paper heading (parallel to the 影像意见 block).
+    expect(within(blocks[findingIdx]).getByText('影像所见')).toBeTruthy()
+    expect(within(blocks[impressionIdx]).getByText('影像意见')).toBeTruthy()
+
+    // The per-section 所见 paragraphs are RETIRED — a section block renders
+    // only the 节名 heading + the mini measure table (no prose paragraphs).
+    expect(blocks[sectionIdx].querySelectorAll('p')).toHaveLength(0)
   })
 
   it('right-table prose cells highlight placeholder tokens inline', async () => {
@@ -1222,5 +1425,85 @@ describe('report template page - scope-keyed perms (rep-temp-scope-perms)', () =
     expect(treeTypes).not.toContain(1)
     const pageTypes = vi.mocked(tempApi.pageRepTemps).mock.calls.map((call) => call[0].type)
     expect(pageTypes).not.toContain(1)
+  })
+})
+
+describe('report template page - directory body anchor (body-tree-unify)', () => {
+  // 肺 is a CONTAINER node (covers 左肺 through the ancestor hit rule); 心 a leaf.
+  const BODY_FOREST: BodyTreeNode[] = [
+    { id: 7, modality: 'CT', upId: null, name: '肺', code: null,
+      deviceBodyPart: null, sort: 1, enable: 1, remark: null, children: [
+        { id: 70, modality: 'CT', upId: 7, name: '左肺', code: null,
+          deviceBodyPart: null, sort: 1, enable: 1, remark: null, children: [] },
+      ] },
+    { id: 8, modality: 'CT', upId: null, name: '心', code: null,
+      deviceBodyPart: null, sort: 2, enable: 1, remark: null, children: [] },
+  ]
+
+  it('编辑目录 echoes the stored node id directly and the picker rebinds', async () => {
+    vi.mocked(examBodyApi.listExamBodies).mockResolvedValue(BODY_FOREST)
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+    await user.click(screen.getAllByRole('button', { name: '编辑目录' })[0])
+    const drawer = screen.getAllByRole('dialog')[0]
+    // the stored anchor echoes from the picker itself - no group derive
+    await waitFor(() => expect(drawer.querySelector('.ant-select-selection-item[title="肺"]')).toBeTruthy())
+    await user.click(within(drawer).getAllByRole('combobox', { name: '检查部位' })[0])
+    await user.click(await screen.findByTitle('心'))
+    await user.click(within(drawer).getByRole('button', { name: /保\s*存/ }))
+    await waitFor(() => expect(tempApi.updateRepTemp).toHaveBeenCalledWith(
+      31, expect.objectContaining({ bodyId: 8 }),
+    ))
+  })
+
+  it('新建目录 binds a CONTAINER node - the coverage case', async () => {
+    vi.mocked(examBodyApi.listExamBodies).mockResolvedValue(BODY_FOREST)
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+    await user.click(screen.getByRole('button', { name: /新建目录$/ }))
+    const drawer = screen.getAllByRole('dialog')[0]
+    await user.type(within(drawer).getByLabelText('目录名称'), '呼吸目录')
+    await user.click(within(drawer).getByRole('combobox', { name: '检查部位' }))
+    // the picker renders the forest as a TREE (左肺 nested under 肺); binding
+    // the container 肺 covers its descendants through the ancestor hit rule
+    expect(await screen.findByTitle('左肺')).toBeTruthy()
+    await user.click(screen.getByTitle('肺'))
+    await user.click(within(drawer).getByRole('button', { name: /保\s*存/ }))
+    await waitFor(() => expect(tempApi.createRepTemp).toHaveBeenCalledWith(
+      expect.objectContaining({ flag: 0, name: '呼吸目录', bodyId: 7 }),
+    ))
+  })
+
+  it('新建目录 saves an unbound anchor when untouched (null unbinds)', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+    await user.click(screen.getByRole('button', { name: /新建目录$/ }))
+    const drawer = screen.getAllByRole('dialog')[0]
+    await user.type(within(drawer).getByLabelText('目录名称'), '新目录')
+    await user.click(within(drawer).getByRole('button', { name: /保\s*存/ }))
+    await waitFor(() => expect(tempApi.createRepTemp).toHaveBeenCalledWith(
+      expect.objectContaining({ flag: 0, name: '新目录', bodyId: null }),
+    ))
+  })
+
+  it('个人 scope renders no 检查部位 field', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('呼吸系统')
+    await user.click(screen.getByText('个人'))
+    await screen.findByText('我的短语')
+    await user.click(screen.getByRole('button', { name: /新建目录$/ }))
+    const drawer = screen.getAllByRole('dialog')[0]
+    expect(within(drawer).queryAllByRole('combobox', { name: '检查部位' })).toHaveLength(0)
+    expect(within(drawer).queryByText('检查部位')).toBeNull()
+  })
+
+  it('the folder tree echoes the bound body name', async () => {
+    renderPage()
+    expect(await screen.findByText('呼吸系统')).toBeInTheDocument()
+    expect(screen.getByText('· 肺')).toBeInTheDocument()
   })
 })

@@ -1,0 +1,9 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: archived
+change: number-rule-modality-scope
+execution_mode: SDD
+tasks_total: 8
+tasks_done: 8
+workflow_mode: full
+retry_count: 1
+artifacts_hash: a6baca12f46c7f53ad13d63637530149e71dee3a055f8a6220f495a3b02d6a25

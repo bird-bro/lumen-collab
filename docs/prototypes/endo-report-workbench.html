@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>内镜工作站 · 诊断页（报告书写）原型 v1（演示数据）</title>
+<!--
+  内镜（ENDO）诊断页 UI 原型 v1（非权威，供评审）：以 lumen 超声诊断页原型 us-diagnosis-workbench.html v2 为底。
+  三栏骨架 / 锁视口 / 分节模板报告体 / 临时池两段式 / 贴图拖拽重排 / 右缘图标列 / 采集浮窗全部与超声同构
+  （实现=共享工作站组件，超声后续改进内镜自动获得），本页只演示内镜差异面：
+  ① 词表 1033（内镜报告状态）——首期一级审核：待诊断 → 诊断中 → 已审核（提交即签发）→ 已打印；
+     两级五态（待初审/待终审/审核中/已审核/已拒绝）休眠，后置为独立一步；
+  ② 部位示意图：底图按检查部位配置（检查设置新增配置页），贴图时选病灶标签，示意图=底图+点位合成，
+     点位编号与贴图编号一致（对 EIS 的增强：EIS 仅颜色区分，SketchMap/ot_tag_image 同机制）；
+     提交时合成快照随报告归档，打印占装饰槽位；无底图部位不显示（没有数据不要显示）；
+  ③ 病理与感染信息段：报告扩展表（病理号/活检部位/病理所见/病理诊断/HP/感染四项），诊断中经「病理信息」抽屉编辑，
+     已签发后走独立「病理回填」入口（推翻 EIS 只能退回补录的做法），回填写入操作记录；
+  ④ 镜号：从设备字典的内镜设备选择（对 EIS 的调整：EIS 是独立 mirrorNo 字典），登记已选设备则默认带出。
+  数据全部为演示数据；贴图可拖拽重排（编号即时重算）。
+-->
+<style>
+  :root {
+    --page-bg: #f0f2f7;
+    --card: #ffffff;
+    --line: #e5e9f2;
+    --line-strong: #d4dbe8;
+    --ink: #1f2733;
+    --ink-2: #5b6b85;
+    --ink-3: #94a3b8;
+    --primary: #2b5fd9;
+    --primary-deep: #1e49b8;
+    --primary-weak: #eef3ff;
+    --primary-line: #d8e2ff;
+    --green: #15803d;
+    --green-weak: #ecfdf3;
+    --cyan: #0e7490;
+    --cyan-weak: #ecfeff;
+    --orange: #b45309;
+    --orange-weak: #fff7e8;
+    --gray-weak: #f1f5f9;
+    --danger: #dc2626;
+    --danger-weak: #fef2f2;
+    --paper-echo: #f7f7f7;
+    --radius: 10px;
+    --shadow: 0 1px 2px rgba(15, 33, 82, .05), 0 8px 24px rgba(15, 33, 82, .07);
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+    --serif-cn: "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
+    --mono: "SF Mono", "Menlo", "Consolas", monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: var(--sans);
+    color: var(--ink);
+    background:
+      radial-gradient(1100px 520px at 12% -6%, #fdfefe 0%, transparent 55%),
+      var(--page-bg);
+    padding: 36px 44px 72px;
+  }
+  .page { max-width: 1560px; margin: 0 auto; }
+
+  /* ═══ 页头 ═══ */
+  .masthead {
+    display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+    padding-bottom: 16px; margin-bottom: 24px;
+    border-bottom: 3px double var(--line-strong);
+  }
+  .masthead h1 { font-size: 23px; letter-spacing: .05em; font-weight: 700; }
+  .masthead h1 em { font-style: normal; color: var(--primary); }
+  .badge {
+    font-size: 12px; letter-spacing: .1em; padding: 3px 11px;
+    border: 1px solid var(--line-strong); border-radius: 999px; color: var(--ink-2);
+    background: #fff;
+  }
+  .badge.hot { border-color: var(--primary-line); background: var(--primary-weak); color: var(--primary); }
+  .masthead .lead { flex-basis: 100%; font-size: 13px; color: var(--ink-2); line-height: 1.85; margin-top: 3px; }
+  .masthead .lead b { color: var(--ink); }
+  .masthead .lead code {
+    font-family: var(--mono); font-size: 11.5px; color: var(--primary-deep);
+    background: var(--primary-weak); padding: 1px 5px; border-radius: 4px;
+  }
+
+  .section-eyebrow {
+    display: flex; align-items: baseline; gap: 14px; margin: 44px 0 6px;
+    font-size: 13px; letter-spacing: .26em; color: var(--ink-3); font-weight: 600;
+    font-family: var(--serif-cn);
+  }
+  .section-eyebrow strong { color: var(--ink); font-size: 16px; letter-spacing: .12em; }
+  .section-eyebrow::after { content: ""; flex: 1; height: 1px; background: var(--line); align-self: center; }
+  .section-sub { font-size: 12.5px; color: var(--ink-2); margin: 0 0 12px 2px; line-height: 1.75; }
+  .section-sub b { color: var(--ink); }
+
+  /* ═══ 工作台容器：整页锁视口（2026-11-25 ruling） ═══ */
+  .workbench {
+    display: flex; gap: 4px; align-items: stretch;
+    height: calc(100vh - 218px); min-height: 680px;
+  }
+  .wb-card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+
+  /* ── 左 rail：完整检查列表卡片区域（卡片与登记页窄栏卡片流同源共用组件——2026-12-02 裁决） ── */
+  .rail { flex: 0 0 400px; width: 400px; } /* 宽度定标 400/480/780 同登记窄栏（≥1920 放宽 780） */
+  .rail-head {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 8px 10px; border-bottom: 1px solid var(--line); background: #fbfcfe;
+  }
+  .datenav { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink); }
+  .datenav .nav-b {
+    width: 18px; height: 22px; border-radius: 5px; border: 1px solid var(--line-strong);
+    background: #fff; display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; color: var(--ink-2); font-size: 11px;
+  }
+  .datenav .nav-b:hover { color: var(--primary); border-color: var(--primary); }
+  .datenav b { font-weight: 600; }
+  .datenav .today { color: var(--ink-3); font-size: 11px; }
+  .rail-head .spacer { flex: 1; }
+  .mini-refresh { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-3); }
+  .mini-switch { width: 28px; height: 16px; border-radius: 999px; background: #cbd5e1; position: relative; cursor: pointer; flex: none; }
+  .mini-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .mini-switch.on { background: var(--primary); }
+  .mini-switch.on::after { left: 14px; }
+
+  .rail-chips {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 7px 10px; border-bottom: 1px solid var(--line);
+  }
+  .schip {
+    display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px;
+    border-radius: 999px; font-size: 12px; border: 1px solid var(--line-strong);
+    background: #fff; color: var(--ink-2); cursor: pointer; user-select: none;
+  }
+  .schip .n { font-family: var(--mono); font-size: 11px; }
+  .schip.on-blue { background: var(--primary-weak); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .schip.on-amber { background: var(--orange-weak); border-color: var(--orange); color: var(--orange); font-weight: 600; }
+  .schip.on-green { background: var(--green-weak); border-color: var(--green); color: var(--green); font-weight: 600; }
+  .rail-search { flex-basis: 100%; display: flex; }
+  .input {
+    display: inline-flex; align-items: center; height: 28px; padding: 0 10px;
+    font-size: 12.5px; background: #fff; border: 1px solid var(--line-strong);
+    border-radius: 6px; color: var(--ink);
+  }
+  .input .ph { color: var(--ink-3); }
+  .rail-search .input { flex: 1; height: 26px; font-size: 12px; }
+  .room-sel {
+    flex: none; height: 26px; margin-left: 6px; padding: 0 8px; min-width: 96px;
+    display: inline-flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 12px; color: var(--ink); background: #fff;
+    border: 1px solid var(--line-strong); border-radius: 6px; cursor: pointer;
+  }
+  .room-sel .caret { color: var(--ink-3); font-size: 10px; }
+
+  .rail-cards {
+    flex: 1; overflow-y: auto; min-height: 0;
+    display: flex; flex-direction: column; gap: 8px; padding: 9px 10px;
+  }
+  /* 卡片 DOM 解剖 = 登记页窄栏卡片（us-ocard，2026-12-02 实现为准）：
+     头部(姓名20/500 + 性别·年龄16 tertiary + 孕期16 cyan ‖ 急红字16/500 + 动作) /
+     发丝线 / 项目行14 单行省略 / 号码行16 mono tertiary(来源tag + 影像号icon + 检查号icon) /
+     底行时间带16(时钟 + mono时刻 ‖ 状态chips)。诊断面差异只走槽位（1032 chips/呼叫/登记进入诊断时刻）。 */
+  .ocard {
+    position: relative; overflow: hidden;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+    padding: 9px 12px 11px 14px; cursor: pointer; user-select: none; flex: none;
+  }
+  .ocard:hover { background: #f7f9fd; }
+  .ocard.cur { border-color: var(--primary); background: var(--primary-weak); }
+  .ocard.emg-card { border-color: var(--danger); }
+  .ocard[data-stripe="hatch"] { opacity: .55; }
+  .cstripe { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; }
+  .ocard[data-stripe="blue"] .cstripe { background: var(--primary); }
+  .ocard[data-stripe="amber"] .cstripe { background: var(--orange); }
+  .ocard[data-stripe="green"] .cstripe { background: var(--green); }
+  .ocard[data-stripe="hatch"] .cstripe { background: repeating-linear-gradient(45deg, #cbd5e1 0 3px, transparent 3px 6px); }
+  .ocard-hd { display: flex; align-items: center; gap: 5px; }
+  .ocard-hd .lead { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+  .rp-name { font-size: 20px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.15; }
+  .rp-meta { font-size: 16px; color: var(--ink-3); flex: none; margin-left: 8px; white-space: nowrap; }
+  .rp-meta.preg { color: var(--cyan); margin-left: 0; }
+  .emg-mark { font-size: 16px; font-weight: 500; color: var(--danger); flex: none; margin-right: 8px; white-space: nowrap; }
+  .ocard-hd .tail { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none; }
+  .ocard-rule { height: 1px; background: var(--line); margin-top: 7px; }
+  .ocard-items { font-size: 14px; color: var(--ink-2); margin-top: 7px; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ocard-ids { font-size: 16px; color: var(--ink-3); margin-top: 6px; font-family: var(--mono); display: flex; align-items: center; gap: 10px; }
+  .ocard-ids .num { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+  .ocard-ids .lnicon, .ocard-ids .bcicon { width: 14px; height: 14px; color: var(--ink-3); flex: none; }
+  .src-tag {
+    flex: none; height: 20px; padding: 0 7px; display: inline-flex; align-items: center;
+    font-size: 12px; line-height: 1; border-radius: 4px; border: 1px solid currentColor;
+    font-family: var(--sans);
+  }
+  .src-tag.s-outp { color: #7aa393; }
+  .src-tag.s-inp { color: #809dc4; }
+  .src-tag.s-phys { color: #a290bd; }
+  .src-tag.s-emg { color: var(--danger); font-weight: 600; }
+  .ocard-time { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 16px; color: var(--ink); }
+  .ocard-time .ticon { width: 16px; height: 16px; color: var(--ink-3); flex: none; }
+  .ocard-time .tv { font-family: var(--mono); }
+  .ocard-time .tl { font-size: 12px; color: var(--ink-3); margin-right: 2px; }
+  .ocard-time .tgap { margin-left: 8px; }
+  .ocard-time .band-chips { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex: none; }
+  .rchip {
+    display: inline-flex; align-items: center; gap: 4px; height: 19px; padding: 0 8px;
+    font-size: 11px; border-radius: 999px; white-space: nowrap; font-weight: 500;
+  }
+  .st-wait { background: var(--primary-weak); color: var(--primary); }
+  .st-doing { background: var(--orange-weak); color: var(--orange); }
+  .st-done { background: var(--green-weak); color: var(--green); }
+  .rchip.printed { background: var(--gray-weak); color: #64748b; }
+  .rchip.emg { background: var(--danger-weak); color: var(--danger); font-weight: 600; }
+  .ract {
+    width: 22px; height: 22px; border-radius: 5px; border: none; background: transparent;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: var(--primary);
+  }
+  .ract:hover { background: var(--primary-weak); }
+  .ract svg { width: 13px; height: 13px; }
+  .rail-foot {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 7px 10px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--ink-2); background: #fbfcfe;
+  }
+  .pgroup { display: flex; gap: 4px; }
+  .pg {
+    min-width: 20px; height: 20px; padding: 0 5px; border-radius: 5px; border: 1px solid var(--line-strong);
+    display: inline-flex; align-items: center; justify-content: center; background: #fff; font-size: 11.5px;
+  }
+  .pg.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+  /* ── 页面最右图标列（RCP side-list 同构 · 2026-12-02 改判+最右定位）+ 弹出面板 ── */
+  .side-list {
+    flex: 0 0 44px; width: 44px; padding: 10px 0; gap: 8px; align-items: center;
+    overflow: visible;
+  }
+  .side-item {
+    position: relative; width: 32px; height: 32px; border-radius: 8px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--ink-3); cursor: pointer; user-select: none;
+  }
+  .side-item:hover { background: var(--gray-weak); color: var(--primary); }
+  .side-item.on { background: var(--primary-weak); color: var(--primary); }
+  .side-item svg { width: 17px; height: 17px; }
+  .side-item .dot { position: absolute; right: 4px; top: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+  .spop {
+    position: absolute; right: calc(100% + 12px); top: -6px; width: 298px; z-index: 6;
+    background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 14px 44px rgba(15, 33, 82, .18);
+    display: none; flex-direction: column; text-align: left;
+  }
+  .side-item.on .spop { display: flex; }
+  .spop-head {
+    display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; flex: none;
+    border-bottom: 1px solid var(--line); background: #fbfcfe; font-size: 12.5px; font-weight: 600;
+  }
+  .spop-head .who { font-weight: 400; font-size: 11px; color: var(--ink-3); margin-left: auto; font-family: var(--mono); }
+  .spop-body { padding: 9px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+  .spop-foot { padding: 8px 10px; border-top: 1px solid var(--line); background: #fbfcfe; flex: none; }
+  .spop-foot .hist-cmp { margin-top: 0; }
+  .shint { font-size: 11.5px; color: var(--ink-3); line-height: 1.8; padding: 2px 2px 4px; }
+  .slog { display: flex; gap: 8px; font-size: 11.5px; color: var(--ink-2); line-height: 1.7; }
+  .slog .lt { font-family: var(--mono); color: var(--ink-3); flex: none; }
+  /* 历史对比行（弹出面板复用） */
+  .hitem {
+    display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line);
+    border-radius: 7px; padding: 6px 9px; font-size: 11.5px; cursor: pointer; user-select: none;
+  }
+  .hitem:hover { border-color: var(--primary-line); }
+  .hck {
+    width: 14px; height: 14px; border: 1.5px solid var(--line-strong); border-radius: 3.5px; flex: none;
+    display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; background: #fff;
+  }
+  .hck.on { background: var(--primary); border-color: var(--primary); }
+  .hck.on::after { content: "✓"; }
+  .hmain { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.5; }
+  .hmain b { font-size: 11.5px; color: var(--ink); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hmain span { font-size: 10.5px; color: var(--ink-3); }
+  .hno { font-family: var(--mono); font-size: 10px; color: var(--ink-3); flex: none; }
+  .hist-cmp {
+    margin-top: 8px; width: 100%; height: 28px; border: 1px dashed var(--primary-line);
+    border-radius: 7px; background: #fff; color: var(--primary); font-size: 12px; cursor: pointer;
+  }
+  .hist-cmp:hover { background: var(--primary-weak); }
+
+  /* ── 中 bench：动作条 + 报告纸面 ── */
+  .bench { flex: 1; min-width: 0; }
+  .bench-top {
+    display: flex; align-items: center; gap: 10px;
+    padding: 4px; border-bottom: 1px solid var(--line); background: #fbfcfe;
+  }
+  /* tile 按钮组（EIS Header 形态：图标在上文字在下，按组分卡片） */
+  .tilegrp {
+    display: flex; gap: 3px; padding: 3px; background: #fff;
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  .tile {
+    width: 66px; height: 52px; border: none; background: transparent; border-radius: 6px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    font-size: 11.5px; color: var(--primary); cursor: pointer; user-select: none;
+  }
+  .tile:hover { background: var(--primary-weak); }
+  .tile svg { width: 17px; height: 17px; }
+  .tile.warn { color: var(--orange); }
+  .tile.warn:hover { background: var(--orange-weak); }
+  .tile.danger { color: var(--danger); }
+  .tile.danger:hover { background: var(--danger-weak); }
+  .tile.off { color: var(--ink-3); opacity: .55; cursor: default; }
+  .tile.off:hover { background: transparent; }
+  .tile.on-primary { color: #fff; background: var(--primary); }
+  .tile.on-primary:hover { background: var(--primary-deep); }
+  /* 危急值上报 tile（2026-12-02 移入操作区）：默认中性，上报态亮红——红只给临床警示 */
+  .tile.crit { color: var(--ink-2); }
+  .tile.crit:hover { background: var(--danger-weak); color: var(--danger); }
+  .tile.crit.on, .tile.crit.on:hover { color: #fff; background: var(--danger); }
+  .autosave {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+    font-size: 11.5px; color: var(--green); background: var(--green-weak);
+    border: 1px solid #cdebd8; border-radius: 999px; padding: 3px 10px;
+  }
+  .autosave .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); animation: apulse 2.4s ease-in-out infinite; }
+  @keyframes apulse { 0%,100% { opacity: .35 } 50% { opacity: 1 } }
+  .autosave .t { font-family: var(--mono); font-size: 10.5px; color: var(--ink-2); }
+
+  .bench-body { flex: 1; min-height: 0; overflow-y: auto; background: #eef1f7; padding: 4px; }
+  /* 报告纸面（EIS 800px 纸张形态） */
+  .paper {
+    max-width: none; margin: 0; background: var(--card);
+    border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+    padding: 4px; position: relative;
+  }
+  /* 状态 chip 融入患者条右上（贴 pedit 左侧，零文档流高度）；纸面标题行已删、顶带收回（2026-12-02） */
+  .paper-status {
+    position: absolute; right: 44px; top: 8px; z-index: 2;
+    display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 10px;
+    border-radius: 999px; font-size: 12px; font-weight: 600;
+  }
+  .paper-status.doing { background: var(--orange-weak); color: var(--orange); }
+  /* US 水印融入患者条右缘（2026-12-02）：absolute 居右垂直居中；行内容 relative 后绘于其上 */
+  .paper-watermark {
+    position: absolute; right: 10px; bottom: 4px; pointer-events: none;
+    font-size: 40px; font-weight: 800; color: rgba(43, 95, 217, .10); letter-spacing: .05em; user-select: none; line-height: 1;
+  }
+  .pstrip {
+    margin-top: 0; background: var(--paper-echo); border-radius: 8px; padding: 10px 14px;
+    display: flex; flex-direction: column; gap: 7px; position: relative;
+  }
+  .pstrip-row { position: relative; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; font-size: 13px; }
+  .pstrip-row .pf { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .pstrip-row .pf .k { color: var(--ink-3); font-size: 12px; flex: none; }
+  .pstrip-row .pf .v { color: var(--ink); font-weight: 500; }
+  .pstrip-row .pf .v.mono { font-family: var(--mono); font-size: 12.5px; }
+  .pstrip-row .pf .v.strong { font-size: 15px; font-weight: 700; }
+  .pedit {
+    position: absolute; right: 10px; top: 8px; z-index: 2; width: 24px; height: 24px; border-radius: 6px;
+    display: inline-flex; align-items: center; justify-content: center; color: var(--ink-3);
+    cursor: pointer; border: none; background: transparent;
+  }
+  .pedit:hover { color: var(--primary); background: #fff; }
+  .pedit svg { width: 14px; height: 14px; }
+
+  /* 贴图区（只放正式贴图；编号可拖拽重排——2026-12-02 拍板） */
+  .sec-cap {
+    display: flex; align-items: center; gap: 8px; margin: 16px 0 8px;
+    font-size: 13px; font-weight: 600; color: var(--ink);
+  }
+  .sec-cap::before { content: "▎"; color: var(--primary); font-size: 12px; }
+  .sec-cap .cap-hint { font-weight: 400; font-size: 11.5px; color: var(--ink-3); margin-left: auto; }
+  .pimgs { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pimg {
+    position: relative; width: 118px; height: 88px; border-radius: 6px; overflow: hidden;
+    border: 2px solid var(--primary); box-shadow: 0 2px 8px rgba(43, 95, 217, .18);
+  }
+  .pimg svg { width: 100%; height: 100%; display: block; }
+  .pimg .no {
+    position: absolute; right: 4px; bottom: 4px; min-width: 16px; height: 16px; padding: 0 4px;
+    background: var(--primary); color: #fff; border-radius: 4px; font-size: 10px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center; font-family: var(--mono);
+  }
+  .pimg .unpin {
+    position: absolute; left: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%;
+    background: rgba(220, 38, 38, .92); color: #fff; font-size: 11px; border: none; cursor: pointer;
+    display: none; align-items: center; justify-content: center;
+  }
+  .pimg:hover .unpin { display: inline-flex; }
+  .pimgs-empty {
+    flex: 1; border: 1px dashed var(--line-strong); border-radius: 6px; padding: 12px;
+    font-size: 12px; color: var(--ink-3); text-align: center;
+  }
+
+  /* ── 三大段报告体（与超声同一终态）：节 / 内镜所见 / 内镜诊断 ──
+     节 = 测量节段落（节名+测值+节所见，模板带出、书写面不增删）；所见/意见 = 大自由文本区（所见 > 意见） */
+  .m-para { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px 12px; margin: 14px 0 12px; }
+  .m-para-name {
+    grid-column: 1 / -1; font-size: 13px; font-weight: 600; color: var(--ink);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .m-para-name::before { content: "▎"; color: var(--primary); font-size: 12px; }
+  /* 测值行：名称/单位/测值(输入) 三列简洁输入，一行多项自适应栅格（2026-12-02 裁决）；超差红字 */
+  .m-row { display: flex; align-items: center; gap: 6px; font-size: 12.5px; min-width: 0; }
+  .m-cell {
+    border: 1px solid var(--line); border-radius: 5px; padding: 5px 8px; background: #fff;
+    white-space: nowrap; color: var(--ink);
+  }
+  .m-cell.w-label { flex: 1; min-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+  /* 测值输入 = InputNumber 式 affix 包装（2026-12-02 裁决：单位=只读后缀内嵌，不可编辑；步进钮 hover 现身同 AntD 默认） */
+  .m-num {
+    flex: none; width: 116px; height: 29px; border: 1px solid var(--line); border-radius: 5px;
+    background: #fff; display: inline-flex; align-items: stretch; overflow: hidden;
+  }
+  .m-num:focus-within { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-weak); }
+  .m-num-input { flex: 1; min-width: 0; display: inline-flex; align-items: center; padding: 0 4px 0 8px; font-family: var(--mono); font-size: 12px; color: var(--ink); }
+  .m-num-hand { display: none; flex-direction: column; justify-content: center; gap: 1px; padding: 0 4px; color: var(--ink-3); }
+  .m-num:hover .m-num-hand { display: inline-flex; }
+  .m-num-hand svg { width: 9px; height: 6px; }
+  .m-num-unit { display: inline-flex; align-items: center; padding: 0 8px 0 4px; font-size: 12px; color: var(--ink-3); font-family: var(--sans); flex: none; }
+  .m-num.over { border-color: var(--danger); }
+  .m-num.over .m-num-input { color: var(--danger); font-weight: 700; }
+  .m-del { color: var(--ink-3); font-size: 11px; padding: 4px 5px; cursor: pointer; }
+  .m-del:hover { color: var(--danger); }
+
+  /* 意见 + 表单区 + 签名条 */
+  .op-box {
+    border: 1px solid var(--line-strong); border-radius: 8px; padding: 10px 12px;
+    min-height: 160px; font-size: 13px; line-height: 1.9; background: #fcfcf9;
+  }
+  .op-box.big { min-height: 260px; }  /* 内镜所见输入区（与超声一致：所见 > 意见，表单行/逐节输入撤场后加大） */
+  .op-box .ph { color: var(--ink-3); }
+  .mini-sel {
+    height: 28px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: space-between; gap: 6px;
+    min-width: 128px; font-size: 12.5px; color: var(--ink); background: #fff;
+    border: 1px solid var(--line-strong); border-radius: 6px; cursor: pointer;
+  }
+  .mini-sel .caret { color: var(--ink-3); font-size: 10px; }
+  .echo-txt { color: var(--ink-3); font-size: 12.5px; }
+  /* 签名条 = 纸面底部唯一表单行（2026-12-02 裁决：记录医生/诊断医生/诊断时间全部沉底） */
+  .sign-strip {
+    display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
+    margin-top: 16px; padding-top: 12px;
+    border-top: 1px solid var(--line-strong); font-size: 12.5px; color: var(--ink-2);
+  }
+  .sign-strip .sig-slot { display: inline-flex; align-items: center; gap: 8px; }
+  .sign-strip .sig-slot .k { color: var(--ink-3); margin-right: 2px; }
+
+  /* ── 右 side：模板库 + 影像 ── */
+  .side { flex: 0 0 316px; width: 316px; }
+  .side-block { display: flex; flex-direction: column; min-height: 0; }
+  .side-block.tpl { flex: 3; border-bottom: 1px solid var(--line); }
+  .side-block.img { flex: 2; }
+  .side-head {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    border-bottom: 1px solid var(--line); background: #fbfcfe; flex-wrap: wrap;
+  }
+  .side-head .st { font-size: 12.5px; font-weight: 600; }
+  .stabs { display: inline-flex; gap: 2px; background: var(--gray-weak); border-radius: 6px; padding: 2px; }
+  .stab {
+    height: 22px; padding: 0 10px; border-radius: 5px; font-size: 11.5px;
+    display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2); cursor: pointer; user-select: none;
+  }
+  .stab.on { background: #fff; color: var(--primary); font-weight: 600; box-shadow: 0 1px 2px rgba(15,33,82,.08); }
+  .stab .n { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+  .stab.on .n { color: var(--primary); }
+  .side-head .hs-btn { margin-left: auto; }
+  .hbtn {
+    height: 24px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--line-strong);
+    background: #fff; font-size: 11.5px; color: var(--ink-2); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 4px; user-select: none;
+  }
+  .hbtn:hover { color: var(--primary); border-color: var(--primary); }
+  .hbtn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .hbtn.primary:hover { background: var(--primary-deep); color: #fff; }
+  .hbtn svg { width: 11px; height: 11px; }
+
+  .tree-search { padding: 8px 10px 4px; }
+  .tree-search .input { width: 100%; height: 26px; font-size: 12px; }
+  .tree { flex: 1; overflow-y: auto; min-height: 0; padding: 4px 10px 8px; font-size: 12.5px; }
+  .tgrp { display: flex; align-items: center; gap: 5px; padding: 6px 4px; color: var(--ink-2); font-weight: 600; cursor: pointer; }
+  .tgrp .caret { font-size: 9px; color: var(--ink-3); transition: transform .15s; }
+  .tgrp.closed .caret { transform: rotate(-90deg); }
+  .tleaf {
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 22px;
+    border-radius: 6px; cursor: pointer; position: relative;
+  }
+  .tleaf:hover { background: #f7f9fd; }
+  .tleaf.cur { background: var(--primary-weak); }
+  .tleaf .tname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tleaf.cur .tname { color: var(--primary); font-weight: 600; }
+  .tleaf .tsec { font-size: 10.5px; color: var(--ink-3); font-family: var(--mono); flex: none; }
+  .tleaf .leaf-ops { display: none; gap: 8px; flex: none; font-size: 11.5px; }
+  .tleaf:hover .leaf-ops, .tleaf.cur .leaf-ops { display: inline-flex; }
+  .tleaf .leaf-ops .op { color: var(--primary); cursor: pointer; }
+  .tleaf .leaf-ops .op.ghost { color: var(--ink-3); }
+  .tleaf .leaf-ops .op.ghost:hover { color: var(--primary); }
+  .tpl-foot {
+    padding: 7px 10px; border-top: 1px solid var(--line); background: #fbfcfe;
+    display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--ink-3);
+  }
+  .tpl-foot .link { color: var(--primary); cursor: pointer; }
+
+  /* 影像面板 */
+  .igrid-wrap { flex: 1; overflow-y: auto; min-height: 0; padding: 9px 10px; }
+  .igrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .ithumb {
+    position: relative; border-radius: 6px; overflow: hidden; border: 2px solid transparent;
+    cursor: pointer; aspect-ratio: 4 / 3; background: #0a1120;
+  }
+  .ithumb svg { width: 100%; height: 100%; display: block; }
+  .ithumb.pinned { border-color: var(--primary); box-shadow: 0 1px 6px rgba(43, 95, 217, .25); }
+  .ithumb .ino {
+    position: absolute; right: 3px; bottom: 3px; min-width: 15px; height: 15px; padding: 0 3px;
+    background: var(--primary); color: #fff; border-radius: 4px; font-size: 9.5px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center; font-family: var(--mono);
+  }
+  .ithumb .iun {
+    position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(220, 38, 38, .92); color: #fff; font-size: 10px; border: none; cursor: pointer;
+    display: none; align-items: center; justify-content: center;
+  }
+  .ithumb:hover .iun { display: inline-flex; }
+  .ithumb .iun2 {
+    position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border-radius: 5px;
+    background: rgba(15, 33, 82, .62); color: #fff; font-size: 10px; border: none; cursor: pointer;
+    display: none; align-items: center; justify-content: center;
+  }
+  .ithumb:hover .iun2 { display: inline-flex; }
+  /* 两段式（2026-12-02 拍板）：报告贴图（拖拽重排）/ 采图临时池（转贴图） */
+  .igsub { display: flex; align-items: baseline; gap: 7px; margin: 3px 0 7px; font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
+  .igsub .n { font-family: var(--mono); color: var(--primary); font-size: 11px; }
+  .igsub i { font-style: normal; font-weight: 400; color: var(--ink-3); font-size: 10.5px; margin-left: auto; }
+  .igsub + .igrid { margin-bottom: 13px; }
+  #pinnedGrid .ithumb { cursor: grab; }
+  .pimg { cursor: grab; }
+  .grip {
+    position: absolute; left: 3px; bottom: 3px; padding: 1px 5px; border-radius: 4px;
+    background: rgba(15, 33, 82, .58); color: #fff; font-size: 10px; line-height: 1.5;
+    cursor: grab; user-select: none; letter-spacing: 1px;
+  }
+  .img-foot {
+    padding: 6px 10px; border-top: 1px solid var(--line); background: #fbfcfe;
+    font-size: 10.5px; color: var(--ink-3); line-height: 1.6;
+  }
+
+  /* ═══ 贰 · 浮窗 mock ═══ */
+  .mock-zone { display: grid; grid-template-columns: 1.25fr 1fr; gap: 22px; align-items: start; }
+  /* 报告书写区分解：两种模板形态（rep-template 二选一） */
+  .mode-zone { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; align-items: start; }
+  .mini-paper {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+    padding: 16px 20px 18px; position: relative;
+  }
+  .mini-paper .sec-cap:first-child { margin-top: 0; }
+  .mock-tag { display: flex; align-items: center; gap: 9px; font-size: 12.5px; margin-bottom: 9px; }
+  .mock-tag .tag-no {
+    width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: #f6f8fa;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-family: var(--mono);
+  }
+  .mock-tag b { letter-spacing: .05em; }
+  .mock-tag span { color: var(--ink-2); font-size: 12px; }
+  /* 影像采集浮窗（2026-12-02 再改判回归）：可拖拽避让 + 最小化悬挂——固定取景区否决（面板内画面小且挤压已采图片） */
+  .fwin {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 14px 44px rgba(15, 33, 82, .18); overflow: hidden;
+  }
+  .fwin-head {
+    display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px;
+    background: var(--primary); color: #fff; font-size: 12.5px; font-weight: 600;
+  }
+  .fwin-head .who { font-weight: 400; font-size: 11.5px; opacity: .85; margin-left: 6px; }
+  .fwin-head .fops { margin-left: auto; display: inline-flex; gap: 4px; }
+  .fwin-head .fop {
+    width: 22px; height: 22px; border-radius: 5px; border: none; background: rgba(255,255,255,.14);
+    color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 11px;
+  }
+  .fwin-head .fop:hover { background: rgba(255,255,255,.26); }
+  .cam-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .cam-view { position: relative; border-radius: 8px; overflow: hidden; background: #0a1120; aspect-ratio: 4 / 3; }
+  .cam-view svg { width: 100%; height: 100%; display: block; }
+  .cam-view .scanline {
+    position: absolute; left: 8%; right: 8%; top: 18%; height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(143,162,196,.85), transparent);
+    animation: sweep 3.4s ease-in-out infinite alternate;
+  }
+  @keyframes sweep { from { top: 20% } to { top: 74% } }
+  .cam-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 13px;
+    font-size: 12.5px; border-radius: 6px; border: 1px solid var(--line-strong);
+    background: #fff; color: var(--ink); cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--primary); color: var(--primary); }
+  .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn.primary:hover { background: var(--primary-deep); color: #fff; }
+  .cam-count { font-size: 11.5px; color: var(--ink-3); margin-left: auto; }
+  /* 快捷键徽标（EIS YmCamera：shortcutKey 默认 F7 全局监听） */
+  .kbd {
+    display: inline-flex; align-items: center; height: 17px; padding: 0 5px; margin-left: 7px;
+    border: 1px solid rgba(255,255,255,.4); border-bottom-width: 2px; border-radius: 4px;
+    background: rgba(255,255,255,.14); font-family: var(--mono); font-size: 10px; color: #fff;
+  }
+  .cam-strip { display: flex; gap: 7px; }
+  .cam-strip .sthumb { position: relative; width: 74px; height: 54px; border-radius: 5px; overflow: hidden; border: 1.5px solid var(--line-strong); }
+  .cam-strip .sthumb svg { width: 100%; height: 100%; display: block; }
+  .cam-strip .sthumb .sno { position: absolute; right: 2px; bottom: 2px; min-width: 14px; height: 14px; padding: 0 3px; background: var(--primary); color: #fff; border-radius: 3px; font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; font-family: var(--mono); }
+  /* 最小化悬挂小卡 */
+  .hang {
+    width: 200px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line);
+    box-shadow: var(--shadow); background: #fff; margin-top: 14px; display: inline-flex; flex-direction: column;
+  }
+  .hang .hg-head {
+    display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px;
+    background: var(--primary); color: #fff; font-size: 11px; font-weight: 600;
+  }
+  .hang .hg-head .hops { margin-left: auto; display: inline-flex; gap: 3px; }
+  .hang .hg-head .hop { width: 18px; height: 18px; border-radius: 4px; background: rgba(255,255,255,.14); color: #fff; border: none; font-size: 10px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+  .hang .hg-body { padding: 6px 9px 7px; font-size: 11px; color: var(--ink-2); line-height: 1.7; }
+  .hang .hg-body b { color: var(--ink); }
+  /* 锁冲突遮罩 mock */
+  .lockmock { position: relative; height: 260px; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); }
+  .lockmock .lm-under { filter: blur(7px) saturate(.9); transform: scale(1.01); pointer-events: none; height: 100%; background: #eef1f7; padding: 14px; }
+  .lockmock .lm-under .lm-card { background: #fff; border: 1px solid var(--line); border-radius: 8px; height: 100%; padding: 12px; color: var(--ink-3); font-size: 12px; }
+  .lockmock .lm-under .lm-card .ln { width: 55%; height: 11px; border-radius: 4px; background: #dfe5ef; margin-bottom: 9px; }
+  .lockmask {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: rgba(255, 255, 255, .55); backdrop-filter: blur(3px); text-align: center; padding: 0 26px;
+  }
+  .lockmask .lm-msg { font-size: 14px; color: var(--danger); font-weight: 600; line-height: 1.8; }
+  .lockmask .lm-sub { font-size: 12px; color: var(--ink-2); line-height: 1.7; }
+  .lockmask .lm-exit {
+    margin-top: 2px; height: 30px; padding: 0 22px; border-radius: 6px; border: 1px solid var(--primary);
+    background: var(--primary); color: #fff; font-size: 12.5px; cursor: pointer;
+  }
+
+  /* ── 内镜特有：贴图病灶标签 chip（贴图时选标签，颜色=标签色） ── */
+  .pimg .tagchip, .ithumb .tagchip {
+    position: absolute; left: 4px; top: 4px; height: 16px; padding: 0 6px;
+    border-radius: 4px; font-size: 10px; line-height: 16px; color: #fff; font-weight: 600;
+    display: inline-flex; align-items: center; user-select: none;
+  }
+  .tagchip.t-blue { background: var(--primary); }
+  .tagchip.t-green { background: var(--green); }
+  .tagchip.t-amber { background: var(--orange); }
+  .tagchip.t-red { background: var(--danger); }
+
+  /* ── 内镜特有：部位示意图（底图按检查部位配置 + 点位=贴图病灶标签；点位编号与贴图编号一致） ── */
+  .sketch { display: flex; gap: 14px; align-items: flex-start; margin: 0 0 4px; }
+  .sk-fig {
+    flex: none; width: 264px; background: #fff; border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 8px 6px; position: relative;
+  }
+  .sk-fig svg { width: 100%; display: block; }
+  .sk-legend { flex: 1; min-width: 0; font-size: 11.5px; color: var(--ink-2); line-height: 1.95; align-self: center; }
+  .sk-legend b { color: var(--ink); }
+  .sk-legend .lg-item { display: inline-flex; align-items: center; gap: 5px; margin-right: 12px; }
+  .sk-legend .lg-dot {
+    width: 13px; height: 13px; border-radius: 50%; color: #fff; font-size: 8px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center; font-family: var(--mono);
+  }
+  .lg-dot.t-blue { background: var(--primary); }
+  .lg-dot.t-green { background: var(--green); }
+  .lg-dot.t-amber { background: var(--orange); }
+  .lg-dot.t-red { background: var(--danger); }
+  .sk-legend .ph { color: var(--ink-3); }
+
+  /* ── 内镜特有：临时池贴图时的病灶标签选择（演示：第一格展开态） ── */
+  .tagpick {
+    position: absolute; left: 5px; top: 26px; width: 122px; z-index: 4;
+    background: #fff; border: 1px solid var(--line); border-radius: 7px;
+    box-shadow: 0 10px 30px rgba(15, 33, 82, .22); padding: 5px;
+    display: flex; flex-direction: column; gap: 2px; text-align: left;
+  }
+  .tagpick .tp-head { font-size: 10px; color: var(--ink-3); padding: 1px 4px 3px; }
+  .tagpick .tp-item {
+    display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px;
+    border-radius: 5px; font-size: 11px; color: var(--ink-2); cursor: pointer; user-select: none;
+  }
+  .tagpick .tp-item:hover { background: var(--primary-weak); color: var(--primary); }
+  .tagpick .tp-item.on { background: var(--primary-weak); color: var(--primary); font-weight: 600; }
+  .ithumb.demo-open { overflow: visible; z-index: 3; }
+  .ithumb.demo-open > svg { border-radius: 5px; }
+  .tp-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .tp-dot.t-blue { background: var(--primary); }
+  .tp-dot.t-green { background: var(--green); }
+  .tp-dot.t-amber { background: var(--orange); }
+  .tp-dot.t-red { background: var(--danger); }
+  .tp-dot.t-gray { background: #94a3b8; }
+
+  /* ── 内镜特有：病理与感染信息抽屉 mock（540 宽侧栏抽屉形态，mask=false） ── */
+  .drawer-mock {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 14px 44px rgba(15, 33, 82, .16); overflow: hidden; max-width: 540px;
+  }
+  .drawer-mock .d-head {
+    display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px;
+    background: #fbfcfe; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600;
+  }
+  .drawer-mock .d-head .who { font-weight: 400; font-size: 11.5px; color: var(--ink-3); margin-left: auto; font-family: var(--mono); }
+  .drawer-mock .d-body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 11px; }
+  .d-row { display: flex; align-items: center; gap: 10px; font-size: 12.5px; }
+  .d-row .k { flex: none; width: 96px; color: var(--ink-2); }
+  .d-row .k b { display: block; font-size: 10.5px; color: var(--ink-3); font-weight: 400; }
+  .dopts { display: inline-flex; gap: 5px; }
+  .dopt {
+    height: 24px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line-strong);
+    background: #fff; font-size: 11.5px; color: var(--ink-2); cursor: pointer;
+    display: inline-flex; align-items: center; user-select: none;
+  }
+  .dopt.on { background: var(--primary-weak); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .dopt.on-danger { background: var(--danger-weak); border-color: var(--danger); color: var(--danger); font-weight: 600; }
+  .d-sec { font-size: 11px; letter-spacing: .14em; color: var(--ink-3); font-weight: 600; border-top: 1px dashed var(--line-strong); padding-top: 10px; }
+  .d-note { font-size: 11.5px; color: var(--ink-3); line-height: 1.8; }
+  .d-note b { color: var(--ink-2); }
+  .patho-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 12.5px; color: var(--ink); }
+  .patho-line .k { color: var(--ink-3); font-size: 12px; margin-right: 3px; }
+
+  /* ═══ 打印纸样式已撤场（打印预览随打印提案一并做） ═══ */
+  .notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .note {
+    background: #fff; border: 1px solid var(--line); border-left: 3px solid var(--primary);
+    border-radius: 8px; padding: 11px 14px; font-size: 12.5px; line-height: 1.8; color: var(--ink-2);
+  }
+  .note b { color: var(--ink); }
+  .note.dim { border-left-color: var(--line-strong); background: #fbfcfe; }
+
+  /* ═══ 叁 · 拍板点 ═══ */
+  .decisions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+  .decision {
+    background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 15px 18px;
+    box-shadow: var(--shadow);
+  }
+  .d-no { font-size: 11px; letter-spacing: .18em; color: var(--ink-3); font-weight: 700; }
+  .decision h3 { font-size: 14px; margin: 4px 0 7px; }
+  .decision p { font-size: 12.5px; color: var(--ink-2); line-height: 1.8; }
+  .opt {
+    display: inline-flex; align-items: center; height: 24px; padding: 0 11px; margin: 3px 8px 5px 0;
+    border: 1px solid var(--line-strong); border-radius: 999px; font-size: 12px; color: var(--ink-2); background: #fff;
+  }
+  .opt.picked { background: var(--primary-weak); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+  .decision.done { border-left: 3px solid var(--green); }
+  .stamp {
+    display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px;
+    background: var(--green-weak); color: var(--green); font-size: 10.5px; letter-spacing: .06em; font-weight: 700;
+    vertical-align: 1px;
+  }
+  .range-card {
+    background: #fbfcfe; border: 1px dashed var(--line-strong); border-radius: 10px;
+    padding: 13px 18px; margin-top: 14px; font-size: 12.5px; color: var(--ink-2); line-height: 2;
+  }
+  .range-card b { color: var(--ink); }
+  .range-card .from { text-decoration: line-through; text-decoration-color: rgba(148,163,184,.55); color: var(--ink-3); }
+  .endnote { margin-top: 40px; font-size: 12px; color: var(--ink-3); text-align: center; line-height: 1.8; }
+
+  @media (max-width: 1280px) {
+    .workbench { height: auto; }
+    .rail { flex: none; width: 100%; flex-basis: auto; }
+    .side { display: none; }
+    .mock-zone { grid-template-columns: 1fr; }
+    .decisions { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ═══ 页头 ═══ -->
+  <div class="masthead">
+    <h1>内镜工作站 · <em>诊断页</em>（报告书写）原型 <span style="font-size:14px;color:var(--ink-3);font-weight:500">v1</span></h1>
+    <span class="badge hot">与超声工作台同构 · 只演示内镜差异面</span>
+    <span class="badge">参照 EIS 内镜报告页（ot 模块）+ lumen 分节模板模型</span>
+    <span class="badge">演示数据 · 非权威</span>
+    <div class="lead">
+      三栏骨架、锁视口、分节模板报告体、采图临时池两段式、贴图拖拽重排、页面最右图标列、采集浮窗——全部与超声诊断页<b>同构</b>
+      （实现时是同一套共享工作站组件）。本页只演内镜差异面：<b>① 部位示意图</b>——底图按检查部位配置，贴图时选病灶标签，
+      示意图 = 底图 + 点位合成，点位编号与贴图编号一致，提交时合成快照随报告归档，打印占装饰槽位；
+      <b>② 病理与感染信息段</b>——动作条「病理信息」抽屉编辑，已签发后走独立「病理回填」入口（EIS 只能退回补录，此为其反面教训）；
+      <b>③ 镜号</b>——签名条选择，取自设备字典的内镜设备。词表 1033 内镜报告状态（首期一级）：
+      REGISTERED/IN_EXAM=待诊断 → IN_DIAGNOSIS=诊断中（进页即锁）→ COMPLETED=已审核（提交即签发）→ PRINTED=已打印；
+      两级审核五态休眠，后置独立立项。感染筛查阳性属临床警示，患者条红标提示（红只给临床警示）。
+    </div>
+  </div>
+
+  <!-- ═══ 壹 · 整页诊断工作台 ═══ -->
+  <div class="section-eyebrow"><strong>壹 · 整页诊断工作台</strong>左 完整检查列表卡片 / 中 报告纸面 / 右 模板库/影像 + 页面最右图标列（EIS 骨架 + RCP 图标列 · 锁视口）</div>
+
+  <div class="workbench">
+
+    <!-- ── 左 rail ── -->
+    <aside class="rail wb-card">
+      <div class="rail-head">
+        <div class="datenav">
+          <span class="nav-b">‹</span>
+          <b>2026-11-26</b> <span class="today">周四 · 今日</span>
+          <span class="nav-b">›</span>
+        </div>
+        <div class="spacer"></div>
+        <div class="mini-refresh">自动刷新 <span class="mini-switch on"></span></div>
+      </div>
+      <div class="rail-chips" id="chips">
+        <span class="schip on-blue" data-chip>待诊断 <span class="n">5</span></span>
+        <span class="schip" data-chip>诊断中 <span class="n">1</span></span>
+        <span class="schip" data-chip>已审核 <span class="n">12</span></span>
+        <span class="schip" data-chip>已打印 <span class="n">7</span></span>
+        <span class="schip" data-chip>已取消 <span class="n">2</span></span>
+        <div class="rail-search"><span class="input"><span class="ph">姓名 / 检查号 / 影像号</span></span><span class="room-sel">全部检查室<span class="caret">▾</span></span></div>
+      </div>
+      <div class="rail-cards" id="ocards">
+
+        <div class="ocard cur" data-stripe="amber">
+          <span class="cstripe" aria-hidden="true"></span>
+          <div class="ocard-hd">
+            <span class="lead"><span class="rp-name">张建国</span><span class="rp-meta">男 · 56岁</span></span>
+          </div>
+          <div class="ocard-rule"></div>
+          <div class="ocard-items">胃镜检查（含活检）</div>
+          <div class="ocard-ids"><span class="src-tag s-outp">门诊</span><span class="num"><svg class="lnicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 5V3.5A1.5 1.5 0 0 1 3.5 2H5M11 2h1.5A1.5 1.5 0 0 1 14 3.5V5M14 11v1.5a1.5 1.5 0 0 1-1.5 1.5H11M5 14H3.5A1.5 1.5 0 0 1 2 12.5V11"/><circle cx="8" cy="7" r="1.6"/><path d="M5 12c.6-1.8 1.7-2.6 3-2.6s2.4.8 3 2.6"/></svg>P0000873</span><span class="num"><svg class="bcicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 3.5v9M5 3.5v9M7.2 3.5v9M10 3.5v9M11.8 3.5v9M13.5 3.5v9"/></svg>ENDO20261126003</span></div>
+          <div class="ocard-time"><svg class="ticon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.1"/><path d="M8 4.8V8l2.5 1.7"/></svg><span class="tl">登记</span><span class="tv">09:58</span><span class="tl tgap">进入</span><span class="tv">10:02</span><span class="band-chips"><span class="rchip st-doing">诊断中</span><span class="rchip" style="background:var(--primary-weak);color:var(--primary)">我 · 锁定</span></span></div>
+        </div>
+
+        <div class="ocard emg-card" data-stripe="blue">
+          <span class="cstripe" aria-hidden="true"></span>
+          <div class="ocard-hd">
+            <span class="lead"><span class="rp-name">李强</span><span class="rp-meta">男 · 58岁</span></span>
+            <span class="tail"><span class="emg-mark">急</span><button class="ract" title="呼叫"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 2.5h2.6l1.2 3.2-1.7 1.4a10 10 0 0 0 3.8 3.8l1.4-1.7 3.2 1.2V13a1.5 1.5 0 0 1-1.6 1.5A11.5 11.5 0 0 1 1.5 4.1 1.5 1.5 0 0 1 3 2.5Z"/></svg></button></span>
+          </div>
+          <div class="ocard-rule"></div>
+          <div class="ocard-items">结肠镜检查（急诊）</div>
+          <div class="ocard-ids"><span class="src-tag s-emg">急诊</span><span class="num"><svg class="lnicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 5V3.5A1.5 1.5 0 0 1 3.5 2H5M11 2h1.5A1.5 1.5 0 0 1 14 3.5V5M14 11v1.5a1.5 1.5 0 0 1-1.5 1.5H11M5 14H3.5A1.5 1.5 0 0 1 2 12.5V11"/><circle cx="8" cy="7" r="1.6"/><path d="M5 12c.6-1.8 1.7-2.6 3-2.6s2.4.8 3 2.6"/></svg>P0000881</span><span class="num"><svg class="bcicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 3.5v9M5 3.5v9M7.2 3.5v9M10 3.5v9M11.8 3.5v9M13.5 3.5v9"/></svg>ENDO20261126005</span></div>
+          <div class="ocard-time"><svg class="ticon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.1"/><path d="M8 4.8V8l2.5 1.7"/></svg><span class="tl">登记</span><span class="tv">09:41</span><span class="band-chips"><span class="rchip st-wait">待诊断</span></span></div>
+        </div>
+
+        <div class="ocard" data-stripe="blue">
+          <span class="cstripe" aria-hidden="true"></span>
+          <div class="ocard-hd">
+            <span class="lead"><span class="rp-name">王秀兰</span><span class="rp-meta">女 · 67岁</span><span class="rp-meta preg"> · 无痛</span></span>
+          </div>
+          <div class="ocard-rule"></div>
+          <div class="ocard-items">无痛胃镜检查</div>
+          <div class="ocard-ids"><span class="src-tag s-outp">门诊</span><span class="num"><svg class="lnicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 5V3.5A1.5 1.5 0 0 1 3.5 2H5M11 2h1.5A1.5 1.5 0 0 1 14 3.5V5M14 11v1.5a1.5 1.5 0 0 1-1.5 1.5H11M5 14H3.5A1.5 1.5 0 0 1 2 12.5V11"/><circle cx="8" cy="7" r="1.6"/><path d="M5 12c.6-1.8 1.7-2.6 3-2.6s2.4.8 3 2.6"/></svg>P0000879</span><span class="num"><svg class="bcicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 3.5v9M5 3.5v9M7.2 3.5v9M10 3.5v9M11.8 3.5v9M13.5 3.5v9"/></svg>ENDO20261126004</span></div>
+          <div class="ocard-time"><svg class="ticon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.1"/><path d="M8 4.8V8l2.5 1.7"/></svg><span class="tl">登记</span><span class="tv">10:15</span><span class="band-chips"><span class="rchip st-wait">待诊断</span></span></div>
+        </div>
+
+        <div class="ocard" data-stripe="blue">
+          <span class="cstripe" aria-hidden="true"></span>
+          <div class="ocard-hd">
+            <span class="lead"><span class="rp-name">刘芳</span><span class="rp-meta">女 · 29岁</span></span>
+          </div>
+          <div class="ocard-rule"></div>
+          <div class="ocard-items">结肠镜检查（息肉切除）</div>
+          <div class="ocard-ids"><span class="src-tag s-outp">门诊</span><span class="num"><svg class="lnicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 5V3.5A1.5 1.5 0 0 1 3.5 2H5M11 2h1.5A1.5 1.5 0 0 1 14 3.5V5M14 11v1.5a1.5 1.5 0 0 1-1.5 1.5H11M5 14H3.5A1.5 1.5 0 0 1 2 12.5V11"/><circle cx="8" cy="7" r="1.6"/><path d="M5 12c.6-1.8 1.7-2.6 3-2.6s2.4.8 3 2.6"/></svg>P0000884</span><span class="num"><svg class="bcicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 3.5v9M5 3.5v9M7.2 3.5v9M10 3.5v9M11.8 3.5v9M13.5 3.5v9"/></svg>ENDO20261126006</span></div>
+          <div class="ocard-time"><svg class="ticon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.1"/><path d="M8 4.8V8l2.5 1.7"/></svg><span class="tl">登记</span><span class="tv">10:28</span><span class="band-chips"><span class="rchip st-wait">待诊断</span></span></div>
+        </div>
+
+        <div class="ocard" data-stripe="blue">
+          <span class="cstripe" aria-hidden="true"></span>
+          <div class="ocard-hd">
+            <span class="lead"><span class="rp-name">赵德柱</span><span class="rp-meta">男 · 45岁</span></span>
+          </div>
+          <div class="ocard-rule"></div>
+          <div class="ocard-items">胃镜检查</div>
+          <div class="ocard-ids"><span class="src-tag s-outp">门诊</span><span class="num"><svg class="lnicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 5V3.5A1.5 1.5 0 0 1 3.5 2H5M11 2h1.5A1.5 1.5 0 0 1 14 3.5V5M14 11v1.5a1.5 1.5 0 0 1-1.5 1.5H11M5 14H3.5A1.5 1.5 0 0 1 2 12.5V11"/><circle cx="8" cy="7" r="1.6"/><path d="M5 12c.6-1.8 1.7-2.6 3-2.6s2.4.8 3 2.6"/></svg>P0000885</span><span class="num"><svg class="bcicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 3.5v9M5 3.5v9M7.2 3.5v9M10 3.5v9M11.8 3.5v9M13.5 3.5v9"/></svg>ENDO20261126007</span></div>
+          <div class="ocard-time"><svg class="ticon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.1"/><path d="M8 4.8V8l2.5 1.7"/></svg><span class="tl">登记</span><span class="tv">10:33</span><span class="band-chips"><span class="rchip st-wait">待诊断</span></span></div>
+        </div>
+
+        <div class="ocard" data-stripe="blue">
+          <span class="cstripe" aria-hidden="true"></span>
+          <div class="ocard-hd">
+            <span class="lead"><span class="rp-name">陈志远</span><span class="rp-meta">男 · 63岁</span></span>
+          </div>
+          <div class="ocard-rule"></div>
+          <div class="ocard-items">支气管镜检查</div>
+          <div class="ocard-ids"><span class="src-tag s-outp">门诊</span><span class="num"><svg class="lnicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 5V3.5A1.5 1.5 0 0 1 3.5 2H5M11 2h1.5A1.5 1.5 0 0 1 14 3.5V5M14 11v1.5a1.5 1.5 0 0 1-1.5 1.5H11M5 14H3.5A1.5 1.5 0 0 1 2 12.5V11"/><circle cx="8" cy="7" r="1.6"/><path d="M5 12c.6-1.8 1.7-2.6 3-2.6s2.4.8 3 2.6"/></svg>P0000887</span><span class="num"><svg class="bcicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 3.5v9M5 3.5v9M7.2 3.5v9M10 3.5v9M11.8 3.5v9M13.5 3.5v9"/></svg>ENDO20261126008</span></div>
+          <div class="ocard-time"><svg class="ticon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.1"/><path d="M8 4.8V8l2.5 1.7"/></svg><span class="tl">登记</span><span class="tv">10:40</span><span class="band-chips"><span class="rchip st-wait">待诊断</span></span></div>
+        </div>
+
+        <div class="ocard" data-stripe="green">
+          <span class="cstripe" aria-hidden="true"></span>
+          <div class="ocard-hd">
+            <span class="lead"><span class="rp-name">周文斌</span><span class="rp-meta">男 · 61岁</span></span>
+          </div>
+          <div class="ocard-rule"></div>
+          <div class="ocard-items">胃镜检查（含活检）</div>
+          <div class="ocard-ids"><span class="src-tag s-outp">门诊</span><span class="num"><svg class="lnicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 5V3.5A1.5 1.5 0 0 1 3.5 2H5M11 2h1.5A1.5 1.5 0 0 1 14 3.5V5M14 11v1.5a1.5 1.5 0 0 1-1.5 1.5H11M5 14H3.5A1.5 1.5 0 0 1 2 12.5V11"/><circle cx="8" cy="7" r="1.6"/><path d="M5 12c.6-1.8 1.7-2.6 3-2.6s2.4.8 3 2.6"/></svg>P0000870</span><span class="num"><svg class="bcicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 3.5v9M5 3.5v9M7.2 3.5v9M10 3.5v9M11.8 3.5v9M13.5 3.5v9"/></svg>ENDO20261126001</span></div>
+          <div class="ocard-time"><svg class="ticon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.1"/><path d="M8 4.8V8l2.5 1.7"/></svg><span class="tl">登记</span><span class="tv">08:47</span><span class="tl tgap">诊断</span><span class="tv">09:12</span><span class="band-chips"><span class="rchip st-done">已审核</span><span class="rchip printed">已打印</span></span></div>
+        </div>
+
+        <div class="ocard" data-stripe="green">
+          <span class="cstripe" aria-hidden="true"></span>
+          <div class="ocard-hd">
+            <span class="lead"><span class="rp-name">郑爱华</span><span class="rp-meta">女 · 52岁</span><span class="rp-meta preg"> · 无痛</span></span>
+          </div>
+          <div class="ocard-rule"></div>
+          <div class="ocard-items">无痛肠镜检查</div>
+          <div class="ocard-ids"><span class="src-tag s-phys">体检</span><span class="num"><svg class="lnicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 5V3.5A1.5 1.5 0 0 1 3.5 2H5M11 2h1.5A1.5 1.5 0 0 1 14 3.5V5M14 11v1.5a1.5 1.5 0 0 1-1.5 1.5H11M5 14H3.5A1.5 1.5 0 0 1 2 12.5V11"/><circle cx="8" cy="7" r="1.6"/><path d="M5 12c.6-1.8 1.7-2.6 3-2.6s2.4.8 3 2.6"/></svg>P0000872</span><span class="num"><svg class="bcicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 3.5v9M5 3.5v9M7.2 3.5v9M10 3.5v9M11.8 3.5v9M13.5 3.5v9"/></svg>ENDO20261126002</span></div>
+          <div class="ocard-time"><svg class="ticon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.1"/><path d="M8 4.8V8l2.5 1.7"/></svg><span class="tl">登记</span><span class="tv">09:03</span><span class="tl tgap">诊断</span><span class="tv">09:30</span><span class="band-chips"><span class="rchip st-done">已审核</span></span></div>
+        </div>
+
+        <div class="ocard" data-stripe="hatch">
+          <span class="cstripe" aria-hidden="true"></span>
+          <div class="ocard-hd">
+            <span class="lead"><span class="rp-name">钱进</span><span class="rp-meta">男 · 48岁</span></span>
+          </div>
+          <div class="ocard-rule"></div>
+          <div class="ocard-items">胶囊内镜检查</div>
+          <div class="ocard-ids"><span class="src-tag s-outp">门诊</span><span class="num"><svg class="lnicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 5V3.5A1.5 1.5 0 0 1 3.5 2H5M11 2h1.5A1.5 1.5 0 0 1 14 3.5V5M14 11v1.5a1.5 1.5 0 0 1-1.5 1.5H11M5 14H3.5A1.5 1.5 0 0 1 2 12.5V11"/><circle cx="8" cy="7" r="1.6"/><path d="M5 12c.6-1.8 1.7-2.6 3-2.6s2.4.8 3 2.6"/></svg>P0000886</span><span class="num"><svg class="bcicon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 3.5v9M5 3.5v9M7.2 3.5v9M10 3.5v9M11.8 3.5v9M13.5 3.5v9"/></svg>ENDO20261126009</span></div>
+          <div class="ocard-time"><svg class="ticon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.1"/><path d="M8 4.8V8l2.5 1.7"/></svg><span class="tl">登记</span><span class="tv">08:20</span><span class="band-chips"><span class="rchip printed">已取消</span></span></div>
+        </div>
+
+      </div>
+      <div class="rail-foot">
+        <span>今日 25 例 · 待诊 5</span>
+        <span class="pgroup"><span class="pg">‹</span><span class="pg on">1</span><span class="pg">2</span><span class="pg">3</span><span class="pg">›</span></span>
+      </div>
+    </aside>
+
+    <!-- ── 中 bench ── -->
+    <main class="bench wb-card">
+      <div class="bench-top">
+        <div class="tilegrp">
+          <button class="tile warn" title="退出诊断，回列表"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6.6 2.5H2.8v11h3.8"/><path d="M9.6 4.8l3 3.2-3 3.2"/><path d="M12.5 8H6.2"/></svg>退出</button>
+        </div>
+        <div class="tilegrp">
+          <button class="tile" title="暂存当前编辑（EIS 保存/zc）"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2.5 2.5h8.8l2.2 2.6v8.4H2.5z"/><path d="M5 2.5v3.6h5.4V2.5"/><path d="M4.6 13.5v-4h6.8v4"/></svg>保存草稿</button>
+          <button class="tile on-primary" title="提交报告（提交即已审核并签发——内镜一级，2026-12-21 裁决）"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="6.2"/><path d="M5.2 8.4l2 2 3.6-4.3"/></svg>完成报告</button>
+          <button class="tile off" title="已审核后可用（打印版式/机制归打印单独提案——本提案只保留入口）"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M4.6 5.6V2.4h6.8v3.2"/><rect x="2.4" y="5.6" width="11.2" height="4.6" rx="1"/><path d="M4.6 9.4h6.8v4.2H4.6z"/></svg>打印</button>
+          <button class="tile danger" title="放弃本次编辑，解锁回待诊断（confirm）"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/></svg>放弃</button>
+        </div>
+        <div class="tilegrp">
+          <button class="tile crit" title="危急值上报开关（2026-12-02 移入操作区）：上报态亮红——红只给临床警示；上报后打印版式加危急值标记行"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.6L14.4 13H1.6z"/><path d="M8 6.6v3"/><path d="M8 11.4h.01"/></svg>危急值</button>
+          <button class="tile" title="病理与感染信息（诊断中可编辑；已审核后此位变「病理回填」，回填写入操作记录）"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M6.3 1.8h3.4"/><path d="M7 2v4.6L4.3 11.6a2.1 2.1 0 0 0 1.8 3.2h3.8a2.1 2.1 0 0 0 1.8-3.2L9 6.6V2"/><path d="M5.6 10.4h4.8"/></svg>病理信息</button>
+          <button class="tile" title="查看 HIS 申请单来源"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M4 1.8h5.4L13 5.4v8.8H4z"/><path d="M9.2 2v3.5H13"/><path d="M6 8.2h4.4M6 10.6h4.4"/></svg>申请单</button>
+          <button class="tile" title="把当前节区存为个人模板"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M4.4 1.8h7.2v12.4L8 11.6l-3.6 2.6z"/></svg>存为模板</button>
+        </div>
+        <div class="autosave"><span class="dot"></span>编辑内容已自动保存<span class="t">10:26:05</span></div>
+      </div>
+
+      <div class="bench-body">
+        <div class="paper">
+          <div class="pstrip">
+            <div class="paper-watermark">内镜</div>
+            <span class="paper-status doing">● 诊断中</span>
+            <button class="pedit" title="信息修改（改后写回登记单，EIS ModifyInfoDialog 形态）"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M9.6 2.8l3.6 3.6L6 13.6l-3.9.9.9-3.9z"/></svg></button>
+            <div class="pstrip-row">
+              <span class="pf"><span class="k">姓名</span><span class="v strong">张建国</span></span>
+              <span class="pf"><span class="k">性别 · 年龄</span><span class="v">男 · 56岁</span></span>
+              <span class="pf"><span class="k">影像号</span><span class="v mono">P0000873</span></span>
+              <span class="pf"><span class="k">检查号</span><span class="v mono">ENDO20261126003</span></span>
+            </div>
+            <div class="pstrip-row">
+              <span class="pf"><span class="k">检查室 · 设备</span><span class="v">内镜1室 · 胃镜1号（EG-2990）</span></span>
+              <span class="pf"><span class="k">申请医生</span><span class="v">消化内科 · 吴一鸣</span></span>
+              <span class="pf"><span class="k">临床诊断</span><span class="v">慢性萎缩性胃炎</span></span>
+            </div>
+            <div class="pstrip-row">
+              <span class="pf"><span class="k">检查项目</span><span class="v">胃镜检查（含活检）</span></span>
+              <span class="pf"><span class="k">感染筛查</span><span class="v"><span class="src-tag s-emg">乙肝表面抗原 阳性</span></span></span>
+            </div>
+          </div>
+
+          <div class="sec-cap">报告贴图<span class="cap-hint">拖拽重排编号 · 贴图时选病灶标签（示意图联动）</span></div>
+          <div class="pimgs">
+            <div class="pimg"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><ellipse cx="38" cy="28" rx="12" ry="7" fill="#c98a7d" opacity=".25"/><path d="M28 44q20 8 40 2" stroke="#e3b3a6" stroke-width=".8" opacity=".35" fill="none"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">食管下段</text></svg><span class="tagchip t-blue">食管下段</span><span class="grip">⠿</span><span class="no">1</span><button class="unpin" title="取消贴图">✕</button></div>
+            <div class="pimg"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><ellipse cx="40" cy="30" rx="11" ry="7" fill="#c98a7d" opacity=".3"/><ellipse cx="48" cy="40" rx="10" ry="8" fill="#3a2226" opacity=".9"/><ellipse cx="48" cy="40" rx="5.5" ry="4.5" fill="#e8ddc8" opacity=".85"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">胃窦·溃疡</text></svg><span class="tagchip t-green">胃窦</span><span class="grip">⠿</span><span class="no">2</span><button class="unpin" title="取消贴图">✕</button></div>
+            <div class="pimg"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><ellipse cx="44" cy="32" rx="13" ry="9" fill="#c98a7d" opacity=".28"/><path d="M30 40q12 6 26 3M34 28q10-5 24-2" stroke="#e3b3a6" stroke-width=".7" opacity=".35" fill="none"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">球部</text></svg><span class="tagchip t-amber">十二指肠球部</span><span class="grip">⠿</span><span class="no">3</span><button class="unpin" title="取消贴图">✕</button></div>
+          </div>
+
+          <div class="sec-cap">部位示意图<span class="cap-hint">底图按检查部位配置（检查设置）· 点位=贴图病灶标签 · 编号与贴图编号一致 · 提交时合成随报告归档</span></div>
+          <div class="sketch">
+            <div class="sk-fig">
+              <svg viewBox="0 0 220 190">
+                <path d="M98 6 v36" stroke="#5b6b85" stroke-width="2" fill="none"/>
+                <path d="M120 6 v34" stroke="#5b6b85" stroke-width="2" fill="none"/>
+                <path d="M98 44 C70 50 54 76 62 106 C70 136 102 158 138 150 C170 143 182 114 168 92 C160 80 146 72 132 70 L120 40" fill="#fbfcfe" stroke="#5b6b85" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M76 96 q14 10 30 8 M72 116 q16 12 36 8 M98 44 C104 34 122 32 132 40" stroke="#94a3b8" stroke-width="1" fill="none" opacity=".55"/>
+                <path d="M168 92 C184 88 194 96 196 110 C198 126 190 142 176 150" fill="none" stroke="#5b6b85" stroke-width="2"/>
+                <circle cx="109" cy="26" r="9" fill="var(--primary)"/><text x="109" y="29" font-size="8" fill="#fff" text-anchor="middle" font-family="monospace" font-weight="700">1</text>
+                <text x="122" y="29" font-size="9.5" fill="#5b6b85">食管下段</text>
+                <circle cx="142" cy="118" r="9" fill="var(--green)"/><text x="142" y="121" font-size="8" fill="#fff" text-anchor="middle" font-family="monospace" font-weight="700">2</text>
+                <text x="122" y="140" font-size="9.5" fill="#5b6b85">胃窦</text>
+                <circle cx="188" cy="112" r="9" fill="var(--orange)"/><text x="188" y="115" font-size="8" fill="#fff" text-anchor="middle" font-family="monospace" font-weight="700">3</text>
+                <text x="172" y="134" font-size="9.5" fill="#5b6b85">十二指肠球部</text>
+                <text x="8" y="182" font-size="9" fill="#94a3b8">底图：胃（检查设置 · 部位「胃」）</text>
+              </svg>
+            </div>
+            <div class="sk-legend">
+              <b>点位 = 贴图病灶标签</b>，编号与贴图编号一致，颜色 = 标签色。<br>
+              <span class="lg-item"><span class="lg-dot t-blue">1</span>食管下段</span>
+              <span class="lg-item"><span class="lg-dot t-green">2</span>胃窦</span>
+              <span class="lg-item"><span class="lg-dot t-amber">3</span>十二指肠球部</span><br>
+              每张贴图贴图时选一个标签；无标签的贴图不上图。<br>
+              <span class="ph">检查部位未配置底图时此区不显示（没有数据不要显示）。</span>
+            </div>
+          </div>
+
+          <div class="m-para">
+            <span class="m-para-name">病灶测量</span>
+            <div class="m-row">
+              <span class="m-cell w-label">溃疡大小</span>
+              <span class="m-num"><span class="m-num-input">8</span><span class="m-num-hand"><svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2.5 5.5L6 2l3.5 3.5"/></svg><svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2.5 2.5L6 6l3.5-3.5"/></svg></span><span class="m-num-unit">mm</span></span>
+              <span class="m-del">✕</span>
+            </div>
+          </div>
+
+          <div class="sec-cap">内镜所见<span class="cap-hint">测量节之外的文字所见 · 节由模板定义，书写面不增删</span></div>
+          <div class="op-box big">食管黏膜光滑，贲门开闭自然。胃窦黏膜花斑样改变，前壁见一处约 0.8cm 溃疡，覆白苔，周边黏膜充血水肿。幽门圆，开放好。十二指肠球部黏膜未见明显异常。</div>
+
+          <div class="sec-cap">内镜诊断</div>
+          <div class="op-box">慢性萎缩性胃炎伴糜烂；胃窦溃疡（A1 期）。已取活检，病理结果待回填；建议规范治疗后复查。</div>
+
+          <div class="sec-cap">病理<span class="cap-hint">有数据才显示 · 结果经「病理回填」补录，写入操作记录</span></div>
+          <div class="patho-line"><span><span class="k">活检部位</span>胃窦</span><span class="rchip" style="background:var(--orange-weak);color:var(--orange)">结果待回填</span></div>
+
+          <div class="sign-strip">
+            <span class="sig-slot"><span class="k">记录医生</span><span class="mini-sel">张医生<span class="caret">▾</span></span></span>
+            <span class="sig-slot"><span class="k">镜号</span><span class="mini-sel">EG-2990（胃镜1号）<span class="caret">▾</span></span></span>
+            <span class="sig-slot"><span class="k">诊断医生</span><span class="echo-txt">张医生 · 提交即签</span></span>
+            <span class="sig-slot"><span class="k">诊断时间</span><span class="echo-txt">完成报告后写入</span></span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+
+    <!-- ── 右 side：模板库 + 影像 ── -->
+    <aside class="side wb-card">
+      <div class="side-block tpl">
+        <div class="side-head">
+          <span class="st">模板库</span>
+          <span class="stabs"><span class="stab on">公共模板</span><span class="stab">个人模板</span></span>
+        </div>
+        <div class="tree-search"><span class="input"><span class="ph">搜索模板名</span></span></div>
+        <div class="tree">
+          <div class="tgrp"><span class="caret">▾</span>上消化道</div>
+          <div class="tleaf cur"><span class="tname">胃镜常规（含活检）</span><span class="tsec">1节</span><span class="leaf-ops"><span class="op">套用</span><span class="op ghost">预览</span></span></div>
+          <div class="tleaf"><span class="tname">无痛胃镜常规</span><span class="tsec">1节</span><span class="leaf-ops"><span class="op">套用</span><span class="op ghost">预览</span></span></div>
+          <div class="tleaf"><span class="tname">胃镜精查</span><span class="tsec">3节</span><span class="leaf-ops"><span class="op">套用</span><span class="op ghost">预览</span></span></div>
+          <div class="tgrp"><span class="caret">▾</span>下消化道</div>
+          <div class="tleaf"><span class="tname">结肠镜常规</span><span class="tsec">2节</span><span class="leaf-ops"><span class="op">套用</span><span class="op ghost">预览</span></span></div>
+          <div class="tleaf"><span class="tname">结肠镜（息肉切除）</span><span class="tsec">3节</span><span class="leaf-ops"><span class="op">套用</span><span class="op ghost">预览</span></span></div>
+          <div class="tgrp"><span class="caret">▾</span>其他</div>
+          <div class="tleaf"><span class="tname">支气管镜常规</span><span class="tsec">1节</span><span class="leaf-ops"><span class="op">套用</span><span class="op ghost">预览</span></span></div>
+          <div class="tgrp closed"><span class="caret">▾</span>胶囊内镜</div>
+        </div>
+        <div class="tpl-foot"><span>套用 = 按模板重建节区（覆盖前确认）</span><span class="link">存为个人模板</span></div>
+      </div>
+
+      <div class="side-block img">
+        <div class="side-head">
+          <span class="st">影像</span>
+          <span style="margin-left:auto;display:inline-flex;gap:6px">
+            <span class="hbtn primary"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="4.5" width="12" height="9" rx="1.5"/><circle cx="8" cy="9" r="2.4"/><path d="M5.5 4.5l1-1.8h3l1 1.8"/></svg>采集</span>
+            <span class="hbtn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 10.5V2.8M4.8 5.6L8 2.6l3.2 3"/><path d="M2.8 10.5v2.7h10.4v-2.7"/></svg>上传</span>
+          </span>
+        </div>
+        <div class="igrid-wrap">
+          <div class="igsub">报告贴图<span class="n">3</span><i>拖拽重排编号 · 双击取消贴图</i></div>
+          <div class="igrid" id="pinnedGrid">
+            <div class="ithumb pinned"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><ellipse cx="38" cy="28" rx="12" ry="7" fill="#c98a7d" opacity=".25"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">食管下段</text></svg><span class="tagchip t-blue">食管下段</span><span class="grip">⠿</span><span class="ino">1</span><button class="iun" title="取消贴图">✕</button><button class="iun2" title="删除采集图">🗑</button></div>
+            <div class="ithumb pinned"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><ellipse cx="48" cy="40" rx="10" ry="8" fill="#3a2226" opacity=".9"/><ellipse cx="48" cy="40" rx="5.5" ry="4.5" fill="#e8ddc8" opacity=".85"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">胃窦·溃疡</text></svg><span class="tagchip t-green">胃窦</span><span class="grip">⠿</span><span class="ino">2</span><button class="iun" title="取消贴图">✕</button><button class="iun2" title="删除采集图">🗑</button></div>
+            <div class="ithumb pinned"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><ellipse cx="44" cy="32" rx="13" ry="9" fill="#c98a7d" opacity=".28"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">球部</text></svg><span class="tagchip t-amber">十二指肠球部</span><span class="grip">⠿</span><span class="ino">3</span><button class="iun" title="取消贴图">✕</button><button class="iun2" title="删除采集图">🗑</button></div>
+          </div>
+          <div class="igsub">采图临时池<span class="n">6</span><i>摄像头抓帧 / 上传落池 · ＋ 转贴图（选病灶标签）</i></div>
+          <div class="igrid" id="poolGrid">
+            <div class="ithumb demo-open"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><ellipse cx="40" cy="30" rx="12" ry="8" fill="#c98a7d" opacity=".3"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">贲门</text></svg><div class="tagpick"><div class="tp-head">病灶标签</div><div class="tp-item"><span class="tp-dot t-blue"></span>食管下段</div><div class="tp-item on"><span class="tp-dot t-blue"></span>贲门</div><div class="tp-item"><span class="tp-dot t-green"></span>胃体</div><div class="tp-item"><span class="tp-dot t-green"></span>胃窦</div><div class="tp-item"><span class="tp-dot t-amber"></span>十二指肠球部</div><div class="tp-item"><span class="tp-dot t-gray"></span>不标记</div></div><button class="iun" title="贴图">＋</button><button class="iun2" title="删除采集图">🗑</button></div>
+            <div class="ithumb"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><ellipse cx="44" cy="36" rx="14" ry="10" fill="#c98a7d" opacity=".26"/><path d="M32 44q16 8 34 2" stroke="#e3b3a6" stroke-width=".7" opacity=".35" fill="none"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">胃体</text></svg><button class="iun" title="贴图">＋</button><button class="iun2" title="删除采集图">🗑</button></div>
+            <div class="ithumb"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><path d="M28 36q20-10 40 0" stroke="#5e3236" stroke-width="3" opacity=".5" fill="none"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">胃角</text></svg><button class="iun" title="贴图">＋</button><button class="iun2" title="删除采集图">🗑</button></div>
+            <div class="ithumb"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><circle cx="48" cy="36" r="10" fill="#5e3236" opacity=".6"/><circle cx="48" cy="36" r="4" fill="#0a1120"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">幽门</text></svg><button class="iun" title="贴图">＋</button><button class="iun2" title="删除采集图">🗑</button></div>
+            <div class="ithumb"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><ellipse cx="42" cy="34" rx="11" ry="8" fill="#c98a7d" opacity=".3"/><path d="M26 48h44" stroke="#e3b3a6" stroke-width=".8" opacity=".4"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">降部</text></svg><button class="iun" title="贴图">＋</button><button class="iun2" title="删除采集图">🗑</button></div>
+            <div class="ithumb"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><path d="M30 30q18-8 36 0M30 44q18 8 36 0" stroke="#5e3236" stroke-width="2.4" opacity=".45" fill="none"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">直肠</text></svg><button class="iun" title="贴图">＋</button><button class="iun2" title="删除采集图">🗑</button></div>
+          </div>
+        </div>
+        <div class="img-foot">双击缩略图 = 转贴图/取消 · 已贴图蓝框 + 编号 · 拖拽已贴图重排编号（与超声一致）<br>转贴图时选病灶标签，示意图与贴图编号联动 · 标签点位在检查设置按部位配置 · 抓帧/上传先落临时池 · 视频收藏 v2 后置</div>
+      </div>
+    </aside>
+    <!-- ── 右缘图标列（RCP 报告页 side-list 同构 · 页面最右定位 2026-12-02） ── -->
+    <nav class="side-list wb-card" aria-label="报告侧栏">
+      <div class="side-item" title="历史检查 · 当前患者历史已审核报告">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M13.4 8A5.4 5.4 0 1 1 8 2.6c2 0 3.8 1.1 4.8 2.7"/><path d="M13.3 2.3v3.1h-3.1"/><path d="M8 5.1V8l2.3 1.6"/></svg>
+        <div class="spop">
+          <div class="spop-head">历史检查<span class="who">张建国 · P0000873</span></div>
+          <div class="spop-body">
+            <div class="hitem"><span class="hck"></span><span class="hmain"><b>胃镜检查（含活检）</b><span>2026-09-14 · 王医生 · 已审核</span></span><span class="hno">ENDO20260914012</span></div>
+            <div class="hitem"><span class="hck"></span><span class="hmain"><b>胃镜常规（含活检）</b><span>2026-06-02 · 王医生 · 已审核</span></span><span class="hno">ENDO20260602007</span></div>
+            <div class="hitem"><span class="hck on"></span><span class="hmain"><b>结肠镜常规</b><span>2026-03-18 · 李医生 · 已审核</span></span><span class="hno">ENDO20260318021</span></div>
+          </div>
+          <div class="spop-foot"><button class="hist-cmp">对比（1）</button></div>
+        </div>
+      </div>
+      <div class="side-item" title="同名检查 · 同名患者的其他检查报告">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="6.2" cy="5.6" r="2.3"/><path d="M2.6 13.2c0-2.4 1.6-4 3.6-4s3.6 1.6 3.6 4"/><circle cx="11.6" cy="6.4" r="1.7"/><path d="M10.4 13.2c.1-1.8 1.2-3 2.6-3 1.2 0 2.2.9 2.4 2.3"/></svg>
+        <span class="dot"></span>
+        <div class="spop">
+          <div class="spop-head">同名检查<span class="who">同名 1 条</span></div>
+          <div class="spop-body">
+            <div class="hitem"><span class="hck"></span><span class="hmain"><b>胃镜检查（含活检）</b><span>张建国 · 男 · 56岁 · 2026-05-11 · 已审核</span></span><span class="hno">ENDO20260511002</span></div>
+          </div>
+          <div class="spop-foot"><button class="hist-cmp">勾选历史单后对比</button></div>
+        </div>
+      </div>
+      <div class="side-item" title="多人对比 · 跨患者报告并排回看（RCP 同款）">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.8" y="3.6" width="5.2" height="8.8" rx="1"/><rect x="9" y="3.6" width="5.2" height="8.8" rx="1"/><path d="M8 2.2v11.6" stroke-dasharray="1.7 1.5"/></svg>
+        <div class="spop">
+          <div class="spop-head">多人对比</div>
+          <div class="spop-body"><div class="shint">RCP 同款：勾选多名患者的报告并排回看。<br>US v1 范围随提案定——当前拍板仅 历史检查 / 同名检查。</div></div>
+        </div>
+      </div>
+      <div class="side-item" title="操作记录 · 报告时间线（内容可插回编辑器）">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M5.4 3.4h8.4M5.4 8h8.4M5.4 12.6h8.4"/><circle cx="2.6" cy="3.4" r="1"/><circle cx="2.6" cy="8" r="1"/><circle cx="2.6" cy="12.6" r="1"/></svg>
+        <div class="spop">
+          <div class="spop-head">操作记录</div>
+          <div class="spop-body">
+            <div class="slog"><span class="lt">10:26:05</span><span>自动保存草稿</span></div>
+            <div class="slog"><span class="lt">10:24:11</span><span>套用模板「胃镜常规（含活检）」</span></div>
+            <div class="slog"><span class="lt">10:18:40</span><span>贴图 2 张（食管下段 / 胃窦）</span></div>
+            <div class="slog"><span class="lt">10:02:33</span><span>张医生 进入诊断（抢占锁定）</span></div>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+  </div>
+
+  <!-- 占位图共用渐变（超声 usT / 内镜 endoT） -->
+  <svg width="0" height="0" style="position:absolute"><defs>
+    <linearGradient id="usT" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#22304a"/><stop offset=".55" stop-color="#3d4f6e"/><stop offset="1" stop-color="#5a6c8c"/>
+    </linearGradient>
+    <radialGradient id="endoT" cx=".5" cy=".45" r=".78">
+      <stop offset="0" stop-color="#b06a5e"/><stop offset=".55" stop-color="#8a4a44"/><stop offset=".85" stop-color="#3a2226"/><stop offset="1" stop-color="#120c12"/>
+    </radialGradient>
+  </defs></svg>
+
+  <div class="notes" style="margin-top:14px">
+    <div class="note"><b>动作条启用矩阵</b>：保存草稿 / 完成报告 / 放弃 = 诊断中可用；打印 = 已审核可用（入口保留，版式/机制/预览归打印单独提案）；<b>病理信息 = 诊断中可编辑，已审核后此位变「病理回填」</b>（仅病理结果段可编辑）；申请单 / 危急值 / 存为模板 全程可用；操作记录移页面最右图标列。</div>
+    <div class="note"><b>自动保存指示放动作条右端</b>（绿点 + 时间，与超声一致）：节区/所见/诊断每次变更 5s 落库，仅诊断中生效。</div>
+    <div class="note"><b>危急值 = 顶部操作区 tile 开关</b>（与超声一致）：上报态整钮亮红——红只给临床警示。<b>感染筛查阳性在患者条红标</b>：内镜再处理 / 交叉感染防控的临床警示语义。</div>
+    <div class="note"><b>左列表 = 完整检查列表卡片区域</b>（与超声同构）：1033 词表一级链 chips（待诊断/诊断中/已审核/已打印/已取消）+ 搜索 + 分页，卡片解剖与登记页窄栏卡片流同源共用；历史检查/同名检查/多人对比/操作记录收进页面最右图标列。<b>部位示意图区只在检查部位配置了底图时出现</b>；病理段只在有数据时出现（没有数据不要显示）。</div>
+  </div>
+
+  <!-- ═══ 壹·乙 · 报告书写区分解：两种模板形态 ═══ -->
+  <div class="section-eyebrow"><strong>壹·乙 · 报告书写区分解</strong>套用哪种模板出哪种纸面——分节 vs 简单两列（rep-template 2026-11-18 二选一裁决）</div>
+  <div class="mode-zone">
+    <div>
+      <div class="mock-tag"><span class="tag-no">A</span><b>分节模板</b><span>content 非空 → 三大段：节（测量节段落，模板带出）+ 内镜所见 + 内镜诊断</span></div>
+      <div class="mini-paper">
+          <div class="m-para">
+          <span class="m-para-name">病灶测量</span>
+          <div class="m-row">
+            <span class="m-cell w-label">溃疡大小</span>
+            <span class="m-num"><span class="m-num-input">8</span><span class="m-num-hand"><svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2.5 5.5L6 2l3.5 3.5"/></svg><svg viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M2.5 2.5L6 6l3.5-3.5"/></svg></span><span class="m-num-unit">mm</span></span>
+            <span class="m-del">✕</span>
+          </div>
+          </div>
+
+          <div class="sec-cap">内镜所见<span class="cap-hint">测量节之外的文字所见 · 节由模板定义</span></div>
+          <div class="op-box big">食管黏膜光滑，贲门开闭自然。胃窦黏膜花斑样改变，前壁见一处约 0.8cm 溃疡，覆白苔，周边黏膜充血水肿。幽门圆，开放好。</div>
+
+        <div class="sec-cap">内镜诊断<span class="cap-hint">content.impression 全局一份</span></div>
+        <div class="op-box">慢性萎缩性胃炎伴糜烂；胃窦溃疡（A1 期）。已取活检，病理结果待回填。</div>
+      </div>
+      <div class="notes" style="margin-top:12px">
+        <div class="note"><b>报告体 = 三大段：节 / 内镜所见 / 内镜诊断</b>（与超声同一终态）。节 = 测量节段落（<b>节名 + 测值行</b>，由模板带出——书写面不增删节；测值输入 = InputNumber 式控件、单位只读后缀内嵌、超差红框标红）；<b>所见/诊断 = 大输入区，所见 > 诊断</b>。内镜词表：标题用「内镜所见 / 内镜诊断」（EIS 内镜报告同款措辞），模型与超声完全同构。</div>
+      </div>
+    </div>
+    <div>
+      <div class="mock-tag"><span class="tag-no">B</span><b>简单模板（普通）</b><span>content NULL → 所见/意见 两列自由文本（EIS 形态，存量零迁移）</span></div>
+      <div class="mini-paper">
+        <div class="sec-cap">内镜所见<span class="cap-hint">简单模板 = 单块自由文本（无分节）</span></div>
+        <div class="op-box big">食管各段黏膜光滑，齿状线清晰。胃底黏膜光滑，胃体黏膜光滑。胃窦黏膜红白相间，以红为主，可见散在糜烂。幽门圆，开放好。十二指肠球部及降部未见明显异常。</div>
+        <div class="sec-cap">内镜诊断<span class="cap-hint">模板意见骨架 · 自由文本</span></div>
+        <div class="op-box">慢性浅表性胃炎伴糜烂。建议饮食调理，必要时治疗后复查。</div>
+      </div>
+      <div class="notes" style="margin-top:12px">
+        <div class="note"><b>二选一由模板自身决定</b>：套用分节模板出 A 纸面、简单模板出 B 纸面，同一工作台壳（贴图区/动作条/签名区不变，只换报告体）。<b>单向转换</b>：分节→简单拒绝；简单→分节单向映射（表现→首节所见、意见→content.impression）——2026-11-18 裁决。简单模板打印 = 段落式（排版选项 A，后续）；分节打印 = B 测值表式（随打印提案）。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ 贰 · 浮窗 ═══ -->
+  <div class="section-eyebrow"><strong>贰 · 采集浮窗与锁冲突</strong>web 摄像头悬浮取景（可拖拽/最小化悬挂 · EIS YmCamera 形态）+ 抢占锁毛玻璃遮罩</div>
+
+  <div class="mock-zone">
+
+    <div>
+      <div class="mock-tag"><span class="tag-no">A</span><b>影像采集浮窗</b><span>采集影像 = 按钮 + 可配置快捷键（EIS YmCamera：shortcutKey 默认 F7 全局监听，debounce 拍照）· 可拖拽避让 · 最小化悬挂承接预采</span></div>
+      <div class="fwin">
+        <div class="fwin-head">
+          影像采集
+          <span class="who">张建国 · 男 · 56岁 · 胃镜检查（含活检）</span>
+          <span class="fops"><button class="fop" title="窗口设置">⚙</button><button class="fop" title="最小化悬挂">—</button><button class="fop" title="关闭">✕</button></span>
+        </div>
+        <div class="cam-body">
+          <div class="cam-view">
+            <svg viewBox="0 0 96 72" preserveAspectRatio="xMidYMid slice"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="34" fill="url(#endoT)"/><ellipse cx="40" cy="30" rx="14" ry="9" fill="#c98a7d" opacity=".3"/><ellipse cx="56" cy="44" rx="10" ry="7" fill="#3a2226" opacity=".8"/><path d="M24 34q12 5 26 3" stroke="#e3b3a6" stroke-width=".8" opacity=".4" fill="none"/><text x="5" y="9" font-size="6" fill="#8fa2c5" font-family="monospace">LIVE · 胃镜1号（EG-2990）</text><text x="5" y="67" font-size="6" fill="#8fa2c5" font-family="monospace">白光 · 2026-11-26 10:26</text></svg>
+            <span class="scanline"></span>
+          </div>
+          <div class="cam-foot">
+            <span class="btn primary">📷 采集影像<span class="kbd">F7</span></span>
+            <span class="cam-count">本次已抓 4 张（临时池 6 张）</span>
+          </div>
+          <div class="cam-strip">
+            <span class="sthumb"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><ellipse cx="40" cy="30" rx="12" ry="8" fill="#c98a7d" opacity=".28"/></svg><span class="sno">3</span></span>
+            <span class="sthumb"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><ellipse cx="48" cy="40" rx="10" ry="8" fill="#3a2226" opacity=".9"/></svg><span class="sno">4</span></span>
+            <span class="sthumb"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><path d="M30 36q18-8 36 0" stroke="#5e3236" stroke-width="3" opacity=".5" fill="none"/></svg><span class="sno">5</span></span>
+            <span class="sthumb"><svg viewBox="0 0 96 72"><rect width="96" height="72" fill="#0a1120"/><circle cx="48" cy="36" r="30" fill="url(#endoT)"/><circle cx="48" cy="36" r="10" fill="#5e3236" opacity=".6"/></svg><span class="sno">6</span></span>
+          </div>
+        </div>
+      </div>
+      <div class="hang">
+        <div class="hg-head">影像采集 · 最小化<span class="hops"><button class="hop" title="还原">▢</button><button class="hop" title="关闭（重置预采）">✕</button></span></div>
+        <div class="hg-body"><b>张建国 · 男 · 56岁</b><br>胃镜检查（含活检） · 已抓 4 张</div>
+      </div>
+    </div>
+
+    <div>
+      <div class="mock-tag"><span class="tag-no">B</span><b>锁冲突 / 状态过期遮罩</b><span>EIS 状态过期毛玻璃同款，语义换成抢占锁</span></div>
+      <div class="lockmock">
+        <div class="lm-under">
+          <div class="lm-card">
+            <div class="ln"></div><div class="ln" style="width:78%"></div><div class="ln" style="width:40%"></div><div class="ln" style="width:64%"></div><div class="ln" style="width:52%"></div>
+          </div>
+        </div>
+        <div class="lockmask">
+          <div class="lm-msg">该报告已被 李医生 锁定（10:18 起进入诊断）</div>
+          <div class="lm-sub">进报告页即抢占锁定（状态置「诊断中」），保存 / 完成时仍校验锁归属；<br>报告被他人抢走或状态已变更时整页毛玻璃，回列表另选。管理员可后台强解。</div>
+          <button class="lm-exit">退 出</button>
+        </div>
+      </div>
+      <div class="notes" style="margin-top:12px">
+        <div class="note"><b>采集端 = web 摄像头 · 悬浮浮窗</b>（2026-12-02 终态；三轮定位史：浮窗→固定取景区→浮窗回归——固定被否决：面板内画面小且挤压已采图片，取景画面必须大）：可拖拽避让 + 最小化悬挂承接预采（免锁旁路，进报告页自动合并临时池）；<b>采集动作 = 按钮 + 可配置快捷键</b>（EIS YmCamera 同款：shortcutKey 默认 F7、document.onkeydown 全局监听、debounce canvas 拍照——勿造「抓帧入池」类自造按钮，文案沿「采集影像」）；抓帧参数（分辨率/裁剪）走设备字典（EIS 同款）；图像 PNG/JPG 独立存储，与 dcm4chee study 无关联；webm 录像/视频收藏 v2 后置。</div>
+        <div class="note"><b>锁语义</b>：进报告页即锁（待诊断 → 诊断中，记检查开始时间——EIS「首次进报告页置 1100」同构）；保存/完成校验锁归属；放弃/退出解锁回待诊断。</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══ 贰·乙 · 病理信息与回填 ═══ -->
+  <div class="section-eyebrow"><strong>贰·乙 · 病理信息与回填</strong>病理/感染抽屉（诊断中可编辑）+ 已签发报告的独立「病理回填」入口</div>
+
+  <div class="mode-zone">
+    <div>
+      <div class="mock-tag"><span class="tag-no">A</span><b>病理与感染信息抽屉</b><span>动作条「病理信息」打开 · 540 宽侧栏抽屉（mask=false，同抽屉表单定式）· 诊断中可编辑</span></div>
+      <div class="drawer-mock">
+        <div class="d-head">病理与感染信息<span class="who">张建国 · ENDO20261126003</span></div>
+        <div class="d-body">
+          <div class="d-sec">感染筛查（术前四项）</div>
+          <div class="d-row"><span class="k">乙肝表面抗原<b>HBsAg</b></span><span class="dopts"><span class="dopt">阴性</span><span class="dopt on-danger">阳性</span><span class="dopt">未查</span></span></div>
+          <div class="d-row"><span class="k">丙肝抗体<b>抗-HCV</b></span><span class="dopts"><span class="dopt on">阴性</span><span class="dopt">阳性</span><span class="dopt">未查</span></span></div>
+          <div class="d-row"><span class="k">艾滋抗体<b>抗-HIV</b></span><span class="dopts"><span class="dopt on">阴性</span><span class="dopt">阳性</span><span class="dopt">未查</span></span></div>
+          <div class="d-row"><span class="k">梅毒抗体<b>TP</b></span><span class="dopts"><span class="dopt on">阴性</span><span class="dopt">阳性</span><span class="dopt">未查</span></span></div>
+          <div class="d-sec">活检与病理</div>
+          <div class="d-row"><span class="k">活检部位</span><span class="mini-sel">胃窦<span class="caret">▾</span></span></div>
+          <div class="d-row"><span class="k">病理号</span><span class="input" style="flex:1"><span class="ph">病理回报后经「病理回填」补录</span></span></div>
+          <div class="d-row"><span class="k">幽门螺杆菌<b>HP</b></span><span class="dopts"><span class="dopt on">阴性</span><span class="dopt">阳性</span><span class="dopt">未做</span></span></div>
+          <div class="d-row" style="align-items:flex-start"><span class="k">病理所见</span><span class="op-box" style="flex:1;min-height:52px;padding:8px 10px"><span class="ph">病理科回报所见（回填）</span></span></div>
+          <div class="d-note"><b>回填语义</b>：已审核报告通过动作条「病理回填」打开同一抽屉，仅病理结果段可编辑；提交写入操作记录（PATHOLOGY_BACKFILL 结构化变更），不退回重签、不改报告状态。感染筛查阳性在患者条红标提示（红只给临床警示）。</div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <div class="mock-tag"><span class="tag-no">B</span><b>已签发报告 · 病理回填后</b><span>提交后动作条变「病理回填」（替代编辑态）；纸面病理段回填后更新</span></div>
+      <div class="mini-paper">
+        <div class="pstrip">
+          <span class="paper-status" style="background:var(--green-weak);color:var(--green)">● 已审核</span>
+          <div class="pstrip-row">
+            <span class="pf"><span class="k">姓名</span><span class="v strong">张建国</span></span>
+            <span class="pf"><span class="k">检查项目</span><span class="v">胃镜检查（含活检）</span></span>
+            <span class="pf"><span class="k">感染筛查</span><span class="v"><span class="src-tag s-emg">乙肝表面抗原 阳性</span></span></span>
+          </div>
+        </div>
+        <div class="sec-cap" style="margin-top:14px">病理<span class="cap-hint">有数据才显示 · 回填后更新</span></div>
+        <div class="patho-line">
+          <span><span class="k">活检部位</span>胃窦</span>
+          <span><span class="k">病理号</span>P2603-0114</span>
+          <span><span class="k">HP</span>阴性</span>
+          <span class="rchip" style="background:var(--green-weak);color:var(--green)">已回填</span>
+        </div>
+        <div class="op-box" style="min-height:52px;margin-top:8px">（胃窦）黏膜慢性炎伴糜烂，局灶肠上皮化生；未见异型细胞。</div>
+        <div class="sign-strip">
+          <span class="sig-slot"><span class="k">诊断医生</span><span class="echo-txt">张医生 · 已签发</span></span>
+          <span class="sig-slot"><span class="k">诊断时间</span><span class="echo-txt">2026-11-26 10:31</span></span>
+          <span class="sig-slot"><span class="k">病理回填</span><span class="echo-txt">李医生 · 11-27 14:05</span></span>
+        </div>
+      </div>
+      <div class="notes" style="margin-top:12px">
+        <div class="note"><b>病理段进纸面</b>：有数据才显示（没有数据不要显示）；已活检未回报时显示「结果待回填」。回填是否触发已归档 PDF 出新版本（内容冻结 vs 版本化），随内镜报告变更设计时定。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ 叁 · 拍板点（2026-12-21 立项裁决 + 本页待确认项） ═══ -->
+  <div class="section-eyebrow"><strong>叁 · 拍板点</strong>内镜立项三裁决（2026-12-21）+ 本页待确认项 —— 原型评审后随提案定稿</div>
+  <div class="decisions">
+    <div class="decision done">
+      <span class="d-no">DECISION 01<span class="stamp">已拍板 2026-12-21</span></span>
+      <h3>报告审核链</h3>
+      <span class="opt picked">首期一级，审核后置</span>
+      <p>内镜首期与超声一致：提交 = 已审核 = 签发。两级审核（1033 的 待初审/待终审/审核中/已审核/已拒绝 五态）后置为独立一步——内核补审核状态机 + 审核操作 + 打印双签，放射工作站届时直接复用。</p>
+    </div>
+    <div class="decision done">
+      <span class="d-no">DECISION 02<span class="stamp">已拍板 2026-12-21</span></span>
+      <h3>首期特有内容</h3>
+      <span class="opt picked">示意图+标签 / 病理感染 / 镜号</span>
+      <p>部位示意图与病灶标签、病理与感染信息段（含独立回填入口）、镜号进首期。喝药呼叫随叫号队列立项（lumen 尚无叫号队列）；麻醉评估/肠道准备/知情同意不在首期（EIS 亦无，属净新增）。</p>
+    </div>
+    <div class="decision done">
+      <span class="d-no">DECISION 03<span class="stamp">已拍板 2026-12-21</span></span>
+      <h3>前端统一做法</h3>
+      <span class="opt picked">抽成共享工作站组件</span>
+      <p>超声三大页面（登记台/工作列表/报告工作台）抽成按模态参数化的共享组件（接口、状态字典、路由、样式前缀 + 本科室扩展槽位），内镜页面只传配置。抽取以超声现有测试全绿、界面不变为验收标准，与超声在途变更排队分步进行。</p>
+    </div>
+    <div class="decision">
+      <span class="d-no">DECISION 04<span class="stamp">本页演示 · 待确认</span></span>
+      <h3>部位示意图交互</h3>
+      <span class="opt picked">底图按部位配置 · 贴图时选标签 · 编号联动</span>
+      <p>底图挂在检查部位上（检查设置新增底图与标签点位配置页）；医生贴图时选病灶标签（名称/颜色/坐标来自标签配置）；示意图点位编号与贴图编号一致（对 EIS 的增强：EIS 仅颜色区分）；提交时 canvas 合成快照随报告归档，打印占装饰槽位。不做报告页自由打点——点位来自预配置标签（EIS 同机制）。</p>
+    </div>
+    <div class="decision">
+      <span class="d-no">DECISION 05<span class="stamp">本页演示 · 待确认</span></span>
+      <h3>病理回填语义</h3>
+      <span class="opt picked">独立入口 · 写操作记录 · 不退回重签</span>
+      <p>已审核报告通过动作条「病理回填」补录病理结果（EIS 反面教训：病理只能退回补录）；回填写入操作记录（PATHOLOGY_BACKFILL 结构化变更）。回填是否触发已归档 PDF 出新版本（内容冻结 vs 版本化）随内镜报告变更设计时定。</p>
+    </div>
+    <div class="decision">
+      <span class="d-no">DECISION 06<span class="stamp">本页演示 · 待确认</span></span>
+      <h3>词表与措辞</h3>
+      <span class="opt picked">1033 一级链 · 内镜所见/内镜诊断</span>
+      <p>一级审核下签发态沿用 1033「已审核」标签（如需「已报告」类措辞属纯字典微调）；报告体标题「内镜所见 / 内镜诊断」（EIS 内镜报告措辞），报告体模型与超声完全同构。</p>
+    </div>
+    <div class="range-card" style="margin-top:0">
+      <b>打印机制剥离</b>：内镜打印版式（示意图槽位 / 病理段 / 签名区）归<b>打印单独提案</b>，本原型不绑路线。<br>
+      <b>范围外（内镜首期不做）</b>：<span class="from">麻醉评估 / 肠道准备 / 知情同意</span>（EIS 亦无，净新增）·
+      <span class="from">叫号队列 + 喝药呼叫</span>（内核叫号域立项时一并做，喝药状态为其扩展）·
+      <span class="from">HIS 文档类型映射</span>（集成模块启动时）·
+      <span class="from">webm 录像</span>（与超声 v2 同步后置）·
+      <span class="from">两级审核链</span>（独立后置步骤）。
+    </div>
+  </div>
+
+  <p class="endnote">
+    打印版式与机制归<b>打印单独提案</b> · EIS 内镜参照 = lumen-reference/code/eis-web <code>views/endoscope/</code> + eis_scv-single-hospital ot 模块 ·<br>
+    本页数据全部为演示数据 · 贴图可拖拽重排（编号即时重算）、右缘图标列/历史勾选/chips/卡片/树可点按演示
+  </p>
+</div>
+
+<script>
+  // 状态 chips：组内单选（演示用）
+  document.querySelectorAll('#chips [data-chip]').forEach(function (chip) {
+    chip.addEventListener('click', function () {
+      document.querySelectorAll('#chips [data-chip]').forEach(function (c) { c.classList.remove('on-blue', 'on-amber', 'on-green'); });
+      chip.classList.add(chip.textContent.indexOf('诊断中') > -1 ? 'on-amber' : (chip.textContent.indexOf('待诊断') > -1 ? 'on-blue' : 'on-green'));
+    });
+  });
+  // 列表卡片：点选高亮（演示用，不触发跳转）
+  document.querySelectorAll('#ocards .ocard').forEach(function (card) {
+    card.addEventListener('click', function () {
+      document.querySelectorAll('#ocards .ocard').forEach(function (c) { c.classList.remove('cur'); });
+      card.classList.add('cur');
+    });
+  });
+  // 模板树：目录折叠 + 叶子选中（演示用）
+  document.querySelectorAll('.tgrp').forEach(function (grp) {
+    grp.addEventListener('click', function () { grp.classList.toggle('closed'); });
+  });
+  document.querySelectorAll('.tleaf').forEach(function (leaf) {
+    leaf.addEventListener('click', function (e) {
+      if (e.target.classList.contains('op')) return;
+      document.querySelectorAll('.tleaf').forEach(function (l) { l.classList.remove('cur'); });
+      leaf.classList.add('cur');
+    });
+  });
+  // 危急值上报 tile 开关（顶部操作区，2026-12-02 移入演示）
+  var critTile = document.querySelector('.tile.crit');
+  if (critTile) critTile.addEventListener('click', function () { critTile.classList.toggle('on'); });
+
+  // 右缘图标列（RCP side-list 同构演示）：点开/切换/再点收起弹出面板
+  document.querySelectorAll('.side-item').forEach(function (item) {
+    item.addEventListener('click', function () {
+      var was = item.classList.contains('on');
+      document.querySelectorAll('.side-item').forEach(function (x) { x.classList.remove('on'); });
+      if (!was) item.classList.add('on');
+    });
+  });
+  // 面板内历史行整行勾选 → 联动本面板的对比按钮
+  document.querySelectorAll('.hitem').forEach(function (row) {
+    row.addEventListener('click', function () {
+      row.querySelector('.hck').classList.toggle('on');
+      var pop = row.closest('.spop');
+      if (!pop) return;
+      var n = pop.querySelectorAll('.hck.on').length;
+      var b = pop.querySelector('.hist-cmp');
+      if (b) b.textContent = n > 0 ? '对比（' + n + '）' : '勾选历史单后对比';
+    });
+  });
+
+  // 报告贴图拖拽重排（纸面 + 影像面板各自编号即时重算——2026-12-02 拍板；实现时两处同一数据源）
+  function enableDrag(gridSel, itemSel, noSel) {
+    var grid = document.querySelector(gridSel);
+    if (!grid) return;
+    grid.querySelectorAll(itemSel).forEach(function (it) {
+      it.setAttribute('draggable', 'true');
+      it.addEventListener('dragstart', function () { grid._drag = it; it.style.opacity = '.45'; });
+      it.addEventListener('dragend', function () { it.style.opacity = ''; grid._drag = null; });
+      it.addEventListener('dragover', function (e) { e.preventDefault(); });
+      it.addEventListener('drop', function (e) {
+        e.preventDefault();
+        var drag = grid._drag;
+        if (!drag || drag === it) return;
+        var items = [].slice.call(grid.querySelectorAll(itemSel));
+        var from = items.indexOf(drag), to = items.indexOf(it);
+        grid.insertBefore(drag, to < from ? it : it.nextSibling);
+        [].slice.call(grid.querySelectorAll(itemSel)).forEach(function (x, i) {
+          var no = x.querySelector(noSel);
+          if (no) no.textContent = i + 1;
+        });
+      });
+    });
+  }
+  enableDrag('.pimgs', '.pimg', '.no');
+  enableDrag('#pinnedGrid', '.ithumb', '.ino');
+</script>
+</body>
+</html>

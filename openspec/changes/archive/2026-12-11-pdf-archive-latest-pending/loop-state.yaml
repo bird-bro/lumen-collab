@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: archived
+change: pdf-archive-latest-pending
+execution_mode: batch-inline
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: cbc0c87653fa67a11c0f1605be0e9f11dbeef0397f79129515d777c3ee3378bb

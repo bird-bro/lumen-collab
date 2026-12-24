@@ -32,5 +32,5 @@ public class PatientIdentity {
     private boolean resolved;
 
     /** The exam-time demographics snapshot payload. */
-    private org.birdbro.lumen.core.entity.PatientSnapshot snapshot;
+    private org.birdbro.lumen.core.exam.entity.PatientSnapshot snapshot;
 }

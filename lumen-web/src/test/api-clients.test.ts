@@ -18,6 +18,8 @@ import {
   updateDetail,
 } from '@/api/dicts'
 import { listLogs } from '@/api/logs'
+import { amendOrder, listStationRooms } from '@/api/us-orders'
+import { cancelCriticalValue, confirmCriticalValue, listCompareCandidates, readReportCompareDetail, reportCriticalValue } from '@/api/us-report'
 
 /**
  * Typed per-resource clients (batch 4 of web-foundation-auth-console, task
@@ -739,5 +741,107 @@ describe('multipart upload transport (org-logo-upload-web 1.1)', () => {
     const { init } = lastCall(fetchMock)
     expect(init.body).toBe(JSON.stringify({ name: '改名' }))
     expect(new Headers(init.headers).get('Content-Type')).toBe('application/json')
+  })
+})
+
+describe('us station rooms client (us-order-exam-room-web task 1.1)', () => {
+  it('GETs /api/v1/us/rooms and returns the slim {id, name} rows', async () => {
+    const fetchMock = stubOk([{ id: 1, name: '1 号诊室' }, { id: 2, name: '2 号诊室' }])
+    const rooms = await listStationRooms()
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toContain('/api/v1/us/rooms')
+    expect(init.method).toBe('GET')
+    // station-scoped server-side: NO org/dep ids ever cross the wire (the session
+    // carries none and must never need them)
+    expect(url).not.toContain('orgId')
+    expect(url).not.toContain('depId')
+    expect(rooms).toEqual([{ id: 1, name: '1 号诊室' }, { id: 2, name: '2 号诊室' }])
+  })
+})
+
+describe('us order amendment client (us-order-edit-web task 1.1)', () => {
+  const VIEW = {
+    orderId: 6,
+    accessionNo: 'US26000006',
+    status: 'REGISTERED',
+    registrationType: 'WALK_IN',
+    bookingTime: null,
+    roomId: 2,
+    roomName: '超声2号室',
+  }
+
+  it('PUTs /api/v1/us/orders/{id} with the identity-less amend body and returns the refreshed view row', async () => {
+    const fetchMock = stubOk(VIEW)
+    const body = {
+      examItems: [{ itemId: 1, itemName: '妇科超声（常规）', modality: 'US' }],
+      roomId: 2,
+      bookingTime: null,
+      emgFlag: 0,
+      ext: { pregnancyStatus: '未孕', note: '附件包块待查', applyDept: '妇科门诊', applyDoctor: '周明', applyTime: '2026-11-26 14:32' },
+    }
+    const view = await amendOrder(6, body)
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toContain('/api/v1/us/orders/6')
+    expect(init.method).toBe('PUT')
+    // the identity-less contract: NO resolve/demographics keys ever ride the amend
+    const sent = JSON.parse(String(init.body))
+    expect(sent).toEqual(body)
+    const forbidden = ['cardNo', 'name', 'gender', 'idNo', 'idType', 'patientSource', 'age', 'phone', 'birthDate']
+    for (const key of forbidden) expect(sent).not.toHaveProperty(key)
+    expect(view).toEqual(VIEW)
+  })
+})
+
+describe('us report critical-value client', () => {
+  it('posts the doctor-entered description to the critical-value endpoint', async () => {
+    const view = { orderId: 33, criticalValue: { id: 1, status: 'REPORTED' } }
+    const fetchMock = stubOk(view)
+    const result = await reportCriticalValue(33, '门静脉主干内径 16mm，提示危急值')
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/us/reports/33/critical-value')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(String(init.body))).toEqual({ criticalText: '门静脉主干内径 16mm，提示危急值' })
+    expect(result).toEqual(view)
+  })
+
+  it('posts to the critical-value confirmation endpoint', async () => {
+    const view = { orderId: 33, criticalValue: { id: 1, status: 'CONFIRMED' } }
+    const fetchMock = stubOk(view)
+    const result = await confirmCriticalValue(33)
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/us/reports/33/critical-value/confirm')
+    expect(init.method).toBe('POST')
+    expect(result).toEqual(view)
+  })
+
+  it('posts to the critical-value cancellation endpoint', async () => {
+    const view = { orderId: 33, criticalValue: { id: 1, status: 'CANCELLED' } }
+    const fetchMock = stubOk(view)
+    const result = await cancelCriticalValue(33)
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/us/reports/33/critical-value/cancel')
+    expect(init.method).toBe('POST')
+    expect(result).toEqual(view)
+  })
+})
+
+describe('us multi-report compare client', () => {
+  it('lists compare candidates from the compare candidate endpoint', async () => {
+    const fetchMock = stubOk({ records: [], total: 0, size: 10, current: 1, pages: 0 })
+    const rows = await listCompareCandidates({ keyword: '张三', examItemName: '腹部', bookingStart: '2026-12-01', bookingEnd: '2026-12-07', pageNum: 2, pageSize: 10 })
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/us/reports/compare/candidates?keyword=%E5%BC%A0%E4%B8%89&examItemName=%E8%85%B9%E9%83%A8&bookingStart=2026-12-01&bookingEnd=2026-12-07&pageNum=2&pageSize=10')
+    expect(init.method).toBe('GET')
+    expect(rows).toEqual({ records: [], total: 0, size: 10, current: 1, pages: 0 })
+  })
+
+  it('reads a compare report from the compare detail endpoint', async () => {
+    const detail = { reportId: 801, orderId: 81, content: { version: 1, sections: [], findingsText: '', impression: '' }, images: [] }
+    const fetchMock = stubOk(detail)
+    await readReportCompareDetail(801)
+    const { url, init } = lastCall(fetchMock)
+    expect(url).toBe('/api/v1/us/reports/compare/801')
+    expect(init.method).toBe('GET')
+    expect(detail.reportId).toBe(801)
   })
 })

@@ -1,11 +1,11 @@
 import { Button, Drawer, Form, Input, InputNumber, Popconfirm, Select, Tag, message, theme } from 'antd'
-import type { TableColumnsType } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { createExamMethod, deleteExamMethod, pageExamMethods, updateExamMethod } from '@/api/exam-method'
 import { ApiError } from '@/api/client'
 import type { ExamMethod, ExamMethodPageQuery } from '@/api/types'
-import { dictItemsById, MODALITY_DICT_ID } from '@/utils/dict-items'
-import type { DictItem } from '@/api/types'
+import { MODALITY_DICT_ID } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
+import type {  } from '@/api/types'
 import { usePerm } from '@/utils/perm'
 import {
   ConsoleAction,
@@ -14,7 +14,8 @@ import {
   ConsolePanel,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
 } from '@/pages/system/console-shell'
 
@@ -35,6 +36,7 @@ import {
 interface MethodFormValues {
   name: string
   code?: string
+  deviceDesc?: string
   sort?: number | null
   remark?: string | null
 }
@@ -45,7 +47,7 @@ export default function ExamMethodPage() {
   const [messageApi, contextHolder] = message.useMessage()
 
   // 检查类型 options (dict 检查类型) + the filter state (defaults to the first value).
-  const [modalityOpts, setModalityOpts] = useState<DictItem[]>([])
+  const modalityOpts = useDictItems([MODALITY_DICT_ID], messageApi)[MODALITY_DICT_ID]
   const [modality, setModality] = useState<string>('')
   const [keyword, setKeyword] = useState('')
 
@@ -76,21 +78,11 @@ export default function ExamMethodPage() {
     [messageApi],
   )
 
+  // the 检查类型 vocabulary rides the session batch; the default filter selects
+  // the first modality once the map lands (a failed batch leaves the empty set).
   useEffect(() => {
-    let alive = true
-    dictItemsById(MODALITY_DICT_ID)
-      .then((items) => {
-        if (!alive) return
-        setModalityOpts(items)
-        if (items.length > 0) setModality(items[0].value ?? '')
-      })
-      .catch(() => {
-        if (alive) messageApi.error('检查类型字典加载失败')
-      })
-    return () => {
-      alive = false
-    }
-  }, [messageApi])
+    if (modalityOpts.length > 0) setModality(modalityOpts[0].value ?? '')
+  }, [modalityOpts])
 
   useEffect(() => {
     if (modality) {
@@ -112,7 +104,13 @@ export default function ExamMethodPage() {
 
   const openEdit = (row: ExamMethod) => {
     setEditing(row)
-    form.setFieldsValue({ name: row.name, code: row.code ?? undefined, sort: row.sort, remark: row.remark ?? undefined })
+    form.setFieldsValue({
+      name: row.name,
+      code: row.code ?? undefined,
+      deviceDesc: row.deviceDesc ?? undefined,
+      sort: row.sort,
+      remark: row.remark ?? undefined,
+    })
     setDrawerOpen(true)
   }
 
@@ -125,6 +123,7 @@ export default function ExamMethodPage() {
           modality: editing.modality,
           name: values.name,
           code: values.code ?? null,
+          deviceDesc: values.deviceDesc?.trim() || null,
           sort: values.sort ?? null,
           enable: editing.enable,
           remark: values.remark ?? null,
@@ -135,6 +134,7 @@ export default function ExamMethodPage() {
           modality,
           name: values.name,
           code: values.code ?? null,
+          deviceDesc: values.deviceDesc?.trim() || null,
           sort: values.sort ?? null,
           enable: 1,
           remark: values.remark ?? null,
@@ -169,15 +169,27 @@ export default function ExamMethodPage() {
     }
   }
 
-  const columns: TableColumnsType<ExamMethod> = [
-    { title: '方法', dataIndex: 'name', key: 'name', ellipsis: true },
-    {
-      title: '编码',
-      dataIndex: 'code',
-      key: 'code',
-      render: (code: string | null) => (code ? <span style={{ color: token.colorTextTertiary }}>{code}</span> : '—'),
-    },
-    { title: '备注', dataIndex: 'remark', key: 'remark', ellipsis: true, render: (remark: string | null) => remark ?? '—' },
+  // the station column defs (console-station-table-web batch 2): comfortable
+  // fixed widths (width+minWidth double-pinned, the h-scroll release valve),
+  // 没有数据不要显示 — absent values render BLANK (the em-dash filler retires);
+  // long text keeps the span cap + native title affordance.
+  const columns: ConsoleStationColumn<ExamMethod>[] = [
+    { key: 'name', title: '方法', width: 220, render: (row) => (
+      <span style={{ display: 'inline-block', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.name ?? undefined}>
+        {row.name ?? ''}
+      </span>
+    ) },
+    { key: 'code', title: '编码', width: 160, align: 'center', ink: 'secondary', render: (row) => row.code ?? '' },
+    { key: 'deviceDesc', title: '设备描述', width: 220, ink: 'secondary', render: (row) => (
+      <span style={{ display: 'inline-block', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.deviceDesc ?? undefined}>
+        {row.deviceDesc ?? ''}
+      </span>
+    ) },
+    { key: 'remark', title: '备注', width: 240, ink: 'secondary', render: (row) => (
+      <span style={{ display: 'inline-block', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={row.remark ?? undefined}>
+        {row.remark ?? ''}
+      </span>
+    ) },
   ]
 
   return (
@@ -212,7 +224,7 @@ export default function ExamMethodPage() {
           />
           <ConsoleQueryButton onClick={search} />
         </ConsoleToolRow>
-        <ConsoleTable<ExamMethod>
+        <ConsoleStationTable<ExamMethod>
           rowKey={(row) => row.id}
           loading={loading}
           columns={columns}
@@ -297,6 +309,9 @@ export default function ExamMethodPage() {
           </Form.Item>
           <Form.Item name="code" label="方法编码">
             <Input maxLength={32} />
+          </Form.Item>
+          <Form.Item name="deviceDesc" label="设备描述">
+            <Input maxLength={128} placeholder="拉丁文本（供不支持中文的设备）" />
           </Form.Item>
           <Form.Item name="sort" label="排序">
             <InputNumber min={0} style={{ width: '100%' }} />

@@ -30,7 +30,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import org.birdbro.lumen.api.patient.PatientResolveOrRegisterRequest;
+import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterRequest;
 import org.birdbro.lumen.patient.dto.PatientArchiveSaveRequest;
 import org.birdbro.lumen.patient.entity.PatientMaster;
 import org.birdbro.lumen.patient.service.PatientArchiveService;
@@ -172,6 +172,107 @@ class PatientInternalApiTests extends PatientIntegrationTestBase {
                 "the exact match must return the existing identity WITHOUT a new row");
     }
 
+    // ---------------- the card projection (patient-identity-card-projection task 1.1)
+
+    @Test
+    void resolvedIdentityProjectsTheArchivesLatestCard() throws Exception {
+        long ts = stamp();
+        String idNo = "USB2ID-" + ts;
+        String firstCard = "CARDA-" + ts;
+        String secondCard = "CARDB-" + ts;
+        // archive one: created WITH a card (the resolve-created path persists it)
+        PatientArchiveSaveRequest withCard = saveRequest(
+                PatientUsB2Fixtures.NAME_MARKER + "卡投影" + ts, "01", idNo);
+        withCard.setCardNo(firstCard);
+        PatientMaster seeded = patientArchiveService.create(withCard);
+        PatientUsB2Fixtures.registerArchive(seeded.getId());
+        // the archive accumulates a SECOND card (a later registration) - direct SQL
+        // (higher id = the latest, the server-owned rule under test)
+        jdbcTemplate.update(
+                "INSERT INTO patient_identifier (patient_id, id_type, id_no) "
+                + "VALUES (?, 'card', ?)", seeded.getId(), secondCard);
+
+        // archive two: NO card identifier at all - the null band
+        PatientMaster bare = patientArchiveService.create(saveRequest(
+                PatientUsB2Fixtures.NAME_MARKER + "无卡投影" + ts, "01", "USB2IDB-" + ts));
+        PatientUsB2Fixtures.registerArchive(bare.getId());
+
+        JsonNode withCardResponse = parse(exchangeJson(HttpMethod.POST, RESOLVE_OR_REGISTER_URL,
+                resolveBody("01", idNo, null, null, null, null), TEST_INTERNAL_KEY));
+        assertEquals("MATCHED", withCardResponse.path("data").path("result").asText());
+        // the projection reads the LATEST card identifier (the current visit card),
+        // never the first
+        assertEquals(secondCard,
+                withCardResponse.path("data").path("identity").path("cardNo").asText(null),
+                "the identity projects the archive's LATEST card identifier");
+
+        JsonNode bareResponse = parse(exchangeJson(HttpMethod.POST, RESOLVE_OR_REGISTER_URL,
+                resolveBody("01", "USB2IDB-" + ts, null, null, null, null), TEST_INTERNAL_KEY));
+        assertEquals("MATCHED", bareResponse.path("data").path("result").asText());
+        assertTrue(bareResponse.path("data").path("identity").path("cardNo").isNull(),
+                "a card-less archive projects a NULL cardNo - never a fabricated number");
+    }
+
+    // ------------- the composite match enrichment (patient-resolve-demographics-enrichment task 1.1)
+
+    @Test
+    void compositeMatchEnrichesTheSparseArchiveNullDemographics() throws Exception {
+        long ts = stamp();
+        String card = "CARDE-" + ts;
+        String sparseName = PatientUsB2Fixtures.NAME_MARKER + "富集" + ts;
+        // the sparse archive: created with name + card only (no id_no/phone/birth)
+        JsonNode created = parse(exchangeJson(HttpMethod.POST, RESOLVE_OR_REGISTER_URL,
+                resolveBody(null, null, card, sparseName, null, null), TEST_INTERNAL_KEY));
+        assertEquals("CREATED", created.path("data").path("result").asText(),
+                "the sparse archive creates first: " + created);
+        int patUid = created.path("data").path("identity").path("patUid").asInt(-1);
+        PatientUsB2Fixtures.registerArchive(patUid);
+
+        // the SECOND composite: the desk typed the full demographics (a DIFFERENT
+        // name proves the no-overwrite band)
+        String idNo = "USB2IDE-" + ts;
+        PatientResolveOrRegisterRequest request = new PatientResolveOrRegisterRequest();
+        request.setIdType("01");
+        request.setIdNo(idNo);
+        request.setCardNo(card);
+        request.setName("usb2改写者" + ts);
+        request.setGender(2);
+        request.setBirthDate(java.sql.Date.valueOf("1990-05-20"));
+        request.setPhone("138" + ts);
+        JsonNode matched = parse(exchangeJson(HttpMethod.POST, RESOLVE_OR_REGISTER_URL,
+                objectMapper.writeValueAsString(request), TEST_INTERNAL_KEY));
+        assertEquals("MATCHED", matched.path("data").path("result").asText(),
+                "the card match resolves the sparse archive: " + matched);
+        JsonNode identity = matched.path("data").path("identity");
+        // the response echoes the ENRICHED archive: null fields fill, the name keeps
+        assertEquals(idNo, identity.path("idNo").asText(null),
+                "the archive's null id_no fills from the request");
+        assertEquals("1990-05-20", identity.path("birthDate").asText(null),
+                "the archive's null birth_date fills (the yyyy-MM-dd projection)");
+        assertEquals("138" + ts, identity.path("phone").asText(null),
+                "the archive's null phone fills");
+        assertEquals(sparseName, identity.path("name").asText(null),
+                "an EXISTING name never overwrites (the minimal-merge band)");
+
+        // the ARCHIVE row enriched
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+                "SELECT id_no, birth_date::text AS bd, phone, name FROM patient_master WHERE id = ?", patUid);
+        assertEquals(idNo, row.get("id_no"), "the archive's null id_no persists");
+        assertEquals("1990-05-20", row.get("bd"), "the archive's null birth_date persists");
+        assertEquals("138" + ts, row.get("phone"), "the archive's null phone persists");
+        assertEquals(sparseName, row.get("name"), "the archive's existing name survives");
+
+        // idempotency: the SAME request again - no duplicate card row
+        JsonNode again = parse(exchangeJson(HttpMethod.POST, RESOLVE_OR_REGISTER_URL,
+                objectMapper.writeValueAsString(request), TEST_INTERNAL_KEY));
+        assertEquals("MATCHED", again.path("data").path("result").asText());
+        Integer cardRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM patient_identifier WHERE patient_id = ? "
+                + "AND id_type = 'card' AND deleted = 0", Integer.class, patUid);
+        assertEquals(1, cardRows.intValue(),
+                "the card append is idempotent - ONE card row, never a duplicate");
+    }
+
     // ----------------------- scenario 2: register-new (placeholder + A0715)
 
     @Test
@@ -198,6 +299,41 @@ class PatientInternalApiTests extends PatientIntegrationTestBase {
         assertEquals("PROVISIONAL", row.get("archive_status"),
                 "the placeholder archive persists with the PROVISIONAL state");
         assertNotNull(row.get("pat_id"), "the placeholder row carries the issued pat_id");
+    }
+
+    // ---------------- date wire shapes (jackson-date-unify: the 2026-12-15 incident -
+    // the Feign-encoded yyyy-MM-dd HH:mm:ss string 400'd on the vanilla ISO mapper)
+
+    @Test
+    void resolveOrRegisterParsesFormattedAndDateOnlyBirthDateStrings() throws Exception {
+        long ts = stamp();
+        JsonNode withDatetime = parse(exchangeJson(HttpMethod.POST, RESOLVE_OR_REGISTER_URL,
+                "{\"idType\":\"01\",\"idNo\":\"USB2JDU-" + ts + "\","
+                        + "\"name\":\"usb2日期字符串" + ts + "\","
+                        + "\"birthDate\":\"1990-05-20 00:00:00\",\"provisional\":true}",
+                TEST_INTERNAL_KEY));
+        assertEquals("200", withDatetime.path("code").asText(),
+                "the Feign re-encode shape (yyyy-MM-dd HH:mm:ss) must parse: " + withDatetime);
+        int patUid = withDatetime.path("data").path("identity").path("patUid").asInt(-1);
+        assertTrue(patUid > 0, "the created identity carries a pat_uid: " + withDatetime);
+        PatientUsB2Fixtures.registerArchive(patUid);
+        assertEquals("1990-05-20",
+                withDatetime.path("data").path("identity").path("birthDate").asText(null),
+                "the birth date round-trips through the yyyy-MM-dd projection: " + withDatetime);
+
+        JsonNode dateOnly = parse(exchangeJson(HttpMethod.POST, RESOLVE_OR_REGISTER_URL,
+                "{\"idType\":\"01\",\"idNo\":\"USB2JDO-" + ts + "\","
+                        + "\"name\":\"usb2纯日期" + ts + "\","
+                        + "\"birthDate\":\"1991-11-02\",\"provisional\":true}",
+                TEST_INTERNAL_KEY));
+        assertEquals("200", dateOnly.path("code").asText(),
+                "the frontend shape (date-only yyyy-MM-dd) must keep parsing: " + dateOnly);
+        int dateUid = dateOnly.path("data").path("identity").path("patUid").asInt(-1);
+        assertTrue(dateUid > 0, "the created identity carries a pat_uid: " + dateOnly);
+        PatientUsB2Fixtures.registerArchive(dateUid);
+        assertEquals("1991-11-02",
+                dateOnly.path("data").path("identity").path("birthDate").asText(null),
+                "the date-only birth date round-trips unchanged: " + dateOnly);
     }
 
     @Test

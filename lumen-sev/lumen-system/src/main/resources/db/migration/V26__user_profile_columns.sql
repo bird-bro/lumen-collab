@@ -53,14 +53,16 @@ CREATE TABLE user_info_v26 (
     update_time          timestamp    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Fresh-replay fix (2026-11-30, local-base migration; same family as V24): the eight
+-- profile columns are THIS migration's own additions - pre-V26 user_info (V1) carries
+-- none of them, and the old SELECT referenced hand-added columns that only existed on
+-- the hand-tended shared server. The rebuild's CREATE defaults/NULLs supply them.
 INSERT INTO user_info_v26 (
     id, username, password, must_change_password, enable, name,
-    phone, email, gender, title, dep_id, modalitys, rep_audit, signature,
     deleted, create_by, create_time, update_by, update_time
 )
 SELECT
     id, username, password, must_change_password, enable, name,
-    phone, email, gender, title, dep_id, modalitys, rep_audit, signature,
     deleted, create_by, create_time, update_by, update_time
   FROM user_info
  ORDER BY id;

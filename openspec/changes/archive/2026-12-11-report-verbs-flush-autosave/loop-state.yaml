@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: applying
+change: report-verbs-flush-autosave
+execution_mode: batch-inline
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: e2075f9109945dd05840eb564f59c2e1e99ff88ec5d6f074a60e2c319b476d5e

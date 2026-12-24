@@ -1,0 +1,16 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+# Phases: proposing -> applying -> verifying -> archived | abandoned (terminal).
+phase: archived
+change: security-config-optional-userdetails
+current_task: null
+tasks_total: 7
+tasks_done: 7
+retry_count: 0
+debt_count: 0
+debug_attempts: 0
+workflow_mode: full
+artifacts_hash: 5162fe790de1f1c45496597931be390478be941210bf32ab3b6b4fb4c0465f83
+contract_hash: null
+execution_mode: Batch Inline
+batches_completed: 0
+last_updated: 2026-12-04 (archived)

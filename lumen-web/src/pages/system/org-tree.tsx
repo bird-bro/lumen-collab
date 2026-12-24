@@ -190,15 +190,15 @@ export function OrgTree({
               }}
               onCancel={() => setConfirmingId(null)}
             >
-              <Tooltip title="删除机构">
-                <Button
-                  type="text"
-                  size="small"
-                  danger
-                  aria-label={`删除机构 ${node.name}`}
-                  icon={<DeleteOutlined />}
-                />
-              </Tooltip>
+              {/* no hover tooltip (user ruling 2026-12-01): it anchors on the same
+                  trigger as this Popconfirm and covers its 删除/取消 choices */}
+              <Button
+                type="text"
+                size="small"
+                danger
+                aria-label={`删除机构 ${node.name}`}
+                icon={<DeleteOutlined />}
+              />
             </Popconfirm>
           </Space>
         ) : null}

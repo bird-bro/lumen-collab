@@ -60,6 +60,7 @@ archive, with no uniqueness enforced on the visit card number.
 - **WHEN** an archive's `id_no` matches only a merged (non-live) archive
 - **THEN** the uniqueness check passes and the new archive is created
 
+<!-- synced from: patient-resolve-demographics-enrichment 2026-11-26 -->
 ### Requirement: Identity Resolution Chain
 
 The resolve endpoint SHALL evaluate the chain in order: exact `id_no` match on a live
@@ -67,7 +68,16 @@ archive; then exact card-number match; then soft candidates (same name + phone, 
 name + gender + birth date); and SHALL return the first decisive hit. When only soft
 candidates match, the response SHALL return the candidate list (not an error). When
 nothing matches, the endpoint SHALL create a new archive - PROVISIONAL or RESOLVED per
-the request flag - and return it.
+the request flag - and return it. The COMPOSITE (resolve-or-register) SHALL additionally
+enrich a decisively matched archive with the request's demographics under the
+MINIMAL-MERGE rule: a master field fills ONLY when the archive's stored value is NULL
+(`name`/`gender`/`id_type`/`id_no`/`phone`/`birth_date` — never an overwrite of an
+existing value), and a request card that is not already the archive's identifier row
+appends a NEW card identifier (archives accumulate cards per registration). The plain
+lookup SHALL stay side-effect-free (the recorded no-lookup-side-effect stance — the
+enrichment is a create-time fact). The `id_no` fill needs no separate guard: the chain's
+own ordering makes the id_no reaching the enrichment unclaimed (a claimed `id_no`
+resolves to its owner decisively before any card walk).
 
 #### Scenario: Exact id_no hit resolves immediately
 
@@ -85,6 +95,23 @@ the request flag - and return it.
 - **WHEN** resolve finds no exact or soft match and the request asks for a formal
   archive
 - **THEN** a RESOLVED archive is created with an issued image number and returned
+
+#### Scenario: The composite match enriches the archive's null demographics
+
+<!-- added by patient-resolve-demographics-enrichment: the user ruling 2026-11-26
+     (card 00114's second registration typed phone etc. - the archive stayed sparse) -->
+
+- **WHEN** the composite matches a live archive whose demographics are partially null
+  and the request carries values for them
+- **THEN** ONLY the null master fields fill from the request (name/gender/id_type/
+  id_no/phone/birth_date) and a request card absent from the archive's identifiers
+  appends as a new card row — existing values never overwrite, the response returns
+  the ENRICHED identity
+- **WHEN** the same demographics arrive again (nothing left null, the card already
+  an identifier)
+- **THEN** the archive is unchanged (idempotent — no duplicate identifier rows, no
+  rewrites)
+
 
 ### Requirement: Provisional and Merge State Machine
 
@@ -186,3 +213,51 @@ table and SHALL carry no message-broker dependency.
 - **WHEN** the application context loads
 - **THEN** `spring.application.name` is the module name and the port matches the
   coordination port table's patient row
+
+<!-- synced from: patient-identity-card-projection 2026-11-26 -->
+### Requirement: Internal Service Surface
+
+The patient domain SHALL expose an internal, internal-key-guarded service surface (the system
+`/issue` precedent — NEVER behind user perms) for consuming services: a composite
+`resolve-or-register` endpoint that atomically runs the existing resolution chain and falls back to
+archive creation (placeholder archives included, `A0715` conflict semantics unchanged), and
+outbox `pull`/`ack` endpoints that hand out PENDING event entries in batches and mark them consumed.
+The `lumen-feign` module SHALL declare the matching `PatientApi` Feign contract (add-only, `NumberApi`
+precedent, direct-url target `lumen.feign.patient.url`). The identity projection SHALL carry the
+archive's visit card as the OPTIONAL `cardNo` (the LATEST live `patient_identifier` row with
+`id_type 'card'`, highest id — archives accumulate cards per registration; an archive with no
+card identifier projects null, never a fabricated number).
+
+#### Scenario: Resolve-or-register resolves an exact match
+
+- **WHEN** the composite endpoint receives demographics whose `id_no` exactly matches a live archive
+- **THEN** the existing archive identity returns without a new row
+
+#### Scenario: Resolve-or-register registers a new archive
+
+- **WHEN** the resolution chain finds no acceptable match
+- **THEN** a new archive is created (PROVISIONAL placeholders included, `pat_id` issued) and its
+  identity returns; a conflicting `id_no` surfaces `A0715` unchanged
+
+#### Scenario: Outbox pull and ack hand out events exactly once
+
+- **WHEN** a consumer pulls a PENDING batch and later acks an entry
+- **THEN** pulled entries stop appearing in subsequent pulls only after their ack, and a failed
+  dispatch that skips the ack leaves the entry PENDING
+
+#### Scenario: Internal-key guard refuses foreign callers
+
+- **WHEN** a caller hits any internal endpoint without the shared internal key
+- **THEN** the request is refused before reaching the service layer
+
+#### Scenario: The identity projects the archive's latest visit card
+
+<!-- added by patient-identity-card-projection: the desk's 就诊卡号 backfill -->
+
+- **WHEN** the identity projection runs for an archive that holds live card identifiers
+- **THEN** the projected `cardNo` carries the LATEST card identifier's `id_no` (highest
+  identifier id — the current visit card)
+- **WHEN** the archive holds no live card identifier
+- **THEN** `cardNo` projects null (the consuming desk backfills an empty 卡号, never a
+  fabricated number)
+

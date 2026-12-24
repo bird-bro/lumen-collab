@@ -34,6 +34,8 @@ Open-source medical imaging collaboration platform (brand: LumenCollab) that pai
 | Frontend (web) | `lumen-web/` | `lumen-web/CLAUDE.md` |
 
 ## Conventions
+- Prefer existing utilities and shared helpers before adding new code; keep implementations small and direct
+- Comments: only non-obvious facts (invariants, constraints, external rules, why); no narration, spec/history recaps, or restatement of obvious conditions
 - File names: kebab-case (`user-service.ts`)
 - Never modify existing public methods - use overloading
 - Auto-loaded files English only (Chinese notes in `docs/GUIDE.zh.md`)

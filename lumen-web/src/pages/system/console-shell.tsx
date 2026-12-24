@@ -1,6 +1,9 @@
 import {
+  ArrowRightOutlined,
+  CloseCircleOutlined,
   DeleteOutlined,
   EditOutlined,
+  EllipsisOutlined,
   LockOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -9,12 +12,11 @@ import {
   InfoCircleFilled,
   SafetyCertificateOutlined,
   SearchOutlined,
-  StarOutlined,
-} from '@ant-design/icons'
-import { Button, Pagination, Space, Table, Tooltip, Typography, theme } from 'antd'
-import type { TableColumnsType, TableProps } from 'antd'
+  StarOutlined, PhoneOutlined } from '@ant-design/icons'
+import { ApplySheetIcon, DiagnoseReportIcon, ImageDownloadIcon, ImageViewIcon } from '@/components/ops-icons'
+import { Button, Pagination, Space, Spin, Tooltip, Typography, theme } from 'antd'
 import type { FormInstance } from 'antd'
-import { Children, type ReactNode } from 'react'
+import { Children, type CSSProperties, type ReactNode } from 'react'
 
 /**
  * Shared console page chrome (batch 6a of web-foundation-auth-console, tasks
@@ -37,8 +39,12 @@ import { Children, type ReactNode } from 'react'
 /** Fixed left console rail width. */
 export const CONSOLE_ASIDE_WIDTH = 360
 
-/** Prototype `.pager{height:60px}` (rev.6: pagination centered, 60px row). */
-const PAGER_HEIGHT = 60
+/** Prototype `.pager{height:60px}` (rev.6: pagination centered, 60px row).
+ * Tightened 60 -> 48 (user ruling 2026-12-02, the dicts master-detail pager
+ * pair: the size-changer-less left bar read short next to the select-bearing
+ * right bar at 60 - one tighter shared row height; sits level with the 52px
+ * tool row). */
+const PAGER_HEIGHT = 48
 
 /** OPS `.hpage-card` surface (user ruling 2026-11-09): white, radius 6, soft
  * shadow - the query row, the table and the pager each sit on it as an
@@ -97,6 +103,10 @@ export function ConsolePanel({ children }: { children: ReactNode }) {
         overflow: 'hidden',
         display: 'flex',
         flexDirection: 'column',
+        // The dicts 6px rhythm inside single-card hosts too (user ruling
+        // 2026-12-02: 查询行↔列表↔分页 gaps on EVERY page - number-rule and
+        // friends stacked flush). Single-child aside hosts are unaffected.
+        gap: 6,
       }}
     >
       {children}
@@ -138,8 +148,13 @@ export function ConsoleToolRow({ children, trailing }: { children?: ReactNode; t
         alignItems: 'center',
         gap: 12,
         flexWrap: 'wrap',
+        // The query row never donates height to an overflowing table (user
+        // ruling 2026-12-02: tool row and pager hold their 48px rows).
+        flexShrink: 0,
         ...cardSurface(token),
-        padding: 10,
+        // 48px query row (user ruling 2026-12-02: one uniform row height with
+        // the pager - 8px padding around the 32px middle controls), was 10/52.
+        padding: 8,
       }}
     >
       {hasChildren && (
@@ -209,6 +224,44 @@ const ACTION_ICONS = {
    * and trash — the bare plus keeps the tree's [+] [✎] [🗑] trio legible;
    * lineage: the borrowed star read as 设为默认 2026-11-18, ex-FolderAddOutlined). */
   folderAdd: PlusOutlined,
+  /** 取消单据类动词（取消登记/取消预约）- the ×-in-circle glyph (user ruling
+   * 2026-11-26: the former trash `remove` read as physical deletion, but a
+   * cancel is a STATE TRANSITION - the order stays for audit and lands in the
+   * 已取消 status; the ×-circle is the ecosystem's cancel verb and mirrors the
+   * landed status). NOT shared with 删除 verbs - those keep `remove`. */
+  cancel: CloseCircleOutlined,
+  /** 诊断/进入工作台类动词 (us-worklist-web) - the arrow-right glyph reads as
+   * "go into": the US worklist row's 诊断 action navigates into the diagnosis
+   * workbench. Declared per the ConsoleAction invariant (non-edit verbs
+   * explicitly declare their icon - `edit` stays the only default). */
+  enter: ArrowRightOutlined,
+  /** ── us-worklist-ops-columns-web W2 (the US worklist ops column mirrors the
+   * RCP diagnose grammar - the common-operator-wrap: two visible icon buttons
+   * + a More popover hosting the collapsed actions; user rulings 2026-12-02).
+   * Every new verb declares its icon explicitly (the invariant - `enter` was
+   * added the same way); ADDITIVE keys only, `enter` stays for its verbs. */
+  /** ── the op-glyph family (user ruling 2026-12-07: the worklist ops row
+   * swaps to the RCP diagnose glyphs VERBATIM — the iconfont ports in
+   * ops-icons.tsx, sizes baked per the RCP op row: 24px base, 影像/申请单
+   * 26px; the antd report-doc mirror of 2026-12-02 retires). `more` keeps the
+   * antd ellipsis (RCP's own 更多 trigger is the element More dots). */
+  /** 诊断 - the RCP `report` glyph (病历板+听诊器). */
+  report: DiagnoseReportIcon,
+  /** 影像 - the RCP `chakanyingxiang` glyph (肺形影像框; the 影像调阅 hint
+   * verb until the 影像集成 proposal lands). */
+  image: ImageViewIcon,
+  /** 更多 - the ellipsis trigger hosting the collapsed-actions popover (the
+   * RCP More trigger's mirror). */
+  more: EllipsisOutlined,
+  /** 申请单 - the RCP `dayin` glyph (打印机+单据) — no longer shares 诊断's
+   * family, the tooltip stays for the icon-only chrome. */
+  applyForm: ApplySheetIcon,
+  /** 下载影像 - the RCP `xiazai` glyph (云+下箭头). */
+  download: ImageDownloadIcon,
+  /** 呼叫 - the phone glyph (the 叫号占位 verb — us-report-workflow-web's queue
+   * rail carries the 呼叫占位 action until the kernel 叫号域 lands; ADDITIVE per
+   * the invariant). */
+  call: PhoneOutlined,
 } as const
 
 /**
@@ -221,13 +274,26 @@ export function ConsoleAction({
   label,
   icon = 'edit',
   danger,
+  neutral,
   disabled,
+  iconStyle,
   onClick,
 }: {
   label: string
   icon?: keyof typeof ACTION_ICONS
   danger?: boolean
+  /** Neutral glyph (user picks 2026-12-01): the confirm-gated verbs that are
+   * state transitions — 取消's ×-circle — render tertiary gray, NOT the danger
+   * red (red stays reserved for the clinical-alarm semantics; 删除 keeps
+   * `danger`). The tooltip STAYS (follow-up same day: "取消登记需要和修改登记单
+   * 一样有鼠标悬停提示") — 取消's confirm is a centered MODAL, not a
+   * trigger-anchored popover, so the tooltip covers nothing. */
+  neutral?: boolean
   disabled?: boolean
+  /** Passthrough icon-style overrides, merged over the verb ink (2026-12-07:
+   * the worklist 更多 trigger rides the row's uniform 22px — size only, the
+   * ink stays the shared verb-blue). */
+  iconStyle?: CSSProperties
   onClick: () => void
 }) {
   // The styled AntD Tooltip replaces the browser's unstyled (and small)
@@ -236,8 +302,28 @@ export function ConsoleAction({
   // Glyph color (user feedback 2026-11-05): the verb icon carries the action
   // primary - the same blue as the primary buttons' background - instead of
   // the plain text black; `danger` verbs keep AntD's danger red.
+  //
+  // DANGER VERBS SKIP THE TOOLTIP (user ruling 2026-12-01): the danger family is
+  // exactly the 删除 actions, and their Popconfirm anchors on the same trigger -
+  // on hover-then-click it covers the popover's 删除 choice. The neutral 取消
+  // keeps its tooltip (its confirm rides a modal, not the trigger). The
+  // aria-label keeps the verb announceable either way.
   const { token } = theme.useToken()
   const Icon = ACTION_ICONS[icon]
+  const button = (
+    <Button
+      type="text"
+      size="small"
+      danger={danger}
+      disabled={disabled}
+      aria-label={label}
+      icon={<Icon style={{ ...(neutral ? { color: token.colorTextTertiary } : danger ? {} : { color: token.colorPrimary }), ...iconStyle }} />}
+      onClick={onClick}
+    />
+  )
+  if (danger) {
+    return button
+  }
   return (
     <Tooltip
       title={label}
@@ -248,15 +334,7 @@ export function ConsoleAction({
         },
       }}
     >
-      <Button
-        type="text"
-        size="small"
-        danger={danger}
-        disabled={disabled}
-        aria-label={label}
-        icon={<Icon style={danger ? undefined : { color: token.colorPrimary }} />}
-        onClick={onClick}
-      />
+      {button}
     </Tooltip>
   )
 }
@@ -267,16 +345,43 @@ export interface ConsoleActionColumn<RowType> {
   render: (row: RowType) => ReactNode
 }
 
+/** The station-grammar column def (console-station-table-web, 2026-12-03): the
+ * fixed width+minWidth double-pin, the align family and the cell ink family ride
+ * the def — the render stays per-page. */
+export interface ConsoleStationColumn<RowType> {
+  key: string
+  title: string
+  /** The comfortable fixed width (width+minWidth together — the horizontal
+   * scrollbar is the release valve, the station ruling). Omit it on a fill
+   * column: the fixed layout distributes the leftover space. */
+  width?: number
+  /** The body-cell alignment (right joins for the money columns); headers
+   * center ALWAYS (the 2026-11-30 station ruling). */
+  align?: 'left' | 'center' | 'right'
+  /** The cell ink family: default (identity words) / secondary (stamps and
+   * audit text) / tertiary. */
+  ink?: 'default' | 'secondary' | 'tertiary'
+  /** nowrap defaults TRUE (the station cells clip inside their fixed width);
+   * false lets a wrapping render (URL) own the line. */
+  nowrap?: boolean
+  render?: (row: RowType) => ReactNode
+}
+
 /**
- * Console table (prototype `.tbl`): the 操作 header carries the small refresh
- * glyph pinned to the cell's right edge - the label itself stays centered with
- * the other headers (user request 2026-11-05: refresh sits right of the 操作
- * header). Its cells hold icon-only actions, and omitting `actions` renders a
- * purely read-only table - no 操作 header at all. Pagination is NOT owned
- * here: pages render `ConsolePagination` beneath. Zebra/header colors come
- * from the existing Table component tokens.
+ * The station table (console-station-table-web 2026-12-03): the /us/worklist
+ * `us-otable` grammar generalized over the console pages — the sticky
+ * opaque-composite header (centered, weight 500), the injected row-hover fill,
+ * `tableLayout fixed` + `width max-content` / `minWidth 100%` inside the
+ * clipping card, width+minWidth double-pinned columns, the first column pinned
+ * LEFT (the RCP double pin) and the ops column pinned RIGHT (the console
+ * idiom's refresh glyph verbatim), the selected-row rule (data-selected, after
+ * the hover rules so a selected row keeps its chrome while hovered), the plain
+ * tertiary empty row, and the 没有数据不要显示 blank-cell rule (absent values
+ * render NOTHING — the page renders decide; never an em-dash filler). NO row
+ * stripe anywhere (a stripe needs per-row hue data — the no-data rule). The
+ * console page chrome stays: ConsoleToolRow / ConsolePage / ConsolePagination.
  */
-export function ConsoleTable<RowType extends object>({
+export function ConsoleStationTable<RowType extends object>({
   rowKey,
   columns,
   dataSource,
@@ -285,92 +390,163 @@ export function ConsoleTable<RowType extends object>({
   onRefresh,
   onRow,
   selectedRowKey,
-  expandable,
+  pinnedFirst = true,
+  emptyText = '暂无数据',
 }: {
   rowKey: (row: RowType) => number | string
-  columns: TableColumnsType<RowType>
+  columns: ConsoleStationColumn<RowType>[]
   dataSource: RowType[]
   loading?: boolean
   actions?: ConsoleActionColumn<RowType>
   onRefresh?: () => void
   onRow?: (row: RowType) => React.HTMLAttributes<HTMLTableRowElement>
-  /** OPS dict-page `highlight-current-row` (2026-11-05): the row matching this
-   * key gets the `lumen-console-row-current` chrome (basic-layout.css) - the
-   * master-side selection marker on master-detail pages. */
   selectedRowKey?: number | string | null
-  /** AntD tree-table passthrough (exam-body tree ruling 2026-11-16): rows with
-   * a `children` field render as tree rows; the page owns the expansion state.
-   * Undefined keeps the flat behavior - every existing page is unaffected. */
-  expandable?: TableProps<RowType>['expandable']
+  /** The first column pins LEFT (the station identity-column grammar); false
+   * releases it for pages whose lead column is not an identity anchor. */
+  pinnedFirst?: boolean
+  emptyText?: string
 }) {
   const { token } = theme.useToken()
-  const actionColumns: TableColumnsType<RowType> = actions
-    ? [
-        {
-          key: 'actions',
-          width: actions.width ?? 130,
-          align: 'center',
-          title: (
-            <span
-              style={{
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              操作
-              {onRefresh ? (
-                <Tooltip title="刷新列表">
-                  <Button
-                    type="text"
-                    size="small"
-                    aria-label="刷新列表"
-                    style={{
-                      position: 'absolute',
-                      right: 0,
-                      top: '50%',
-                      transform: 'translateY(-50%)',
-                    }}
-                    icon={<ReloadOutlined style={{ color: token.colorPrimary }} />}
-                    onClick={onRefresh}
-                  />
-                </Tooltip>
-              ) : null}
-            </span>
-          ),
-          render: (_, row) => (
-            <Space size={6} key={`actions-${String(rowKey(row))}`}>
-              {actions.render(row)}
-            </Space>
-          ),
-        },
-      ]
-    : []
+  const line = token.colorBorderSecondary
+  const thStyle: CSSProperties = {
+    textAlign: 'center', fontWeight: 500, color: token.colorTextSecondary,
+    fontSize: token.fontSize, background: token.colorFillQuaternary,
+    borderBottom: `1px solid ${line}`, padding: '6px 8px', whiteSpace: 'nowrap',
+  }
+  const tdStyle: CSSProperties = {
+    borderBottom: `1px solid ${token.colorFillSecondary}`, padding: '9px 8px', verticalAlign: 'middle',
+  }
+  // the sticky head cells ride an OPAQUE composite backdrop — the bare
+  // colorFillQuaternary is translucent and scrolled rows bleed through a pinned
+  // cell (the registration fix round 1).
+  const stickyHeadStyle: CSSProperties = {
+    position: 'sticky', top: 0, zIndex: 2,
+    backgroundImage: `linear-gradient(${token.colorFillQuaternary}, ${token.colorFillQuaternary})`,
+    backgroundColor: token.colorBgContainer,
+  }
+  // the pinned BODY cells: the row's own solid background family + the divider
+  // shadow (the registration batch-7 D8 idiom).
+  const stickyBodyStyle: CSSProperties = {
+    position: 'sticky', right: 0,
+    backgroundImage: `linear-gradient(${token.colorBgContainer}, ${token.colorBgContainer})`,
+    backgroundColor: token.colorBgContainer,
+  }
+  const firstPinShadow = `1px 0 0 ${line}`
+  const opsPinShadow = `-1px 0 0 ${line}`
+  const firstHeadStyle: CSSProperties = { left: 0, zIndex: 3, boxShadow: firstPinShadow }
+  const firstBodyStyle: CSSProperties = {
+    position: 'sticky', left: 0,
+    backgroundImage: `linear-gradient(${token.colorBgContainer}, ${token.colorBgContainer})`,
+    backgroundColor: token.colorBgContainer,
+    boxShadow: firstPinShadow,
+  }
+  const inkMap: Record<string, string> = {
+    default: token.colorText,
+    secondary: token.colorTextSecondary,
+    tertiary: token.colorTextTertiary,
+  }
+  const cellStyleFor = (col: ConsoleStationColumn<RowType>): CSSProperties => ({
+    ...tdStyle,
+    textAlign: col.align === 'center' || col.align === 'right' ? col.align : 'left',
+    whiteSpace: col.nowrap === false ? undefined : 'nowrap',
+    color: inkMap[col.ink ?? 'default'],
+  })
+  const isSelected = (row: RowType) => selectedRowKey != null && rowKey(row) === selectedRowKey
+  const opsWidth = actions?.width ?? 120
 
   return (
-    // The OPS `.hpage-table` card on the shared surface chrome, 10px padding;
-    // `flex: 1` stretches it to the panel bottom so short lists stay white
-    // instead of exposing the gray page tint below the last row (user ruling
-    // 2026-11-09).
-    <div style={{ ...cardSurface(token), padding: 10, minWidth: 0, flex: 1 }}>
-      <Table<RowType>
-        rowKey={rowKey}
-        className="lumen-console-table"
-        tableLayout="fixed"
-        columns={[...columns, ...actionColumns]}
-        dataSource={dataSource}
-        loading={loading}
-        pagination={false}
-        size="middle"
-        onRow={onRow}
-        expandable={expandable}
-        rowClassName={
-          selectedRowKey == null
-            ? undefined
-            : (row) => (rowKey(row) === selectedRowKey ? 'lumen-console-row-current' : '')
-        }
-      />
+    <div
+      data-station-card
+      style={{
+        ...cardSurface(token),
+        padding: 10,
+        flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden',
+        display: 'flex', flexDirection: 'column', position: 'relative',
+      }}
+    >
+      {/* the loading veil (the spinner over a translucent card wash — no flex
+          disruption, and the wash reads the token, never an ad-hoc hex) */}
+      {loading && (
+        <>
+          <div style={{ position: 'absolute', inset: 0, background: token.colorBgContainer, opacity: 0.65, zIndex: 5 }} />
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 6 }}>
+            <Spin />
+          </div>
+        </>
+      )}
+      <div style={{ flex: 1, minHeight: 0, overflowX: 'auto', overflowY: 'auto' }}>
+        <style>{`.station-otable > tbody > tr:hover > td { background: ${token.colorPrimaryBg}; }\n.station-otable > tbody > tr:hover > td[data-station-pin] { background: ${token.colorPrimaryBg} !important; }\n.station-otable > tbody > tr[data-selected="true"] > td { background: ${token.colorPrimaryBg} !important; }`}</style>
+        {/* the fixed-layout lock (the station grammar): fixed layout + max-content
+            makes every column EXACTLY its specified width — the wrapper scrolls,
+            and the min-width 100% keeps the short-table fill-stretch */}
+        <table className="station-otable" style={{ width: 'max-content', minWidth: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr>
+              {columns.map((col, idx) => (
+                <th
+                  key={col.key}
+                  data-col={col.key}
+                  style={{
+                    ...thStyle,
+                    ...stickyHeadStyle,
+                    ...(pinnedFirst && idx === 0 ? firstHeadStyle : {}),
+                    ...(col.width ? { width: col.width, minWidth: col.width } : {}),
+                  }}
+                >
+                  {col.title}
+                </th>
+              ))}
+              {actions && (
+                <th data-col="ops" style={{ ...thStyle, ...stickyHeadStyle, right: 0, boxShadow: opsPinShadow, width: opsWidth, minWidth: opsWidth }}>
+                  {/* the refresh glyph rides the ops header's right edge (the
+                      console idiom preserved verbatim) */}
+                  <span style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    操作
+                    {onRefresh ? (
+                      <Tooltip title="刷新列表">
+                        <Button
+                          type="text"
+                          size="small"
+                          aria-label="刷新列表"
+                          style={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)' }}
+                          icon={<ReloadOutlined style={{ color: token.colorPrimary }} />}
+                          onClick={onRefresh}
+                        />
+                      </Tooltip>
+                    ) : null}
+                  </span>
+                </th>
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {dataSource.map((row) => (
+              <tr key={rowKey(row)} data-selected={isSelected(row) ? 'true' : undefined} {...(onRow ? onRow(row) : {})}>
+                {columns.map((col, idx) => (
+                  <td
+                    key={col.key}
+                    data-col={col.key}
+                    data-station-pin={pinnedFirst && idx === 0 ? 'first' : undefined}
+                    style={{ ...cellStyleFor(col), ...(pinnedFirst && idx === 0 ? firstBodyStyle : {}) }}
+                  >
+                    {col.render ? col.render(row) : ((row as Record<string, unknown>)[col.key] as ReactNode)}
+                  </td>
+                ))}
+                {actions && (
+                  <td data-col="ops" data-station-pin="ops" style={{ ...tdStyle, textAlign: 'center', ...stickyBodyStyle, boxShadow: opsPinShadow }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                      {actions.render(row)}
+                    </div>
+                  </td>
+                )}
+              </tr>
+            ))}
+            {dataSource.length === 0 && !loading && (
+              <tr><td colSpan={columns.length + (actions ? 1 : 0)} style={{ padding: 16, color: token.colorTextTertiary, textAlign: 'center' }}>{emptyText}</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
@@ -457,6 +633,9 @@ export function ConsolePagination({
         justifyContent: 'center',
         gap: 10,
         height: PAGER_HEIGHT,
+        // Never compressed by an overflowing table above (user ruling
+        // 2026-12-02: the pager holds its 48px row on every page).
+        flexShrink: 0,
         ...cardSurface(token),
         padding: `0 ${token.paddingMD}px`,
         marginTop: 'auto',
@@ -466,6 +645,7 @@ export function ConsolePagination({
         共 {total} 条
       </Typography.Text>
       <Pagination
+        size="small"
         current={current}
         total={total}
         pageSize={pageSize}

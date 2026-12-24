@@ -1,7 +1,6 @@
 import { Button, Col, Drawer, Form, Input, InputNumber, Popconfirm, Row, Select, Switch, Tag, message, theme } from 'antd'
 
 const { TextArea } = Input
-import type { TableColumnsType } from 'antd'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useState } from 'react'
 import {
@@ -15,10 +14,11 @@ import type { NumberRule } from '@/api/number-rules'
 import type { DictItem } from '@/api/types'
 import { ApiError } from '@/api/client'
 import {
+  MODALITY_DICT_ID,
   NUMBER_STAMP_FORMAT_DICT_ID,
   NUMBER_TYPE_DICT_ID,
-  dictItemsById,
 } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 import { usePerm } from '@/utils/perm'
 import {
   ConsoleAction,
@@ -27,7 +27,8 @@ import {
   ConsolePage,
   ConsolePanel,
   ConsolePagination,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
 } from '@/pages/system/console-shell'
 
@@ -45,12 +46,20 @@ import {
  * The stamp flag IS data (`stamp` carries the Java date/time pattern); the drawer
  * offers the dict catalog 「编号格式」 (patterns are operator-maintained, including
  * timestamp patterns). A dict miss/failure degrades to an empty Select without
- * blocking the rule table (both catalogs - 编号类型 1028 and 编号格式 1029 -
- * degrade independently; lookups anchor by the catalog ID - ruling 2026-11-19).
+ * blocking the rule table (all three catalogs - 编号类型 1028, 编号格式 1029
+ * and the modality scope 1024 - degrade independently; lookups anchor by the
+ * catalog ID - ruling 2026-11-19). The 适用范围 scope (number-rule-modality-scope)
+ * rides the dict-1024 tokens: NULL = 全局, and the scope is the rule pool's
+ * identity - the edit drawer echoes it DISABLED. The create guards key the
+ * family × scope PAIR (design D2 - a scoped active coexists with the family
+ * global): a family stays selectable while ANY scope is free.
  */
 
 interface NumberRuleFormValues {
   ruleType?: string
+  /** the 适用范围 select's value: the dict-1024 token, '' = 全局 (mapped to
+   * NULL on the wire by the save body) */
+  modality?: string | null
   prefix?: string | null
   suffix?: string | null
   serialLength: number
@@ -93,6 +102,13 @@ export default function NumberRulePage() {
   const { token } = theme.useToken()
   const [messageApi, contextHolder] = message.useMessage()
 
+  // the three dict catalogs ride the session batch; a failed batch degrades all
+  // three to empty Selects with the page's one toast (never blocks the table).
+  const dicts = useDictItems([NUMBER_TYPE_DICT_ID, NUMBER_STAMP_FORMAT_DICT_ID, MODALITY_DICT_ID], messageApi)
+  const typeItems = dicts[NUMBER_TYPE_DICT_ID]
+  const stampItems = dicts[NUMBER_STAMP_FORMAT_DICT_ID]
+  const modalityItems = dicts[MODALITY_DICT_ID]
+
   const [rows, setRows] = useState<NumberRule[]>([])
   const [total, setTotal] = useState(0)
   const [pageNum, setPageNum] = useState(1)
@@ -102,8 +118,6 @@ export default function NumberRulePage() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editing, setEditing] = useState<NumberRule | null>(null)
   const [saving, setSaving] = useState(false)
-  const [typeItems, setTypeItems] = useState<DictItem[]>([])
-  const [stampItems, setStampItems] = useState<DictItem[]>([])
   const [form] = Form.useForm<NumberRuleFormValues>()
   const isStamp = Form.useWatch('isStamp', form)
   const stamp = Form.useWatch('stamp', form)
@@ -118,13 +132,42 @@ export default function NumberRulePage() {
   const typeOptions = typeItems
     .filter((item): item is DictItem & { value: string } => Boolean(item.value))
     .map((item) => ({ value: item.value, label: item.value }))
-  // the create picker refuses families that already hold a live rule (uk_number_rule_active
-  // + the backend A0714 stay the hard guards) - the loaded rows are the source
-  const activeTypes = new Set(rows.filter((row) => row.active === 1).map((row) => row.ruleType))
+  // the scope vocabulary: the modality catalog 1024 tokens (the dict `value` IS
+  // both the machine token submitted in `modality` and the display text - the
+  // single-text model, the exam-item page precedent); '' = 全局 leads the options
+  const modalityOptions = modalityItems
+    .filter((item): item is DictItem & { value: string } => Boolean(item.value))
+    .map((item) => ({ value: item.value, label: item.value }))
+  const scopeOptions = [{ value: '', label: '全局' }, ...modalityOptions]
+  // the create-picker guards key the family × scope PAIR - the uniqueness unit is
+  // (rule_type, COALESCE(modality,'')) among ACTIVE rows (V49 uk_number_rule_active;
+  // design D2 - a scoped active coexists with the family global), so a family with a
+  // live global rule stays open for its scoped slots and only a family whose EVERY
+  // scope is taken renders disabled (the backend A0714 stays the hard guard)
+  const activeScopeKeys = new Set(
+    rows.filter((row) => row.active === 1).map((row) => `${row.ruleType}|${row.modality ?? ''}`),
+  )
+  const scopeTakenFor = (family: string, scope: string | null | undefined) =>
+    activeScopeKeys.has(`${family}|${scope ?? ''}`)
+  const firstFreeScope = (family: string) =>
+    scopeOptions.find((option) => !scopeTakenFor(family, option.value))?.value ?? ''
   const createTypeOptions = typeOptions.map((option) => ({
     ...option,
-    disabled: activeTypes.has(option.value),
-    title: activeTypes.has(option.value) ? '该类型已有启用规则' : undefined,
+    disabled: scopeOptions.every((scope) => scopeTakenFor(option.value, scope.value)),
+    title: scopeOptions.every((scope) => scopeTakenFor(option.value, scope.value))
+      ? '该类型所有适用范围均已有启用规则'
+      : undefined,
+  }))
+  // the scope options disable against the DRAFT family (create only - the edit
+  // drawer echoes the stored scope on a disabled select and watches no ruleType)
+  const draftType = Form.useWatch('ruleType', form)
+  const draftScopeOptions = scopeOptions.map((option) => ({
+    ...option,
+    disabled: draftType !== undefined && scopeTakenFor(draftType, option.value),
+    title:
+      draftType !== undefined && scopeTakenFor(draftType, option.value)
+        ? '该范围已有启用规则'
+        : undefined,
   }))
 
   const load = useCallback(
@@ -148,31 +191,17 @@ export default function NumberRulePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageNum, pageSize])
 
-  useEffect(() => {
-    let alive = true
-    void (async () => {
-      // both catalogs degrade independently - a missing/failing one yields an
-      // empty Select without blocking the other or the rule table
-      const [types, stamps] = await Promise.allSettled([
-        dictItemsById(NUMBER_TYPE_DICT_ID),
-        dictItemsById(NUMBER_STAMP_FORMAT_DICT_ID),
-      ])
-      if (!alive) return
-      setTypeItems(types.status === 'fulfilled' ? types.value : [])
-      setStampItems(stamps.status === 'fulfilled' ? stamps.value : [])
-    })()
-    return () => {
-      alive = false
-    }
-  }, [])
-
   const openAdd = () => {
     setEditing(null)
     form.resetFields()
+    const family = createTypeOptions.find((option) => !option.disabled)?.value
     form.setFieldsValue({
-      // the create picker's default: the FIRST family without a live rule (an
-      // active family is disabled in the picker - preselecting it would be doomed)
-      ruleType: createTypeOptions.find((option) => !option.disabled)?.value,
+      // the create picker's defaults: the FIRST family that still holds a free
+      // scope, preselected with that family's FIRST FREE scope (全局 when
+      // available, the first unheld modality token otherwise) - a preselected
+      // pair that is already taken would be doomed on save
+      ruleType: family,
+      modality: family !== undefined ? firstFreeScope(family) : '',
       serialLength: 4,
       isStamp: true,
       prefix: null,
@@ -186,6 +215,9 @@ export default function NumberRulePage() {
   const openEdit = (row: NumberRule) => {
     setEditing(row)
     form.setFieldsValue({
+      // the scope echoes the stored row (NULL → '' = 全局); the field renders
+      // DISABLED - the scope is the rule pool's identity (design D2)
+      modality: row.modality ?? '',
       prefix: row.prefix,
       suffix: row.suffix,
       serialLength: row.serialLength,
@@ -208,6 +240,9 @@ export default function NumberRulePage() {
         ruleType: editing
           ? editing.ruleType
           : values.ruleType ?? createTypeOptions.find((option) => !option.disabled)?.value ?? '',
+        // '' (全局) maps to NULL; on edit the disabled field echoes the stored
+        // scope unchanged (the full-surface PUT carries the pool identity back)
+        modality: values.modality || null,
         prefix: values.prefix || null,
         suffix: values.suffix || null,
         serialLength: values.serialLength,
@@ -269,30 +304,47 @@ export default function NumberRulePage() {
     await load({ pageNum, pageSize })
   }
 
-  const columns: TableColumnsType<NumberRule> = [
+  // the station column defs (console-station-table-web batch 2): the fixed
+  // width+minWidth double pins; the number-pattern cells keep the mono family
+  // (the ids-row exception — digit shapes are the data); 没有数据不要显示 — the
+  // prefix/suffix dashes retire (the 全局 / 不带 notes STAY: semantic states).
+  const columns: ConsoleStationColumn<NumberRule>[] = [
     {
-      title: '类型',
-      dataIndex: 'ruleType',
       key: 'ruleType',
-      align: 'center',
+      title: '类型',
       width: 110,
-      render: (value: string) => (
+      align: 'center',
+      render: (row) => (
         // the stored token IS the dict 编号类型 value - the display label renders verbatim
-        <Tag style={{ marginInlineEnd: 0, fontSize: token.fontSize }}>{value}</Tag>
+        <Tag style={{ marginInlineEnd: 0, fontSize: token.fontSize }}>{row.ruleType}</Tag>
       ),
     },
     {
-      title: '状态',
-      dataIndex: 'active',
-      key: 'active',
+      // the dict-1024 scope (number-rule-modality-scope): 全局 for a NULL
+      // modality, the raw token otherwise (token display only - the dict name
+      // lookup is not needed here)
+      key: 'modality',
+      title: '适用范围',
+      width: 110,
       align: 'center',
+      render: (row) =>
+        row.modality ? (
+          <Tag style={{ marginInlineEnd: 0, fontSize: token.fontSize }}>{row.modality}</Tag>
+        ) : (
+          <span style={{ color: token.colorTextTertiary }}>全局</span>
+        ),
+    },
+    {
+      key: 'active',
+      title: '状态',
       width: 120,
-      render: (value: number, row) => (
+      align: 'center',
+      render: (row) => (
         // the orgs-page 启停 precedent: the inline switch IS the status (✓/✕
         // children), optimistic flip + server re-sync; the duplicate-active
         // refusal surfaces verbatim
         <Switch
-          checked={value === 1}
+          checked={row.active === 1}
           disabled={!hasPerm('system:number:update')}
           aria-label={`启用 ${row.ruleType}`}
           checkedChildren="✓"
@@ -302,59 +354,59 @@ export default function NumberRulePage() {
       ),
     },
     {
-      title: '前缀',
-      dataIndex: 'prefix',
       key: 'prefix',
-      align: 'center',
+      title: '前缀',
       width: 120,
-      render: (value: string | null) =>
-        value ? <span className="mono">{value}</span> : <span style={{ color: token.colorTextTertiary }}>—</span>,
+      align: 'center',
+      render: (row) => (row.prefix ? <span className="mono">{row.prefix}</span> : ''),
     },
     {
-      title: '后缀',
-      dataIndex: 'suffix',
       key: 'suffix',
-      align: 'center',
+      title: '后缀',
       width: 120,
-      render: (value: string | null) =>
-        value ? <span className="mono">{value}</span> : <span style={{ color: token.colorTextTertiary }}>—</span>,
-    },
-    { title: '编号长度', dataIndex: 'serialLength', key: 'serialLength', width: 120, align: 'center' },
-    {
-      title: '格式',
-      dataIndex: 'isStamp',
-      key: 'isStamp',
       align: 'center',
+      render: (row) => (row.suffix ? <span className="mono">{row.suffix}</span> : ''),
+    },
+    { key: 'serialLength', title: '编号长度', width: 120, align: 'center', render: (row) => row.serialLength },
+    {
+      key: 'isStamp',
+      title: '格式',
       width: 160,
-      render: (value: number, row) =>
-        value === 1 ? (
+      align: 'center',
+      render: (row) =>
+        row.isStamp === 1 ? (
           <span style={{ color: token.colorTextTertiary }}>{row.stamp}</span>
         ) : (
           <span style={{ color: token.colorTextTertiary }}>不带</span>
         ),
     },
     {
-      title: '示例',
-      dataIndex: 'sample',
       key: 'sample',
+      title: '示例',
       width: 200,
-      render: (_: unknown, row) => <span className="mono">{composeSample(row.prefix, row.stamp, row.serialLength, row.suffix, row.isStamp === 1)}</span>,
+      render: (row) => <span className="mono">{composeSample(row.prefix, row.stamp, row.serialLength, row.suffix, row.isStamp === 1)}</span>,
     },
     {
-      title: '当前编号',
-      dataIndex: 'serialCur',
       key: 'serialCur',
+      title: '当前编号',
       width: 160,
-      render: (_: number, row) => <span className="mono">{paddedSerial(row)}</span>,
+      render: (row) => <span className="mono">{paddedSerial(row)}</span>,
     },
     {
-      // the flex column: absorbs the container's leftover space under
-      // tableLayout=fixed so every fixed column renders its hint verbatim
-      title: '备注',
-      dataIndex: 'remark',
+      // 没有数据不要显示 — absent renders BLANK; the span cap + native title
+      // keeps the long remark reachable.
       key: 'remark',
-      render: (value: string | null) =>
-        value ? <span style={{ color: token.colorTextSecondary }}>{value}</span> : <span style={{ color: token.colorTextTertiary }}>—</span>,
+      title: '备注',
+      width: 220,
+      ink: 'secondary',
+      render: (row) => (
+        <span
+          style={{ display: 'inline-block', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          title={row.remark ?? undefined}
+        >
+          {row.remark ?? ''}
+        </span>
+      ),
     },
   ]
 
@@ -367,7 +419,7 @@ export default function NumberRulePage() {
             hasPerm('system:number:create') && <ConsoleAddButton label="新建规则" onClick={openAdd} />
           }
         />
-        <ConsoleTable<NumberRule>
+        <ConsoleStationTable<NumberRule>
           rowKey={(row) => row.id}
           loading={loading}
           columns={columns}
@@ -411,6 +463,7 @@ export default function NumberRulePage() {
         closable={{ placement: 'end' }}
         maskClosable={false}
         destroyOnHidden
+        styles={{ body: { display: 'flex', flexDirection: 'column' } }}
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button onClick={() => setDrawerOpen(false)}>取消</Button>
@@ -447,9 +500,29 @@ export default function NumberRulePage() {
               <Select
                 options={createTypeOptions}
                 notFoundContent={typeItems.length === 0 ? '编号类型字典未配置' : undefined}
+                onChange={(family: string) => {
+                  // a scope held by the NEW family would make the draft pair doomed
+                  // on save - re-anchor to that family's first free scope
+                  const current = form.getFieldValue('modality') as string | null | undefined
+                  if (current != null && scopeTakenFor(family, current)) {
+                    form.setFieldValue('modality', firstFreeScope(family))
+                  }
+                }}
               />
             </Form.Item>
           )}
+          {/* 适用范围: the dict-1024 modality scope (number-rule-modality-scope).
+              Create defaults to the draft family's first free scope (全局 when
+              available; the '' sentinel maps to NULL on the wire); choosing a
+              modality option submits that option's dict value token, and a scope
+              already held by the draft family renders its option DISABLED (the
+              backend A0714 stays the hard guard). On EDIT the scope is the rule
+              pool's identity (design D2 - immutable after create), so the field
+              renders DISABLED echoing the stored scope; a token outside the
+              loaded catalog still echoes raw. */}
+          <Form.Item name="modality" label="适用范围">
+            <Select disabled={Boolean(editing)} options={draftScopeOptions} />
+          </Form.Item>
           <Row gutter={12}>
             <Col span={12}>
               <Form.Item
@@ -537,10 +610,14 @@ export default function NumberRulePage() {
           <Form.Item name="remark" label="备注">
             <TextArea rows={2} maxLength={255} showCount placeholder="选填" />
           </Form.Item>
+        </Form>
+        {/* hint band pinned just above the drawer footer (user ruling 2026-11-24,
+            house-wide for drawer hint blocks): sticky wrapper over a flex body */}
+        <div style={{ marginTop: 'auto', position: 'sticky', bottom: 0 }}>
           <ConsoleFormHint>
             {`号码形如 ${composeSample(prefix, stamp, serialLength, suffix, Boolean(isStamp))}（${isStamp ? stamp ?? '待选择格式' : '仅编号'} + ${serialLength ?? 4} 位编号）`}
           </ConsoleFormHint>
-        </Form>
+        </div>
       </Drawer>
     </ConsolePage>
   )

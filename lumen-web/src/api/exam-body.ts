@@ -1,7 +1,7 @@
 /**
- * Exam-body typed clients (exam-setting-web task 1.1). The list returns the
- * up_id-nested FOREST server-side (the item drawer's cascade tree select and the
- * 检查部位 page's table); group/parent/modality lockstep validations reject A0400.
+ * Exam-body typed clients (exam-setting-web task 1.1; body-tree-unify - the
+ * list returns the WHOLE up_id-nested forest server-side, former group rows are
+ * top-level nodes; parent lockstep validations reject A0400).
  */
 import { apiRequest } from './client';
 import type {
@@ -11,14 +11,11 @@ import type {
   UpdateExamBodyBody,
 } from './types';
 
-/**
- * GET /setting/exam-bodies/list?modality=[&groupId=] - the modality's (optionally
- * group-scoped) live bodies as an up_id-nested forest.
- */
-export function listExamBodies(modality: string, groupId?: number): Promise<BodyTreeNode[]> {
+/** GET /setting/exam-bodies/list?modality= - the modality's whole live body forest. */
+export function listExamBodies(modality: string): Promise<BodyTreeNode[]> {
   return apiRequest<BodyTreeNode[]>('/setting/exam-bodies/list', {
     method: 'GET',
-    query: { modality, groupId },
+    query: { modality },
   });
 }
 

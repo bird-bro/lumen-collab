@@ -1,6 +1,5 @@
 import { Button, Drawer, Form, Input, Popconfirm, Select, Space, Switch, Tag, Typography, message, theme } from 'antd'
-import type { TableColumnsType } from 'antd'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   createUser,
   deleteUser,
@@ -15,7 +14,8 @@ import { listDeps } from '@/api/org-deps'
 import { ApiError } from '@/api/client'
 import type { DictItem, OrgDep, RoleItem, UserItem } from '@/api/types'
 import { usePerm } from '@/utils/perm'
-import { dictItemsByName, resolveDictLabel } from '@/utils/dict-items'
+import { GENDER_DICT_ID, MODALITY_DICT_ID, REP_AUDIT_DICT_ID, USER_TITLE_DICT_ID, dictItemsById, resolveDictLabel } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 import { SignatureUploadField } from './signature-upload'
 import {
   ConsoleAction,
@@ -24,7 +24,8 @@ import {
   ConsolePage,
   ConsolePagination,
   ConsoleQueryButton,
-  ConsoleTable,
+  ConsoleStationColumn,
+  ConsoleStationTable,
   ConsoleToolRow,
   readForm,
 } from '../console-shell'
@@ -78,15 +79,6 @@ const maskEmail = (email: string): string => {
   return `${email.slice(0, 1)}***${email.slice(at)}`
 }
 
-/** The dict catalogs the four selects consume (the V26 seeds anchor by NAME). */
-const DICT_GENDER = '性别'
-const DICT_TITLE = '职称'
-// The dict SOURCE is the unified 设备类型 catalog (1024) since the 2026-11-12
-// unification ruling - one modality vocabulary serves device and exam refs;
-// the form LABEL stays 检查类型 (the field scopes exam-type data visibility).
-const DICT_EXAM_TYPE = '设备类型'
-const DICT_REP_AUDIT = '审核权限'
-
 /** The 检查类型 CSV's separator - the RCP lineage's storage shape. */
 const CSV_SEPARATOR = ','
 
@@ -124,12 +116,6 @@ export default function UsersPage() {
   const [users, setUsers] = useState<UserItem[]>([])
   const [roles, setRoles] = useState<RoleItem[]>([])
   const [deps, setDeps] = useState<OrgDep[]>([])
-  const [genderItems, setGenderItems] = useState<DictItem[]>([])
-  // The ref mirror the prefill mapping reads (state may lag the click's closure).
-  const examTypeItemsRef = useRef<DictItem[]>([])
-  const [titleItems, setTitleItems] = useState<DictItem[]>([])
-  const [examTypeItems, setExamTypeItems] = useState<DictItem[]>([])
-  const [repAuditItems, setRepAuditItems] = useState<DictItem[]>([])
   const [loading, setLoading] = useState(true)
   const [queryDraft, setQueryDraft] = useState('')
   const [query, setQuery] = useState('')
@@ -142,6 +128,13 @@ export default function UsersPage() {
   const [form] = Form.useForm<UserFormValues>()
   const [resetForm] = Form.useForm<ResetValues>()
   const [messageApi, messageHolder] = message.useMessage()
+  // 检查类型 field = the unified 设备类型 catalog 1024 (2026-11-12 unification ruling -
+  // one modality vocabulary serves device and exam refs; the form LABEL stays 检查类型).
+  const dicts = useDictItems([GENDER_DICT_ID, USER_TITLE_DICT_ID, MODALITY_DICT_ID, REP_AUDIT_DICT_ID], messageApi)
+  const genderItems = dicts[GENDER_DICT_ID]
+  const titleItems = dicts[USER_TITLE_DICT_ID]
+  const examTypeItems = dicts[MODALITY_DICT_ID]
+  const repAuditItems = dicts[REP_AUDIT_DICT_ID]
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -189,31 +182,6 @@ export default function UsersPage() {
       alive = false
     }
   }, [])
-
-  // The four dict catalogs, one wire call per name per session (the
-  // dict-items util's cache); a failure degrades to raw codes, never blocking.
-  useEffect(() => {
-    let alive = true
-    const load = (name: string, set: (items: DictItem[]) => void) => {
-      void dictItemsByName(name)
-        .then((items) => {
-          if (alive) set(items)
-        })
-        .catch((error: unknown) => {
-          if (alive) messageApi.error(error instanceof ApiError ? error.msg : `${name}字典加载失败`)
-        })
-    }
-    load(DICT_GENDER, setGenderItems)
-    load(DICT_TITLE, setTitleItems)
-    load(DICT_EXAM_TYPE, (items) => {
-      examTypeItemsRef.current = items
-      setExamTypeItems(items)
-    })
-    load(DICT_REP_AUDIT, setRepAuditItems)
-    return () => {
-      alive = false
-    }
-  }, [messageApi])
 
   // Client-side view state over the one plain array (the view paginates).
   const filtered = useMemo(() => {
@@ -267,17 +235,11 @@ export default function UsersPage() {
     async (row: UserItem) => {
       setEditingId(row.uid)
       try {
-        // The four catalogs settle BEFORE the mapping: the prefill maps the CSV's
-        // dict values to codes through examTypeItems, and racing the mount effects
-        // would map against an empty catalog (NaN-filtered to a blank select).
-        // dictItemsByName is session-cached - an already-loaded catalog resolves
-        // instantly here.
-        await Promise.allSettled([
-          dictItemsByName(DICT_GENDER),
-          dictItemsByName(DICT_TITLE),
-          dictItemsByName(DICT_EXAM_TYPE),
-          dictItemsByName(DICT_REP_AUDIT),
-        ])
+        // The catalogs settle BEFORE the mapping: the prefill maps the CSV's dict
+        // values to codes, and racing the mount load would map against an empty
+        // catalog (NaN-filtered to a blank select). Session-cached - instant once
+        // the batch has loaded.
+        const examTypeCatalog = await dictItemsById(MODALITY_DICT_ID).catch(() => [] as DictItem[])
         const detail = await getUserDetail(row.uid)
         form.setFieldsValue({
           username: detail.username,
@@ -297,7 +259,7 @@ export default function UsersPage() {
                 .split(CSV_SEPARATOR)
                 .map((entry) => {
                   const trimmed = entry.trim()
-                  const match = examTypeItemsRef.current.find((item) => item.value === trimmed)
+                  const match = examTypeCatalog.find((item) => item.value === trimmed)
                   return match?.code ?? Number(trimmed)
                 })
                 .filter((code): code is number => Number.isFinite(code))
@@ -427,14 +389,20 @@ export default function UsersPage() {
     [messageApi, reload],
   )
 
-  const columns: TableColumnsType<UserItem> = [
+  // the station column defs (console-station-table-web batch 1): comfortable
+  // fixed widths (width+minWidth double-pinned, the h-scroll release valve), the
+  // centered families at the default font, 没有数据不要显示 — absent values render
+  // BLANK (the em-dash fillers retire); the 用户 cell stays the two-line identity
+  // grammar (name + the must-change tag / username secondary line).
+  const columns: ConsoleStationColumn<UserItem>[] = [
     {
+      key: 'name',
       title: '用户',
-      dataIndex: 'name',
-      render: (name: string, row: UserItem) => (
+      width: 200,
+      render: (row) => (
         <div style={{ display: 'flex', flexDirection: 'column', lineHeight: '20px' }}>
           <span>
-            {name}
+            {row.name}
             {row.mustChangePassword === 1 ? (
               <Tag style={{ marginInlineStart: 6, marginInlineEnd: 0 }}>{MUST_CHANGE_HINT}</Tag>
             ) : null}
@@ -446,13 +414,13 @@ export default function UsersPage() {
       ),
     },
     {
+      key: 'enable',
       title: '启用',
-      dataIndex: 'enable',
       width: 120,
       align: 'center',
-      render: (enable: number, row: UserItem) => (
+      render: (row) => (
         <Switch
-          checked={enable === 1}
+          checked={row.enable === 1}
           disabled={!canEnable}
           aria-label={`启用 ${row.username}`}
           checkedChildren="✓"
@@ -465,9 +433,10 @@ export default function UsersPage() {
       key: 'roles',
       title: '角色',
       width: 220,
-      render: (_: unknown, row: UserItem) => {
+      render: (row) => {
         if (!row.roleNames || row.roleNames.length === 0) {
-          return <span style={{ color: token.colorTextTertiary }}>—</span>
+          // 没有数据不要显示 — the unbound cell renders BLANK
+          return ''
         }
         return (
           <Space size={4} wrap>
@@ -481,55 +450,54 @@ export default function UsersPage() {
       },
     },
     {
+      key: 'depName',
       title: '科室',
-      dataIndex: 'depName',
       width: 120,
-      render: (depName: string | null) =>
-        depName ? depName : <span style={{ color: token.colorTextTertiary }}>—</span>,
+      render: (row) => row.depName ?? '',
     },
     {
+      key: 'title',
       title: '职称',
-      dataIndex: 'title',
       width: 110,
-      render: (title: number | null) =>
-        title == null ? (
-          <span style={{ color: token.colorTextTertiary }}>—</span>
-        ) : (
-          resolveDictLabel(titleItems, title)
-        ),
+      render: (row) => (row.title == null ? '' : resolveDictLabel(titleItems, row.title)),
     },
     {
+      key: 'phone',
       title: '手机号',
-      dataIndex: 'phone',
       width: 160,
       align: 'center',
-      render: (phone: string | null) => (
-        <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-          {phone ? maskPhone(phone) : <span style={{ color: token.colorTextTertiary }}>—</span>}
-        </span>
+      render: (row) => (
+        row.phone ? (
+          <span style={{ fontVariantNumeric: 'tabular-nums' }}>{maskPhone(row.phone)}</span>
+        ) : ''
       ),
     },
     {
+      key: 'email',
       title: '邮箱',
-      dataIndex: 'email',
       width: 220,
-      ellipsis: true,
-      render: (email: string | null) =>
-        email ? (
-          maskEmail(email)
-        ) : (
-          <span style={{ color: token.colorTextTertiary }}>—</span>
-        ),
+      render: (row) => (
+        row.email ? (
+          <span
+            style={{ display: 'inline-block', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+            title={maskEmail(row.email)}
+          >
+            {maskEmail(row.email)}
+          </span>
+        ) : ''
+      ),
     },
     {
+      key: 'createTime',
       title: '创建人 / 创建时间',
-      dataIndex: 'createTime',
       width: 170,
-      render: (createTime: string, row: UserItem) => (
+      render: (row) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {row.createBy === null ? '—' : creatorNameByUid.get(row.createBy) ?? `UID ${row.createBy}`}
-          </span>
+          {row.createBy !== null && (
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {creatorNameByUid.get(row.createBy) ?? `UID ${row.createBy}`}
+            </span>
+          )}
           <span
             style={{
               fontSize: token.fontSizeSM,
@@ -538,7 +506,7 @@ export default function UsersPage() {
               fontVariantNumeric: 'tabular-nums',
             }}
           >
-            {createTime}
+            {row.createTime}
           </span>
         </div>
       ),
@@ -581,7 +549,13 @@ export default function UsersPage() {
           <ConsoleQueryButton onClick={runQuery} />
         </ConsoleToolRow>
 
-        <ConsoleTable<UserItem>
+        {/* the station grammar (console-station-table-web batch 1): the card
+            clips and the table scrolls INSIDE it — the width+minWidth columns
+            hold their px on narrow viewports (the horizontal scrollbar is the
+            release valve), the 用户 column pins left, the ops column pins right
+            with the refresh glyph, and the row-hover fill + sticky header ride
+            the shared component. */}
+        <ConsoleStationTable<UserItem>
           rowKey={(row) => row.uid}
           columns={columns}
           dataSource={pageRows}
@@ -753,6 +727,7 @@ export default function UsersPage() {
         closable={{ placement: 'end' }}
         maskClosable={false}
         destroyOnHidden
+        styles={{ body: { display: 'flex', flexDirection: 'column' } }}
         footer={
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <Button onClick={closeReset}>取消</Button>
@@ -762,16 +737,20 @@ export default function UsersPage() {
           </div>
         }
       >
-        {resetTarget ? (
-          <ConsoleFormHint>
-            为用户 <strong>{resetTarget.username}</strong> 设置新密码;重置后该用户首次登录须修改密码。
-          </ConsoleFormHint>
-        ) : null}
         <Form<ResetValues> form={resetForm} layout="vertical" disabled={saving}>
           <Form.Item name="password" label="新密码" rules={[{ required: true, message: '请输入新密码' }]}>
             <Input.Password placeholder="新密码" autoComplete="new-password" />
           </Form.Item>
         </Form>
+        {/* hint band pinned just above the drawer footer (user ruling 2026-11-24,
+            house-wide for drawer hint blocks): sticky wrapper over a flex body */}
+        <div style={{ marginTop: 'auto', position: 'sticky', bottom: 0 }}>
+          {resetTarget ? (
+            <ConsoleFormHint>
+              为用户 <strong>{resetTarget.username}</strong> 设置新密码;重置后该用户首次登录须修改密码。
+            </ConsoleFormHint>
+          ) : null}
+        </div>
       </Drawer>
     </div>
   )

@@ -155,6 +155,34 @@ those services assign them and update this table.
   catch-all; no copied line touched. Behavior-neutral today (single consumer); the
   invariant is now platform-guaranteed. RED/GREEN re-proven by `AuthPermEnforcementTests`.
   - 2026-11-06
+- **(14) SecurityConfig UserDetailsService injection made optional** (`framework/config/SecurityConfig.java`,
+  security-config-optional-userdetails): the copied `SecurityConfig` constructor takes
+  `ObjectProvider<UserDetailsService>` and wires the provider + NoOp encoder into the
+  `AuthenticationManagerBuilder` only when a bean exists — `lumen-system` (sole JWT issuer)
+  unchanged; token-only services (`lumen-us` / `lumen-patient`, kernel test host) boot with NO
+  placeholder credentials source. DIRECT MODIFICATION of two copied lines (the field + the
+  `configure(AuthenticationManagerBuilder)` body) — an ADDITIVE-FIRST exception: upstream
+  `SecurityConfig` updates merge manually. The always-throwing placeholders
+  `UsUserDetailsService` / `PatientUserDetailsService` (main) and lumen-core's
+  `TestUserDetailsService` (test) are deleted; the NoOp-pairing incident comment (c214bd1)
+  stays verbatim. - 2026-12-04
+- **(15) unified HTTP-JSON date semantics via the Boot mapper**
+  (`framework/config/JacksonDateUnifyConfig.java`, new file; change
+  jackson-date-unify): the copied `SwaggerConfig`'s `@EnableWebMvc` — already
+  documented in (8) for its lost `RequestContextFilter` — ALSO makes MVC converters
+  run a vanilla `Jackson2ObjectMapperBuilder` mapper that never reads
+  `spring.jackson.*`, while Feign's SpringEncoder/Decoder use the Boot
+  `HttpMessageConverters` (Boot mapper, yml date-format GMT+8 live). The split 400'd
+  cross-service date strings (resolve-or-register `birthDate` as
+  `yyyy-MM-dd HH:mm:ss`, 2026-12-15) and kept bare-`Date` MVC responses as epoch
+  numbers (the 2026-11-26 field-patch ruling on `PatientIdentityResponse`). The new
+  file prepends the Boot mapper's converter into the MVC chain
+  (`extendMessageConverters`, `add(0)`) and installs a flexible `DateFormat` on it
+  (house datetime → date-only `yyyy-MM-dd` → ISO-8601, GMT+8 pinned, clone-fresh per
+  use) — a single-pattern yml `SimpleDateFormat` would have rejected the frontend's
+  date-only submissions. MVC + Feign now share ONE mapper and ONE wire contract
+  (data-spec audit-timestamp clause extended to the whole HTTP surface); zero
+  copied-line changes. - 2026-12-15
 - **Package naming: dual root by code origin** - user decision 2026-10-29. groupId
   `org.birdbro` everywhere; copied modules keep `org.birdbro.{framework,common}`; new
   modules use `org.birdbro.lumen.*` (`org.birdbro.lumen.{auth,patient,radiology,us,endo,
@@ -168,6 +196,14 @@ those services assign them and update this table.
   `lumen-endo` (DICOM modality ENDO); future departments follow `lumen-<standard abbrev>`
   (e.g. `lumen-ecg`). The trio is "each domain's most recognizable short name", not strict
   modality-code uniformity. - 2026-10-29
+- **Inter-service contract module renamed `lumen-api` → `lumen-feign`** - user decision
+  2026-11-20 (`rename-lumen-api-feign`): the "api" name collided with the project's REST
+  surface semantics (`/api/v1/**` per service, `openspec/specs/api/spec.md`). Module +
+  artifactId renamed; package root `org.birdbro.lumen.api` → `org.birdbro.lumen.feign`
+  (`feign.patient` / `feign.number`); direct-url config keys `lumen.api.*.url` →
+  `lumen.feign.*.url`; contract class names (`PatientApi` / `NumberApi`) unchanged; the
+  `{patient-api,integration-api}` sub-module layout below never landed - the module is a
+  single flat jar. Dated bullets above keep their original names as records. - 2026-11-20
 - **Deployment forms decided (full analysis: `docs/analysis/hospital-deployment-forms.zh.md`)** -
   user decisions 2026-10-29: (a) **hospital form = multi-service processes** (one module =
   one jar = one container; this is what makes per-department release isolation real -

@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { Navigate, createBrowserRouter } from 'react-router-dom'
+import { Navigate, createBrowserRouter, useParams } from 'react-router-dom'
 import type { RouteObject } from 'react-router-dom'
 import { Result } from 'antd'
 import { RequireAuth, SessionBoot } from '@/components'
@@ -41,10 +41,25 @@ const ExamItemPage = lazy(() => import('@/pages/setting/exam-item'))
 const ExamBodyPage = lazy(() => import('@/pages/setting/exam-body'))
 const ExamMethodPage = lazy(() => import('@/pages/setting/exam-method'))
 const RepTemplatePage = lazy(() => import('@/pages/setting/rep-template'))
+const PrintTemplatePage = lazy(() => import('@/pages/setting/print-template'))
+const ExamSlotPage = lazy(() => import('@/pages/setting/exam-slot'))
 const NumberRulePage = lazy(() => import('@/pages/system/number-rule'))
+const PatientArchivePage = lazy(() => import('@/pages/system/patients'))
 const RadiologyPage = lazy(() => import('@/pages/radiology'))
 const UltrasoundPage = lazy(() => import('@/pages/ultrasound'))
 const EndoscopyPage = lazy(() => import('@/pages/endoscopy'))
+const UsRegistrationPage = lazy(() => import('@/pages/us/registration'))
+const UsWorklistPage = lazy(() => import('@/pages/us/worklist'))
+const UsReportPage = lazy(() => import('@/pages/us/report'))
+
+/**
+ * The report workbench holds order-scoped state; the route key makes every
+ * `:orderId` change a fresh mount instead of a param-only update.
+ */
+function UsReportRoute() {
+  const { orderId } = useParams()
+  return <UsReportPage key={orderId} />
+}
 
 /**
  * The `/` index child: redirect to the first menu route the session's tree
@@ -72,6 +87,17 @@ export const appRoutes: RouteObject[] = [
     element: <LoginPage />,
   },
   {
+    // the report workbench is a STANDALONE fullscreen route (the EIS
+    // ultrasonic/report idiom: the writing surface owns the whole viewport,
+    // the shell header/sider do not apply) — guarded but outside the layout
+    path: '/us/report/:orderId',
+    element: (
+      <RequireAuth>
+        <UsReportRoute />
+      </RequireAuth>
+    ),
+  },
+  {
     path: '/',
     element: (
       <RequireAuth>
@@ -91,14 +117,19 @@ export const appRoutes: RouteObject[] = [
       { path: 'system/menus', element: <MenusPage /> },
       { path: 'system/dicts', element: <DictsPage /> },
       { path: 'system/number-rules', element: <NumberRulePage /> },
+      { path: 'system/patients', element: <PatientArchivePage /> },
       { path: 'system/logs', element: <LogsPage /> },
       { path: 'setting/exam-items', element: <ExamItemPage /> },
       { path: 'setting/exam-bodies', element: <ExamBodyPage /> },
       { path: 'setting/exam-methods', element: <ExamMethodPage /> },
       { path: 'setting/rep-templates', element: <RepTemplatePage /> },
+      { path: 'setting/print-templates', element: <PrintTemplatePage /> },
+      { path: 'setting/exam-slots', element: <ExamSlotPage /> },
       { path: 'radiology', element: <RadiologyPage /> },
       { path: 'ultrasound', element: <UltrasoundPage /> },
       { path: 'endoscopy', element: <EndoscopyPage /> },
+      { path: 'us/registration', element: <UsRegistrationPage /> },
+      { path: 'us/worklist', element: <UsWorklistPage /> },
     ],
   },
 ]

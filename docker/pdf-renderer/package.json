@@ -1,0 +1,9 @@
+{
+  "name": "lumen-pdf-renderer",
+  "private": true,
+  "description": "Headless-Chromium print sidecar: POST /render (text/html) -> application/pdf (report-print-template D2)",
+  "dependencies": {
+    "express": "^4.19.2",
+    "puppeteer-core": "^22.15.0"
+  }
+}

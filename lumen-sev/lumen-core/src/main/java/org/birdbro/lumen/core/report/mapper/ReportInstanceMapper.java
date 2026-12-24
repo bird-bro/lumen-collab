@@ -1,0 +1,268 @@
+package org.birdbro.lumen.core.report.mapper;
+
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+
+import org.birdbro.lumen.core.report.entity.ReportInstance;
+
+/**
+ * MyBatis-Plus mapper for {@code us_report} (us-report-workflow-sev batch 1, task 1.2
+ * - the kernel report domain's raw persistence surface). Batch 2 adds the LIFECYCLE's
+ * conditional lock/stage SQL (design.md decision 1: the lock predicate is one
+ * conditional UPDATE - acquire via the insert-or-grab upsert whose guard is the
+ * predicate {@code lock_owner_uid IS NULL OR = :me}, validate via the owner-only arm;
+ * a 0-row result is the caller's lock-conflict signal). Every method name is unique
+ * (never shadows a {@link BaseMapper} statement - the mapper same-name hazard rule);
+ * the jsonb content rides the explicit {@code ::jsonb} cast on the raw-SQL route (the
+ * typed handler stays the entity-CRUD route). The LIFECYCLE service layer that drives
+ * these lives in the consumer's surface ({@code org.birdbro.lumen.us.report}).
+ *
+ * @author birdbro
+ */
+@Mapper
+public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
+
+    /**
+     * ENTER: acquires the single-owner report lock, merging the instance INSERT and
+     * the lock grab into ONE idempotent statement (design decision 1 - 插行与抢锁幂等
+     * 合并): a missing row inserts the skeleton instance (status IN_DIAGNOSIS, the
+     * caller both creates and locks); an existing row grabs the lock ONLY when it is
+     * free or already the caller's own (re-enter) AND the row still stands IN_DIAGNOSIS
+     * (user ruling 2026-12-08: a SIGNED row is a view target - the enter never grabs
+     * its pair nor flips its token; the explicit 修改报告 reopen verb owns the recall),
+     * stamping {@code lock_owner_uid}/{@code lock_at} and mirroring the IN_DIAGNOSIS
+     * token. Returns 1 when the lock is held by the caller afterwards, 0 when another
+     * operator holds it or the row moved signed (the lock-conflict signal). The
+     * content argument is the SERIALIZED empty skeleton document (the insert branch's
+     * starting content); the conflict-update branch never touches it.
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the entering operator (the lock owner)
+     * @param contentJson the serialized skeleton content (insert branch only)
+     * @return 1 acquired (insert or re-grab), 0 lock conflict / signed row
+     */
+    @Update("INSERT INTO us_report (order_id, content, status, lock_owner_uid, lock_at,"
+            + " create_by) VALUES (#{orderId}, #{contentJson}::jsonb, 'IN_DIAGNOSIS',"
+            + " #{operatorUid}, NOW(), #{operatorUid})"
+            + " ON CONFLICT (order_id) DO UPDATE"
+            + " SET lock_owner_uid = EXCLUDED.lock_owner_uid, lock_at = EXCLUDED.lock_at,"
+            + " status = 'IN_DIAGNOSIS', update_time = NOW()"
+            + " WHERE (us_report.lock_owner_uid IS NULL"
+            + " OR us_report.lock_owner_uid = EXCLUDED.lock_owner_uid)"
+            + " AND us_report.status IN ('IN_DIAGNOSIS', 'REGISTERED')")
+    int acquireEnterLock(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid,
+            @Param("contentJson") String contentJson);
+
+    /**
+     * DRAFT: the full-content autosave write, carrying its OWN owner+stage predicate -
+     * the row updates only when the caller holds the lock AND the report stands in
+     * IN_DIAGNOSIS (a completed/abandoned report never reopens through a draft). The
+     * {@code lock_at} refresh keeps the held lock's acquisition moment fresh while the
+     * operator actively edits. Returns 0 when the predicate fails (the lock-conflict /
+     * wrong-stage signal). The content argument is the SERIALIZED submitted document
+     * (verbatim persistence - structure never mutated server-side, ruling #9).
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the caller (must be the lock owner)
+     * @param contentJson the serialized full content document
+     * @return 1 saved, 0 refused (lock conflict or the report not in IN_DIAGNOSIS)
+     */
+    @Update("UPDATE us_report SET content = #{contentJson}::jsonb, lock_at = NOW(),"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int saveDraftLocked(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid,
+            @Param("contentJson") String contentJson);
+
+    /**
+     * RECORD DOCTOR: the explicit picker write, riding the same owner+stage predicate as the
+     * draft (us-report-record-doctor-sev D3). The write is immediate but never crosses a stage
+     * or owner boundary; a 0-row answer is the caller's lock-conflict/wrong-stage signal. The
+     * service validates the uid against the directory before calling this.
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the caller (must be the lock owner)
+     * @param recordBy    the selected record doctor uid
+     * @return 1 selected, 0 refused
+     */
+    @Update("UPDATE us_report SET record_by = #{recordBy},"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int setRecordDoctorLocked(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid,
+            @Param("recordBy") Integer recordBy);
+
+    /**
+     * SUBMIT: the sign stamp (提交即签 - 报告医师 = the submitting operator, 诊断时间 =
+     * the submit moment) riding the SAME owner+stage predicate as the draft - the row
+     * signs only when the caller holds the lock AND the report stands in IN_DIAGNOSIS.
+     * The paired ORDER-token transition (IN_DIAGNOSIS &rarr; COMPLETED) goes through
+     * the kernel state machine inside the caller's transaction. Returns 0 when the
+     * predicate fails (the lock-conflict signal, same shape as the draft/abandon).
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the submitting operator (must be the lock owner)
+     * @return 1 signed, 0 refused
+     */
+    @Update("UPDATE us_report SET status = 'COMPLETED', signed_by = #{operatorUid},"
+            + " signed_at = NOW(), update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int signOnSubmit(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid);
+
+    /**
+     * SUBMIT WITH RECORD DOCTOR FALLBACK (us-report-record-doctor-sev D3): the sign stamp keeps
+     * an explicit record doctor; a NULL selection falls back to the submitting operator so every
+     * signed report has one. The owner+stage predicate is identical to
+     * {@link #signOnSubmit(Integer, Integer)}; this NEW method leaves that existing statement
+     * untouched.
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the submitting operator (must be the lock owner)
+     * @return 1 signed, 0 refused
+     */
+    @Update("UPDATE us_report SET status = 'COMPLETED', signed_by = #{operatorUid},"
+            + " signed_at = NOW(), record_by = COALESCE(record_by, #{operatorUid}),"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int signOnSubmitWithRecordDoctor(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid);
+
+    /**
+     * SUBMIT RELEASE (user ruling 2026-12-08, the RCP-aligned status-keyed lock): a
+     * COMPLETED report is SIGNED, never "being written" - the lock pair must not
+     * survive the sign landing, or another doctor's enter hits the lock-conflict mask
+     * on a report nobody is editing (the recall edge re-opens it freely). The
+     * owner+COMPLETED predicate mirrors the sign's own arm (the caller runs it inside
+     * the submit transaction, right after {@link #signOnSubmit}).
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the signing operator (must be the lock owner)
+     * @return 1 released, 0 nothing to release
+     */
+    @Update("UPDATE us_report SET lock_owner_uid = NULL, lock_at = NULL,"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'COMPLETED' AND deleted = 0")
+    int releaseOnSubmit(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid);
+
+    /**
+     * REOPEN GRAB (user ruling 2026-12-08, the explicit 修改报告 verb): the signed
+     * recall re-opens the instance - the token flips back to IN_DIAGNOSIS and the
+     * caller's pair pins in ONE statement, stage-pinned to the signed states (the
+     * enter's own grab refuses signed rows; only this verb may grab them). Ownerless
+     * by design: any doctor may re-open a signed report for correction (the machine's
+     * recall edge + the REOPEN log row carry the who/when).
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the re-opening operator (the new lock owner)
+     * @return 1 re-opened, 0 the row is not signed (nothing to recall)
+     */
+    @Update("UPDATE us_report SET status = 'IN_DIAGNOSIS', lock_owner_uid = #{operatorUid},"
+            + " lock_at = NOW(), update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE order_id = #{orderId}"
+            + " AND status IN ('COMPLETED', 'PRINTED') AND deleted = 0")
+    int grabOnReopen(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid);
+
+    /**
+     * ABANDON: releases the lock (the pair cleared to NULL) and mirrors the REGISTERED
+     * token onto the instance, riding the SAME owner+stage predicate - the report
+     * instance itself SURVIVES (content, and by omission the pool/paste children, live
+     * on for the next enter). Returns 0 when the predicate fails (the lock-conflict
+     * signal; a completed report never abandons).
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the abandoning operator (must be the lock owner)
+     * @return 1 released, 0 refused
+     */
+    @Update("UPDATE us_report SET lock_owner_uid = NULL, lock_at = NULL,"
+            + " status = 'REGISTERED', update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int releaseOnAbandon(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid);
+
+    /**
+     * ABANDON WITH RECORD DOCTOR CLEAR (us-report-record-doctor-sev D3): the backward release
+     * also clears the explicit picker choice - a new operator may pick up the abandoned report.
+     * The predicate mirrors {@link #releaseOnAbandon(Integer, Integer)}; the existing statement
+     * stays untouched.
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the abandoning operator (must be the lock owner)
+     * @return 1 released, 0 refused
+     */
+    @Update("UPDATE us_report SET lock_owner_uid = NULL, lock_at = NULL,"
+            + " status = 'REGISTERED', record_by = NULL,"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int releaseOnAbandonClearingRecordDoctor(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid);
+
+    /**
+     * CAPTURE/IMAGE NUMBERING SERIALIZATION (us-report-workflow-sev batch 3): takes the
+     * report ROW's database lock (FOR UPDATE) inside the caller's transaction, so the
+     * number_no mutations (paste append, unpin renumber, drag reorder, and the
+     * pool-delete cascade) serialize per report - two near-simultaneous pastes cannot
+     * both read the same max numberNo, and a concurrent paste cannot interleave with
+     * the cascade's renumber. This is a TRANSACTIONAL ROW LOCK, never a report-lock
+     * CHECK: it refuses nothing and touches no column (the pool's 免锁旁路 stays -
+     * pool writes run with or without the report lock held). Returns the instance row
+     * id, or NULL when the order carries no instance (nothing to serialize either).
+     *
+     * @param orderId the owning order id
+     * @return the instance row id (locked until the caller's transaction ends), or null
+     */
+    @Select("SELECT id FROM us_report WHERE order_id = #{orderId} AND deleted = 0"
+            + " FOR UPDATE")
+    Integer selectOrderIdForUpdate(@Param("orderId") Integer orderId);
+
+    /**
+     * TEMPLATE ANCHOR RECORD (report-print-template batch 3, task 3.2): stamps the
+     * applied writing-template id onto the instance, riding the SAME owner+stage
+     * predicate as the draft save it accompanies (the recording joins the draft's
+     * transaction, never runs alone). Re-applying a template overwrites with the
+     * latest id; a save without an applied template never calls this (null-safe
+     * omission - the column stays as-is). Returns 0 when the predicate fails.
+     *
+     * @param orderId     the owning order id
+     * @param operatorUid the caller (must be the lock owner)
+     * @param repTempId   the applied writing-template id
+     * @return 1 recorded, 0 refused
+     */
+    @Update("UPDATE us_report SET rep_temp_id = #{repTempId},"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int recordAppliedTemplate(@Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid,
+            @Param("repTempId") Integer repTempId);
+
+    /**
+     * PRINT MIRROR (report-print-template batch 3, task 3.3): flips the instance's
+     * mirrored token to PRINTED alongside the order machine's COMPLETED &rarr; PRINTED
+     * transition inside the print transaction (the instance mirrors the order token,
+     * the sign/abandon shape). Ownerless by design: ANY operator may print a signed
+     * report - the signed states are the whole predicate, the enter lock is not
+     * involved. Reprints (already PRINTED) never call this. Returns 0 when the row
+     * moved under the caller (the refusal rolls the transaction back).
+     *
+     * @param orderId the owning order id
+     * @return 1 marked, 0 the instance is not COMPLETED anymore
+     */
+    @Update("UPDATE us_report SET status = 'PRINTED', update_time = NOW()"
+            + " WHERE order_id = #{orderId} AND status = 'COMPLETED' AND deleted = 0")
+    int markPrinted(@Param("orderId") Integer orderId);
+}

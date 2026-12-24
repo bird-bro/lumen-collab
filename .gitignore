@@ -33,5 +33,12 @@ lumen-sev/*/src/main/resources/application-dev.yml
 lumen-sev/logs/
 lumen-sev/*/logs/
 
-# Smoke-test runtime artifacts (lumen-system upload.home writes)
+# Smoke-test / dev runtime artifacts (service upload.home writes)
 lumen-sev/upload/
+lumen-sev/*/upload/
+
+# local env backups (remote-target config snapshots - never commit)
+*.remote.bak
+
+# Superpowers brainstorm companion (mockups persist for reference, never commit)
+.superpowers/

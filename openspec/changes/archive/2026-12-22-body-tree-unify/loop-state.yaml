@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: proposing
+change: body-tree-unify
+execution_mode: SDD
+tasks_total: 6
+tasks_done: 6
+workflow_mode: full
+artifacts_hash: 50d0a4914e1edb35b1b0f56152e156ef0ae2f264e46b1ac0edac46d5a6284b55

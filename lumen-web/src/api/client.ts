@@ -176,6 +176,28 @@ export function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Pr
 }
 
 /**
+ * The raw-text transport (report-print-template batch 5 task 5.1): the renderer
+ * endpoint serves text/html - one String body that passes the response advice
+ * through UNWRAPPED (no envelope, PrintTemplateController.renderer javadoc), so
+ * the payload reads as text, never JSON.
+ */
+export async function apiRawText(path: string): Promise<string> {
+  const url = `${BASE_PATH}${path}`;
+
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, { method: 'GET', headers });
+  } catch (cause) {
+    throw new ApiError(TRANSPORT_ERROR_CODE, `network failure calling ${path}: ${describeCause(cause)}`);
+  }
+  return response.text();
+}
+
+/**
  * The multipart upload transport (org-logo-upload-web task 1.2; spec `web-app-shell`
  * § Multipart Upload Transport): wraps ONE `File` in `FormData` under the documented
  * part name, sends the Bearer header, and deliberately sets NO `Content-Type` - the
