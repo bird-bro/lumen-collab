@@ -2,8 +2,8 @@
 
 ## 1. Shared shell foundation
 
-- [ ] 1.1 Add typed station registration/work-list configuration and API-adapter types under `src/components/station/`; verify TypeScript compiles.
-- [ ] 1.2 Add station-neutrality tests or source checks proving no US permissions, US API paths, US dictionary ids, or US persistence keys in the new shared files; confirm they fail before extraction.
+- [x] 1.1 Add typed station registration/work-list configuration and API-adapter types under `src/components/station/`; verify TypeScript compiles.
+- [x] 1.2 Add station-neutrality tests or source checks proving no US permissions, US API paths, US dictionary ids, or US persistence keys in the new shared files; confirm they fail before extraction.
 
 ## 2. Registration extraction
 

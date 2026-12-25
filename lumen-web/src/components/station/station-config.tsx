@@ -1,0 +1,243 @@
+import type { ReactNode } from 'react'
+import type { ExamItem, Page } from '@/api/types'
+
+export type StationOrderStatus = string
+export type StationRegistrationType = 'WALK_IN' | 'PRE_REGISTERED'
+
+export interface StationExamItemRef {
+  itemId: number
+  itemName: string
+  modality?: string | null
+}
+
+export interface StationPatientSnapshot {
+  patId?: string | null
+  cardNo?: string | null
+  name?: string | null
+  gender?: number | null
+  phone?: string | null
+  age?: string | null
+  patientSource?: string | null
+  admissionNumber?: string | null
+  bedNumber?: string | null
+  [key: string]: unknown
+}
+
+export interface StationRoomRow {
+  id: number
+  name: string
+}
+
+export interface StationOrderView {
+  orderId: number
+  accessionNo: string
+  status: StationOrderStatus
+  patientUid: number
+  patientSnapshot: StationPatientSnapshot | null
+  examItems: StationExamItemRef[]
+  emgFlag: number
+  cancelReason: string | null
+  createTime: string
+  createBy: number | null
+  registrarName: string | null
+  examType?: string | null
+  examBody?: string | null
+  registrationType: StationRegistrationType | null
+  bookingTime: string | null
+  roomId: number | null
+  roomName: string | null
+  deviceId: number | null
+  deviceName: string | null
+  note: string | null
+}
+
+export interface StationOrderPageQuery {
+  status?: StationOrderStatus[]
+  accessionNo?: string | null
+  patientName?: string | null
+  patientId?: string | null
+  patientSource?: string[] | null
+  cardNo?: string | null
+  examItemName?: string | null
+  keyword?: string | null
+  roomId?: number[] | null
+  applyTimeStart?: string | null
+  applyTimeEnd?: string | null
+  createTimeStart?: string | null
+  createTimeEnd?: string | null
+  reportDoc?: string | null
+  reportTimeStart?: string | null
+  reportTimeEnd?: string | null
+  [key: string]: unknown
+}
+
+export interface StationCreateBody {
+  idType?: string | null
+  idNo?: string | null
+  cardNo?: string | null
+  name?: string | null
+  gender?: number | null
+  birthDate?: string | null
+  phone?: string | null
+  age?: string | null
+  patientSource?: string | null
+  admissionNumber?: string | null
+  bedNumber?: string | null
+  height?: number | null
+  weight?: number | null
+  bookingTime?: string | null
+  examItems: StationExamItemRef[]
+  emgFlag?: number
+  roomId?: number | null
+  ext?: Record<string, unknown> | null
+  [key: string]: unknown
+}
+
+export interface StationAmendBody {
+  examItems: StationExamItemRef[]
+  roomId?: number | null
+  bookingTime?: string | null
+  emgFlag?: number
+  ext?: Record<string, unknown> | null
+  [key: string]: unknown
+}
+
+export interface StationPatientIdentity {
+  patUid: number
+  patId: string
+  state?: string | null
+  idType?: string | null
+  idNo?: string | null
+  name?: string | null
+  gender?: number | null
+  birthDate?: string | null
+  phone?: string | null
+  cardNo?: string | null
+}
+
+export interface StationLookupResult {
+  result: 'MATCHED' | 'CANDIDATES' | 'NONE'
+  identity: StationPatientIdentity | null
+  candidates: StationPatientIdentity[] | null
+}
+
+export interface StationSlotOptionView {
+  start: string
+  end: string
+  booked: number
+  capacity: number
+}
+
+export interface StationSlotOptionsView {
+  configured: boolean
+  slots: StationSlotOptionView[]
+}
+
+export interface StationStatusLabel {
+  status: StationOrderStatus
+  code: number
+  label: string
+  hue: string | null
+  fromDict: boolean
+}
+
+export interface StationReportStatusChip {
+  code: number
+  fallback: string
+  tokens: StationOrderStatus[]
+}
+
+export interface StationReportStatusLabel extends StationReportStatusChip {
+  label: string
+  hue: string | null
+  fromDict: boolean
+}
+
+export interface StationSearchFilterView {
+  id: number
+  pageKey: string
+  name: string
+  query: Record<string, unknown>
+  isDefault: boolean
+  updateTime: string
+}
+
+export interface StationSearchFilterSaveBody {
+  pageKey: string
+  name: string
+  query?: Record<string, unknown>
+  isDefault?: boolean
+}
+
+export interface StationApi {
+  pageOrders(query: StationOrderPageQuery): Promise<Page<StationOrderView>>
+  statusCounts(query: StationOrderPageQuery): Promise<Record<StationOrderStatus, number>>
+  listStationRooms(): Promise<StationRoomRow[]>
+  listSlotOptions(date: string, modality: string): Promise<StationSlotOptionsView>
+  resolvePatients(query: Record<string, unknown>): Promise<StationLookupResult>
+  createOrder(body: StationCreateBody): Promise<StationOrderView>
+  amendOrder(id: number, body: StationAmendBody): Promise<StationOrderView>
+  cancelOrder(id: number, reason: string): Promise<boolean>
+  pageExamItems(query: { pageNum?: number; pageSize?: number; modality?: string; keyword?: string }): Promise<Page<ExamItem>>
+  listFilters(pageKey?: string): Promise<StationSearchFilterView[]>
+  createFilter(body: StationSearchFilterSaveBody): Promise<StationSearchFilterView>
+  setDefaultFilter(id: number): Promise<StationSearchFilterView>
+  deleteFilter(id: number): Promise<void>
+}
+
+export interface StationExtensionFieldProps {
+  values: Record<string, unknown>
+  setValues: (values: Record<string, unknown>) => void
+}
+
+export interface StationRegistrationExtension {
+  renderOrderLine?: (order: unknown) => ReactNode | null
+  renderQueryFields?: (props: {
+    values: Record<string, string>
+    setValues: (values: Record<string, string>) => void
+  }) => ReactNode | null
+  renderCreateFields?: (props: StationExtensionFieldProps) => ReactNode | null
+  renderAmendFields?: (props: StationExtensionFieldProps) => ReactNode | null
+  createPayload?: (values: Record<string, unknown>) => Record<string, unknown> | null
+  amendPayload?: (values: Record<string, unknown>) => Record<string, unknown> | null
+  prefill?: (order: unknown) => Record<string, unknown>
+}
+
+export interface StationRegistrationConfig {
+  stationCode: string
+  modality: string
+  savedSearchPageKey: string
+  columnPersistenceKey: string
+  lastRoomPersistenceKey: string
+  wideMediaQuery: string
+  permissions: { create: string; edit: string; cancel: string; view: string }
+  statusBridge: Record<StationOrderStatus, { code: number; fallback: string }>
+  dictIds: number[]
+  genderFemaleCode: number
+  patientSourceDictId: number
+  genderDictId: number
+  idTypeDictId: number
+  statusHead: StationOrderStatus[]
+  liveStates: StationOrderStatus[]
+  statusFallbackLabels: () => StationStatusLabel[]
+  statusLabels: () => Promise<StationStatusLabel[]>
+  api: StationApi
+  extension?: StationRegistrationExtension
+}
+
+export interface StationWorklistConfig {
+  stationCode: string
+  modality: string
+  savedSearchPageKey: string
+  columnPersistenceKey: string
+  wideMediaQuery: string
+  permissions: { view: string; edit: string }
+  dictIds: number[]
+  patientSourceDictId: number
+  genderDictId: number
+  reportStatusDictId: number
+  reportStatusBridge: StationReportStatusChip[]
+  statusFallbackLabels: () => StationReportStatusLabel[]
+  statusLabels: () => Promise<StationReportStatusLabel[]>
+  api: StationApi
+}
