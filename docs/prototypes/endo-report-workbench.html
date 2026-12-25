@@ -1215,6 +1215,7 @@
           <div class="d-row"><span class="k">病理号</span><span class="input" style="width:100%"><span class="ph">病理回报后经「病理回填」补录</span></span></div>
           <div class="d-row"><span class="k">幽门螺杆菌<b>HP</b></span><span class="dopts"><span class="dopt on">阴性</span><span class="dopt">阳性</span><span class="dopt">未做</span></span></div>
           <div class="d-row"><span class="k">病理所见</span><span class="op-box" style="min-height:52px;padding:8px 10px"><span class="ph">病理科回报所见（回填）</span></span></div>
+          <div class="d-row"><span class="k">病理诊断</span><span class="op-box" style="min-height:52px;padding:8px 10px"><span class="ph">病理科回报诊断（回填）</span></span></div>
         </div>
         <div class="d-hint"><span>ⓘ</span><span>已审核报告经动作条「病理回填」打开同一抽屉，仅病理结果段可编辑；提交写入操作记录（PATHOLOGY_BACKFILL 结构化变更），不退回重签、不改报告状态。感染筛查阳性在患者条红标提示（红只给临床警示）。</span></div>
         <div class="d-foot"><span class="hbtn">取消</span><span class="hbtn primary">保存</span></div>
@@ -1238,7 +1239,8 @@
           <span><span class="k">HP</span>阴性</span>
           <span class="rchip" style="background:var(--green-weak);color:var(--green)">已回填</span>
         </div>
-        <div class="op-box" style="min-height:52px;margin-top:8px">（胃窦）黏膜慢性炎伴糜烂，局灶肠上皮化生；未见异型细胞。</div>
+        <div class="op-box" style="min-height:52px;margin-top:8px"><span class="k" style="display:block;margin-bottom:3px">病理所见</span>（胃窦）黏膜慢性炎伴糜烂，局灶肠上皮化生。</div>
+        <div class="op-box" style="min-height:52px;margin-top:8px"><span class="k" style="display:block;margin-bottom:3px">病理诊断</span>（胃窦）慢性胃炎伴糜烂，局灶肠上皮化生；未见异型细胞。</div>
         <div class="sign-strip">
           <span class="sig-slot"><span class="k">诊断医生</span><span class="echo-txt">张医生</span></span>
           <span class="sig-slot"><span class="k">诊断时间</span><span class="echo-txt">2026-11-26 10:31</span></span>
@@ -1285,8 +1287,8 @@
     </div>
   </div>
 
-  <!-- ═══ 叁 · 拍板点（2026-12-21 立项裁决 + 本页待确认项） ═══ -->
-  <div class="section-eyebrow"><strong>叁 · 拍板点</strong>内镜立项三裁决（2026-12-21）+ 本页待确认项 —— 原型评审后随提案定稿</div>
+  <!-- ═══ 叁 · 拍板点（2026-12-21 立项裁决 + 2026-12-25 原型评审拍板） ═══ -->
+  <div class="section-eyebrow"><strong>叁 · 拍板点</strong>内镜立项三裁决（2026-12-21）+ 本页四项（2026-12-25 原型评审拍板）—— 全部定稿，随提案落规格</div>
   <div class="decisions">
     <div class="decision done">
       <span class="d-no">DECISION 01<span class="stamp">已拍板 2026-12-21</span></span>
@@ -1306,26 +1308,26 @@
       <span class="opt picked">抽成共享工作站组件</span>
       <p>超声三大页面（登记台/工作列表/报告工作台）抽成按模态参数化的共享组件（接口、状态字典、路由、样式前缀 + 本科室扩展槽位），内镜页面只传配置。抽取以超声现有测试全绿、界面不变为验收标准，与超声在途变更排队分步进行。</p>
     </div>
-    <div class="decision">
-      <span class="d-no">DECISION 04<span class="stamp">本页演示 · 待确认</span></span>
+    <div class="decision done">
+      <span class="d-no">DECISION 04<span class="stamp">已拍板 2026-12-25</span></span>
       <h3>部位示意图交互</h3>
       <span class="opt picked">底图按部位配置 · 贴图时选标签 · 编号联动</span>
       <p>底图挂在检查部位上（检查设置新增底图与标签点位配置页）；医生贴图时选病灶标签（名称/颜色/坐标来自标签配置，色板 蓝/绿/琥珀不含红——红只给临床警示）；示意图点位编号与贴图编号一致（对 EIS 的增强：EIS 仅颜色区分）；<b>同一标签被多张贴图选用时点位圆点并列显示全部编号（如 2·5）</b>；提交时 canvas 合成快照随报告归档，打印占装饰槽位。<b>呈现位置：与内镜诊断同行、常置其右侧（2026-12-24 裁决）</b>；无底图部位不渲染，诊断独占整行。不做报告页自由打点——点位来自预配置标签（EIS 同机制）。</p>
     </div>
-    <div class="decision">
-      <span class="d-no">DECISION 05<span class="stamp">本页演示 · 待确认</span></span>
+    <div class="decision done">
+      <span class="d-no">DECISION 05<span class="stamp">已拍板 2026-12-25</span></span>
       <h3>病理回填语义</h3>
       <span class="opt picked">独立入口 · 写操作记录 · 不退回重签</span>
       <p>已审核报告通过动作条「病理回填」补录病理结果（EIS 反面教训：病理只能退回补录）；抽屉形态 = 抽屉表单定式（关钮右上 + maskClosable=false、label 上置平铺单列、footer 取消+保存、提示条钉底）；回填写入操作记录（PATHOLOGY_BACKFILL 结构化变更）。回填是否触发已归档 PDF 出新版本（内容冻结 vs 版本化）随内镜报告变更设计时定。</p>
     </div>
-    <div class="decision">
-      <span class="d-no">DECISION 06<span class="stamp">本页演示 · 待确认</span></span>
+    <div class="decision done">
+      <span class="d-no">DECISION 06<span class="stamp">已拍板 2026-12-25</span></span>
       <h3>词表与措辞</h3>
       <span class="opt picked">1033 一级链 · 内镜所见/内镜诊断</span>
       <p>一级审核下签发态沿用 1033「已审核」标签（如需「已报告」类措辞属纯字典微调）；报告体标题「内镜所见 / 内镜诊断」（EIS 内镜报告措辞），报告体模型与超声完全同构。⚠ <b>首期需同批调整 1033 桥接</b>：待诊断 chip 合并 REGISTERED+IN_EXAM、已审核行挂 COMPLETED、新增已取消行、休眠审核四行不渲染死 chip——字典 + REPORT_STATUS_BRIDGES 同批（非纯字典微调）。</p>
     </div>
-    <div class="decision">
-      <span class="d-no">DECISION 07<span class="stamp">本页演示 · 待确认</span></span>
+    <div class="decision done">
+      <span class="d-no">DECISION 07<span class="stamp">已拍板 2026-12-25</span></span>
       <h3>镜号语义</h3>
       <span class="opt picked">报告域字段 · 默认带出登记设备</span>
       <p>签名条镜号 = 报告扩展字段，默认带出登记单所选设备；修改只影响本报告（登记单设备归属不变）。显示格式与患者条统一「胃镜1号（EG-2990）」（设备名在前、型号括注）。</p>
