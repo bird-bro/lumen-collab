@@ -1,4 +1,6 @@
+import type { FormInstance } from 'antd'
 import type { ReactNode } from 'react'
+import type { CSSProperties } from 'react'
 import type { ExamItem, Page } from '@/api/types'
 
 export type StationOrderStatus = string
@@ -185,21 +187,34 @@ export interface StationApi {
   deleteFilter(id: number): Promise<void>
 }
 
-export interface StationExtensionFieldProps {
-  values: Record<string, unknown>
-  setValues: (values: Record<string, unknown>) => void
+export interface StationOrderColumn {
+  key: string
+  label: string
+  head?: CSSProperties
+}
+
+export interface StationExtensionQueryProps {
+  values: Record<string, string>
+  setValues: (values: Record<string, string>) => void
+}
+
+export interface StationExtensionFormProps {
+  form: FormInstance<Record<string, any>>
+  patientGender?: number | null
 }
 
 export interface StationRegistrationExtension {
+  columns?: StationOrderColumn[]
+  orderCellValue?: (order: unknown, key: string) => ReactNode | string | number | null
   renderOrderLine?: (order: unknown) => ReactNode | null
-  renderQueryFields?: (props: {
-    values: Record<string, string>
-    setValues: (values: Record<string, string>) => void
-  }) => ReactNode | null
-  renderCreateFields?: (props: StationExtensionFieldProps) => ReactNode | null
-  renderAmendFields?: (props: StationExtensionFieldProps) => ReactNode | null
-  createPayload?: (values: Record<string, unknown>) => Record<string, unknown> | null
-  amendPayload?: (values: Record<string, unknown>) => Record<string, unknown> | null
+  savedFilterKeys?: string[]
+  renderQueryFields?: (props: StationExtensionQueryProps) => ReactNode | null
+  renderCreateFields?: (props: StationExtensionFormProps) => ReactNode | null
+  renderCreateTailFields?: (props: StationExtensionFormProps) => ReactNode | null
+  createPayload?: (form: FormInstance<Record<string, any>>) => Record<string, unknown> | null
+  renderAmendFields?: (props: StationExtensionFormProps) => ReactNode | null
+  renderAmendTailFields?: (props: StationExtensionFormProps) => ReactNode | null
+  amendPayload?: (form: FormInstance<Record<string, any>>) => Record<string, unknown> | null
   prefill?: (order: unknown) => Record<string, unknown>
 }
 

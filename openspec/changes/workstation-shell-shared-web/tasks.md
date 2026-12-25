@@ -7,9 +7,9 @@
 
 ## 2. Registration extraction
 
-- [ ] 2.1 Extract the US registration page's shared query/filter, create/edit, list, column, saved-search, and action mechanics into the shared registration component; run the registration page tests.
-- [ ] 2.2 Move or expose the US pregnancy/HIS extension through the optional extension slot and keep its request/view shape unchanged; run the US extension-related registration tests.
-- [ ] 2.3 Replace `pages/us/registration/index.tsx` with a configured thin wrapper preserving default exports and test-facing named exports; run all registration tests.
+- [x] 2.1 Extract the US registration page's shared query/filter, create/edit, list, column, saved-search, and action mechanics into the shared registration component; run the registration page tests.
+- [x] 2.2 Move or expose the US pregnancy/HIS extension through the optional extension slot and keep its request/view shape unchanged; run the US extension-related registration tests.
+- [x] 2.3 Replace `pages/us/registration/index.tsx` with a configured thin wrapper preserving default exports and test-facing named exports; run all registration tests.
 
 ## 3. Work-list extraction
 
