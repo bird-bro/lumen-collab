@@ -494,7 +494,7 @@ export default function RegistrationStationPage({ config }: RegistrationStationP
     config.genderDictId,
     config.idTypeDictId,
     config.patientSourceDictId,
-    1002,
+    config.extensionDictId,
   ], messageApi)
   const genderItems = dicts[config.genderDictId]
   const idTypeItems = dicts[config.idTypeDictId]

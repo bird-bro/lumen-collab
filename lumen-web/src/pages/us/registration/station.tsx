@@ -190,6 +190,7 @@ const usRegistrationConfig: StationRegistrationConfig = {
   patientSourceDictId: PATIENT_SOURCE_DICT_ID,
   genderDictId: GENDER_DICT_ID,
   idTypeDictId: ID_TYPE_DICT_ID,
+  extensionDictId: PREGNANCY_STATUS_DICT_ID,
   statusHead: ['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS', 'COMPLETED', 'PRINTED', 'CANCELLED'],
   liveStates: ['REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS'],
   statusFallbackLabels: usOrderStatusFallbackLabels,

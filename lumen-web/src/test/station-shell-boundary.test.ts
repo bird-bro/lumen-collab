@@ -42,8 +42,12 @@ describe('station shell boundary', () => {
     for (const file of sharedFiles) {
       const source = readFileSync(file, 'utf8')
       const literals = [...stringLiterals(source), ...numericLiterals(source)]
-      expect(literals, file).not.toEqual(expect.arrayContaining(forbiddenStrings))
-      expect(literals, file).not.toEqual(expect.arrayContaining(['1031', '1032', '1004', '1006', '1023', '1002']))
+      for (const forbidden of forbiddenStrings) {
+        expect(literals, `${file}: ${forbidden}`).not.toContain(forbidden)
+      }
+      for (const dictId of ['1031', '1032', '1004', '1006', '1023', '1002']) {
+        expect(numericLiterals(source), `${file}: dict ${dictId}`).not.toContain(dictId)
+      }
     }
   })
 

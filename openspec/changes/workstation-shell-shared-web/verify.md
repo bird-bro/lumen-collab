@@ -49,3 +49,16 @@ web-station-shell (10 — all carried by the affected page suites plus boundary 
 - None blocking. The shared registration card imports the existing neutral
   `QueueRail` primitives and the existing card component through its public
   props; no direct US transport import enters shared sources.
+
+## Re-verification Fix (2026-12-25)
+
+| Check | Result | Evidence |
+|:--|:--|:--|
+| Per-item boundary assertions | PASS | red run exposed the hard-coded worklist key after fixing `arrayContaining` to per-item checks: exit=1, `/tmp/station-boundary-red-fix.log` |
+| Worklist saved-search page key moves to config | PASS | shared source reads `config.savedSearchPageKey`; US wrapper supplies `us/worklist` |
+| Registration extension dict id moves to config | PASS | boundary test failed on `1002` (`/tmp/station-boundary-red-dict-fixed.log`), then passed after `extensionDictId` (`/tmp/station-boundary-green-fix.log`) |
+| Full regression | PASS | rerun `pnpm test` exit=0, 49 files / 819 tests (`/tmp/full-test-boundary-fix-rerun.log`); `pnpm build` exit=0 (`/tmp/full-build-boundary-fix.log`) |
+
+A first full run reported two transient failures (menus and registration) after the boundary
+fix; isolated reruns were 17/17 and 123/123, and the immediately following full run passed
+819/819. The final gate is the green full rerun and green build above.

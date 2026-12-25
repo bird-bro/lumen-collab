@@ -96,8 +96,6 @@ import { useDictItems } from '@/hooks/use-dict-items'
  * default; the 登记时间 pair rides EMPTY in the extras. Wider scopes ride the
  * chips, the extras toggle and the saved queries. */
 
-/** The saved-search page key (the 我的查询 shared search-filters API). */
-const savedSearchPageKey = 'us/worklist'
 /** The saved-search keys: the band's text + IN-set fields AND the four range
  * pairs. The registration desk excludes the range pairs because its day default
  * rides the EXTERNAL datenav state — this band owns the page's day query (the
@@ -363,6 +361,7 @@ interface WorklistStationProps {
 
 export default function WorklistStationPage({ config }: WorklistStationProps) {
   const extension = config.extension
+  const savedSearchPageKey = config.savedSearchPageKey
   const defaultStatusFilter = [...new Set(config.reportStatusBridge.flatMap((entry) => entry.tokens))]
   const savedFilterKeys = [...BASE_SAVED_FILTER_KEYS, ...(extension?.savedFilterKeys ?? [])] as const
   const wideColumns = [...BASE_WORKLIST_COLUMNS, ...(extension?.columns ?? [])]

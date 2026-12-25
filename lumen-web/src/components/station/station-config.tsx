@@ -244,6 +244,7 @@ export interface StationRegistrationConfig {
   patientSourceDictId: number
   genderDictId: number
   idTypeDictId: number
+  extensionDictId: number
   statusHead: StationOrderStatus[]
   liveStates: StationOrderStatus[]
   statusFallbackLabels: () => StationStatusLabel[]
