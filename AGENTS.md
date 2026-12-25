@@ -87,6 +87,19 @@ Cross-domain ban unchanged: each agent still writes only its own stack's code.
 - Required security, migration, verification, review, TDD, and user/project/higher-priority gates override HERO.
 - Before an optional check, state the concrete failure it detects and what changes next; no answer means do not run it.
 
+### PM Dispatch Mode (user ruling 2026-12-25)
+
+The Claude session is the PM: it authors proposals/contracts/handoff briefs, verifies
+independently, integrates, and archives. Implementation - backend AND frontend - is
+dispatched to Codex workers via Orca:
+
+1. `orca orchestration worker-start --environment local --worktree new-child --name <x> --repo id:<repoId> --agent codex`, brief via `--spec-file` (first reads, scope, hard disciplines, escalate terms, report format).
+2. One worker per change/subtask; rework via `orca orchestration send --to dispatch:<id>` (same worker, never a new one).
+3. Never trust worker reports - verify independently (run tests, scan violations, review the diff).
+4. Pre-copy gitignored env files (`.env.local` / `.env-test.local`) into new child worktrees.
+5. API-dependent work is backend-worker-first; verify the API before dispatching the frontend worker.
+6. After merge: `orca worktree rm --worktree name:<x> --delete-branch` (`rm -rf` is deny-listed - move leftovers to /tmp).
+
 ### Session Commands
 `/resume` · `/branch` · `/rewind`
 
