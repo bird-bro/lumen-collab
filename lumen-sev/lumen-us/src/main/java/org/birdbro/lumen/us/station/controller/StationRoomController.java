@@ -3,7 +3,7 @@ package org.birdbro.lumen.us.station.controller;
 import java.util.List;
 
 import org.birdbro.lumen.feign.system.RoomSummaryDto;
-import org.birdbro.lumen.us.station.service.StationRoomService;
+import org.birdbro.lumen.core.station.service.StationRoomService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;

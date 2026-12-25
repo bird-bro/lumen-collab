@@ -33,6 +33,15 @@
             <artifactId>common</artifactId>
         </dependency>
 
+        <!-- lumen-feign (workstation-station-kernel-sev design D4): the patient/number
+             Feign contracts the moved port adapters delegate to (add-only contracts;
+             the kernel never ACTIVATES clients - each department application enables
+             the exact clients it uses through its explicit clients array). -->
+        <dependency>
+            <groupId>org.birdbro</groupId>
+            <artifactId>lumen-feign</artifactId>
+        </dependency>
+
         <!-- Flyway rides TEST-SCOPE ONLY (design D2/D9): the kernel never runs
              migrations in production - consuming services vendor the canonical DDL
              into their own ledgers and declare their own flyway-core. The kernel's

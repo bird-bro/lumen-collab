@@ -1,4 +1,4 @@
-package org.birdbro.lumen.us.station.poller;
+package org.birdbro.lumen.core.station.poller;
 
 import java.util.List;
 
@@ -74,7 +74,7 @@ import org.birdbro.lumen.core.exam.service.ExamOrderAggregateService;
  * widened silently from here.</p>
  *
  * <p>Scheduling: {@code @EnableScheduling} on the service shell; the fixed delay is
- * configurable ({@code lumen.us.snapshot-poll-delay-ms}, default 10s) and the batch cap
+ * configurable ({@code lumen.station.snapshot-poll-delay-ms}, default 10s) and the batch cap
  * clamps non-positive values back to the D5 default (50). Tests drive {@link #pollOnce()}
  * directly - the suite base pins the delay to one hour so the scheduler never races a
  * suite's stubbed batch.</p>
@@ -104,7 +104,7 @@ public class PatientSnapshotPoller {
 
     public PatientSnapshotPoller(PatientApi patientApi, ExamOrderMapper examOrderMapper,
             ExamOrderAggregateService examOrderAggregateService,
-            @Value("${lumen.us.snapshot-poll-limit:50}") int pollLimit) {
+            @Value("${lumen.station.snapshot-poll-limit:50}") int pollLimit) {
         this.patientApi = patientApi;
         this.examOrderMapper = examOrderMapper;
         this.examOrderAggregateService = examOrderAggregateService;
@@ -112,7 +112,7 @@ public class PatientSnapshotPoller {
     }
 
     /** The scheduled entry point (fixed delay - no overlap of this poller with itself). */
-    @Scheduled(fixedDelayString = "${lumen.us.snapshot-poll-delay-ms:10000}")
+    @Scheduled(fixedDelayString = "${lumen.station.snapshot-poll-delay-ms:10000}")
     public void scheduledPoll() {
         pollOnce();
     }

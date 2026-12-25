@@ -1,4 +1,4 @@
-package org.birdbro.lumen.us.station.dto;
+package org.birdbro.lumen.core.station.dto;
 
 import java.util.List;
 

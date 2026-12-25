@@ -1,4 +1,4 @@
-package org.birdbro.lumen.us.station.dto;
+package org.birdbro.lumen.core.station.dto;
 
 import java.util.Date;
 import java.util.List;
@@ -25,11 +25,9 @@ import org.birdbro.framework.config.PageSizeConfig;
  * param names are unchanged), the 登记时间 range bounding create_time (the audit
  * registration moment), the 报告医生/报告时间 truthful-empty placeholders (the params
  * BIND; no order carries a report source yet — either filter honestly matches ZERO rows
- * until the report-workflow proposal swaps the predicate onto the real columns), the
- * 申请时间 date-level range over the ext apply_time varchar free text (the first 10
- * regex-guarded characters cast to a date; malformed/blank rows silently exclude — the
- * param family hisApply* because the applyTime* names stay owned by the 检查时间
- * anchor), and the 申请医生/申请科室 contains filters over the ext varchar columns.
+ * until the report-workflow proposal swaps the predicate onto the real columns); the
+ * department extension query family rides the host query subclass and its
+ * {@code StationRegistrationExtPort} contribution - the generic DTO carries none.
  * {@code deleted = 0} rides the framework {@code @TableLogic}.
  *
  * @author birdbro
@@ -104,17 +102,4 @@ public class RegistrationOrderPageQuery extends PageSizeConfig {
     @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private Date reportTimeEnd;
 
-    @ApiModelProperty("申请时间起（ext.apply_time 前 10 字符日期级 cast，含；畸形/空白行静默排除；参数族 hisApply*，applyTime* 归检查时间锚点）")
-    @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
-    private Date hisApplyTimeStart;
-
-    @ApiModelProperty("申请时间止（ext.apply_time 前 10 字符日期级 cast，含）")
-    @DateTimeFormat(pattern = "yyyy-MM-dd HH:mm:ss")
-    private Date hisApplyTimeEnd;
-
-    @ApiModelProperty("申请医生包含过滤（ext.apply_doctor，LIKE contains；HIS 自由文本）")
-    private String hisApplyDoctor;
-
-    @ApiModelProperty("申请科室包含过滤（ext.apply_dept，LIKE contains；HIS 自由文本）")
-    private String hisApplyDept;
 }

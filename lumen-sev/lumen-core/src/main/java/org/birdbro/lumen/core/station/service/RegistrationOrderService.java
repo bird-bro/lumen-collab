@@ -1,16 +1,16 @@
-package org.birdbro.lumen.us.station.service;
+package org.birdbro.lumen.core.station.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 
 import org.birdbro.lumen.feign.patient.PatientLookupResult;
 import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterRequest;
 import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
-import org.birdbro.lumen.us.station.dto.RegistrationAmendRequest;
-import org.birdbro.lumen.us.station.dto.RegistrationCreateRequest;
-import org.birdbro.lumen.us.station.dto.RegistrationCreateResult;
-import org.birdbro.lumen.us.station.dto.RegistrationOrderPageQuery;
-import org.birdbro.lumen.us.station.dto.RegistrationOrderView;
-import org.birdbro.lumen.us.station.dto.SlotOptionsView;
+import org.birdbro.lumen.core.station.dto.RegistrationAmendRequest;
+import org.birdbro.lumen.core.station.dto.RegistrationCreateRequest;
+import org.birdbro.lumen.core.station.dto.RegistrationCreateResult;
+import org.birdbro.lumen.core.station.dto.RegistrationOrderPageQuery;
+import org.birdbro.lumen.core.station.dto.RegistrationOrderView;
+import org.birdbro.lumen.core.station.dto.SlotOptionsView;
 
 /**
  * The US registration business service (us-station-registration-sev task 3.2, design

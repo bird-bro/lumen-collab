@@ -1,4 +1,4 @@
-package org.birdbro.lumen.us.station.service.impl;
+package org.birdbro.lumen.core.station.service.impl;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -33,7 +33,6 @@ import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterRequest;
 import org.birdbro.lumen.feign.system.RoomDetailDto;
 import org.birdbro.lumen.feign.system.RoomSummaryDto;
 import org.birdbro.lumen.feign.system.SystemRoomApi;
-import org.birdbro.lumen.us.station.config.UsStationProperties;
 import org.birdbro.lumen.core.exam.entity.ExamExecution;
 import org.birdbro.lumen.core.exam.entity.ExamOrder;
 import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
@@ -52,27 +51,28 @@ import org.birdbro.lumen.core.exam.service.ExamOrderRegistrationService;
 import org.birdbro.lumen.core.exam.service.ExamOrderStateMachineService;
 import org.birdbro.lumen.core.exam.service.ExamSlotCapacityService;
 import org.birdbro.lumen.core.exam.service.support.PreRegistrationPolicy;
-import org.birdbro.lumen.us.station.adapter.PatientRegistryPortAdapter;
-import org.birdbro.lumen.us.station.dto.RegistrationAmendRequest;
-import org.birdbro.lumen.us.station.dto.RegistrationCreateRequest;
-import org.birdbro.lumen.us.station.dto.RegistrationCreateResult;
-import org.birdbro.lumen.us.station.dto.RegistrationOrderPageQuery;
-import org.birdbro.lumen.us.station.dto.RegistrationOrderView;
-import org.birdbro.lumen.us.station.dto.SlotOptionsView;
-import org.birdbro.lumen.us.station.dto.UsPatientSnapshotPatch;
-import org.birdbro.lumen.us.station.dto.SlotOptionsView.SlotOption;
-import org.birdbro.lumen.us.station.entity.UsRegistrationExt;
-import org.birdbro.lumen.us.station.hook.UsRegistrationExtHolder;
-import org.birdbro.lumen.us.station.mapper.UsRegistrationExtMapper;
-import org.birdbro.lumen.us.station.service.RegistrationOrderService;
+import org.birdbro.lumen.core.station.adapter.PatientRegistryPortAdapter;
+import org.birdbro.lumen.core.station.dto.RegistrationAmendRequest;
+import org.birdbro.lumen.core.station.dto.RegistrationCreateRequest;
+import org.birdbro.lumen.core.station.dto.RegistrationCreateResult;
+import org.birdbro.lumen.core.station.dto.RegistrationOrderPageQuery;
+import org.birdbro.lumen.core.station.dto.RegistrationOrderView;
+import org.birdbro.lumen.core.station.dto.SlotOptionsView;
+import org.birdbro.lumen.core.station.dto.PatientSnapshotPatch;
+import org.birdbro.lumen.core.station.dto.SlotOptionsView.SlotOption;
+import org.birdbro.lumen.core.station.StationRegistrationDescriptor;
+import org.birdbro.lumen.core.station.StationRegistrationExtPort;
+import org.birdbro.lumen.core.station.service.RegistrationOrderService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The US registration business service implementation (us-station-registration-sev task
- * 3.2, design D6/D7). Recorded decisions:
+ * The shared registration business service implementation (us-station-registration-sev
+ * task 3.2, design D6/D7; moved into the shared station kernel by
+ * workstation-station-kernel-sev). Recorded decisions:
  *
  * <ol>
  *   <li>Create is NOT transactional here on purpose: the patient-registry port resolves
@@ -87,18 +87,20 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       with the body's exam-time demographics (patient decision #4 - the exam-time
  *       snapshot is taken at registration); the kernel keeps a caller-provided snapshot
  *       verbatim.</li>
- *   <li>The ext block rides the kernel {@code RegistrationHook} seam: stashed
- *       thread-locally before {@code registerOrder}, drained by {@code UsRegistrationHook}
- *       INSIDE the registration transaction, cleared in a finally so a refused
- *       registration never leaks the block onto a pooled servlet thread.</li>
+ *   <li>The department ext block rides the {@code StationRegistrationExtPort} seam:
+ *       stashed by the host before {@code registerOrder}, drained by the host's
+ *       {@code RegistrationHook} INSIDE the registration transaction, cleared in a
+ *       finally so a refused registration never leaks the block onto a pooled servlet
+ *       thread.</li>
  *   <li>State transitions go through the kernel state machine ONLY (the status column's
  *       single writer): 登记 = BOOKED -&gt; REGISTERED; the cancel branch splits by
  *       stage (BOOKED -&gt; BOOKING_CANCELLED, otherwise -&gt; CANCELLED) and every
  *       illegal jump surfaces the kernel refusal VERBATIM with the stored status
  *       unchanged. A missing order reads the kernel's own A0400 message shape.</li>
  *   <li>The page query rides the kernel {@code ExamOrderMapper} (the raw persistence
- *       surface; the status column stays untouched by reads) + one batched ext load -
- *       the extension rides the view without kernel changes.</li>
+ *       surface; the status column stays untouched by reads) + the department ext
+ *       fields riding the {@code StationRegistrationExtPort} seam (one batched host
+ *       load).</li>
  * </ol>
  *
  * @author birdbro
@@ -110,7 +112,6 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     private final ExamOrderRegistrationService examOrderRegistrationService;
     private final ExamOrderStateMachineService examOrderStateMachineService;
     private final ExamOrderMapper examOrderMapper;
-    private final UsRegistrationExtMapper usRegistrationExtMapper;
     private final PreRegistrationPolicy preRegistrationPolicy;
 
     /**
@@ -124,7 +125,14 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     private final ExamSlotConfigMapper examSlotConfigMapper;
     private final TransactionTemplate transactionTemplate;
     private final SystemRoomApi systemRoomApi;
-    private final UsStationProperties stationProperties;
+    private final StationRegistrationDescriptor descriptor;
+
+    /**
+     * The department extension seam (workstation-station-kernel-sev design D3): the
+     * US host contributes its ext persistence/query/enrichment; a host without an
+     * extension rides the department-neutral flow.
+     */
+    private final ObjectProvider<StationRegistrationExtPort> extPort;
 
     /** The create path's strict window format (us-slot-options-window-fix D3) - the
      *  same HH:mm contract as the kernel capacity service's private formatter. */
@@ -135,24 +143,24 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
             ExamOrderRegistrationService examOrderRegistrationService,
             ExamOrderStateMachineService examOrderStateMachineService,
             ExamOrderMapper examOrderMapper,
-            UsRegistrationExtMapper usRegistrationExtMapper,
             PreRegistrationPolicy preRegistrationPolicy,
             ExamSlotCapacityService examSlotCapacityService,
             ExamSlotConfigMapper examSlotConfigMapper,
             PlatformTransactionManager transactionManager,
             SystemRoomApi systemRoomApi,
-            UsStationProperties stationProperties) {
+            StationRegistrationDescriptor descriptor,
+            ObjectProvider<StationRegistrationExtPort> extPort) {
         this.patientRegistryPortAdapter = patientRegistryPortAdapter;
         this.examOrderRegistrationService = examOrderRegistrationService;
         this.examOrderStateMachineService = examOrderStateMachineService;
         this.examOrderMapper = examOrderMapper;
-        this.usRegistrationExtMapper = usRegistrationExtMapper;
         this.preRegistrationPolicy = preRegistrationPolicy;
         this.examSlotCapacityService = examSlotCapacityService;
         this.examSlotConfigMapper = examSlotConfigMapper;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.systemRoomApi = systemRoomApi;
-        this.stationProperties = stationProperties;
+        this.descriptor = descriptor;
+        this.extPort = extPort;
     }
 
     /**
@@ -204,22 +212,14 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         PatientIdentity identity = patientRegistryPortAdapter.resolveOrRegister(
                 toPortRequest(request));
 
-        // (2) the ext block rides the kernel hook seam (inside the registration
-        // transaction - a hook failure rolls the whole registration back). The entity
-        // binds the client body 1:1 (kept by design), but the AUDIT columns are
-        // SERVER-OWNED (B3 review Minor-1): a client-posted deleted=1 must never
-        // persist (the row would arrive soft-deleted), and create/update stamps belong
-        // to the meta-fill security header + the DB defaults, never the body - so the
-        // stashed ext is stripped of them right here, before the hook persists it.
-        UsRegistrationExt ext = request.getExt();
+        // (2) the department ext block rides the extension seam (the host strips its
+        // SERVER-OWNED audit columns - B3 review Minor-1 - and stashes the block for
+        // its own RegistrationHook, which persists INSIDE the registration transaction
+        // - a hook failure rolls the whole registration back).
+        StationRegistrationExtPort ext = extPort.getIfAvailable();
         if (ext != null) {
-            ext.setDeleted(null);
-            ext.setCreateBy(null);
-            ext.setUpdateBy(null);
-            ext.setCreateTime(null);
-            ext.setUpdateTime(null);
+            ext.stashCreateExt(request);
         }
-        UsRegistrationExtHolder.set(ext);
         try {
             if (request.getBookingTime() == null) {
                 // (3a) the WALK-IN path: 提交即登记 (拍板 02-B) - REGISTERED directly
@@ -248,7 +248,9 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
             return transactionTemplate.execute(tx ->
                     registerPreRegistration(request, identity, room));
         } finally {
-            UsRegistrationExtHolder.clear();
+            if (ext != null) {
+                ext.clearCreateExt();
+            }
         }
     }
 
@@ -460,20 +462,15 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 new Page<>(query.getPageNum(), query.getPageSize()),
                 wideQueryWrapper(query));
 
-        // one batched ext load against the page's order ids (the 1:1 extension rides
-        // the view; orders without a row carry null ext fields)
-        List<Integer> orderIds = orders.getRecords().stream()
-                .map(ExamOrder::getId)
-                .collect(Collectors.toList());
-        Map<Integer, UsRegistrationExt> extByOrderId = orderIds.isEmpty()
-                ? Collections.emptyMap()
-                : usRegistrationExtMapper.selectList(new LambdaQueryWrapper<UsRegistrationExt>()
-                                .in(UsRegistrationExt::getOrderId, orderIds))
-                        .stream()
-                        .collect(Collectors.toMap(UsRegistrationExt::getOrderId,
-                                Function.identity()));
-        return applyExamCatalogJoin(applyRegistrarNames(applyRoomNames(
-                orders.convert(order -> toView(order, extByOrderId.get(order.getId()))))));
+        IPage<RegistrationOrderView> views = applyExamCatalogJoin(applyRegistrarNames(
+                applyRoomNames(orders.convert(order -> toView(order)))));
+        StationRegistrationExtPort ext = extPort.getIfAvailable();
+        if (ext != null) {
+            // the 1:1 extension rides the view (one batched host load; orders without
+            // a row carry null ext fields)
+            ext.enrichPageViews(views);
+        }
+        return views;
     }
 
     /**
@@ -489,7 +486,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         if (!anyRoom) {
             return views;
         }
-        Long deptId = stationProperties.getStationDeptId();
+        Long deptId = descriptor.getDepartmentId();
         if (deptId == null) {
             return views;
         }
@@ -640,43 +637,6 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     }
 
     /**
-     * The ext reach for the 申请时间 date-level bound (us-order-query-extend-2; round-trip
-     * hardening per design D3, batch-1 review): a 1:1 EXISTS over us_registration_ext
-     * (order_id is the PK). The bare shape regex alone would admit calendar-invalid
-     * dates ({@code 2026-13-01}, {@code 2026-02-31}, {@code 0000-01-01}) whose date
-     * conversion THROWS - and the suite's calendar-invalid proof found {@code to_date}
-     * itself throws on THIS server for month 13, day overflow AND year 0000 ({@code
-     * date/time field value out of range}), so the "lenient to_date" premise does not
-     * hold and the parse must never run on unproven input. The zero-throw construction
-     * instead: a YEAR/MONTH/DAY-BOUNDED shape regex ({@code [1-9]\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])}
-     * - years 1000-9999 (the server rejects year 0000 outright, and year 000x strings
-     * then exclude by regex mismatch like any malformed value), month 01-12, day
-     * 01-31), then the date built by ALWAYS-VALID arithmetic ({@code (YYYY-MM-01)::date
-     * + (day-1)} - day 01 of any guarded month casts fine and +30 days never
-     * overflows), bounded, and validated by a {@code to_char} round-trip equality that
-     * rejects every day-rolled date ({@code 2026-02-31} constructs {@code 2026-03-03},
-     * the round-trip mismatches, the row silently excludes). A null, blank, malformed,
-     * or calendar-invalid value never matches and the construction never errors (the
-     * "cast never errors" clause). {@link #HIS_APPLY_DATE_REACH} carries the EXISTS
-     * opening + guard + the constructed date up to the comparison operator; the caller
-     * appends the bound ({@code BETWEEN}/{@code >=}/{@code <=} against the valid Date
-     * param) and {@link #HIS_APPLY_ROUNDTRIP} closes the EXISTS with the round-trip
-     * equality.
-     */
-    private static final String HIS_APPLY_CONSTRUCTED =
-            "(SUBSTRING(e.apply_time FROM 1 FOR 7) || '-01')::date"
-            + " + (SUBSTRING(e.apply_time FROM 9 FOR 2)::int - 1)";
-
-    private static final String HIS_APPLY_DATE_REACH =
-            "EXISTS (SELECT 1 FROM us_registration_ext e WHERE e.order_id = exam_order.id"
-            + " AND e.apply_time ~ '^[1-9]\\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])'"
-            + " AND " + HIS_APPLY_CONSTRUCTED;
-
-    private static final String HIS_APPLY_ROUNDTRIP =
-            " AND to_char(" + HIS_APPLY_CONSTRUCTED + ", 'YYYY-MM-DD')"
-            + " = SUBSTRING(e.apply_time FROM 1 FOR 10))";
-
-    /**
      * The wide-table predicate builder (design D4 - the 拍板 03-B RCP∪EIS union; widened by
      * us-order-query-extend 拍板 04/05 and us-order-query-extend-2): status multi-select
      * IN, accession/name LIKE, the patient-id EXACT / patient-source IN / card-no EXACT
@@ -684,11 +644,11 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
      * multi-select IN-set (room_id), the 检查时间 range bound on the exam-time anchor
      * COALESCE(booking_time, create_time) — 现场单 anchor the registration moment,
      * 预登记单 anchor their booked slot (到日出现在当日列表), the 登记时间 range bounding
-     * create_time, the 报告医生/报告时间 truthful-empty placeholders (an honest 1 = 0
-     * until the report-workflow proposal lands the report source), the 申请时间
-     * date-level cast range over the ext apply_time free text, and the 申请医生/申请科室
-     * contains filters over the ext columns. The params keep their names; every new key
-     * rides THIS builder so the page and the status meter always match.
+     * create_time, and the 报告医生/报告时间 truthful-empty placeholders (an honest 1 = 0
+     * until the report-workflow proposal lands the report source). The params keep their
+     * names; every new key rides THIS builder so the page and the status meter always
+     * match - the department extension family (申请时间/申请医生/申请科室) contributes through
+     * the {@code StationRegistrationExtPort} seam, never here.
      */
     private com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ExamOrder> appendWideConditions(
             com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<ExamOrder> wrapper,
@@ -755,39 +715,14 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                         || query.getReportTimeStart() != null
                         || query.getReportTimeEnd() != null,
                 "1 = 0");
-        // us-order-query-extend-2: the 申请时间 range bounds the ext apply_time varchar
-        // free text at DATE level - the first 10 characters, guarded by the year/month/
-        // day-bounded shape regex (years 1000-9999: the server rejects year 0000), the
-        // date parsed by ALWAYS-VALID arithmetic ((YYYY-MM-01)::date + day-1 - to_date/
-        // ::date THROW on this server for month 13, day overflow AND year 0000, the
-        // suite's calendar-invalid proof), bounded, and validated by the to_char
-        // round-trip equality that rejects every day-rolled date; malformed/blank/
-        // calendar-invalid rows silently exclude and the construction never errors.
-        // The param family hisApply* - the applyTime* names stay owned by the 检查时间
-        // anchor. A single-ended range binds only its end (the anchor's independence
-        // semantics).
-        if (query.getHisApplyTimeStart() != null && query.getHisApplyTimeEnd() != null) {
-            wrapper.apply(HIS_APPLY_DATE_REACH + " BETWEEN {0}::date AND {1}::date"
-                            + HIS_APPLY_ROUNDTRIP,
-                    query.getHisApplyTimeStart(), query.getHisApplyTimeEnd());
-        } else if (query.getHisApplyTimeStart() != null) {
-            wrapper.apply(HIS_APPLY_DATE_REACH + " >= {0}::date" + HIS_APPLY_ROUNDTRIP,
-                    query.getHisApplyTimeStart());
-        } else if (query.getHisApplyTimeEnd() != null) {
-            wrapper.apply(HIS_APPLY_DATE_REACH + " <= {0}::date" + HIS_APPLY_ROUNDTRIP,
-                    query.getHisApplyTimeEnd());
+        // the department extension query family (the 申请时间 date-level cast, the
+        // 申请医生/申请科室 contains filters) rides the host's extension seam - the
+        // shared builder stays department-neutral; a host without the seam applies
+        // none of them
+        StationRegistrationExtPort ext = extPort.getIfAvailable();
+        if (ext != null) {
+            ext.contributeQueryConditions(wrapper, query);
         }
-        // us-order-query-extend-2: the 申请医生/申请科室 conditions contain-match (LIKE)
-        // the ext varchar columns - HIS free text, the patient-name/exam-item precedent;
-        // an order without an ext row carries no HIS origin and never matches
-        wrapper.apply(StrUtil.isNotBlank(query.getHisApplyDoctor()),
-                        "EXISTS (SELECT 1 FROM us_registration_ext e"
-                        + " WHERE e.order_id = exam_order.id AND e.apply_doctor LIKE {0})",
-                        "%" + query.getHisApplyDoctor() + "%")
-                .apply(StrUtil.isNotBlank(query.getHisApplyDept()),
-                        "EXISTS (SELECT 1 FROM us_registration_ext e"
-                        + " WHERE e.order_id = exam_order.id AND e.apply_dept LIKE {0})",
-                        "%" + query.getHisApplyDept() + "%");
         return wrapper;
     }
 
@@ -835,10 +770,21 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         ExamOrder amended = transactionTemplate.execute(tx -> {
             ExamOrder current = examOrderMapper.selectById(orderId);
             // the AMEND row's diff (us-operation-log D1): read against the STORED row
-            // BEFORE the patch merge / ext upsert below mutate anything
-            UsRegistrationExt storedExt = usRegistrationExtMapper.selectById(orderId);
+            // BEFORE the patch merge / ext upsert below mutate anything - the generic
+            // snapshot-patch diff rides here, the department ext diff through the seam
+            // (the host loads its stored row itself)
             List<org.birdbro.lumen.core.exam.entity.OperationFieldChange> amendChanges =
-                    amendDiffChanges(current, request, storedExt);
+                    amendDiffChanges(current, request);
+            StationRegistrationExtPort ext = extPort.getIfAvailable();
+            List<org.birdbro.lumen.core.exam.entity.OperationFieldChange> extChanges =
+                    ext == null ? null : ext.amendExtChanges(orderId, request);
+            if (extChanges != null) {
+                if (amendChanges == null) {
+                    amendChanges = extChanges;
+                } else {
+                    amendChanges.addAll(extChanges);
+                }
+            }
             String amendDetail = formatAmendDetail(amendChanges);
             Date finalAnchor;
             if (request.getBookingTime() == null) {
@@ -864,7 +810,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
             // the patient-snapshot patch (user ruling 2026-12-08: the report page's
             // 信息修改写回 - the EIS ModifyInfoDialog shape): a field-level merge INTO
             // the stored jsonb (NULL fields ignored), the same transaction as the amend
-            UsPatientSnapshotPatch snapshotPatch = request.getPatientSnapshot();
+            PatientSnapshotPatch snapshotPatch = request.getPatientSnapshot();
             if (snapshotPatch != null) {
                 PatientSnapshot snapshot = examOrderMapper.selectById(orderId).getPatientSnapshot();
                 if (snapshot == null) {
@@ -899,17 +845,23 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 snapshotWrite.setPatientSnapshot(snapshot);
                 examOrderMapper.updateById(snapshotWrite);
             }
-            upsertExt(orderId, request.getExt());
+            if (ext != null) {
+                ext.upsertAmendExt(orderId, request);
+            }
             logOperation(orderId, null, "AMEND", amendDetail, amendChanges);
             return amendedOrder;
         });
 
         // (2) the refreshed view row (design D4/D7) - the create page's view builder
         // path, built AFTER the transaction closes so the room-name directory read (a
-        // remote call) never holds a transaction open (the create path's discipline)
-        RegistrationOrderView view = toView(amended,
-                usRegistrationExtMapper.selectById(orderId));
+        // remote call) never holds a transaction open (the create path's discipline);
+        // the department ext fields ride the seam wrap
+        RegistrationOrderView view = toView(amended);
         applyRoomName(view);
+        StationRegistrationExtPort ext = extPort.getIfAvailable();
+        if (ext != null) {
+            view = ext.enrichSingleView(view);
+        }
         return view;
     }
 
@@ -965,43 +917,6 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     }
 
     /**
-     * The ext block's 1:1 full-replace (design D4): ALL business columns ride the
-     * wrapper's EXPLICIT sets (a null-ignoring entity update could never CLEAR a value
-     * the desk emptied - the kernel bookingTime lesson), the 1:1 anchor is the PATH id
-     * (never a body-posted orderId), and the audit columns stay server-owned (the
-     * create path's strip twin) - the meta-fill stamps the update through the patch
-     * entity, the DB defaults own the insert. A null ext block carries no facts -
-     * nothing is written.
-     */
-    private void upsertExt(Integer orderId, UsRegistrationExt ext) {
-        if (ext == null) {
-            return;
-        }
-        ext.setOrderId(orderId);
-        ext.setDeleted(null);
-        ext.setCreateBy(null);
-        ext.setUpdateBy(null);
-        ext.setCreateTime(null);
-        ext.setUpdateTime(null);
-        int updated = usRegistrationExtMapper.update(new UsRegistrationExt(),
-                new LambdaUpdateWrapper<UsRegistrationExt>()
-                        .eq(UsRegistrationExt::getOrderId, orderId)
-                        .set(UsRegistrationExt::getPregnancyStatus, ext.getPregnancyStatus())
-                        .set(UsRegistrationExt::getGestationalWeeks, ext.getGestationalWeeks())
-                        .set(UsRegistrationExt::getNote, ext.getNote())
-                        .set(UsRegistrationExt::getApplyDept, ext.getApplyDept())
-                        .set(UsRegistrationExt::getApplyDoctor, ext.getApplyDoctor())
-                        .set(UsRegistrationExt::getApplyTime, ext.getApplyTime())
-                        .set(UsRegistrationExt::getApplyDeptId, ext.getApplyDeptId())
-                        .set(UsRegistrationExt::getApplyDoctorId, ext.getApplyDoctorId()));
-        if (updated == 0) {
-            // the 1:1 row exists only for orders that carry US ext facts - the desk
-            // filling the block on an ext-less order CREATES it (order_id = the path id)
-            usRegistrationExtMapper.insert(ext);
-        }
-    }
-
-    /**
      * The amend response's read-time room-name join (us-order-exam-room): the SAME
      * directory-read bands as the page's {@code applyRoomNames} - the station's room
      * universe is its department directory; the degraded bands (no anchor / no binding /
@@ -1012,7 +927,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         if (view.getRoomId() == null) {
             return;
         }
-        Long deptId = stationProperties.getStationDeptId();
+        Long deptId = descriptor.getDepartmentId();
         if (deptId == null) {
             return;
         }
@@ -1079,8 +994,8 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         return snapshot;
     }
 
-    /** The order document + its ext row -&gt; the flattened view row. */
-    private RegistrationOrderView toView(ExamOrder order, UsRegistrationExt ext) {
+    /** The order document -&gt; the flattened view row (ext fields ride the host seam). */
+    private RegistrationOrderView toView(ExamOrder order) {
         RegistrationOrderView view = RegistrationOrderView.builder()
                 .orderId(order.getId())
                 .accessionNo(order.getAccessionNo())
@@ -1099,23 +1014,13 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
                 .deviceId(order.getDeviceId())
                 .deviceName(order.getDeviceName())
                 .build();
-        if (ext != null) {
-            view.setPregnancyStatus(ext.getPregnancyStatus());
-            view.setGestationalWeeks(ext.getGestationalWeeks());
-            view.setNote(ext.getNote());
-            view.setApplyDept(ext.getApplyDept());
-            view.setApplyDoctor(ext.getApplyDoctor());
-            view.setApplyTime(ext.getApplyTime());
-            view.setApplyDeptId(ext.getApplyDeptId());
-            view.setApplyDoctorId(ext.getApplyDoctorId());
-        }
         return view;
     }
 
     /**
      * The exam-room gate (us-order-exam-room-sev task 4.2; design D2): the room must
      * exist, be enabled, and belong to the station's department (the {@code did} match
-     * against {@code lumen.us.station-dept-id}) - the refusals surface verbatim with
+     * against the descriptor's department id) - the refusals surface verbatim with
      * NOTHING persisted. The read rides the Feign detail endpoint whose Sentinel
      * fallback THROWS (fail closed) - an unreachable room service refuses the create.
      * Returns the validated detail (the device snapshot's source, 2026-12-08 ruling).
@@ -1151,15 +1056,16 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         return joinDiff(formatted);
     }
 
-    /** The AMEND row's changed-field diff (us-operation-log D1/D2): the ten dialog
-     *  fields, STORED vs INCOMING - the snapshot patch's nulls IGNORE, the ext block's
-     *  nulls CLEAR (1:1 replace); gender keeps the raw dict code (no label helper here). */
+    /** The AMEND row's changed-field diff (us-operation-log D1/D2): the snapshot-patch
+     *  dialog fields, STORED vs INCOMING - the patch's nulls IGNORE (the department ext
+     *  block's CLEAR diff rides the {@code StationRegistrationExtPort} seam); gender
+     *  keeps the raw dict code (no label helper here). */
     private List<org.birdbro.lumen.core.exam.entity.OperationFieldChange> amendDiffChanges(
-            ExamOrder stored, RegistrationAmendRequest request, UsRegistrationExt storedExt) {
+            ExamOrder stored, RegistrationAmendRequest request) {
         List<org.birdbro.lumen.core.exam.entity.OperationFieldChange> changes = new ArrayList<>();
         PatientSnapshot snap = stored.getPatientSnapshot() == null
                 ? new PatientSnapshot() : stored.getPatientSnapshot();
-        UsPatientSnapshotPatch patch = request.getPatientSnapshot();
+        PatientSnapshotPatch patch = request.getPatientSnapshot();
         if (patch != null) {
             diffChangeField(changes, "姓名", snap.getName(), patch.getName(), false);
             diffChangeField(changes, "性别", snap.getGender(), patch.getGender(), false);
@@ -1169,15 +1075,6 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
             diffChangeField(changes, "住院号", snap.getAdmissionNumber(),
                     patch.getAdmissionNumber(), false);
             diffChangeField(changes, "床位号", snap.getBedNumber(), patch.getBedNumber(), false);
-        }
-        UsRegistrationExt ext = request.getExt();
-        if (ext != null) {
-            diffChangeField(changes, "临床诊断", storedExt == null ? null : storedExt.getNote(),
-                    ext.getNote(), true);
-            diffChangeField(changes, "申请科室", storedExt == null ? null : storedExt.getApplyDept(),
-                    ext.getApplyDept(), true);
-            diffChangeField(changes, "申请医生", storedExt == null ? null : storedExt.getApplyDoctor(),
-                    ext.getApplyDoctor(), true);
         }
         return changes.isEmpty() ? null : changes;
     }
@@ -1224,7 +1121,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         }
         org.birdbro.common.core.R<RoomDetailDto> answer = systemRoomApi.getInternalRoom(roomId);
         RoomDetailDto room = answer == null ? null : answer.getData();
-        Long deptId = stationProperties.getStationDeptId();
+        Long deptId = descriptor.getDepartmentId();
         if (room == null || room.getEnable() == null || room.getEnable() != 1
                 || deptId == null || room.getDid() == null
                 || deptId.intValue() != room.getDid()) {

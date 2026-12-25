@@ -1,9 +1,9 @@
-package org.birdbro.lumen.us.station.service;
+package org.birdbro.lumen.core.station.service;
 
 import java.util.List;
 
-import org.birdbro.lumen.us.station.dto.SlotConfigRequest;
-import org.birdbro.lumen.us.station.dto.SlotConfigView;
+import org.birdbro.lumen.core.station.dto.SlotConfigRequest;
+import org.birdbro.lumen.core.station.dto.SlotConfigView;
 
 /**
  * The slot-config administration service (us-registration-redesign-api tasks 4.1-4.3,
@@ -20,19 +20,19 @@ import org.birdbro.lumen.us.station.dto.SlotConfigView;
 public interface SlotConfigService {
 
     /** Lists the LIVE configs, windows decoded as structured pairs. */
-    List<org.birdbro.lumen.us.station.dto.SlotConfigView> list();
+    List<org.birdbro.lumen.core.station.dto.SlotConfigView> list();
 
     /**
      * Creates one config: the token stores trimmed verbatim; a duplicate live modality
      * refuses A0400 naming the duplicate.
      */
-    org.birdbro.lumen.us.station.dto.SlotConfigView create(SlotConfigRequest request);
+    org.birdbro.lumen.core.station.dto.SlotConfigView create(SlotConfigRequest request);
 
     /**
      * Updates the policy fields (granularity/capacity/windows); a changed modality
      * token refuses A0400 (the pool identity is immutable).
      */
-    org.birdbro.lumen.us.station.dto.SlotConfigView update(Integer id, SlotConfigRequest request);
+    org.birdbro.lumen.core.station.dto.SlotConfigView update(Integer id, SlotConfigRequest request);
 
     /** Soft-deletes the config; the modality's pre-registration then refuses fail-closed. */
     void delete(Integer id);

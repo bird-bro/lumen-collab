@@ -1,4 +1,4 @@
-package org.birdbro.lumen.us;
+package org.birdbro.lumen.core.station;
 
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicReference;
@@ -19,7 +19,8 @@ import org.birdbro.lumen.core.number.NumberIssuerPort;
 import org.birdbro.lumen.core.patient.PatientIdentity;
 import org.birdbro.lumen.core.patient.PatientRegistrationRequest;
 import org.birdbro.lumen.core.patient.PatientRegistryPort;
-import org.birdbro.lumen.us.station.adapter.PatientRegistryPortAdapter;
+import org.birdbro.lumen.core.KernelIntegrationTestBase;
+import org.birdbro.lumen.core.station.adapter.PatientRegistryPortAdapter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -31,8 +32,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 /**
- * The port adapters' proof (us-station-registration-sev task 3.1, design D3/D8; specs/us-station
- * "Patient Registry Adapter" - the incomplete-result scenarios ARE the acceptance gate):
+ * The port adapters' proof (us-station-registration-sev task 3.1, design D3/D8;
+ * moved into the shared kernel by workstation-station-kernel-sev task 4.1; specs
+ * station-kernel "Registration Behavior Parity" + the US "Patient Registry Adapter"
+ * acceptance gate):
  * both adapters are stubbed at the FEIGN SEAM ({@code @MockBean} on the lumen-feign
  * contracts - the shared-test-server feign-consumer-test-seam-stub precedent; no
  * counterpart service runs in this JVM). The adapter refuses an incomplete port result
@@ -44,7 +47,26 @@ import static org.mockito.Mockito.when;
  *
  * @author birdbro
  */
-class UsAdapterTests extends UsIntegrationTestBase {
+class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
+
+    /**
+     * The stub identity band: the stubbed patUid/accession values live in a
+     * distinctive per-JVM band prefixed SKT- (never a real row; the shared-server
+     * sweep bands stay US-scoped).
+     */
+    private static final int STUB_UID_BASE = 973000 + (int) (System.currentTimeMillis() % 25000);
+    private static final String STUB_ACCESSION_PREFIX = "SKT-";
+    private static final java.util.concurrent.atomic.AtomicInteger STUB_SEQ =
+            new java.util.concurrent.atomic.AtomicInteger(0);
+
+    @org.junit.jupiter.api.BeforeEach
+    void stubNumberSeam() {
+        org.mockito.Mockito.when(numberApi.issue(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(
+                        org.birdbro.lumen.feign.number.NumberIssueResponse.builder()
+                                .number(STUB_ACCESSION_PREFIX + STUB_SEQ.incrementAndGet())
+                                .build()));
+    }
 
     @Autowired
     private PatientRegistryPort patientRegistryPort;

@@ -34,9 +34,37 @@ import org.springframework.test.context.DynamicPropertySource;
  *
  * @author birdbro
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
-@ActiveProfiles("test")
+@org.springframework.boot.test.context.SpringBootTest(
+        webEnvironment = org.springframework.boot.test.context.SpringBootTest.WebEnvironment.MOCK)
+@org.springframework.test.context.ActiveProfiles("test")
 public abstract class KernelIntegrationTestBase {
+
+    /**
+     * The Feign counterparties the station domain's port adapters, poller, and
+     * directory joins delegate to (workstation-station-kernel-sev task 2.x): the
+     * station beans live in the kernel context, so the shared base stubs their
+     * remote counterparties the way every consuming service's test base does - the
+     * lumen-us UsIntegrationTestBase precedent.
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.patient.PatientApi patientApi;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.number.NumberApi numberApi;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SystemRoomApi systemRoomApi;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SettingExamItemApi settingExamItemApi;
+
+    /**
+     * The host-supplied department descriptor: a Mockito mock whose NULL department
+     * id IS the unbound station (the fail-closed posture reads straight off Mockito's
+     * defaults - the fail-closed tests prove both consumers against it).
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.core.station.StationRegistrationDescriptor
+            stationRegistrationDescriptor;
 
     /**
      * Registers the test-server properties. Runs during context creation, BEFORE the

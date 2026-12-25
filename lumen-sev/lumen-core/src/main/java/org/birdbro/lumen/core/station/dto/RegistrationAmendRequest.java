@@ -1,4 +1,4 @@
-package org.birdbro.lumen.us.station.dto;
+package org.birdbro.lumen.core.station.dto;
 
 import java.util.Date;
 import java.util.List;
@@ -9,7 +9,6 @@ import io.swagger.annotations.ApiModelProperty;
 import lombok.Data;
 
 import org.birdbro.lumen.core.exam.entity.ExamItemRef;
-import org.birdbro.lumen.us.station.entity.UsRegistrationExt;
 
 /**
  * The US registration-order amendment body (us-order-edit-sev tasks 2.2/2.3, design
@@ -43,9 +42,6 @@ public class RegistrationAmendRequest {
     @ApiModelProperty("急诊标志（缺省 0）")
     private Integer emgFlag;
 
-    @ApiModelProperty("US 扩展块（妊娠状态/孕周/备注/申请三元组，1:1 全量更新；缺省=不动 ext）")
-    private UsRegistrationExt ext;
-
     @ApiModelProperty("患者快照补丁（可空=不动快照；2026-12-08 信息修改写回——EIS ModifyInfoDialog 形态，字段级 NULL 忽略合并）")
-    private UsPatientSnapshotPatch patientSnapshot;
+    private PatientSnapshotPatch patientSnapshot;
 }

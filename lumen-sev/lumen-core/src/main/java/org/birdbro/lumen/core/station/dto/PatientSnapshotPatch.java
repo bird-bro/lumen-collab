@@ -1,4 +1,4 @@
-package org.birdbro.lumen.us.station.dto;
+package org.birdbro.lumen.core.station.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,7 +18,7 @@ import lombok.NoArgsConstructor;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-public class UsPatientSnapshotPatch {
+public class PatientSnapshotPatch {
 
     /** The patient name. */
     private String name;

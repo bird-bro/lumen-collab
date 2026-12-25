@@ -8,14 +8,14 @@ import io.swagger.annotations.ApiOperation;
 import org.birdbro.lumen.feign.patient.PatientLookupResult;
 import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterRequest;
 import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
-import org.birdbro.lumen.us.station.dto.RegistrationAmendRequest;
-import org.birdbro.lumen.us.station.dto.RegistrationCancelRequest;
-import org.birdbro.lumen.us.station.dto.RegistrationCreateRequest;
-import org.birdbro.lumen.us.station.dto.RegistrationCreateResult;
-import org.birdbro.lumen.us.station.dto.RegistrationOrderPageQuery;
-import org.birdbro.lumen.us.station.dto.RegistrationOrderView;
-import org.birdbro.lumen.us.station.dto.SlotOptionsView;
-import org.birdbro.lumen.us.station.service.RegistrationOrderService;
+import org.birdbro.lumen.core.station.dto.RegistrationCancelRequest;
+import org.birdbro.lumen.core.station.dto.RegistrationCreateResult;
+import org.birdbro.lumen.core.station.dto.RegistrationOrderView;
+import org.birdbro.lumen.core.station.dto.SlotOptionsView;
+import org.birdbro.lumen.core.station.service.RegistrationOrderService;
+import org.birdbro.lumen.us.station.dto.UsRegistrationAmendRequest;
+import org.birdbro.lumen.us.station.dto.UsRegistrationCreateRequest;
+import org.birdbro.lumen.us.station.dto.UsRegistrationOrderPageQuery;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -75,7 +75,7 @@ public class RegistrationController {
     @ApiOperation("新建预约登记单（发检查号，携 US 扩展块）")
     @PreAuthorize("hasAuthority('us:order:create')")
     @PostMapping("/orders")
-    public RegistrationCreateResult create(@RequestBody RegistrationCreateRequest request) {
+    public RegistrationCreateResult create(@RequestBody UsRegistrationCreateRequest request) {
         return registrationOrderService.create(request);
     }
 
@@ -83,7 +83,7 @@ public class RegistrationController {
     @ApiOperation("登记单分页查询（携 US 扩展字段；拍板 03-B 宽表条件）")
     @PreAuthorize("hasAuthority('us:order:list')")
     @GetMapping("/orders")
-    public IPage<RegistrationOrderView> page(RegistrationOrderPageQuery query) {
+    public IPage<RegistrationOrderView> page(UsRegistrationOrderPageQuery query) {
         return registrationOrderService.page(query);
     }
 
@@ -92,7 +92,7 @@ public class RegistrationController {
     @ApiOperation("状态计数（EIS ReportStatusCheckbox 语义：同一过滤集减状态条件，六态零填充）")
     @PreAuthorize("hasAuthority('us:order:list')")
     @GetMapping("/orders/status-counts")
-    public java.util.Map<String, Long> statusCounts(RegistrationOrderPageQuery query) {
+    public java.util.Map<String, Long> statusCounts(UsRegistrationOrderPageQuery query) {
         return registrationOrderService.statusCounts(query);
     }
 
@@ -132,7 +132,7 @@ public class RegistrationController {
     @PreAuthorize("hasAuthority('us:order:update')")
     @PutMapping("/orders/{id}")
     public RegistrationOrderView amend(@PathVariable Integer id,
-            @RequestBody RegistrationAmendRequest request) {
+            @RequestBody UsRegistrationAmendRequest request) {
         return registrationOrderService.amendOrder(id, request);
     }
 }

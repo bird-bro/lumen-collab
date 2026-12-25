@@ -1,4 +1,4 @@
-package org.birdbro.lumen.us.station.dto;
+package org.birdbro.lumen.core.station.dto;
 
 import java.util.Date;
 import java.util.List;
@@ -99,32 +99,6 @@ public class RegistrationOrderView {
     @ApiModelProperty("检查部位（exam_items 项目 id 经设置内部检查项目目录批量解析；不可解析为 null，前端渲染 —）")
     private String examBody;
 
-    // ---- the 1:1 US extension ----
-
-    @ApiModelProperty("妊娠状态（US 扩展，无行时为 null）")
-    private String pregnancyStatus;
-
-    @ApiModelProperty("孕周（US 扩展，无行时为 null）")
-    private Integer gestationalWeeks;
-
-    @ApiModelProperty("备注（US 扩展，无行时为 null）")
-    private String note;
-
     @ApiModelProperty("申请单号（HIS 携带原文；本地登记回填检查号）")
     private String applyNo;
-
-    @ApiModelProperty("申请科室（HIS 开单科室，US 扩展，无行时为 null）")
-    private String applyDept;
-
-    @ApiModelProperty("申请医生（HIS 开单医生，US 扩展，无行时为 null）")
-    private String applyDoctor;
-
-    @ApiModelProperty("申请时间（HIS 开单时刻原文，US 扩展，无行时为 null）")
-    private String applyTime;
-
-    @ApiModelProperty("申请科室 id（预留锚点，US 扩展，无行时为 null）")
-    private String applyDeptId;
-
-    @ApiModelProperty("申请医生 id（预留锚点，US 扩展，无行时为 null）")
-    private String applyDoctorId;
 }

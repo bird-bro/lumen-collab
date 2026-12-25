@@ -1,4 +1,4 @@
-package org.birdbro.lumen.us.station.dto;
+package org.birdbro.lumen.core.station.dto;
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -10,7 +10,6 @@ import io.swagger.annotations.ApiModelProperty;
 import lombok.Data;
 
 import org.birdbro.lumen.core.exam.entity.ExamItemRef;
-import org.birdbro.lumen.us.station.entity.UsRegistrationExt;
 
 /**
  * The US create-order body (us-station-registration-sev task 3.2, design D6; specs/us-station
@@ -96,6 +95,4 @@ public class RegistrationCreateRequest {
     @ApiModelProperty("急诊标志（展示/通知语义，缺省 0）")
     private Integer emgFlag;
 
-    @ApiModelProperty("US 扩展块（妊娠状态/孕周/备注，可选）")
-    private UsRegistrationExt ext;
 }

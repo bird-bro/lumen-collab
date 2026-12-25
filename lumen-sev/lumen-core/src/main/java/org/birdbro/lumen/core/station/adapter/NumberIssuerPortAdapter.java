@@ -1,4 +1,4 @@
-package org.birdbro.lumen.us.station.adapter;
+package org.birdbro.lumen.core.station.adapter;
 
 import org.birdbro.common.core.R;
 import org.birdbro.common.enums.ExceptionEnum;

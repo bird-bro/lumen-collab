@@ -1,4 +1,4 @@
-package org.birdbro.lumen.us.station.service.impl;
+package org.birdbro.lumen.core.station.service.impl;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -11,9 +11,9 @@ import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
 import org.birdbro.lumen.core.exam.entity.ExamSlotConfig;
 import org.birdbro.lumen.core.exam.mapper.ExamSlotConfigMapper;
-import org.birdbro.lumen.us.station.dto.SlotConfigRequest;
-import org.birdbro.lumen.us.station.dto.SlotConfigView;
-import org.birdbro.lumen.us.station.service.SlotConfigService;
+import org.birdbro.lumen.core.station.dto.SlotConfigRequest;
+import org.birdbro.lumen.core.station.dto.SlotConfigView;
+import org.birdbro.lumen.core.station.service.SlotConfigService;
 import org.springframework.stereotype.Service;
 
 /**

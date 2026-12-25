@@ -4,9 +4,9 @@ import java.util.List;
 
 import io.swagger.annotations.ApiOperation;
 
-import org.birdbro.lumen.us.station.dto.SlotConfigRequest;
-import org.birdbro.lumen.us.station.dto.SlotConfigView;
-import org.birdbro.lumen.us.station.service.SlotConfigService;
+import org.birdbro.lumen.core.station.dto.SlotConfigRequest;
+import org.birdbro.lumen.core.station.dto.SlotConfigView;
+import org.birdbro.lumen.core.station.service.SlotConfigService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
