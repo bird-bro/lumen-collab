@@ -15,11 +15,10 @@ import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterRequest;
 import org.birdbro.lumen.feign.patient.PatientResolveOrRegisterResult;
 import org.birdbro.lumen.feign.number.NumberIssueRequest;
 import org.birdbro.lumen.feign.number.NumberIssueResponse;
-import org.birdbro.lumen.core.number.NumberIssuerPort;
 import org.birdbro.lumen.core.patient.PatientIdentity;
 import org.birdbro.lumen.core.patient.PatientRegistrationRequest;
-import org.birdbro.lumen.core.patient.PatientRegistryPort;
 import org.birdbro.lumen.core.KernelIntegrationTestBase;
+import org.birdbro.lumen.core.station.adapter.NumberIssuerPortAdapter;
 import org.birdbro.lumen.core.station.adapter.PatientRegistryPortAdapter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -69,13 +68,10 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
     }
 
     @Autowired
-    private PatientRegistryPort patientRegistryPort;
-
-    @Autowired
     private PatientRegistryPortAdapter patientRegistryPortAdapter;
 
     @Autowired
-    private NumberIssuerPort numberIssuerPort;
+    private NumberIssuerPortAdapter numberIssuerPortAdapter;
 
     // ------------------------------------------- PatientRegistryPort mapping
 
@@ -94,7 +90,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
                                 .state("RESOLVED")
                                 .build())
                         .build()));
-        PatientIdentity identity = patientRegistryPort.resolveOrRegister(request());
+        PatientIdentity identity = patientRegistryPortAdapter.resolveOrRegister(request());
         assertEquals(Integer.valueOf(STUB_UID_BASE + 11), identity.getPatUid(),
                 "the linked patUid is the port contract's NOT NULL key");
         assertEquals("US3-MATCH", identity.getPatId(),
@@ -120,7 +116,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
                                 .state("PROVISIONAL")
                                 .build())
                         .build()));
-        PatientIdentity identity = patientRegistryPort.resolveOrRegister(request());
+        PatientIdentity identity = patientRegistryPortAdapter.resolveOrRegister(request());
         assertFalse(identity.isResolved(),
                 "CREATED means a new/placeholder archive - resolved=false");
         assertEquals(Integer.valueOf(STUB_UID_BASE + 21), identity.getPatUid());
@@ -138,7 +134,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
                                 PatientIdentityResponse.builder().patUid(1).build()))
                         .build()));
         BusinessException refused = assertThrows(BusinessException.class,
-                () -> patientRegistryPort.resolveOrRegister(request()),
+                () -> patientRegistryPortAdapter.resolveOrRegister(request()),
                 "an ambiguous candidate list is never an order linkage - the adapter refuses");
         assertEquals(ExceptionEnum.ERROR_A0400.getCode(), refused.getCode(),
                 "the refusal rides the house A0400 envelope code");
@@ -154,7 +150,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
                         .identity(null)
                         .build()));
         BusinessException refused = assertThrows(BusinessException.class,
-                () -> patientRegistryPort.resolveOrRegister(request()));
+                () -> patientRegistryPortAdapter.resolveOrRegister(request()));
         assertEquals(ExceptionEnum.ERROR_A0400.getCode(), refused.getCode());
     }
 
@@ -168,7 +164,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
                                 .build())
                         .build()));
         BusinessException refused = assertThrows(BusinessException.class,
-                () -> patientRegistryPort.resolveOrRegister(request()),
+                () -> patientRegistryPortAdapter.resolveOrRegister(request()),
                 "a patUid-less result is the spec's Incomplete port result refused shape");
         assertEquals(ExceptionEnum.ERROR_A0400.getCode(), refused.getCode());
         assertTrue(refused.getMsg().contains("pat_uid"),
@@ -179,7 +175,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
     void dataLessEnvelopeRefuses() {
         when(patientApi.resolveOrRegister(any())).thenReturn(R.ofSuccess(null));
         BusinessException refused = assertThrows(BusinessException.class,
-                () -> patientRegistryPort.resolveOrRegister(request()));
+                () -> patientRegistryPortAdapter.resolveOrRegister(request()));
         assertEquals(ExceptionEnum.ERROR_A0400.getCode(), refused.getCode());
     }
 
@@ -188,7 +184,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
         when(patientApi.resolveOrRegister(any())).thenThrow(new BusinessException(
                 ExceptionEnum.ERROR_C0001, "患者服务不可达，解析/建档失败（fail-fast，绝不造身份）"));
         BusinessException thrown = assertThrows(BusinessException.class,
-                () -> patientRegistryPort.resolveOrRegister(request()),
+                () -> patientRegistryPortAdapter.resolveOrRegister(request()),
                 "the adapter never catches a transport failure - the fail-fast C0001 surfaces");
         assertEquals(ExceptionEnum.ERROR_C0001.getCode(), thrown.getCode(),
                 "the C0001 code propagates UNMASKED (the house ApiError style)");
@@ -227,7 +223,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
 
     @Test
     void numberIssuerIssuesThePlatformNumber() {
-        String number = numberIssuerPort.issue("检查号");
+        String number = numberIssuerPortAdapter.issue("检查号");
         assertNotNull(number, "the platform number rides the envelope's data.number");
         assertTrue(number.startsWith(STUB_ACCESSION_PREFIX),
                 "the stubbed accession rides the distinctive prefix");
@@ -238,7 +234,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
         when(numberApi.issue(any())).thenReturn(R.ofSuccess(
                 NumberIssueResponse.builder().number(null).build()));
         BusinessException refused = assertThrows(BusinessException.class,
-                () -> numberIssuerPort.issue("检查号"),
+                () -> numberIssuerPortAdapter.issue("检查号"),
                 "a number-less envelope refuses (the PatientNumberServiceImpl mirror)");
         assertEquals(ExceptionEnum.ERROR_B0001.getCode(), refused.getCode());
     }
@@ -248,7 +244,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
         when(numberApi.issue(any())).thenThrow(new BusinessException(
                 ExceptionEnum.ERROR_C0001, "系统服务不可达（fail-fast，绝不造号）"));
         BusinessException thrown = assertThrows(BusinessException.class,
-                () -> numberIssuerPort.issue("检查号"));
+                () -> numberIssuerPortAdapter.issue("检查号"));
         assertEquals(ExceptionEnum.ERROR_C0001.getCode(), thrown.getCode(),
                 "the C0001 code propagates unmasked - numbers are never fabricated");
     }
@@ -258,7 +254,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
     @Test
     void twoArgIssueForwardsTheModalityTokenOnTheWire() {
         AtomicReference<NumberIssueRequest> captured = captureIssue();
-        String number = numberIssuerPort.issue("检查号", "US");
+        String number = numberIssuerPortAdapter.issue("检查号", "US");
         assertTrue(number.startsWith(STUB_ACCESSION_PREFIX),
                 "the overload path still issues the platform number");
         NumberIssueRequest request = captured.get();
@@ -273,7 +269,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
     @Test
     void singleArgIssueKeepsNullModalityOnTheWire() {
         AtomicReference<NumberIssueRequest> captured = captureIssue();
-        numberIssuerPort.issue("检查号");
+        numberIssuerPortAdapter.issue("检查号");
         assertNotNull(captured.get(), "the single-arg issue reached the number contract");
         assertNull(captured.get().getModality(),
                 "the legacy single-arg signature stays the null-modality GLOBAL contract");
@@ -282,7 +278,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
     @Test
     void twoArgIssueWithNullModalityStaysNullOnTheWire() {
         AtomicReference<NumberIssueRequest> captured = captureIssue();
-        numberIssuerPort.issue("检查号", null);
+        numberIssuerPortAdapter.issue("检查号", null);
         assertNotNull(captured.get(), "the null-token overload still reaches the contract");
         assertNull(captured.get().getModality(),
                 "a null token stays null on the wire - never defaulted to a modality");
@@ -293,7 +289,7 @@ class StationRegistrationAdapterTests extends KernelIntegrationTestBase {
         when(numberApi.issue(any())).thenReturn(R.ofSuccess(
                 NumberIssueResponse.builder().number(null).build()));
         BusinessException refused = assertThrows(BusinessException.class,
-                () -> numberIssuerPort.issue("检查号", "US"),
+                () -> numberIssuerPortAdapter.issue("检查号", "US"),
                 "the overload path keeps the fail-fast contract: a number-less envelope "
                         + "refuses B0001, never a fabricated number");
         assertEquals(ExceptionEnum.ERROR_B0001.getCode(), refused.getCode());

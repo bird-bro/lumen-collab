@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
  * @author birdbro
  */
 @Service
+@org.springframework.context.annotation.Primary
 public class FakePatientRegistryPort implements PatientRegistryPort {
 
     /** Sequential pat_uid source - distinct identities per registration. */

@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
  * @author birdbro
  */
 @Service
+@org.springframework.context.annotation.Primary
 public class FakeNumberIssuerPort implements NumberIssuerPort {
 
     /** Static fail-switch: tests flip it to simulate a platform-issuer outage. */

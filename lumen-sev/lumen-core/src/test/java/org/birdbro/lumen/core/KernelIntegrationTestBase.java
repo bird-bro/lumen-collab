@@ -67,6 +67,18 @@ public abstract class KernelIntegrationTestBase {
             stationRegistrationDescriptor;
 
     /**
+     * Pins the descriptor mock to the UNBOUND station (Mockito's default for the
+     * {@code Long} wrapper is 0, which reads as department 0 - a BOUND station -
+     * and would silently walk the API path instead of the fail-closed branch).
+     * Suites that need a bound descriptor re-stub it in their own setup.
+     */
+    @org.junit.jupiter.api.BeforeEach
+    void stubDescriptorUnbound() {
+        org.mockito.Mockito.lenient()
+                .when(stationRegistrationDescriptor.getDepartmentId()).thenReturn(null);
+    }
+
+    /**
      * Registers the test-server properties. Runs during context creation, BEFORE the
      * context refreshes - so an unconfigured or unreachable server fails the context
      * right here, with the explicit signal.

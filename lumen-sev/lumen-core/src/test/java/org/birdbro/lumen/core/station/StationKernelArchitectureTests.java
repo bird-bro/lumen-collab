@@ -84,7 +84,11 @@ class StationKernelArchitectureTests {
                     .collect(java.util.stream.Collectors.toList());
             for (Path source : javaFiles) {
                 String text = new String(Files.readAllBytes(source));
-                assertFalse(text.contains("org.birdbro.lumen.us"),
+                // strip comments first - a javadoc {@code} mention is documentation,
+                // not an import (the frontend station-boundary strip precedent)
+                String code = text.replaceAll("/\\*[\\s\\S]*?\\*/", "")
+                        .replaceAll("//[^\\n]*", "");
+                assertFalse(code.contains("org.birdbro.lumen.us"),
                         "the shared kernel must never import the department namespace: "
                         + source);
             }

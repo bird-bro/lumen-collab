@@ -2,7 +2,7 @@ phase: proposing
 change: workstation-station-kernel-sev
 current_task: null
 tasks_total: 9
-tasks_done: 0
+tasks_done: 8
 retry_count: 0
 debt_count: 0
 debug_attempts: 0

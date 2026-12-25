@@ -40,6 +40,17 @@
         <dependency>
             <groupId>org.birdbro</groupId>
             <artifactId>lumen-feign</artifactId>
+            <!-- The kernel carries the client CONTRACTS only (design D4): the
+                 Sentinel transport-resilience machinery stays host-side (a
+                 library-scoped sentinel starter would activate
+                 SentinelAutoConfiguration in every consuming test context and
+                 demand a Bean Validation provider the kernel does not carry). -->
+            <exclusions>
+                <exclusion>
+                    <groupId>com.alibaba.cloud</groupId>
+                    <artifactId>spring-cloud-starter-alibaba-sentinel</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!-- Flyway rides TEST-SCOPE ONLY (design D2/D9): the kernel never runs

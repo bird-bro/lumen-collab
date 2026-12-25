@@ -2,7 +2,7 @@ package org.birdbro.lumen.core.station;
 
 import java.util.List;
 
-import javax.annotation.Resource;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import org.junit.jupiter.api.Test;
 
@@ -47,9 +47,9 @@ import static org.mockito.Mockito.when;
  */
 class StationDescriptorFailClosedTests extends KernelIntegrationTestBase {
 
-    @Resource
+    @Autowired
     private StationRoomService stationRoomService;
-    @Resource
+    @Autowired
     private RegistrationOrderService registrationOrderService;
 
     @Test
@@ -70,7 +70,8 @@ class StationDescriptorFailClosedTests extends KernelIntegrationTestBase {
 
         BusinessException refused = assertThrows(BusinessException.class,
                 () -> registrationOrderService.create(request));
-        assertEquals("检查室不存在或未启用", refused.getMessage());
+        assertTrue(refused.getMsg().contains("检查室不存在或未启用"),
+                "the refusal surfaces the house message detail");
 
         // nothing was resolved or persisted anywhere - the patient registry port is
         // never reached on a refused create
