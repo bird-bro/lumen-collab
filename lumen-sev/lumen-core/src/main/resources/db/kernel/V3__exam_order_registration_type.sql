@@ -1,0 +1,22 @@
+-- V3__exam_order_registration_type.sql - the kernel registration-category DDL source
+-- (us-prereg-as-registered-sev task 1.2; coordination parent
+-- openspec/coordination/us-prereg-as-registered.md, user ruling 2026-11-24 预约=预登记).
+-- COPY-FROM SOURCE ONLY, the V1/V2 precedent and rules apply verbatim: NOT wired into
+-- any service Flyway ledger - each consuming department service VENDOR-COPIES these
+-- statements into its own ledger (its next V number; us vendors this as V6). This copy
+-- is applied by the kernel's own tests to the test-only `core` schema alongside V1/V2
+-- (Flyway picks up all from classpath:db/kernel). Additive only - V1/V2 stay untouched.
+--
+-- exam_order gains the entry-category marker registration_type varchar(16) NOT NULL
+-- DEFAULT 'WALK_IN' (values WALK_IN 现场登记 / PRE_REGISTERED 预约预登记, the ExamChannel
+-- enum-name storage precedent). The category is a BUSINESS FACT stamped SERVER-SIDE by
+-- the create branch - never accepted from a client body - and it is the discriminator
+-- the queue system (排队叫号) consumes instead of a booking_time NULL/NOT NULL inference
+-- (the booking_time slot anchor itself is UNCHANGED). The default backfills every
+-- existing row as WALK_IN; legacy test-server pre-registration rows (BOOKED) are
+-- re-stamped or hard-deleted in the shared-DB sweep, not by this migration.
+--
+-- House DDL rules honored here: serial integer ids, enum-name varchar storage, and
+-- COMMENT LINES CARRY NO SEMICOLONS (the V36 house lesson).
+
+ALTER TABLE exam_order ADD COLUMN IF NOT EXISTS registration_type varchar(16) NOT NULL DEFAULT 'WALK_IN';
