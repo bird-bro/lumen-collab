@@ -22,10 +22,13 @@ lumen-sev/.env-test.local
 # per-service template is application-dev.yml.example (committed).
 lumen-sev/*/src/main/resources/application-dev.yml
 
-# SQL handoff artifacts are tracked despite the machine-level global *.sql ignore
-# (docs/deployment/pg-init.sql is referenced by the environment-contract spec; a
-# directory-scoped negation already covers Flyway migrations under lumen-sev).
+# SQL is SOURCE here (Flyway migrations + the canonical kernel DDL): the
+# machine-level global *.sql ignore is overridden repo-wide for lumen-sev, and
+# the docs/deployment handoff artifact stays tracked (pg-init.sql is referenced
+# by the environment-contract spec). lumen-reference dumps and target/ build
+# copies stay ignored.
 !docs/deployment/*.sql
+!lumen-sev/**/*.sql
 
 # Backend run-log dirs (test-context output). The machine-global bare `logs` ignore
 # was removed 2026-11-05 (it had silently untracked lumen-web/src/pages/system/logs/),
