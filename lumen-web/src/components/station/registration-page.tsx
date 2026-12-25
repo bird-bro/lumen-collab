@@ -327,12 +327,16 @@ function savedFilterValue(key: string, raw: unknown): string | string[] | number
  * resets them to the normalized defaults (the explicit apply's full-replace); keys
  * outside the list (status) always stay. The Record write bridges TS's
  * union-key limitation (the per-key type is enforced by savedFilterValue). */
-function applySavedQuery(target: WorkbenchFilters, query: Record<string, unknown>, onlyPresent: boolean, savedFilterKeys: readonly string[]): WorkbenchFilters {
+function applySavedQuery(target: WorkbenchFilters, query: Record<string, unknown>, onlyPresent: boolean, savedFilterKeys: readonly string[], extensionKeys: readonly string[]): WorkbenchFilters {
   const restored: WorkbenchFilters = { ...target }
   const bridge = restored as unknown as Record<string, unknown>
   for (const key of savedFilterKeys) {
     const value = savedFilterValue(key, query[key])
     if (!onlyPresent || (Array.isArray(value) ? value.length > 0 : value)) bridge[key] = value
+  }
+  for (const key of extensionKeys) {
+    const value = query[key]
+    if (typeof value === 'string' && (!onlyPresent || value)) bridge[key] = value
   }
   return restored
 }
@@ -781,7 +785,7 @@ export default function RegistrationStationPage({ config }: RegistrationStationP
         if (myDefault?.query) {
           // the same non-empty merge as before: present values only (arrays present
           // when non-empty), legacy scalars normalize via the shared helper
-          setFilters((prev) => applySavedQuery(prev, myDefault.query, true, savedFilterKeys))
+          setFilters((prev) => applySavedQuery(prev, myDefault.query, true, savedFilterKeys, extension?.savedFilterKeys ?? []))
         }
       } catch {
         if (alive) setSavedFilters([])
@@ -912,7 +916,7 @@ export default function RegistrationStationPage({ config }: RegistrationStationP
   const applySavedSearch = (filter: StationSearchFilterView) => {
     // the full-replace apply: every listed key resets to the normalized value —
     // legacy scalar rows ride the same helper (roomId: 2 → [2], '门诊' → ['门诊'])
-    setFilters((prev) => applySavedQuery(prev, filter.query, false, savedFilterKeys))
+    setFilters((prev) => applySavedQuery(prev, filter.query, false, savedFilterKeys, extension?.savedFilterKeys ?? []))
     setMyQueriesOpen(false)
   }
 

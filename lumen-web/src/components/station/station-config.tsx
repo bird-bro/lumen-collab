@@ -149,10 +149,13 @@ export interface StationReportStatusChip {
   tokens: StationOrderStatus[]
 }
 
-export interface StationReportStatusLabel extends StationReportStatusChip {
+export interface StationReportStatusLabel {
+  code: number
   label: string
   hue: string | null
   fromDict: boolean
+  tokens: StationOrderStatus[]
+  fallback?: string
 }
 
 export interface StationSearchFilterView {
@@ -201,6 +204,15 @@ export interface StationExtensionQueryProps {
 export interface StationExtensionFormProps {
   form: FormInstance<Record<string, any>>
   patientGender?: number | null
+}
+
+export interface StationWorklistExtension {
+  applyModalRows?: (order: unknown) => { label: string; value: string }[]
+  columns?: StationOrderColumn[]
+  orderCellValue?: (order: unknown, key: string) => ReactNode | string | number | null
+  orderCellStyle?: (key: string) => React.CSSProperties
+  savedFilterKeys?: string[]
+  renderQueryFields?: (props: StationExtensionQueryProps) => ReactNode | null
 }
 
 export interface StationRegistrationExtension {
@@ -254,5 +266,9 @@ export interface StationWorklistConfig {
   reportStatusBridge: StationReportStatusChip[]
   statusFallbackLabels: () => StationReportStatusLabel[]
   statusLabels: () => Promise<StationReportStatusLabel[]>
+  statusChipIndex: (labels: StationReportStatusLabel[]) => Map<StationOrderStatus, StationReportStatusLabel>
+  reportRoute: (order: unknown) => string
+  reportEnterState?: (order: unknown, context: unknown) => unknown
+  extension?: StationWorklistExtension
   api: StationApi
 }

@@ -13,8 +13,8 @@
 
 ## 3. Work-list extraction
 
-- [ ] 3.1 Extract the US work-list page's query zone, status chips, table/column settings, saved searches, and actions into the shared work-list component; run the work-list tests.
-- [ ] 3.2 Replace `pages/us/worklist/index.tsx` with a configured thin wrapper preserving its route import; run all work-list tests.
+- [x] 3.1 Extract the US work-list page's query zone, status chips, table/column settings, saved searches, and actions into the shared work-list component; run the work-list tests.
+- [x] 3.2 Replace `pages/us/worklist/index.tsx` with a configured thin wrapper preserving its route import; run all work-list tests.
 
 ## 4. Regression and boundary verification
 
