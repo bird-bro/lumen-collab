@@ -19,4 +19,4 @@
 ## 4. Test ownership and regression
 
 - [x] 4.1 Move transport-independent registration/slot/room/poller tests to `lumen-core`; keep HTTP/permission/menu/extension integration tests in `lumen-us`; verify both modules run their relevant suites.
-- [ ] 4.2 Run `cd lumen-sev && ./mvnw test -q`; record exit code, test counts, and the log path in `verify.md`.
+- [x] 4.2 Run `cd lumen-sev && ./mvnw test -q`; record exit code, test counts, and the log path in `verify.md`.

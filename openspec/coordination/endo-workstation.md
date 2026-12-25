@@ -96,8 +96,8 @@ ENDO-specific content.
 
 | Stage | Stack | Change | Status | Verify |
 |:--|:--|:--|:--|:--|
-| A | backend | `workstation-station-kernel-sev` | proposing | - |
-| A | frontend | `workstation-shell-shared-web` | proposing | - |
+| A | backend | `workstation-station-kernel-sev` | archived (2026-12-25) | PASS |
+| A | frontend | `workstation-shell-shared-web` | archived (2026-12-25) | PASS |
 | B | backend | `endo-station-sev` | planned | - |
 | B | frontend | `endo-station-web` | planned | - |
 | C | backend | `endo-report-station-sev` | planned | - |

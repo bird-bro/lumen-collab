@@ -1,13 +1,13 @@
-phase: applying
-change: workstation-shell-shared-web
+phase: proposing
+change: workstation-station-kernel-sev
 current_task: null
 tasks_total: 9
-tasks_done: 0
+tasks_done: 9
 retry_count: 0
 debt_count: 0
 debug_attempts: 0
 workflow_mode: full
-artifacts_hash: e6b0f91389f6e10db246d5494018398716f7d44e0a6ee316954ad5e381858992
+artifacts_hash: bfeee3e252e84a40dc52de45a21fc37fb0a2c89c284b31a14d6c3e74f41a140b
 contract_hash: null
 execution_mode: Inline
 batches_completed: 0

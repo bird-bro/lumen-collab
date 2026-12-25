@@ -17,8 +17,9 @@ wires it.
 The US workstation SHALL be served by a new executable module `lumen-us` (`org.birdbro.lumen.us`,
 app class `UsApplication`, port 8083 per the coordination port table, own `us` schema and Flyway
 ledger) behind the unified `/api/v1/us/**` entry. The module SHALL adopt the kernel registration
-DDL by vendoring the canonical statements verbatim into its own ledger (D2 contract) and SHALL
-modify the kernel library in no way.
+DDL by vendoring the canonical statements verbatim into its own ledger (D2 contract), consume the
+shared station-kernel registration domain as a library, and retain no department-specific duplicate
+copy of that domain.
 
 #### Scenario: Endpoints are reachable under the unified entry
 
