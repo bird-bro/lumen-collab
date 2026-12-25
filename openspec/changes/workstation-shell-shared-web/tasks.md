@@ -18,5 +18,5 @@
 
 ## 4. Regression and boundary verification
 
-- [ ] 4.1 Remove duplicate page implementations and stale imports; verify source checks confirm no station literals in shared shell files and no duplicated registration/work-list implementation remains.
-- [ ] 4.2 Run `cd lumen-web && pnpm test` and `cd lumen-web && pnpm build`; record exit code, counts, and log paths in `verify.md`.
+- [x] 4.1 Remove duplicate page implementations and stale imports; verify source checks confirm no station literals in shared shell files and no duplicated registration/work-list implementation remains.
+- [x] 4.2 Run `cd lumen-web && pnpm test` and `cd lumen-web && pnpm build`; record exit code, counts, and log paths in `verify.md`.
