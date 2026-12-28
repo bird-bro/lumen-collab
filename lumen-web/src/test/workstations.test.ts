@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { activeStationForPath, sidebarMenus } from '@/config/workstations'
+import { appRoutes } from '@/router'
+import { resolveMenuRoute } from '@/routes/menu-paths'
 import { useAuthStore } from '@/stores/auth'
 import type { MenuNode } from '@/api/types'
 
@@ -159,5 +161,20 @@ describe('auth store activeWorkstation lifecycle (task 1.2; resume contract 2026
     useAuthStore.getState().setSession({ token: 't', menus: [TREE[0]], perms: [] })
     useAuthStore.getState().setActiveWorkstation(30)
     expect(useAuthStore.getState().activeWorkstation).toBeNull() // nothing to switch to
+  })
+})
+
+describe('ENDO station page wiring (endo-station-web tasks 4.1-4.2)', () => {
+  it('maps the seeded component keys to the endoscopy station routes', () => {
+    expect(resolveMenuRoute(menu({ mid: 101, title: '登记', upId: 100, type: 'C', path: 'registration', component: 'endo/registration/index' })))
+      .toBe('/endoscopy/registration')
+    expect(resolveMenuRoute(menu({ mid: 102, title: '诊断列表', upId: 100, type: 'C', path: 'worklist', component: 'endo/worklist/index' })))
+      .toBe('/endoscopy/worklist')
+  })
+
+  it('registers both endoscopy station pages under the authenticated layout', () => {
+    const paths = appRoutes.find((route) => route.path === '/')?.children?.map((child) => child.path)
+    expect(paths).toContain('endoscopy/registration')
+    expect(paths).toContain('endoscopy/worklist')
   })
 })

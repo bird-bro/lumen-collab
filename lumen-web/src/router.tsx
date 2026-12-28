@@ -48,6 +48,8 @@ const PatientArchivePage = lazy(() => import('@/pages/system/patients'))
 const RadiologyPage = lazy(() => import('@/pages/radiology'))
 const UltrasoundPage = lazy(() => import('@/pages/ultrasound'))
 const EndoscopyPage = lazy(() => import('@/pages/endoscopy'))
+const EndoRegistrationPage = lazy(() => import('@/pages/endo/registration'))
+const EndoWorklistPage = lazy(() => import('@/pages/endo/worklist'))
 const UsRegistrationPage = lazy(() => import('@/pages/us/registration'))
 const UsWorklistPage = lazy(() => import('@/pages/us/worklist'))
 const UsReportPage = lazy(() => import('@/pages/us/report'))
@@ -128,6 +130,8 @@ export const appRoutes: RouteObject[] = [
       { path: 'radiology', element: <RadiologyPage /> },
       { path: 'ultrasound', element: <UltrasoundPage /> },
       { path: 'endoscopy', element: <EndoscopyPage /> },
+      { path: 'endoscopy/registration', element: <EndoRegistrationPage /> },
+      { path: 'endoscopy/worklist', element: <EndoWorklistPage /> },
       { path: 'us/registration', element: <UsRegistrationPage /> },
       { path: 'us/worklist', element: <UsWorklistPage /> },
     ],

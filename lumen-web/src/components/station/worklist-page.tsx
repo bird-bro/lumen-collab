@@ -1597,13 +1597,15 @@ export default function WorklistStationPage({ config }: WorklistStationProps) {
                           (the hint) — the RCP order, 申请单 first. Every action
                           keeps its tooltip'd ConsoleAction chrome. */}
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-                        <ConsoleAction
-                          label="诊断"
-                          icon="report"
-                          onClick={() => navigate(config.reportRoute(row), {
-                            state: config.reportEnterState?.(row, filters),
-                          })}
-                        />
+                        {config.reportAvailable !== false && (
+                          <ConsoleAction
+                            label="诊断"
+                            icon="report"
+                            onClick={() => navigate(config.reportRoute(row), {
+                              state: config.reportEnterState?.(row, filters),
+                            })}
+                          />
+                        )}
                         <ConsoleAction
                           label="影像"
                           icon="image"
