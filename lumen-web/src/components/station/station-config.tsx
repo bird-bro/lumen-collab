@@ -270,6 +270,8 @@ export interface StationWorklistConfig {
   statusChipIndex: (labels: StationReportStatusLabel[]) => Map<StationOrderStatus, StationReportStatusLabel>
   reportRoute: (order: unknown) => string
   reportEnterState?: (order: unknown, context: unknown) => unknown
+  /** Default true; stage-B ENDO passes false. */
+  reportAvailable?: boolean
   extension?: StationWorklistExtension
   api: StationApi
 }

@@ -2,12 +2,12 @@
 
 ## 1. API client
 
-- [ ] 1.1 `src/api/endo-orders.ts`: function-for-function mirror of `us-orders.ts` against `/api/v1/endo/**` (resolve/create/page/status-counts/slot-options/amend/cancel/rooms/slot-configs), same envelope handling and types
+- [x] 1.1 `src/api/endo-orders.ts`: function-for-function mirror of `us-orders.ts` against `/api/v1/endo/**` (resolve/create/page/status-counts/slot-options/amend/cancel/rooms/slot-configs), same envelope handling and types
 
 ## 2. Shell seam
 
-- [ ] 2.1 `station-config.tsx`: add `reportAvailable?: boolean` to `StationWorklistConfig` (doc comment: default true; stage-B ENDO passes false)
-- [ ] 2.2 `worklist-page.tsx`: gate the ops 诊断 `ConsoleAction` on the effective flag; shell-seam tests (default true / explicit false) + US wrapper tests stay green
+- [x] 2.1 `station-config.tsx`: add `reportAvailable?: boolean` to `StationWorklistConfig` (doc comment: default true; stage-B ENDO passes false)
+- [x] 2.2 `worklist-page.tsx`: gate the ops 诊断 `ConsoleAction` on the effective flag; shell-seam tests (default true / explicit false) + US wrapper tests stay green
 
 ## 3. ENDO pages
 
