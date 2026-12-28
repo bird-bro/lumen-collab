@@ -98,8 +98,8 @@ ENDO-specific content.
 |:--|:--|:--|:--|:--|
 | A | backend | `workstation-station-kernel-sev` | archived (2026-12-25) | PASS |
 | A | frontend | `workstation-shell-shared-web` | archived (2026-12-25) | PASS |
-| B | backend | `endo-station-sev` | planned | - |
-| B | frontend | `endo-station-web` | planned | - |
+| B | backend | `endo-station-sev` | proposed (2026-12-28, port 8084 confirmed) | - |
+| B | frontend | `endo-station-web` | proposed (2026-12-28) | - |
 | C | backend | `endo-report-station-sev` | planned | - |
 | C | frontend | `endo-report-station-web` | planned | - |
 | D | backend | `endo-special-content-sev` | planned | - |
