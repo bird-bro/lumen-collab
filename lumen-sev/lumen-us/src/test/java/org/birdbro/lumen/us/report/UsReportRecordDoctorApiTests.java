@@ -150,7 +150,7 @@ class UsReportRecordDoctorApiTests extends UsApiTestBase {
                 .path("recordDoctorSig").asText(), "the recorder's signature path rides print");
 
         Integer changeRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ? "
                         + "AND action = 'SET_RECORD_DOCTOR'",
                 Integer.class, orderId);
         assertEquals(1, changeRows.intValue(), "one explicit selection leaves one log row");

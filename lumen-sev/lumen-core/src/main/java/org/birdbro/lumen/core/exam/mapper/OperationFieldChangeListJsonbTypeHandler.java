@@ -6,7 +6,7 @@ import java.util.Arrays;
 import org.birdbro.lumen.core.exam.entity.OperationFieldChange;
 
 /**
- * Typed jsonb handler for {@code List<OperationFieldChange>} on {@code us_order_operation_log.changes},
+ * Typed jsonb handler for {@code List<OperationFieldChange>} on {@code exam_order_operation_log.changes},
  * avoiding MyBatis-Plus' generic {@code List<LinkedHashMap>} fallback on reads.
  */
 public class OperationFieldChangeListJsonbTypeHandler extends KernelJsonbTypeHandler {

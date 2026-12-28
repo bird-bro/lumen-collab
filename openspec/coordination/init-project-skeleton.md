@@ -38,6 +38,7 @@ These are the contracts both stacks must agree on. They are already normative in
 | `lumen-system` | 8081 | |
 | `lumen-patient` | 8082 | patient-domain task 1.1 (design D6) |
 | `lumen-us` | 8083 | us-station-registration-sev task 1.1 (design D1) |
+| `lumen-endo` | 8084 | endo-station-sev task 1.1 (design D1) |
 | `lumen-web` dev server | 5173 | proxies `/api/v1` to the nginx entry |
 
 Ports for ris / integration are **not** allocated here - the changes that create

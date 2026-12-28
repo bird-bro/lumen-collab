@@ -214,7 +214,7 @@ class UsRegistrationRoomTests extends UsApiTestBase {
 
         // the registration rides the full-lifecycle log (user ruling 2026-12-08)
         Map<String, Object> logRow = jdbcTemplate.queryForMap(
-                "SELECT action, detail FROM us_order_operation_log WHERE order_id = ?",
+                "SELECT action, detail FROM exam_order_operation_log WHERE order_id = ?",
                 orderId);
         assertEquals("REGISTER", logRow.get("action"), "the create logs REGISTER");
         assertEquals("WALK_IN", logRow.get("detail"), "the detail carries the entry branch");

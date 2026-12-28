@@ -183,7 +183,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
                 "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
         assertEquals("COMPLETED", orderStatus, "the print view leaves the order signed");
         Integer printOps = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ? "
                 + "AND action = 'PRINT'", Integer.class, orderId);
         assertEquals(0, printOps.intValue(), "the print view leaves NO PRINT timeline row");
     }
@@ -211,7 +211,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
                 "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
         assertEquals("IN_DIAGNOSIS", status, "the view leaves the order alone");
         Integer printOps = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ? "
                 + "AND action = 'PRINT'", Integer.class, orderId);
         assertEquals(0, printOps.intValue(), "the view leaves NO PRINT timeline row");
     }
@@ -247,7 +247,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
                 Integer.class, UsReportFixtures.reportIdOf(jdbcTemplate, orderId));
         assertEquals(0, versionRows.intValue(), "no PDF-version row rides the refusal");
         Integer submitOps = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ? "
                 + "AND action = 'SUBMIT'", Integer.class, orderId);
         assertEquals(0, submitOps.intValue(), "no SUBMIT timeline row rides the refusal");
     }
@@ -344,7 +344,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
                 + "records the honest failure state, the sign never refused");
         // the print landed on the order timeline too (the full-lifecycle ruling)
         Integer printOps = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ? "
                 + "AND action = 'PRINT'", Integer.class, orderId);
         assertEquals(1, printOps.intValue(), "the print logs one PRINT timeline row");
     }
@@ -413,7 +413,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
                 Integer.class, reportId);
         assertEquals(1, logRows.intValue(), "the compound print appends its log row");
         Integer submitOps = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ? "
                 + "AND action = 'SUBMIT'", Integer.class, orderId);
         assertEquals(1, submitOps.intValue(),
                 "the compound print leaves the SUBMIT timeline row too");
