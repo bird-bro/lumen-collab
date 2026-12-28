@@ -22,7 +22,10 @@ the shared web shell is extracted (`workstation-shell-shared-web`); what is miss
 host that binds the kernel to the endoscopy department's own process, schema, API surface,
 permission family, and menu seed.
 
-<!-- AI: summarize the above into 1-2 sentences -->
+A new `lumen-endo` host module (port 8084, schema `endo`) binds the shared kernel for the
+endoscopy department: kernel-DDL ledger V1-V6 (incl. the neutral `exam_order_operation_log`),
+`/api/v1/endo` station surface with `endo:order:*`, fail-closed descriptor, cross-schema menu
+seed - plus the scoped D9 operation-log rename seam and the D10 us icon repair.
 - **In scope**:
 - In scope: the ENDO host module, schema + kernel-DDL ledger, menu seed, `/api/v1/endo` station
   surface, permission family, descriptor binding, deployment plumbing, and parity tests.
@@ -32,7 +35,7 @@ permission family, and menu seed.
   ENDO registration extension table, any US behavior change (the operation-log neutral-name
   seam listed in What Changes is the single ruled exception).
 - **Out of scope**:
-<!-- AI: extract 'Out of scope' items from the scope section above -->
+(covered by the in-scope block above - the ruled exceptions are the D9 rename seam and the D10 us V79 icon repair)
 
 ## Approved Behavior
 
@@ -108,15 +111,27 @@ permission family, and menu seed.
 
 ## Test Obligations
 
-<!-- AI: identify behaviors requiring failing-test-first from scenarios above -->
+- **Behaviors requiring failing-test-first**: permission denial on every endpoint (4.1/4.2);
+  fail-closed descriptor (3.1); seed re-run no-op + anchor-breaks-loudly (5.2); Feign explicit
+  array (3.2); fresh-ledger table set incl. `exam_order_operation_log` (2.2); canonical V6
+  shape pinned by schema test (2.3); the D10 icon repair on a fresh install (2.5).
+- **Required edge cases**: unbound department id (empty rooms + refused create); slot options
+  `configured:false`; degraded system-room call answers empty; resolve NONE/CANDIDATES
+  envelope; the us V78 rename preserves rows and verb-logging behavior.
+- **Regression-sensitive areas**: byte-identity of kernel DDL copies (2.1 diff check); the
+  mirrored lumen-us station parity suite is the drift authority; lumen-us tests referencing
+  the old table name fix same batch (2.4).
+- **Note**: transport-independent kernel behavior tests live in lumen-core and are NOT
+  duplicated in lumen-endo (design D8).
 - **Behaviors requiring failing-test-first**: 
 - **Required edge cases**: 
 - **Regression-sensitive areas**: 
 
 ## Execution Mode
 
-- **Mode**: `Inline` | `Batch Inline` | `SDD`
-- **Selection rationale**: <!-- AI: choose based on task count and complexity -->
+- **Selection rationale**: 19 tasks across 7 groups, single Maven module + the scoped D9/D10
+  seams, no cross-module coordination - batch inline execution by one dispatched worker fits.
+- **Mode**: `Batch Inline`
 
 ## Verification Dimensions
 
@@ -130,8 +145,12 @@ permission family, and menu seed.
 
 ## Review Gates
 
-- **Mandatory review points**: 
-- **Blocking categories**: 
+- **Mandatory review points**: menu seed idempotency + grant shape (5.2); mirrored parity suite
+  green (7.2); house-rule scan clean (7.1); D9 rename preserves us rows + verb behavior
+  (2.3/2.4); D10 icon repair on a fresh install (2.5); PM independent diff review + test re-run.
+- **Blocking categories**: edits outside the scoped files (lumen-endo, aggregator pom, docker,
+  pg-init doc, port-table row, the D9/D10 seam files); `us:` literals inside lumen-endo; seed
+  statements without content-only anchors.
 
 ## Escalation Rules
 
