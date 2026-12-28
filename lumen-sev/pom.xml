@@ -17,6 +17,7 @@
         <module>lumen-system</module>
         <module>lumen-patient</module>
         <module>lumen-us</module>
+        <module>lumen-endo</module>
     </modules>
 
     <name>${project.artifactId}</name>

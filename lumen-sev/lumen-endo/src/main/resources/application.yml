@@ -1,0 +1,78 @@
+# ENDO station local configuration; credentials stay in the gitignored dev profile.
+# Service identity: module name, port 8084, nginx /api/v1/endo/**, schema endo.
+server:
+  port: 8084
+
+spring:
+  application:
+    name: lumen-endo
+  profiles:
+    active: dev
+  flyway:
+    # Explicit schema pinning makes a misconfigured currentSchema fail loudly.
+    schemas: endo
+    default-schema: endo
+  mvc:
+    pathmatch:
+      matching-strategy: ant_path_matcher
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 120MB
+  jackson:
+    time-zone: GMT+8
+    date-format: yyyy-MM-dd HH:mm:ss
+
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+token:
+  header: Authorization
+  secret: lumen-collab-jwt-secret-change-me-in-production-0123456789abcdef
+  expireTime: 1440
+
+swagger:
+  title: LumenCollab
+  description: LumenCollab endoscopy workstation service API
+  version: 1.0.0
+
+xss:
+  enabled: true
+  excludes: /css/*,/js/*,/images/*
+  urlPatterns: /*
+
+dispose:
+  adviceFilterPackage:
+    - springfox.documentation
+    - org.springframework
+
+logging:
+  level:
+    org.birdbro: debug
+  file:
+    name: ./logs/lumen-endo.log
+
+feign:
+  sentinel:
+    enabled: true
+
+lumen:
+  # Direct service targets; the Feign contracts read lumen.feign.*.url.
+  feign:
+    patient:
+      url: ${LUMEN_API_PATIENT_URL:http://localhost:8082}
+    system:
+      url: ${LUMEN_API_SYSTEM_URL:http://localhost:8081}
+  internal-api-key: ${LUMEN_INTERNAL_API_KEY:}
+  endo:
+    # Absent = the station is unbound: rooms empty and creation refused.
+    # department-id: 0
+    snapshot-poll-delay-ms: 10000
+    snapshot-poll-limit: 50
