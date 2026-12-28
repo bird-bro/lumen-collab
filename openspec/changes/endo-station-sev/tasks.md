@@ -12,7 +12,7 @@
 - [x] 2.2 Ledger test: fresh-`endo` migration applies V1–V6 exactly and the table set matches the kernel DDL incl. `exam_order_operation_log` (no ENDO extension table)
 - [x] 2.3 Kernel rename: `OrderOperationLog` entity `@TableName` → `exam_order_operation_log` (+ stale comment refs in the entity/mapper/type-handler javadoc); author canonical kernel `V6__exam_order_operation_log.sql` distilled to the CURRENT us-schema table shape (post-V73: `changes` jsonb + snapshot columns — derive from the us table definition) and pin it with a schema test
 - [x] 2.4 lumen-us `V78__operation_log_neutral_rename.sql`: `ALTER TABLE us_order_operation_log RENAME TO exam_order_operation_log` (rows preserved) + same-batch fixes to the us tests referencing the old name
-- [ ] 2.5 lumen-us `V79__us_register_menu_icon_fresh_install.sql` (design D10): the 登记 icon UPDATE keyed by `component = 'us/registration/index'` (the V60 worklist twin shape — content identity, NULL-safe icon guard, guarded no-op re-run); system V58 stays untouched
+- [x] 2.5 lumen-us `V79__us_register_menu_icon_fresh_install.sql` (design D10): the 登记 icon UPDATE keyed by `component = 'us/registration/index'` (the V60 worklist twin shape — content identity, NULL-safe icon guard, guarded no-op re-run); system V58 stays untouched
 
 ## 3. Descriptor + Feign activation
 
@@ -36,6 +36,6 @@
 
 ## 7. Gate
 
-- [ ] 7.1 House-rule scan: no `us:order` literal / `lumen.us` namespace / controller inside `lumen-core` (grep + archaic check)
-- [ ] 7.2 `export JAVA_HOME=$(/usr/libexec/java_home -v 11) && cd lumen-sev && ./mvnw test -q` exits 0 across the reactor
-- [ ] 7.3 `openspec validate endo-station-sev` passes; specs WHEN/THEN all covered by the tests above
+- [x] 7.1 House-rule scan: no `us:order` literal / `lumen.us` namespace / controller inside `lumen-core` (grep + archaic check)
+- [x] 7.2 `export JAVA_HOME=$(/usr/libexec/java_home -v 11) && cd lumen-sev && ./mvnw test -q` exits 0 across the reactor
+- [x] 7.3 `openspec validate endo-station-sev` passes; specs WHEN/THEN all covered by the tests above
