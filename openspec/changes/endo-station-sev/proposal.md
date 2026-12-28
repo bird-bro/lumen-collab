@@ -36,6 +36,14 @@ permission family, and menu seed.
   `lumen.api.{patient,system}` targets, and `lumen.internal-api-key`, mirroring lumen-us.
 - No ENDO registration extension table (user ruling 2026-12-24): the kernel extension seam is
   unused; station create/amend bodies carry no `ext`.
+- Department-neutral operation-log naming (escalation ruling 2026-12-28): the kernel
+  `OrderOperationLog` renames its physical table `us_order_operation_log` →
+  `exam_order_operation_log` (the kernel order-aggregate machinery must not carry a US prefix —
+  same direction as the 2026-12-24 department-neutral table ruling); the canonical kernel DDL
+  gains V6 creating that table (distilled to the current us-schema shape), lumen-us adds a
+  data-preserving `RENAME` migration (V78), and the endo ledger replicates V6. The kernel
+  registration create writes the operation log inside its transaction, so deferral is not
+  viable — ENDO create 500s without the table.
 - Deployment surfaces: nginx `/api/v1/endo/**` segment → 8084; docker compose service; the
   port-table row in `openspec/coordination/init-project-skeleton.md`; the pg-init GRANT
   documentation twin for the cross-schema menu seed (the documented `V3` precedent).
@@ -54,14 +62,19 @@ permission family, and menu seed.
 
 ## Impact
 
-- **Code**: new `lumen-sev/lumen-endo/**`; aggregator `pom.xml` `<modules>` entry; no change to
-  `lumen-core`, `lumen-us`, `lumen-feign`, or `framework`/`common`.
+- **Code**: new `lumen-sev/lumen-endo/**`; aggregator `pom.xml` `<modules>` entry; the scoped
+  operation-log seam (kernel entity annotation rename, canonical DDL V6, lumen-us V78 RENAME
+  migration + same-batch us test-name fixes); no other change to `lumen-core`, `lumen-us`,
+  `lumen-feign`, or `framework`/`common`.
 - **API**: additive new `/api/v1/endo/**` endpoints + `endo:order:*` permission family. No
   existing path, permission, or error contract changes.
-- **Data**: new schema `endo` (kernel tables only, via the canonical DDL copies) + cross-schema
-  menu/role-menu seed rows. No US or system table structure changes.
+- **Data**: new schema `endo` (kernel tables + operation log, via the canonical DDL copies) +
+  cross-schema menu/role-menu seed rows; the us schema's `us_order_operation_log` renamed to
+  `exam_order_operation_log` (rows preserved). No US or system table structure changes beyond
+  the rename.
 - **Tests**: new `lumen-endo` suite (HTTP parity, permission denial, descriptor fail-closed,
-  menu-seed idempotency); no existing test moves.
+  menu-seed idempotency); lumen-us tests referencing the old operation-log table name update in
+  the same batch; no other existing test moves.
 - **Ops/docs**: nginx segment, compose service, port table, pg-init GRANT doc.
 
 ## Affected Stacks
@@ -79,7 +92,8 @@ permission family, and menu seed.
 - Out of scope: report domain sinking / report-table renames (stage C), 1033 bridge changes,
   ENDO-specific content — body map/tags, pathology/infection, endoscope identity (stage D),
   drink call / queue, two-level review, anesthesia / bowel-prep / informed consent, a dedicated
-  ENDO registration extension table, any US behavior change.
+  ENDO registration extension table, any US behavior change (the operation-log neutral-name
+  seam listed in What Changes is the single ruled exception).
 
 ## Success Criteria
 
