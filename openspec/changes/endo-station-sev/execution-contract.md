@@ -152,7 +152,6 @@ rename seam)
 
 - **Mandatory review points**: menu seed idempotency + grant shape (5.2); mirrored parity suite green (7.2); house-rule scan clean (7.1); the D9 rename preserves us rows + verb behavior (2.3/2.4); PM independent diff review + test re-run.
 - **Blocking categories**: edits outside the scoped files (lumen-endo, aggregator pom, docker, pg-init doc, port-table row, the D9 seam files); `us:` literals inside lumen-endo; seed statements without content-only anchors.
-- **Blocking categories**: 
 
 ## Escalation Rules
 
