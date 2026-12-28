@@ -51,7 +51,7 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
      *  of kernel V1+V2). */
     private static final List<String> FIVE_TABLES = Arrays.asList(
             "exam_order", "exam_execution", "exam_report", "exam_apply_cache",
-            "exam_slot_config");
+            "exam_slot_config", "exam_order_operation_log");
 
     /** The EntityBase audit block every table carries (exact columns, same order). */
     private static final List<String> AUDIT_COLUMNS = Arrays.asList(
@@ -75,6 +75,8 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
                 "his_id", "apply_no", "status", "source", "target", "patient_hint"));
         columns.put("exam_slot_config", Arrays.asList(
                 "modality", "granularity_minutes", "slot_capacity", "open_windows"));
+        columns.put("exam_order_operation_log", Arrays.asList(
+                "order_id", "report_id", "action", "detail", "operate_time"));
         REQUIRED_COLUMNS = Collections.unmodifiableMap(columns);
     }
 
@@ -121,6 +123,10 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
                 // pair - the same ALTER-appends-last reality (kernel V5 vendored)
                 expected.add("device_id");
                 expected.add("device_name");
+            }
+            if ("exam_order_operation_log".equals(table)) {
+                expected.add("changes");
+                expected.add("snapshot");
             }
             assertEquals(expected, orderedColumns,
                     "endo." + table + " must carry EXACTLY the canonical kernel columns "
@@ -187,6 +193,10 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
         List<String> statements = new ArrayList<>(
                 migrationStatements("/db/migration/V1__exam_kernel_registration.sql"));
         statements.addAll(migrationStatements("/db/migration/V2__exam_kernel_pre_registration.sql"));
+        statements.addAll(migrationStatements("/db/migration/V3__exam_order_registration_type.sql"));
+        statements.addAll(migrationStatements("/db/migration/V4__exam_order_exam_room.sql"));
+        statements.addAll(migrationStatements("/db/migration/V5__exam_order_device_snapshot.sql"));
+        statements.addAll(migrationStatements("/db/migration/V6__exam_order_operation_log.sql"));
         try {
             try (Connection create = openSchemaConnection(null);
                  Statement statement = create.createStatement()) {
@@ -199,7 +209,7 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
                 }
             }
             // The replayed shape equals the live one: the split was safe (no semicolon
-            // inside a comment) and the file re-executes to the canonical four tables.
+            // inside a comment) and the file re-executes to the canonical five tables.
             for (String table : FIVE_TABLES) {
                 try (Connection connection = openSchemaConnection(scratch);
                      Statement statement = connection.createStatement();

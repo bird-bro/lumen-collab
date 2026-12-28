@@ -1,4 +1,38 @@
 services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: lumen-nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - lumen-endo
+    restart: unless-stopped
+
+  lumen-endo:
+    build:
+      context: ../lumen-sev
+      dockerfile: ../docker/lumen-endo.Dockerfile
+    image: lumen-endo
+    container_name: lumen-endo
+    environment:
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-dev}
+      - LUMEN_API_PATIENT_URL=${LUMEN_API_PATIENT_URL:-http://host.docker.internal:8082}
+      - LUMEN_API_SYSTEM_URL=${LUMEN_API_SYSTEM_URL:-http://host.docker.internal:8081}
+      - LUMEN_INTERNAL_API_KEY=${LUMEN_INTERNAL_API_KEY:-}
+      - LUMEN_ENDO_DEPARTMENT_ID=${LUMEN_ENDO_DEPARTMENT_ID:-}
+      - SPRING_DATASOURCE_URL=${SPRING_DATASOURCE_URL:-}
+      - SPRING_DATASOURCE_USERNAME=${SPRING_DATASOURCE_USERNAME:-}
+      - SPRING_DATASOURCE_PASSWORD=${SPRING_DATASOURCE_PASSWORD:-}
+      - SPRING_REDIS_HOST=${SPRING_REDIS_HOST:-}
+      - SPRING_REDIS_PORT=${SPRING_REDIS_PORT:-}
+      - SPRING_REDIS_PASSWORD=${SPRING_REDIS_PASSWORD:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${LUMEN_ENDO_PORT:-8084}:8084"
+    restart: unless-stopped
   pdf-renderer:
     build: ./pdf-renderer
     image: lumen-pdf-renderer

@@ -24,7 +24,8 @@ class EndoKernelDdlIdentityTests {
             "V2__exam_kernel_pre_registration.sql",
             "V3__exam_order_registration_type.sql",
             "V4__exam_order_exam_room.sql",
-            "V5__exam_order_device_snapshot.sql"})
+            "V5__exam_order_device_snapshot.sql",
+            "V6__exam_order_operation_log.sql"})
     void vendoredLedgerFileIsByteIdenticalToTheKernelSource(String fileName) throws IOException {
         assertArrayEquals(read("/db/kernel/" + fileName), read("/db/migration/" + fileName),
                 fileName + " must be copied verbatim from lumen-core");

@@ -76,7 +76,7 @@ class UsReportCriticalValueApiTests extends UsApiTestBase {
                 String.class, orderId);
         assertEquals("大量腹腔积液，疑活动性出血", text);
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ?"
+                "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ?"
                         + " AND action IN ('CRITICAL_REPORT', 'CRITICAL_REPLACE', 'CRITICAL_CONFIRM')",
                 Integer.class, orderId);
         assertEquals(Integer.valueOf(3), rows, "report, supersede, replacement report");
@@ -123,7 +123,7 @@ class UsReportCriticalValueApiTests extends UsApiTestBase {
         assertEquals("REPORTED", reReported.get("status"),
                 "a cancelled event allows a new live report");
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ?"
+                "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ?"
                         + " AND action IN ('CRITICAL_REPORT', 'CRITICAL_CONFIRM', 'CRITICAL_CANCEL')",
                 Integer.class, orderId);
         assertEquals(Integer.valueOf(4), rows, "report, confirm, cancel, new report");
@@ -143,7 +143,7 @@ class UsReportCriticalValueApiTests extends UsApiTestBase {
         assertEquals("CANCELLED", cancelled.path("data").path("criticalValue")
                 .path("status").asText());
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ?"
+                "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ?"
                         + " AND action = 'CRITICAL_CANCEL'",
                 Integer.class, orderId);
         assertEquals(Integer.valueOf(1), rows, "cancellation leaves its audit row");

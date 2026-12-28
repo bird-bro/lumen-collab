@@ -1,4 +1,4 @@
--- V6__endo_menu_seed.sql - the ENDO workstation menu bootstrap. Content-only anchors;
+-- V7__endo_menu_seed.sql - the ENDO workstation menu bootstrap. Content-only anchors;
 -- system tables are qualified explicitly; every statement re-runs as a row-count no-op.
 -- The workstation W node is required, and this guard fails loudly if it is missing.
 -- Comment lines intentionally carry no closing-parenthesis-plus-semicolon sequence.

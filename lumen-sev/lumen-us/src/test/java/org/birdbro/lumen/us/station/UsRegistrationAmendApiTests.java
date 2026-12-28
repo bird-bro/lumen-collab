@@ -239,7 +239,7 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
         assertEquals("US-2 号机", row.get("device_name"), "the device name follows the rebind");
         // the amend rides the full-lifecycle log (user ruling 2026-12-08)
         Integer amendRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ? "
                         + "AND action = 'AMEND'", Integer.class, orderId);
         assertEquals(Integer.valueOf(1), amendRows, "the amend logs AMEND");
 
@@ -286,12 +286,12 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
                 "the amend must succeed through the real chain: " + response);
 
         String detail = jdbcTemplate.queryForObject(
-                "SELECT detail FROM us_order_operation_log WHERE order_id = ? "
+                "SELECT detail FROM exam_order_operation_log WHERE order_id = ? "
                         + "AND action = 'AMEND'", String.class, orderId);
         assertEquals("姓名: " + name + "→张建邦；申请医生: 李临床→王临床", detail,
                 "the AMEND row's detail names exactly the two changed fields");
         String changesJson = jdbcTemplate.queryForObject(
-                "SELECT changes::text FROM us_order_operation_log WHERE order_id = ? "
+                "SELECT changes::text FROM exam_order_operation_log WHERE order_id = ? "
                         + "AND action = 'AMEND'", String.class, orderId);
         assertTrue(changesJson != null && changesJson.contains("张建邦")
                 && changesJson.contains("王临床"),
@@ -325,7 +325,7 @@ class UsRegistrationAmendApiTests extends UsApiTestBase {
                 "the no-change amend must succeed through the real chain: " + response);
 
         String detail = jdbcTemplate.queryForObject(
-                "SELECT detail FROM us_order_operation_log WHERE order_id = ? "
+                "SELECT detail FROM exam_order_operation_log WHERE order_id = ? "
                         + "AND action = 'AMEND'", String.class, orderId);
         assertNull(detail, "no tracked change -> the AMEND row's detail is null");
     }

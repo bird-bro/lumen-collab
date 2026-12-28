@@ -118,7 +118,7 @@ class EndoMenuSeedTests extends EndoIntegrationTestBase {
                         + "WHERE up_id = 0 AND type = 'W' AND title = '内镜工作站'");
                 SQLException failure = assertThrows(SQLException.class,
                         () -> statement.execute(migrationStatements(
-                                "/db/migration/V6__endo_menu_seed.sql").get(0)));
+                                "/db/migration/V7__endo_menu_seed.sql").get(0)));
                 assertTrue(failure.getMessage().contains("division by zero"),
                         "the guard fails with division by zero, not a silent skip");
             } finally {
@@ -143,7 +143,7 @@ class EndoMenuSeedTests extends EndoIntegrationTestBase {
     }
 
     private static void reExecuteSeed() throws SQLException {
-        for (String sql : migrationStatements("/db/migration/V6__endo_menu_seed.sql")) {
+        for (String sql : migrationStatements("/db/migration/V7__endo_menu_seed.sql")) {
             try (Connection connection = openMigrationConnection();
                  Statement statement = connection.createStatement()) {
                 statement.execute(sql);

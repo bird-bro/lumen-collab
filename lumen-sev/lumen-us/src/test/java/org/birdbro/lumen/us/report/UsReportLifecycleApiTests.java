@@ -205,7 +205,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertEquals("IN_DIAGNOSIS", status.get("status"),
                 "the explicit reopen re-opens the report for re-editing");
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-                "SELECT action, detail, report_id FROM us_order_operation_log "
+                "SELECT action, detail, report_id FROM exam_order_operation_log "
                 + "WHERE order_id = ? ORDER BY id", orderId);
         assertEquals(5, rows.size(), "the five operations each leave exactly one row");
         assertEquals("ENTER", rows.get(0).get("action"), "the first enter logs ENTER");
@@ -418,7 +418,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertNull(instanceRow.get("lock_owner_uid"),
                 "the view never grabs the pair");
         Map<String, Object> logRow = jdbcTemplate.queryForMap(
-                "SELECT action FROM us_order_operation_log WHERE order_id = ? "
+                "SELECT action FROM exam_order_operation_log WHERE order_id = ? "
                         + "ORDER BY id DESC LIMIT 1", orderId);
         assertEquals("ENTER", logRow.get("action"), "the view logs a plain ENTER");
     }
@@ -492,7 +492,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
                     "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
             assertEquals("COMPLETED", orderStatus, "the order token stays COMPLETED");
             Integer enterRows = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM us_order_operation_log WHERE order_id = ? "
+                    "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ? "
                             + "AND action = 'ENTER'", Integer.class, orderId);
             assertEquals(Integer.valueOf(1), enterRows,
                     "the refused re-enter leaves no log row (rolled back)");

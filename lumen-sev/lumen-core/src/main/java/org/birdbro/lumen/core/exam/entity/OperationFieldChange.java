@@ -6,7 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * One changed-field entry on an operation log row ({@code us_order_operation_log.changes}).
+ * One changed-field entry on an operation log row ({@code exam_order_operation_log.changes}).
  * Preserves untruncated before/after values for both registration amendments and report edits.
  */
 @Data

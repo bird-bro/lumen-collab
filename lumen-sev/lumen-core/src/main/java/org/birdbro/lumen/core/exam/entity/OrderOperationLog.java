@@ -34,7 +34,7 @@ import org.birdbro.lumen.core.report.entity.ReportContent;
  *
  * <p>The entity lives in the kernel exam domain and maps to the CONSUMER's schema
  * table under the consumer's ledger (the vendored-DDL rule - {@code
- * us.us_order_operation_log} here).</p>
+ * us.exam_order_operation_log} here).</p>
  *
  * @author birdbro
  */
@@ -44,7 +44,7 @@ import org.birdbro.lumen.core.report.entity.ReportContent;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
 @ToString(callSuper = true)
-@TableName(value = "us_order_operation_log", autoResultMap = true)
+@TableName(value = "exam_order_operation_log", autoResultMap = true)
 public class OrderOperationLog extends EntityBase {
 
     /** Primary key, database auto-increment. */

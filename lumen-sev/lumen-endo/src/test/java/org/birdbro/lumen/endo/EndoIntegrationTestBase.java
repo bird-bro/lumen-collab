@@ -295,7 +295,7 @@ public abstract class EndoIntegrationTestBase {
         String database = env.optional(EndoTestEnv.DB, EndoTestEnv.DEFAULT_DB);
         // the suite's station department binding (endo-order-exam-room-sev): the create
         // gate + the directory scope anchor - the base room stub answers did=307
-        registry.add("lumen.endo.station-dept-id", () -> "307");
+        registry.add("lumen.endo.department-id", () -> "307");
         // the capture upload root (endo-report-workflow-sev batch 3) - see UPLOAD_TEST_HOME
         registry.add("upload.home", () -> UPLOAD_TEST_HOME.toString());
         String redisPassword = env.optional(EndoTestEnv.REDIS_PASSWORD, null);
