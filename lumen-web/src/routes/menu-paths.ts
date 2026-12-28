@@ -52,6 +52,9 @@ const CONSOLE_ROUTE_BY_COMPONENT: Record<string, string> = {
   // the US station's second promoted W-child page; the V61 ledger rename titled
   // the menu 诊断).
   'us/worklist/index': '/us/worklist',
+  // ENDO workstation (endo-station-sev V6 seed / endo-station-web tasks 4.1-4.2).
+  'endo/registration/index': '/endoscopy/registration',
+  'endo/worklist/index': '/endoscopy/worklist',
 };
 
 /**

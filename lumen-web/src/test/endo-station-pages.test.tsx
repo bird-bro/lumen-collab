@@ -28,8 +28,6 @@ vi.mock('@/api/exam-item', async (importOriginal) => ({
 vi.mock('@/api/search-filters')
 vi.mock('@/api/dicts')
 
-const FULL_PERMS = ['endo:order:list', 'endo:order:create', 'endo:order:update', 'endo:order:cancel']
-
 function orderView(partial: Partial<EndoOrderView> & { orderId: number }): EndoOrderView {
   return {
     accessionNo: 'EN26000001',
@@ -107,7 +105,7 @@ beforeEach(() => {
   vi.mocked(endoOrdersApi.listSlotOptions).mockResolvedValue({ configured: false, slots: [] })
   vi.mocked(endoOrdersApi.statusCounts).mockResolvedValue(ZERO_COUNTS)
   vi.mocked(examItemApi.pageExamItems).mockResolvedValue({
-    records: [{ id: 1, exam: '胃镜', modality: 'ENDO', isCommon: false, bodyName: '胃' }],
+    records: [{ id: 1, exam: '胃镜', modality: 'ENDO', isCommon: false, bodyName: '胃', code: null, externalCode: null, bodyId: 1, price: null, rate: null, tag: null, scoreRep: null, scoreAud: null, sort: null, enable: 1, remark: '' }],
     total: 1,
     size: 20,
     current: 1,

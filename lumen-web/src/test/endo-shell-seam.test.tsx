@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { ConfigProvider } from 'antd'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import WorklistStationPage from '@/components/station/worklist-page'
-import type { StationApi, StationOrderView, StationWorklistConfig } from '@/components/station/station-config'
+import type { StationApi, StationOrderView, StationReportStatusLabel, StationWorklistConfig } from '@/components/station/station-config'
 import { themeConfig } from '@/theme'
 
 // The seam test owns its fake transport so the shell contract is isolated from
@@ -72,11 +72,11 @@ function config(reportAvailable?: boolean): StationWorklistConfig {
     reportStatusBridge: [],
     statusFallbackLabels: () => [],
     statusLabels: async () => [],
-    statusChipIndex: (labels) => new Map(labels.map((label) => ['REGISTERED', label] as const)),
-    reportRoute: (row) => `/test/report/${(row as StationOrderView).orderId}`,
+    statusChipIndex: (labels: StationReportStatusLabel[]) => new Map(labels.map((label) => ['REGISTERED', label] as const)),
+    reportRoute: (row: unknown) => `/test/report/${(row as StationOrderView).orderId}`,
     ...(reportAvailable == null ? {} : { reportAvailable }),
     api: fakeApi(),
-  } as unknown as StationWorklistConfig
+  }
 }
 
 function renderConfig(reportAvailable?: boolean) {
