@@ -6,10 +6,12 @@
 - [ ] 1.2 `EndoApplication` at `org.birdbro.lumen.endo` (scan `org.birdbro`, `@MapperScan org.birdbro.**.mapper`, enable the Feign clients config class); `application.yml`: port 8084, `spring.application.name=lumen-endo`, flyway schemas/default-schema `endo`, `lumen.api.{patient,system}` + `lumen.internal-api-key` + sentinel mirrors of lumen-us
 - [ ] 1.3 Boot smoke: the context loads with zero controllers (test class asserting the shell wires and kernel station beans register)
 
-## 2. Kernel DDL ledger
+## 2. Kernel DDL ledger + operation-log neutral name (design D9)
 
-- [ ] 2.1 Copy `lumen-core/src/main/resources/db/kernel/V1..V5` verbatim into `lumen-endo/src/main/resources/db/migration/` as V1–V5 (byte-identical; verify with a diff)
-- [ ] 2.2 Ledger test: fresh-`endo` migration applies V1–V5 exactly and the table set matches the kernel DDL (no ENDO extension table)
+- [ ] 2.1 Copy `lumen-core/src/main/resources/db/kernel/V1..V6` verbatim into `lumen-endo/src/main/resources/db/migration/` as V1–V6 (byte-identical; verify with a diff)
+- [ ] 2.2 Ledger test: fresh-`endo` migration applies V1–V6 exactly and the table set matches the kernel DDL incl. `exam_order_operation_log` (no ENDO extension table)
+- [ ] 2.3 Kernel rename: `OrderOperationLog` entity `@TableName` → `exam_order_operation_log` (+ stale comment refs in the entity/mapper/type-handler javadoc); author canonical kernel `V6__exam_order_operation_log.sql` distilled to the CURRENT us-schema table shape (post-V73: `changes` jsonb + snapshot columns — derive from the us table definition) and pin it with a schema test
+- [ ] 2.4 lumen-us `V78__operation_log_neutral_rename.sql`: `ALTER TABLE us_order_operation_log RENAME TO exam_order_operation_log` (rows preserved) + same-batch fixes to the us tests referencing the old name
 
 ## 3. Descriptor + Feign activation
 
@@ -23,7 +25,7 @@
 
 ## 5. Menu and perms seed
 
-- [ ] 5.1 `V6__endo_menu_seed.sql`: two C pages (登记 `endo/registration/index`, 诊断列表 `endo/worklist/index`, both `endo:order:list`) under the existing `内镜工作站` W node + F buttons `endo:order:{create,update,cancel}` under 登记, grant carry-over, admin auto-grant, setval tails, content-only anchors, explicit `system.` qualification (the V3/V58 discipline)
+- [ ] 5.1 `V7__endo_menu_seed.sql`: two C pages (登记 `endo/registration/index`, 诊断列表 `endo/worklist/index`, both `endo:order:list`) under the existing `内镜工作站` W node + F buttons `endo:order:{create,update,cancel}` under 登记, grant carry-over, admin auto-grant, setval tails, content-only anchors, explicit `system.` qualification (the V3/V58 discipline)
 - [ ] 5.2 Seed tests: fresh apply inserts each node once; re-run is a row-count no-op; role-1 chain grant complete; anchors break loudly (no NULL W node silent success)
 
 ## 6. Deployment plumbing

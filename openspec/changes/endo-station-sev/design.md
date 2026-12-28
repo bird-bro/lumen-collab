@@ -56,6 +56,19 @@ in-flight rows — so its kernel migrations can be verbatim copies of the canoni
   denial, menu-seed idempotency/grant shape) under lumen-endo with substituted paths/perms;
   transport-independent kernel behavior tests stay in lumen-core (already green) and are NOT
   duplicated; add a fail-closed descriptor test; a full reactor `./mvnw test -q` is the gate.
+- **D9 — Operation-log neutral name (worker escalation ruling, 2026-12-28)**: the kernel
+  order-aggregate operation log ships a US-prefixed physical table
+  (`us_order_operation_log`) — a stage-A move artifact the canonical DDL omitted; the kernel
+  create transaction writes the log, so ENDO create 500s without the table and deferral is not
+  viable. Ruling: rename to `exam_order_operation_log` (the 2026-12-24 department-neutral
+  table direction). The entity annotation is the single SQL source (MyBatis-Plus); the
+  canonical kernel DDL gains V6 distilled to the CURRENT us-schema shape (post-V73, incl. the
+  `changes` jsonb + snapshot columns — derive from the us table definition and pin with a
+  schema test); lumen-us ledger adds V78 `ALTER TABLE us_order_operation_log RENAME TO
+  exam_order_operation_log` (rows preserved, us test-name fixes same batch); the endo ledger
+  replicates V6 and the menu seed shifts V6→V7. Rejected alternatives: per-host dynamic table
+  mapping (two names forever) and cloning the `us_` name into the endo schema (cements the
+  misnomer).
 
 ## Risks / Trade-offs
 

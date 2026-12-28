@@ -31,17 +31,19 @@ default department is ever substituted.
 
 ### Requirement: Kernel DDL Ledger
 
-The `endo` Flyway ledger SHALL start from the five kernel canonical DDL migrations
-(`lumen-core/src/main/resources/db/kernel/V1..V5`) copied verbatim into
-`lumen-endo/src/main/resources/db/migration/` as V1–V5, so the department schema carries the
-kernel's `exam_order` / `exam_execution` / `exam_report` / `exam_apply_cache` tables exactly as
-lumen-us's schema does. No ENDO-specific registration table SHALL be created (user ruling
-2026-12-24: no ENDO registration extension table).
+The `endo` Flyway ledger SHALL start from the six kernel canonical DDL migrations
+(`lumen-core/src/main/resources/db/kernel/V1..V6` — V6 creates the department-neutral
+`exam_order_operation_log`, the kernel order-aggregate operation log) copied verbatim into
+`lumen-endo/src/main/resources/db/migration/` as V1–V6, so the department schema carries the
+kernel's `exam_order` / `exam_execution` / `exam_report` / `exam_apply_cache` /
+`exam_order_operation_log` tables exactly as the US schema does after its neutral-name rename.
+No ENDO-specific registration table SHALL be created (user ruling 2026-12-24: no ENDO
+registration extension table).
 
 #### Scenario: Fresh department schema carries kernel tables
 
 - **WHEN** Flyway migrates an empty `endo` schema
-- **THEN** V1–V5 apply the kernel DDL unchanged and the ledger contains no ENDO extension table
+- **THEN** V1–V6 apply the kernel DDL unchanged and the ledger contains no ENDO extension table
 
 ### Requirement: Registration Surface
 
@@ -126,7 +128,7 @@ POST `/api/v1/endo/patients/resolve` with the shared lookup semantics
 
 ### Requirement: Menu and Perms Seed
 
-The `endo` ledger SHALL carry `V6__endo_menu_seed.sql`: a cross-schema menu bootstrap (the
+The `endo` ledger SHALL carry `V7__endo_menu_seed.sql`: a cross-schema menu bootstrap (the
 `V3__us_menu_seed`/`V58__us_worklist_menu_seed` discipline — ids are data, perms/titles/
 components are the contract, content-only anchors, explicit `system.` qualification, every
 statement re-runs as a row-count no-op) that seeds under the EXISTING `内镜工作站` W node
