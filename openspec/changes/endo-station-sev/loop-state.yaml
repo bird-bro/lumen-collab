@@ -2,7 +2,7 @@
 phase: applying
 change: endo-station-sev
 execution_mode: Batch Inline
-tasks_total: 18
+tasks_total: 19
 tasks_done: 0
 workflow_mode: full
-artifacts_hash: 093459e8cafd17436e89128ae53c54d62a195fd97e239309a188a8cad54475fb
+artifacts_hash: 3ad3f7599d01c78c61da3018f24f26ca984c1d5c2bba2e83d1a25ef28fb9def5

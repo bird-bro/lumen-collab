@@ -23,10 +23,6 @@ host that binds the kernel to the endoscopy department's own process, schema, AP
 permission family, and menu seed.
 
 <!-- AI: summarize the above into 1-2 sentences -->
-A new `lumen-endo` host module (port 8084, schema `endo`) binds the shared kernel for the
-endoscopy department: kernel-DDL ledger V1–V6 (incl. the neutral `exam_order_operation_log`),
-`/api/v1/endo` station surface with `endo:order:*`, fail-closed descriptor, cross-schema menu
-seed — plus the scoped operation-log rename seam (design D9).
 - **In scope**:
 - In scope: the ENDO host module, schema + kernel-DDL ledger, menu seed, `/api/v1/endo` station
   surface, permission family, descriptor binding, deployment plumbing, and parity tests.
@@ -37,9 +33,6 @@ seed — plus the scoped operation-log rename seam (design D9).
   seam listed in What Changes is the single ruled exception).
 - **Out of scope**:
 <!-- AI: extract 'Out of scope' items from the scope section above -->
-
-(covered by the in-scope block above — the single ruled exception is the D9 operation-log
-rename seam)
 
 ## Approved Behavior
 
@@ -100,43 +93,30 @@ rename seam)
 12:- [ ] 2.2 Ledger test: fresh-`endo` migration applies V1–V6 exactly and the table set matches the kernel DDL incl. `exam_order_operation_log` (no ENDO extension table)
 13:- [ ] 2.3 Kernel rename: `OrderOperationLog` entity `@TableName` → `exam_order_operation_log` (+ stale comment refs in the entity/mapper/type-handler javadoc); author canonical kernel `V6__exam_order_operation_log.sql` distilled to the CURRENT us-schema table shape (post-V73: `changes` jsonb + snapshot columns — derive from the us table definition) and pin it with a schema test
 14:- [ ] 2.4 lumen-us `V78__operation_log_neutral_rename.sql`: `ALTER TABLE us_order_operation_log RENAME TO exam_order_operation_log` (rows preserved) + same-batch fixes to the us tests referencing the old name
-18:- [ ] 3.1 `EndoStationProperties` (`lumen.endo.department-id`) exposed as the `StationRegistrationDescriptor` bean (stationCode `endo`, modality `ENDO`); fail-closed test: null department id → room directory empty + create refused (mirrors the kernel posture)
-19:- [ ] 3.2 Feign activation config with the EXPLICIT clients array (kernel patient/number adapters + system-family clients incl. `SystemRoomApi`) + Sentinel fail-fast fallbacks mirroring lumen-us; test asserting the array is the registration surface (no scan)
-23:- [ ] 4.1 `RegistrationController` (`/api/v1/endo`): POST `/patients/resolve`, POST `/orders`, GET `/orders`, GET `/orders/status-counts`, GET `/orders/slot-options`, POST `/orders/{id}/cancel`, PUT `/orders/{id}` — thin delegates to kernel services, `endo:order:*` method checks, ext-less bodies; HTTP parity tests mirroring the lumen-us station controller tests (create walk-in / pre-registered, amend, cancel, page filters, status counts, resolve envelope, slot options incl. `configured:false`)
-24:- [ ] 4.2 `SlotConfigController` + `StationRoomController` (`/api/v1/endo`): slot-configs CRUD and GET `/rooms` (department-scoped via the kernel); parity tests incl. permission denial cases for every endpoint
-28:- [ ] 5.1 `V7__endo_menu_seed.sql`: two C pages (登记 `endo/registration/index`, 诊断列表 `endo/worklist/index`, both `endo:order:list`) under the existing `内镜工作站` W node + F buttons `endo:order:{create,update,cancel}` under 登记, grant carry-over, admin auto-grant, setval tails, content-only anchors, explicit `system.` qualification (the V3/V58 discipline)
-29:- [ ] 5.2 Seed tests: fresh apply inserts each node once; re-run is a row-count no-op; role-1 chain grant complete; anchors break loudly (no NULL W node silent success)
-33:- [ ] 6.1 nginx `/api/v1/endo/**` → 8084 segment; docker compose `lumen-endo` service (env-var pattern as lumen-us)
-34:- [ ] 6.2 `openspec/coordination/init-project-skeleton.md` port row (`lumen-endo | 8084`); pg-init GRANT doc gains the endo menu-seed twin block
-38:- [ ] 7.1 House-rule scan: no `us:order` literal / `lumen.us` namespace / controller inside `lumen-core` (grep + archaic check)
-39:- [ ] 7.2 `export JAVA_HOME=$(/usr/libexec/java_home -v 11) && cd lumen-sev && ./mvnw test -q` exits 0 across the reactor
-40:- [ ] 7.3 `openspec validate endo-station-sev` passes; specs WHEN/THEN all covered by the tests above
+15:- [ ] 2.5 lumen-us `V79__us_register_menu_icon_fresh_install.sql` (design D10): the 登记 icon UPDATE keyed by `component = 'us/registration/index'` (the V60 worklist twin shape — content identity, NULL-safe icon guard, guarded no-op re-run); system V58 stays untouched
+19:- [ ] 3.1 `EndoStationProperties` (`lumen.endo.department-id`) exposed as the `StationRegistrationDescriptor` bean (stationCode `endo`, modality `ENDO`); fail-closed test: null department id → room directory empty + create refused (mirrors the kernel posture)
+20:- [ ] 3.2 Feign activation config with the EXPLICIT clients array (kernel patient/number adapters + system-family clients incl. `SystemRoomApi`) + Sentinel fail-fast fallbacks mirroring lumen-us; test asserting the array is the registration surface (no scan)
+24:- [ ] 4.1 `RegistrationController` (`/api/v1/endo`): POST `/patients/resolve`, POST `/orders`, GET `/orders`, GET `/orders/status-counts`, GET `/orders/slot-options`, POST `/orders/{id}/cancel`, PUT `/orders/{id}` — thin delegates to kernel services, `endo:order:*` method checks, ext-less bodies; HTTP parity tests mirroring the lumen-us station controller tests (create walk-in / pre-registered, amend, cancel, page filters, status counts, resolve envelope, slot options incl. `configured:false`)
+25:- [ ] 4.2 `SlotConfigController` + `StationRoomController` (`/api/v1/endo`): slot-configs CRUD and GET `/rooms` (department-scoped via the kernel); parity tests incl. permission denial cases for every endpoint
+29:- [ ] 5.1 `V7__endo_menu_seed.sql`: two C pages (登记 `endo/registration/index`, 诊断列表 `endo/worklist/index`, both `endo:order:list`) under the existing `内镜工作站` W node + F buttons `endo:order:{create,update,cancel}` under 登记, grant carry-over, admin auto-grant, setval tails, content-only anchors, explicit `system.` qualification (the V3/V58 discipline)
+30:- [ ] 5.2 Seed tests: fresh apply inserts each node once; re-run is a row-count no-op; role-1 chain grant complete; anchors break loudly (no NULL W node silent success)
+34:- [ ] 6.1 nginx `/api/v1/endo/**` → 8084 segment; docker compose `lumen-endo` service (env-var pattern as lumen-us)
+35:- [ ] 6.2 `openspec/coordination/init-project-skeleton.md` port row (`lumen-endo | 8084`); pg-init GRANT doc gains the endo menu-seed twin block
+39:- [ ] 7.1 House-rule scan: no `us:order` literal / `lumen.us` namespace / controller inside `lumen-core` (grep + archaic check)
+40:- [ ] 7.2 `export JAVA_HOME=$(/usr/libexec/java_home -v 11) && cd lumen-sev && ./mvnw test -q` exits 0 across the reactor
+41:- [ ] 7.3 `openspec validate endo-station-sev` passes; specs WHEN/THEN all covered by the tests above
 
 ## Test Obligations
 
 <!-- AI: identify behaviors requiring failing-test-first from scenarios above -->
-- **Behaviors requiring failing-test-first**: permission denial on every endpoint (4.1/4.2);
-  fail-closed descriptor (3.1); seed re-run no-op + anchor-breaks-loudly (5.2); Feign explicit
-  array (3.2); fresh-ledger table set incl. `exam_order_operation_log` (2.2); canonical V6
-  shape pinned by schema test (2.3).
-- **Required edge cases**: unbound department id (empty rooms + refused create); slot options
-  `configured:false`; degraded system-room call answers empty; resolve NONE/CANDIDATES
-  envelope; the us V78 rename preserves rows and all us verb-logging behavior.
-- **Regression-sensitive areas**: byte-identity of kernel DDL copies (2.1 diff check); the
-  mirrored lumen-us station parity suite is the drift authority; lumen-us tests referencing
-  the old table name fix same batch (2.4).
-- **Note**: transport-independent kernel behavior tests live in lumen-core and are NOT
-  duplicated in lumen-endo (design D8).
 - **Behaviors requiring failing-test-first**: 
 - **Required edge cases**: 
 - **Regression-sensitive areas**: 
 
 ## Execution Mode
 
-- **Mode**: `Batch Inline`
-- **Selection rationale**: 18 tasks across 7 groups, single Maven module + the scoped D9 seam,
-  no cross-module coordination, no risk indicators beyond the guarded seed discipline — batch
-  inline execution by one dispatched worker fits.
+- **Mode**: `Inline` | `Batch Inline` | `SDD`
+- **Selection rationale**: <!-- AI: choose based on task count and complexity -->
 
 ## Verification Dimensions
 
@@ -150,8 +130,8 @@ rename seam)
 
 ## Review Gates
 
-- **Mandatory review points**: menu seed idempotency + grant shape (5.2); mirrored parity suite green (7.2); house-rule scan clean (7.1); the D9 rename preserves us rows + verb behavior (2.3/2.4); PM independent diff review + test re-run.
-- **Blocking categories**: edits outside the scoped files (lumen-endo, aggregator pom, docker, pg-init doc, port-table row, the D9 seam files); `us:` literals inside lumen-endo; seed statements without content-only anchors.
+- **Mandatory review points**: 
+- **Blocking categories**: 
 
 ## Escalation Rules
 

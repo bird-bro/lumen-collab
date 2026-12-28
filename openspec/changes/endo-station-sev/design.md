@@ -56,6 +56,14 @@ in-flight rows — so its kernel migrations can be verbatim copies of the canoni
   denial, menu-seed idempotency/grant shape) under lumen-endo with substituted paths/perms;
   transport-independent kernel behavior tests stay in lumen-core (already green) and are NOT
   duplicated; add a fail-closed descriptor test; a full reactor `./mvnw test -q` is the gate.
+- **D10 — US 登记 icon fresh-install repair (worker escalation ruling, 2026-12-28)**: system
+  V58__register_menu_icon.sql keys its guard on `id = 97` (data, not contract — the
+  fresh-install trap); a fresh test DB assigns the us V3-seeded 登记 page id 107, the guard
+  misses, the icon stays NULL and UsWorklistMenuIconTests fails the reactor gate. Ruling: the
+  repair rides the us ledger (the V60__us_worklist_menu_icon.sql twin) as V79, guard keyed by
+  the page's CONTENT identity (`type='C' AND component='us/registration/index' AND deleted=0`,
+  NULL-safe icon guard — never perms, both US C pages share `us:order:list`, never title).
+  The applied system V58 stays untouched (applied-migration immutability).
 - **D9 — Operation-log neutral name (worker escalation ruling, 2026-12-28)**: the kernel
   order-aggregate operation log ships a US-prefixed physical table
   (`us_order_operation_log`) — a stage-A move artifact the canonical DDL omitted; the kernel
