@@ -19,6 +19,7 @@
 
 - [x] 4.1 `router.tsx`: lazy children `endoscopy/registration` + `endoscopy/worklist`; `menu-paths.ts`: two `CONSOLE_ROUTE_BY_COMPONENT` entries (`endo/registration/index`, `endo/worklist/index`); extend `workstations.test.ts`
 - [x] 4.2 Route-wrapper tests for both pages (vi.mock at the API seam; navigation from the menu map lands on the routes)
+- [x] 4.3 vite dev-proxy `/api/v1/endo` → 8084 direct-service rule (PM integration fix 2026-12-28, the patient/us rule twin with `VITE_ENDO_ENTRY_URL` override — missed in the original task list; required for real-backend verification on this no-nginx machine)
 
 ## 5. Gate
 

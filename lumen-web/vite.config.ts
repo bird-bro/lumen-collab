@@ -70,6 +70,13 @@ export default defineConfig(({ mode }) => {
         target: env.VITE_US_ENTRY_URL ?? 'http://localhost:8083',
         changeOrigin: true,
       },
+      // endo-station 2026-12-28: /api/v1/endo/** belongs to lumen-endo (port-table
+      // row 8084) - the same no-local-nginx direct-service routing as the patient
+      // and us rules above. VITE_ENDO_ENTRY_URL overrides.
+      '/api/v1/endo': {
+        target: env.VITE_ENDO_ENTRY_URL ?? 'http://localhost:8084',
+        changeOrigin: true,
+      },
       // Unified API entry (design D3): /api/v1 goes to the nginx entry on port 80
       // per openspec/coordination/init-project-skeleton.md's port table - there is
       // no Java gateway. Override the target with VITE_API_ENTRY_URL; no service
