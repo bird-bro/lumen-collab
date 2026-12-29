@@ -53,9 +53,10 @@ const CONSOLE_ROUTE_BY_COMPONENT: Record<string, string> = {
   // the menu 诊断).
   'us/worklist/index': '/us/worklist',
   // ENDO workstation (endo-station-sev V6 seed / endo-station-web tasks 4.1-4.2).
+  // NO endo/report entry: the V9 seed ships no report C page (the US V63 shape) -
+  // the report opens via the worklist 诊断 action with an orderId.
   'endo/registration/index': '/endoscopy/registration',
   'endo/worklist/index': '/endoscopy/worklist',
-  'endo/report/index': '/endoscopy/report',
 };
 
 /**

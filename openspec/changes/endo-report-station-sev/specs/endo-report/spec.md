@@ -29,11 +29,11 @@ target, capture transport ceilings, the pdf-archive async executor wiring).
 ### Requirement: Report Menu and Perms Seed
 
 The `endo` ledger SHALL carry `V9__endo_report_menu_seed.sql` (the
-`V63__us_report_perms_seed` discipline): the report C page (`endo/report/index`, the worklist
-诊断 action's target) plus the F buttons for the `endo:report:*` action family under the
-seeded 诊断列表 C page, grant carry-over, admin auto-grant, and setval tails — content-only
-anchors (type/component/perms, never ids, never the shared list perm), explicit `system.`
-qualification, every statement re-runs as a row-count no-op.
+`V63__us_report_perms_seed` discipline): the F buttons for the `endo:report:*` action family
+under the seeded 诊断 worklist C page — NO report C page exists (the US V63 shape: the report
+opens ONLY via the worklist 诊断 action with an orderId), grant carry-over, admin auto-grant,
+and setval tails — content-only anchors (type/component/perms, never ids, never the shared
+list perm), explicit `system.` qualification, every statement re-runs as a row-count no-op.
 
 #### Scenario: Seed applies to a fresh database and re-runs as a no-op
 
