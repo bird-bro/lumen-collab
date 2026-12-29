@@ -28,7 +28,7 @@ target, capture transport ceilings, the pdf-archive async executor wiring).
 
 ### Requirement: Report Menu and Perms Seed
 
-The `endo` ledger SHALL carry `V8__endo_report_menu_seed.sql` (the
+The `endo` ledger SHALL carry `V9__endo_report_menu_seed.sql` (the
 `V63__us_report_perms_seed` discipline): the report C page (`endo/report/index`, the worklist
 诊断 action's target) plus the F buttons for the `endo:report:*` action family under the
 seeded 诊断列表 C page, grant carry-over, admin auto-grant, and setval tails — content-only
@@ -60,7 +60,9 @@ rows (待初审/待终审/审核中/已拒绝) dormant — no deletion, no enabl
 The six report tables SHALL be department-neutral: the canonical kernel DDL gains V7 (the six
 tables — `exam_report_document`, `exam_capture_file`, `exam_report_critical_value`,
 `exam_report_image`, `exam_report_pdf_version`, `exam_report_print_log` — distilled to the
-current us shapes), the endo ledger copies V7 verbatim, and the us ledger renames its
+current us shapes), the endo ledger copies canonical V7's CONTENT at its next free version
+(V8 — the canonical dir and each department ledger are independent version sequences; the
+applied endo V7 menu seed is immutable), and the us ledger renames its
 `us_`-prefixed tables via one data-preserving migration (`ALTER TABLE ... RENAME`, rows and
 columns unchanged). The kernel report entities' `@TableName` annotations are the single SQL
 source (the D9 pattern).
@@ -68,7 +70,7 @@ source (the D9 pattern).
 #### Scenario: Fresh endo schema carries the neutral report tables
 
 - **WHEN** Flyway migrates an empty `endo` schema
-- **THEN** V1–V8 apply and the six report tables exist under their neutral names with no
+- **THEN** V1–V9 apply and the six report tables exist under their neutral names with no
   `us_`-prefixed table anywhere in the ledger
 
 #### Scenario: The us rename preserves rows

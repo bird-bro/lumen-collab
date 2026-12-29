@@ -10,7 +10,7 @@
 
 - [ ] 2.1 Canonical kernel `V7__report_domain_tables.sql`: the six tables distilled to the CURRENT us shapes (V62/V64/V67 evolution collapsed — derive from the live us table definitions); entity `@TableName` updates (`us_report` → `exam_report_document` + the five siblings)
 - [ ] 2.2 lumen-us `V80__report_tables_neutral_rename.sql`: six data-preserving `ALTER TABLE ... RENAME`; same-batch us test-name fixes (the D9 discipline)
-- [ ] 2.3 endo ledger V7 copy (byte-identical) + ledger test (fresh-`endo` table set incl. the six neutral names, no `us_` table anywhere)
+- [ ] 2.3 endo ledger V8 copy of canonical V7 (content-identical; the applied V7 menu seed is immutable — version sequences diverge per ledger) + ledger test (fresh-`endo` table set incl. the six neutral names, no `us_` table anywhere)
 - [ ] 2.4 Schema test pinning the canonical V7 shapes (the `OperationLogSchemaTests` pattern)
 
 ## 3. ENDO report surface
@@ -20,7 +20,7 @@
 
 ## 4. Menu and perms seed
 
-- [ ] 4.1 `V8__endo_report_menu_seed.sql` (the V63 twin): report C page `endo/report/index` + F buttons for the `endo:report:*` action family under the seeded 诊断列表 C page, grant carry-over, admin auto-grant, setval tails, content-only anchors, explicit `system.` qualification
+- [ ] 4.1 `V9__endo_report_menu_seed.sql` (the V63 twin): report C page `endo/report/index` + F buttons for the `endo:report:*` action family under the seeded 诊断列表 C page, grant carry-over, admin auto-grant, setval tails, content-only anchors, explicit `system.` qualification
 - [ ] 4.2 Seed tests: fresh apply / re-run no-op / role-1 chain complete / anchors break loudly
 
 ## 5. 1033 one-level vocabulary
