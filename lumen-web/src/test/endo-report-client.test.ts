@@ -54,7 +54,8 @@ describe('ENDO report client', () => {
     expect(url).toBe('/api/v1/endo/report-templates/personal')
     expect(init.method).toBe('POST')
     await applyReportTemplate(601)
-    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('/api/v1/endo/report-templates/601/content')
+    const latest = fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit]
+    expect(latest[0]).toBe('/api/v1/endo/report-templates/601/content')
   })
 
   it('never emits a US transport path', async () => {

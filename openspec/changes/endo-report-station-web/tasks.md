@@ -19,4 +19,4 @@
 
 ## 4. Gate
 
-- [ ] 4.1 `pnpm test` and `pnpm build` exit 0 (US report suites green at wrapper level; US suites untouched otherwise)
+- [x] 4.1 `pnpm test` and `pnpm build` exit 0 (US report suites green at wrapper level; US suites untouched otherwise)

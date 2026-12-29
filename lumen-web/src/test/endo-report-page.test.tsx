@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ConfigProvider } from 'antd'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import EndoReportPage from '@/pages/endo/report'
+import type { ReportInstanceView } from '@/components/station/report/report-contracts'
 import { endoReportWorkbenchConfig } from '@/pages/endo/report/station'
 import * as endoReportApi from '@/api/endo-reports'
 import * as endoOrdersApi from '@/api/endo-orders'
@@ -39,7 +40,7 @@ const instance = {
   images: [],
   captures: [],
   criticalValue: null,
-} as never
+} satisfies ReportInstanceView
 
 function leaf(component: string, path: string): MenuNode {
   return {
@@ -70,7 +71,7 @@ beforeEach(() => {
   invalidateDictItemsCache()
   useAuthStore.getState().setSession({ token: 't', menus: [], perms: [] })
   Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true })
-  vi.mocked(userPrefApi.getUserPref).mockResolvedValue(null)
+  vi.mocked(userPrefApi.getUserPref).mockResolvedValue({ key: '', value: null })
   vi.mocked(endoReportApi.enterReport).mockResolvedValue(instance)
   vi.mocked(endoReportApi.listTemplateExpandKeys).mockResolvedValue([])
   vi.mocked(endoReportApi.listReportTemplates).mockResolvedValue([])
