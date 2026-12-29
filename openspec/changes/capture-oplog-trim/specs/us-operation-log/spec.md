@@ -9,7 +9,12 @@ Every lifecycle verb SHALL stamp exactly one append-only row on the order's oper
 #### Scenario: (characterization) every verb leaves one row
 
 - **WHEN** any of the listed verbs executes successfully for an order
-- **THEN** exactly one append-only operation row is stamped for that verb
+- **THEN** exactly one append-only operation row with that verb's action token lands on the order's log before the verb's response returns
+
+#### Scenario: (characterization) refused operation leaves no row
+
+- **WHEN** a lifecycle verb is refused (guard, state conflict, validation)
+- **THEN** no operation row is written for the refused attempt
 
 #### Scenario: Staging captures leave no operation row
 
