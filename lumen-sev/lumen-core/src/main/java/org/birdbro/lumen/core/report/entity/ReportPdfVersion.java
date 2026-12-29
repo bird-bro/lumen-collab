@@ -50,6 +50,9 @@ public class ReportPdfVersion extends EntityBase {
     /** Trigger source: the sign step inside the compound 诊断中 print action. */
     public static final String TRIGGER_COMPOUND_PRINT = "COMPOUND_PRINT";
 
+    /** Trigger source: the post-sign pathology result-section backfill. */
+    public static final String TRIGGER_PATHOLOGY_BACKFILL = "PATHOLOGY_BACKFILL";
+
     /** Primary key, database auto-increment. */
     @TableId(value = "id", type = IdType.AUTO)
     private Integer id;

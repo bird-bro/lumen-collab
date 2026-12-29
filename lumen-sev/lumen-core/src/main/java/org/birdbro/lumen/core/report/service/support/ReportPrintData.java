@@ -78,6 +78,10 @@ public final class ReportPrintData {
                         .impression(content == null ? null : content.getImpression())
                         .build())
                 .images(images(instance, imageMapper, captureFileMapper))
+                .sketch(StrUtil.isBlank(instance.getSketchUrl()) ? null
+                        : ReportPrintReport.Image.builder()
+                                .url(instance.getSketchUrl())
+                                .build())
                 .signing(signing(order, instance, users))
                 .printTime(stamp(printTime))
                 .build();

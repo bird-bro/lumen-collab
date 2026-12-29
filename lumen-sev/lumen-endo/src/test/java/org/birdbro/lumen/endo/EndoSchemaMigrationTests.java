@@ -166,6 +166,15 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
             if ("exam_report_document".equals(table)) {
                 expected.add("rep_temp_id");
                 expected.add("record_by");
+                expected.add("sketch_url");
+                expected.add("scope_device_id");
+                expected.add("scope_device_text");
+            }
+            if ("exam_report_image".equals(table)) {
+                expected.add("lesion_tag_name");
+                expected.add("lesion_tag_color");
+                expected.add("lesion_coord_x");
+                expected.add("lesion_coord_y");
             }
             if ("exam_capture_file".equals(table)) {
                 expected.add("upload_id");

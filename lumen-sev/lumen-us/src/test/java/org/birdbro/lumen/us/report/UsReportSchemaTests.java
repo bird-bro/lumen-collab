@@ -114,8 +114,12 @@ class UsReportSchemaTests extends UsIntegrationTestBase {
     void everyTableCarriesBusinessColumnsAndAuditBlockExactly() {
         assertColumns("exam_report_document", US_REPORT_COLUMNS,
                 // the additive anchors ride APPENDED LAST (the ALTER shape)
-                "rep_temp_id", "record_by");
-        assertColumns("exam_report_image", US_REPORT_IMAGE_COLUMNS);
+                "rep_temp_id", "record_by", "sketch_url", "scope_device_id",
+                "scope_device_text");
+        assertColumns("exam_report_image", US_REPORT_IMAGE_COLUMNS,
+                // the stage-D tag snapshot columns also append after audit
+                "lesion_tag_name", "lesion_tag_color", "lesion_coord_x",
+                "lesion_coord_y");
         assertColumns("exam_capture_file", US_CAPTURE_FILE_COLUMNS,
                 // the video upload rides APPENDED LAST (the ALTER shape, 1cfb3bf)
                 "upload_id");

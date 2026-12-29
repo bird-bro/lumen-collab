@@ -19,6 +19,11 @@ import org.birdbro.lumen.core.report.dto.ReportCompareCandidateQuery;
 import org.birdbro.lumen.core.report.dto.ReportHistoryDetail;
 import org.birdbro.lumen.core.report.dto.ReportHistoryItem;
 import org.birdbro.lumen.core.report.dto.ReportImagePasteRequest;
+import org.birdbro.lumen.core.report.dto.ReportImageTagRequest;
+import org.birdbro.lumen.core.report.dto.ReportLesionTagSnapshot;
+import org.birdbro.lumen.core.report.dto.ReportScopeDeviceRequest;
+import org.birdbro.lumen.core.report.dto.ReportScopeDeviceResult;
+import org.birdbro.lumen.core.report.dto.ReportSketchSnapshotResult;
 import org.birdbro.lumen.core.report.dto.ReportInstanceView;
 import org.birdbro.lumen.core.report.dto.ReportPdfVersionLatest;
 import org.birdbro.lumen.core.report.dto.ReportPrintLogView;
@@ -29,10 +34,15 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import org.birdbro.lumen.core.report.service.ReportCompareService;
 import org.birdbro.lumen.core.report.service.ReportHistoryService;
 import org.birdbro.lumen.core.report.service.ReportImageService;
+import org.birdbro.lumen.core.report.service.ReportSpecialContentService;
 import org.birdbro.lumen.core.report.service.ReportCriticalValueService;
 import org.birdbro.lumen.core.report.service.ReportLifecycleService;
 import org.birdbro.lumen.core.report.service.ReportPdfArchiveService;
 import org.birdbro.lumen.core.report.service.ReportPrintService;
+import org.birdbro.lumen.endo.report.dto.PathologyBackfillRequest;
+import org.birdbro.lumen.endo.report.dto.PathologyFace;
+import org.birdbro.lumen.endo.report.dto.PathologySaveRequest;
+import org.birdbro.lumen.endo.report.service.PathologyService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -44,6 +54,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -102,6 +114,18 @@ public class EndoReportController {
      */
     @Autowired
     private ReportPrintService usReportPrintService;
+
+    /**
+     * The stage-D sketch/scope kernel seam - ADDITIVE-DI field form.
+     */
+    @Autowired
+    private ReportSpecialContentService reportSpecialContentService;
+
+    /**
+     * The stage-D pathology extension service - ADDITIVE-DI field form.
+     */
+    @Autowired
+    private PathologyService pathologyService;
 
     /**
      * The PDF-version archive surface service (report-pdf-at-complete, task 3.2) -
@@ -284,7 +308,75 @@ public class EndoReportController {
     @PostMapping("/{orderId}/images")
     public ReportInstanceView paste(@PathVariable Integer orderId,
             @RequestBody ReportImagePasteRequest request) {
-        return usReportImageService.paste(orderId, request.getCaptureFileId());
+        return usReportImageService.paste(orderId, request);
+    }
+
+    /**
+     * Stores the composited body-map snapshot in ONE multipart call (stage D).
+     */
+    @ApiOperation("上传部位示意图快照")
+    @PreAuthorize("hasAuthority('endo:report:draft')")
+    @PostMapping("/{orderId}/sketch-snapshot")
+    public ReportSketchSnapshotResult uploadSketch(@PathVariable Integer orderId,
+            @RequestPart("file") MultipartFile file) {
+        return reportSpecialContentService.uploadSketch(orderId, file);
+    }
+
+    /**
+     * Sets or clears the report's 镜号 snapshot (stage D).
+     */
+    @ApiOperation("设置/清除镜号")
+    @PreAuthorize("hasAuthority('endo:report:draft')")
+    @PutMapping("/{orderId}/scope-device")
+    public ReportScopeDeviceResult setScopeDevice(@PathVariable Integer orderId,
+            @RequestBody ReportScopeDeviceRequest request) {
+        Integer deviceId = request == null ? null : request.getDeviceId();
+        return reportSpecialContentService.setScopeDevice(orderId, deviceId);
+    }
+
+    /**
+     * Re-selects or clears a pasted image's lesion-tag snapshot (stage D).
+     */
+    @ApiOperation("改选贴图标签")
+    @PreAuthorize("hasAuthority('endo:report:draft')")
+    @PutMapping("/{orderId}/images/{imageId}/tag")
+    public ReportInstanceView updateImageTag(@PathVariable Integer orderId,
+            @PathVariable Integer imageId,
+            @RequestBody(required = false) ReportImageTagRequest request) {
+        ReportLesionTagSnapshot tag = request == null ? null : request.getLesionTag();
+        return usReportImageService.updateTag(orderId, imageId, tag);
+    }
+
+    /**
+     * Reads the pathology face without creating the 1:1 row (stage D).
+     */
+    @ApiOperation("读取病理信息")
+    @PreAuthorize("hasAuthority('endo:report:pathology')")
+    @GetMapping("/{orderId}/pathology")
+    public PathologyFace readPathology(@PathVariable Integer orderId) {
+        return pathologyService.read(orderId);
+    }
+
+    /**
+     * Saves the full pathology record during 诊断中 (stage D).
+     */
+    @ApiOperation("保存病理信息")
+    @PreAuthorize("hasAuthority('endo:report:pathology')")
+    @PutMapping("/{orderId}/pathology")
+    public PathologyFace savePathology(@PathVariable Integer orderId,
+            @RequestBody PathologySaveRequest request) {
+        return pathologyService.save(orderId, request);
+    }
+
+    /**
+     * Saves only the post-sign result section and re-archives the PDF (stage D).
+     */
+    @ApiOperation("病理回填")
+    @PreAuthorize("hasAuthority('endo:report:backfill')")
+    @PutMapping("/{orderId}/pathology/backfill")
+    public PathologyFace backfillPathology(@PathVariable Integer orderId,
+            @RequestBody PathologyBackfillRequest request) {
+        return pathologyService.backfill(orderId, request);
     }
 
     /**

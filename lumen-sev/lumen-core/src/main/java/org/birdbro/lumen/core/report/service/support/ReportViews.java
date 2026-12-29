@@ -24,6 +24,7 @@ import org.birdbro.lumen.feign.system.SystemUserApi;
 import org.birdbro.lumen.feign.system.UserInternalSummary;
 import org.birdbro.lumen.core.report.dto.CaptureFileItem;
 import org.birdbro.lumen.core.report.dto.ReportImageItem;
+import org.birdbro.lumen.core.report.dto.ReportLesionTagSnapshot;
 import org.birdbro.lumen.core.report.dto.ReportCriticalValueView;
 import org.birdbro.lumen.core.report.dto.ReportInstanceView;
 
@@ -78,6 +79,13 @@ public final class ReportViews {
                         .captureFileId(image.getCaptureFileId())
                         .url(image.getUrl())
                         .numberNo(image.getNumberNo())
+                        .lesionTag(image.getLesionTagName() == null ? null
+                                : ReportLesionTagSnapshot.builder()
+                                        .tagName(image.getLesionTagName())
+                                        .tagColor(image.getLesionTagColor())
+                                        .coordX(image.getLesionCoordX())
+                                        .coordY(image.getLesionCoordY())
+                                        .build())
                         .build())
                 .collect(Collectors.toList()));
         List<CaptureFile> captures = captureFileMapper.selectList(

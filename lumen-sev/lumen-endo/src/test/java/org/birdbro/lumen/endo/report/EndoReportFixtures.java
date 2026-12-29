@@ -65,6 +65,9 @@ final class EndoReportFixtures {
                 Integer.class).forEach(orderIds::add);
         for (Integer id : orderIds) {
             // report-domain children before the kernel members before the order row
+            jdbcTemplate.update("DELETE FROM exam_report_pathology WHERE report_id IN "
+                    + "(SELECT id FROM exam_report_document WHERE order_id = ?)", id);
+            jdbcTemplate.update("DELETE FROM exam_order_operation_log WHERE order_id = ?", id);
             jdbcTemplate.update("DELETE FROM exam_report_critical_value WHERE order_id = ?", id);
             jdbcTemplate.update("DELETE FROM exam_report_pdf_version WHERE report_id IN "
                     + "(SELECT id FROM exam_report_document WHERE order_id = ?)", id);

@@ -1,0 +1,70 @@
+# endo-special-content-sev — implementation report
+
+## Status
+
+| Task | Status | Note |
+|---|---:|---|
+| 1.1 Canonical kernel migration + entities | done | `lumen-core` V8 adds sketch/scope, tag snapshot and widens the PDF trigger token. |
+| 1.2 US/endo ledger copies + schema proof | done | US V81 and endo V11 are byte-identical copies; both schema suites pass. |
+| 1.3 Paste/tag additive seams + detail read | done | Existing paste signature retained; request/tag and re-select seams added. |
+| 1.4 Kernel behavior tests | done | US no-tag null anchor, ENDO paste/re-select/clear and envelope refusals pass. |
+| 2.1 Print-view sketch fill | done | `ReportPrintData` fills `sketch.url` only when `sketch_url` exists. |
+| 2.2 Print sketch test | done | ENDO filled/null tests pass; US null parity test passes. |
+| 3.1 Body-map/tag migrations + schema proof | done | System V75/V76 create soft-delete/audit tables and partial live indexes. |
+| 3.2 Setting CRUD + cascade | done | Body-map upload/list and tag CRUD live; palette/name guards and body cascade implemented. |
+| 3.3 System menu seed | done | System V77 seeds the C page and F buttons with role-1 carry-over and setval tails. |
+| 3.4 Setting tests | done | CRUD, palette/duplicate/perm refusals, cascade, schema and seed re-run no-op pass. |
+| 4.1 Sketch snapshot endpoint | done | Single multipart `POST /{orderId}/sketch-snapshot` stores through the capture seam. |
+| 4.2 Scope-device endpoint | done | `PUT /{orderId}/scope-device` validates ENDO devices and clears both columns on null. |
+| 4.3 Tag-carrying image endpoints | done | Paste accepts nested `lesionTag`; `PUT .../images/{id}/tag` re-selects/clears. |
+| 4.4 ENDO surface HTTP tests | done | Snapshot, scope, tag, detail read, envelope and permission tests pass. |
+| 5.1 Pathology migration + schema proof | done | Endo V12 creates the 1:1 live-row table with no physical FK. |
+| 5.2 Pathology service/endpoints | done | Empty read, lazy 1:1, diagnosis envelope and signed result backfill implemented. |
+| 5.3 Backfill transaction/side effects | done | Record + `PATHOLOGY_BACKFILL` log + PENDING PDF version commit together; archive runs after commit. |
+| 5.4 Pathology tests | done | Shape, envelopes, attribution, oplog, version chain and degrade isolation pass. |
+| 6.1 Endo button seed | done | Endo V13 seeds both buttons with role-1 grants and re-run no-op. |
+| 6.2 Oplog registry | done | Token lists mention `PATHOLOGY_BACKFILL`; timeline rows already carry detail/changes. |
+| 7.1 House scan | done | No system-schema reads in `lumen-endo`; canonical/US/endo kernel copies are identical; entities use the required Lombok combination. |
+| 7.2 Full reactor | done | Exit 0, 1180 tests, 0 failures, 0 errors. |
+| 7.3 OpenSpec validation | done | Exit 0; warnings are only pre-planned long-requirement-text warnings. |
+
+## Test evidence
+
+- Full reactor: `export JAVA_HOME=$(/usr/libexec/java_home -v 11) && cd lumen-sev && ./mvnw test -q`
+- Exit code: `0`; 1180 tests, 0 failures, 0 errors, 0 skipped.
+- Log: `/Users/birdbro/orca/workspaces/lumenCollab/endo-special-sev/openspec/changes/endo-special-content-sev/logs/full-reactor-test-3.log`
+- Module counts: common 4, lumen-core 121, lumen-patient 70, lumen-us 283, lumen-system 435, lumen-endo 267.
+- Focused logs: `schema-tests6.log`, `system-api-tests.log`, `endo-api-tests2.log`, `print-sketch-tests.log`, `envelope-tests4.log`, `seed-rerun-tests.log`, `openspec-validate-final.log`.
+
+## Migrations
+
+| File | Ledger | Version | Content |
+|---|---|---:|---|
+| `lumen-core/.../db/kernel/V8__report_special_content_anchors.sql` | kernel canonical | V8 | Adds sketch/scope columns, four image tag columns and widens `trigger_source` to 32. |
+| `lumen-us/.../V81__report_special_content_anchors.sql` | us | V81 | Byte-identical copy of kernel V8. |
+| `lumen-endo/.../V10__endo_menu_icon_title.sql` | endo | V10 | Verbatim restoration of already-applied user-menu polish from commit `4b0d5ea`; needed to validate against the shared ledger. |
+| `lumen-endo/.../V11__report_special_content_anchors.sql` | endo | V11 | Byte-identical copy of kernel V8. |
+| `lumen-endo/.../V12__endo_pathology_record.sql` | endo | V12 | Creates the department-specific 1:1 pathology/infection table. |
+| `lumen-endo/.../V13__endo_pathology_menu_seed.sql` | endo | V13 | Seeds 病理信息 and 病理回填 F buttons and role-1 grants. |
+| `lumen-system/.../V75__body_map_config.sql` | system | V75 | Creates `exam_body_map` with a live-row partial unique body index. |
+| `lumen-system/.../V76__body_lesion_tag_config.sql` | system | V76 | Creates `exam_body_lesion_tag` with body/name palette/coordinates and live uniqueness. |
+| `lumen-system/.../V77__body_map_menu_seed.sql` | system | V77 | Seeds the body-map C page, F buttons, role-1 grants and setval tails. |
+
+## Files changed
+
+- lumen-core: 16 modified, 8 new.
+- lumen-endo: 5 modified, 15 new.
+- lumen-feign: 3 new.
+- lumen-system: 2 modified, 18 new.
+- lumen-us: 2 modified, 3 new.
+- Notable: `ReportImageService`/`Impl`, `ReportSpecialContentService`/`Impl`, `PathologyServiceImpl`, `EndoReportController`, `BodyMapController`, `ExamBodyServiceImpl`, `SystemDeviceApi`, and the migration files above.
+- No `lumen-web/` file was edited.
+
+## Divergences and debt
+
+- The endo ledger collision was resolved by skipping applied V10 (`endo menu icon title`) and numbering stage-D files V11-V13; the missing V10 source was restored verbatim from commit `4b0d5ea`. PM reconciliation is recorded in `debt.md`.
+- The system seed anchors to the current `设置` top-level domain rather than the retired literal 检查设置 L2 row.
+- `ExamBodyService.delete` behavior was extended for the explicitly required config cascade; its signature was not changed.
+- The sketch surface follows the coordinator/frontend pin as a single multipart call and returns `{url}`.
+- Backfill creates the version chain now; rendered PDF content parity for the pathology section remains with the separate print-layout proposal.
+- No `verify.md` was written; PM verification is still required.
