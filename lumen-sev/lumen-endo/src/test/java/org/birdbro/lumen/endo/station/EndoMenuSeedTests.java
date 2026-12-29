@@ -57,7 +57,7 @@ class EndoMenuSeedTests extends EndoIntegrationTestBase {
             // are the contract
             assertEquals(expected[0], page.get(0).get("path"));
             assertEquals("endo:order:list", page.get(0).get("perms"));
-            assertEquals(Integer.parseInt(expected[3]),
+            assertEquals(Integer.parseInt(expected[2]),
                     ((Number) page.get(0).get("sort")).intValue());
         }
     }
