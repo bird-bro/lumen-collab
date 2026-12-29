@@ -10,29 +10,29 @@ import javax.validation.Valid;
 
 import org.birdbro.lumen.core.report.entity.ReportContent;
 
-import org.birdbro.lumen.us.report.dto.OrderOperationItem;
-import org.birdbro.lumen.us.report.dto.RecordDoctorOption;
-import org.birdbro.lumen.us.report.dto.ReportCriticalValueRequest;
-import org.birdbro.lumen.us.report.dto.ReportDraftResult;
-import org.birdbro.lumen.us.report.dto.ReportCompareCandidate;
-import org.birdbro.lumen.us.report.dto.ReportCompareCandidateQuery;
-import org.birdbro.lumen.us.report.dto.ReportHistoryDetail;
-import org.birdbro.lumen.us.report.dto.ReportHistoryItem;
-import org.birdbro.lumen.us.report.dto.ReportImagePasteRequest;
-import org.birdbro.lumen.us.report.dto.ReportInstanceView;
-import org.birdbro.lumen.us.report.dto.ReportPdfVersionLatest;
-import org.birdbro.lumen.us.report.dto.ReportPrintLogView;
-import org.birdbro.lumen.us.report.dto.ReportPrintView;
-import org.birdbro.lumen.us.report.dto.UpdateRecordDoctorRequest;
+import org.birdbro.lumen.core.report.dto.OrderOperationItem;
+import org.birdbro.lumen.core.report.dto.RecordDoctorOption;
+import org.birdbro.lumen.core.report.dto.ReportCriticalValueRequest;
+import org.birdbro.lumen.core.report.dto.ReportDraftResult;
+import org.birdbro.lumen.core.report.dto.ReportCompareCandidate;
+import org.birdbro.lumen.core.report.dto.ReportCompareCandidateQuery;
+import org.birdbro.lumen.core.report.dto.ReportHistoryDetail;
+import org.birdbro.lumen.core.report.dto.ReportHistoryItem;
+import org.birdbro.lumen.core.report.dto.ReportImagePasteRequest;
+import org.birdbro.lumen.core.report.dto.ReportInstanceView;
+import org.birdbro.lumen.core.report.dto.ReportPdfVersionLatest;
+import org.birdbro.lumen.core.report.dto.ReportPrintLogView;
+import org.birdbro.lumen.core.report.dto.ReportPrintView;
+import org.birdbro.lumen.core.report.dto.UpdateRecordDoctorRequest;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 
-import org.birdbro.lumen.us.report.service.UsReportCompareService;
-import org.birdbro.lumen.us.report.service.UsReportHistoryService;
-import org.birdbro.lumen.us.report.service.UsReportImageService;
-import org.birdbro.lumen.us.report.service.UsReportCriticalValueService;
-import org.birdbro.lumen.us.report.service.UsReportLifecycleService;
-import org.birdbro.lumen.us.report.service.UsReportPdfArchiveService;
-import org.birdbro.lumen.us.report.service.UsReportPrintService;
+import org.birdbro.lumen.core.report.service.ReportCompareService;
+import org.birdbro.lumen.core.report.service.ReportHistoryService;
+import org.birdbro.lumen.core.report.service.ReportImageService;
+import org.birdbro.lumen.core.report.service.ReportCriticalValueService;
+import org.birdbro.lumen.core.report.service.ReportLifecycleService;
+import org.birdbro.lumen.core.report.service.ReportPdfArchiveService;
+import org.birdbro.lumen.core.report.service.ReportPrintService;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -69,7 +69,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/us/reports")
 public class UsReportController {
 
-    private final UsReportLifecycleService usReportLifecycleService;
+    private final ReportLifecycleService usReportLifecycleService;
 
     /**
      * The capture-pool/image surface service (us-report-workflow-sev batch 3) - the
@@ -77,7 +77,7 @@ public class UsReportController {
      * stays byte-identical.
      */
     @Autowired
-    private UsReportImageService usReportImageService;
+    private ReportImageService usReportImageService;
 
     /**
      * The cross-order history-compare read service (us-report-workflow-sev batch 4,
@@ -85,7 +85,7 @@ public class UsReportController {
      * batch-2 constructor stays byte-identical.
      */
     @Autowired
-    private UsReportHistoryService usReportHistoryService;
+    private ReportHistoryService usReportHistoryService;
 
     /**
      * The multi-report compare read service (us-multi-report-compare-sev) - the
@@ -93,7 +93,7 @@ public class UsReportController {
      * byte-identical.
      */
     @Autowired
-    private UsReportCompareService usReportCompareService;
+    private ReportCompareService usReportCompareService;
 
     /**
      * The print surface service (report-print-template batch 3, tasks 3.2/3.3) - the
@@ -101,7 +101,7 @@ public class UsReportController {
      * stays byte-identical.
      */
     @Autowired
-    private UsReportPrintService usReportPrintService;
+    private ReportPrintService usReportPrintService;
 
     /**
      * The PDF-version archive surface service (report-pdf-at-complete, task 3.2) -
@@ -109,7 +109,7 @@ public class UsReportController {
      * byte-identical.
      */
     @Autowired
-    private UsReportPdfArchiveService usReportPdfArchiveService;
+    private ReportPdfArchiveService usReportPdfArchiveService;
 
     /**
      * The critical-value closed loop (us-report-critical-value-sev) - the ADDITIVE-DI
@@ -117,9 +117,9 @@ public class UsReportController {
      * byte-identical.
      */
     @Autowired
-    private UsReportCriticalValueService usReportCriticalValueService;
+    private ReportCriticalValueService usReportCriticalValueService;
 
-    public UsReportController(UsReportLifecycleService usReportLifecycleService) {
+    public UsReportController(ReportLifecycleService usReportLifecycleService) {
         this.usReportLifecycleService = usReportLifecycleService;
     }
 

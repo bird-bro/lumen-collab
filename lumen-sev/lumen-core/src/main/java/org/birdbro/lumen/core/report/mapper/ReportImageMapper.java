@@ -17,7 +17,7 @@ import org.birdbro.lumen.core.report.entity.ReportImage;
  * the row removals are physical), every method name unique (never shadows a {@link
  * BaseMapper} statement - the mapper same-name hazard rule). The paste/reorder
  * behaviors belong to the US service's report surface
- * ({@code org.birdbro.lumen.us.report}).
+ * ({@code org.birdbro.lumen.core.report}).
  *
  * @author birdbro
  */

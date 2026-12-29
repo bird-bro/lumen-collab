@@ -2,9 +2,9 @@
 
 ## 1. Report-domain sink
 
-- [ ] 1.1 Move `us.report` services (9) + impls + DTOs (22) + support (4) + `UsReportCompareMapper` into `org.birdbro.lumen.core.report.{service,service.impl,dto,mapper,support}` with de-`Us`-prefixed kernel names (design D1 mapping); `lumen-us` controllers re-import with annotations unchanged; `PdfArchiveExecutorConfig` + sidecar yml stay host-side
-- [ ] 1.2 Transport-independent report tests move to `lumen-core` (the stage-A pattern); us report API suites stay in `lumen-us` as parity anchors
-- [ ] 1.3 House scan: no report business service remains in `us.report` (controllers + config only); `lumen-core` stays controller-free
+- [x] 1.1 Move `us.report` services (9) + impls + DTOs (22) + support (4) + `UsReportCompareMapper` into `org.birdbro.lumen.core.report.{service,service.impl,dto,mapper,support}` with de-`Us`-prefixed kernel names (design D1 mapping); `lumen-us` controllers re-import with annotations unchanged; `PdfArchiveExecutorConfig` + sidecar yml stay host-side
+- [x] 1.2 Transport-independent report tests move to `lumen-core` (the stage-A pattern); us report API suites stay in `lumen-us` as parity anchors
+- [x] 1.3 House scan: no report business service remains in `us.report` (controllers + config only); `lumen-core` stays controller-free
 
 ## 2. Neutral report tables
 

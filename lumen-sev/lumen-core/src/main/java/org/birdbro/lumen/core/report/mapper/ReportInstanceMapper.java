@@ -19,7 +19,7 @@ import org.birdbro.lumen.core.report.entity.ReportInstance;
  * (never shadows a {@link BaseMapper} statement - the mapper same-name hazard rule);
  * the jsonb content rides the explicit {@code ::jsonb} cast on the raw-SQL route (the
  * typed handler stays the entity-CRUD route). The LIFECYCLE service layer that drives
- * these lives in the consumer's surface ({@code org.birdbro.lumen.us.report}).
+ * these lives in the consumer's surface ({@code org.birdbro.lumen.core.report}).
  *
  * @author birdbro
  */
