@@ -46,7 +46,7 @@ class EndoMenuSeedTests extends EndoIntegrationTestBase {
 
         for (String[] expected : Arrays.asList(
                 new String[] {"登记", "registration", "endo/registration/index", "1"},
-                new String[] {"诊断列表", "worklist", "endo/worklist/index", "2"})) {
+                new String[] {"诊断", "worklist", "endo/worklist/index", "2"})) {
             List<Map<String, Object>> page = jdbcTemplate.queryForList(
                     "SELECT title, path, component, perms, sort FROM system.menu_info "
                     + "WHERE type = 'C' AND component = ? AND deleted = 0 "

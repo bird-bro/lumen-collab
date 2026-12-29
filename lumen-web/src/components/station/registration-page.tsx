@@ -27,7 +27,6 @@ import dayjs, { Dayjs } from 'dayjs'
 import { rangePresets } from '@/utils/date-presets'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
 import type { MessageInstance } from 'antd/es/message/interface'
 import type { DictItem, ExamItem } from '@/api/types'
 import type {
@@ -970,7 +969,7 @@ export default function RegistrationStationPage({ config }: RegistrationStationP
       const result = await config.api.resolvePatients(query)
       if (result.result === 'MATCHED' && result.identity) {
         fillFromIdentity(result.identity)
-        messageApi.success(`已匹配档案 ${result.identity.patId ?? ''}`)
+        messageApi.success(`已关联患者 ${result.identity.patId ?? ''}`)
       } else if (result.result === 'CANDIDATES' && result.candidates?.length) {
         setCandidates(result.candidates)
         setCandidateChecked(result.candidates[0]?.patUid ?? null)
@@ -2573,7 +2572,7 @@ export default function RegistrationStationPage({ config }: RegistrationStationP
               )}
               {matchedPatId && (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, height: 24, padding: '0 10px', borderRadius: 999, background: token.colorSuccessBg, color: token.colorSuccess }}>
-                  ✓ 已匹配档案 <span style={{ fontFamily: 'monospace' }}>{matchedPatId}</span>，已回填
+                  ✓ 已关联患者 <span style={{ fontFamily: 'monospace' }}>{matchedPatId}</span>
                 </span>
               )}
               {/* the 急诊 flag, pinned right on the resolve bar (user move 2026-11-25):
@@ -3075,7 +3074,7 @@ export default function RegistrationStationPage({ config }: RegistrationStationP
               const pickedIdentity = (candidates ?? []).find((identity) => identity.patUid === candidateChecked)
               if (pickedIdentity) {
                 fillFromIdentity(pickedIdentity)
-                messageApi.success(`已匹配档案 ${pickedIdentity.patId ?? ''}`)
+                messageApi.success(`已关联患者 ${pickedIdentity.patId ?? ''}`)
               }
               setCandidates(null)
               setCandidateChecked(null)
@@ -3428,7 +3427,6 @@ function RegistrationEditForm({
   onSaved: () => void
 }) {
   const hasPerm = usePerm()
-  const navigate = useNavigate()
   const { token } = theme.useToken()
   // the dedicated Form instance (D9 isolation): the bench create form's
   // instance is never shared with the edit surface
@@ -3463,10 +3461,11 @@ function RegistrationEditForm({
     form.resetFields()
     setEmg(order.emgFlag === 1)
     setRoomId(order.roomId ?? null)
-    // the slot anchor prefill: the stored booking_time parses into the trigger pair;
-    // the END bound is unknown until a re-pick (the dialog derives it from the grid),
-    // so the trigger renders the start alone for a prefilled booking
-    const anchor = order.bookingTime ? dayjs(order.bookingTime) : null
+    // the slot anchor prefill: only a real PRE_REGISTERED booking re-opens its slot.
+    // A walk-in's booking_time is the fixed exam anchor (the registration moment),
+    // never a user-picked slot — showing it as 预约时间 would mislead the desk.
+    const anchor = order.registrationType === 'PRE_REGISTERED' && order.bookingTime
+      ? dayjs(order.bookingTime) : null
     setBooking(anchor && anchor.isValid() ? { date: anchor, slot: anchor.format('HH:mm'), end: '' } : null)
     // the picked list: the row's item refs join the loaded catalog rows (the body /
     // price restore); an item the catalog no longer carries renders as the ref stub
@@ -3849,11 +3848,13 @@ function RegistrationEditForm({
                   </Col>
                   <Col xs={24} md={12} xl={8}>
                     <FieldRow label="性别">
-                      <span style={{ ...roValueStyle(token), flex: 1, minWidth: 0 }}>
-                        {order.patientSnapshot?.gender != null ? resolveDictLabel(genderItems, order.patientSnapshot.gender) : '—'}
-                      </span>
-                      <span style={{ flex: 'none', color: token.colorTextSecondary, fontSize: 14 }}>来源</span>
-                      <span style={{ ...roValueStyle(token), flex: 1, minWidth: 0 }}>{order.patientSnapshot?.patientSource ?? '—'}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
+                        <span style={{ ...roValueStyle(token), flex: 1, minWidth: 0 }}>
+                          {order.patientSnapshot?.gender != null ? resolveDictLabel(genderItems, order.patientSnapshot.gender) : '—'}
+                        </span>
+                        <span style={{ flex: 'none', color: token.colorTextSecondary }}>来源</span>
+                        <span style={{ ...roValueStyle(token), flex: 1, minWidth: 0 }}>{order.patientSnapshot?.patientSource ?? '—'}</span>
+                      </div>
                     </FieldRow>
                   </Col>
                   <Col xs={24} md={12} xl={8}>
@@ -3878,24 +3879,6 @@ function RegistrationEditForm({
                     <FieldRow label="手机号"><span style={roValueStyle(token)}>{order.patientSnapshot?.phone ?? '—'}</span></FieldRow>
                   </Col>
                 </Row>
-                {/* the archive-correction entry RETURNS (patient-archive-correction-web,
-                    user ruling 2026-12-02) — superseding the 2026-11-30 retirement: the
-                    archive page now EXISTS (数据 → 档案 → 患者档案), so the locked section
-                    links to it with the patient's uid (the deep-link preselection).
-                    Identity corrections ride the patient domain — the fields above stay
-                    unwritable; the link rides patient:archive:update visibility. */}
-                {hasPerm('patient:archive:update') && (
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 4 }}>
-                    <Button
-                      type="link"
-                      size="small"
-                      aria-label="档案纠错"
-                      onClick={() => navigate(`/system/patients?patUid=${order.patientUid}`)}
-                    >
-                      档案纠错 ↗
-                    </Button>
-                  </div>
-                )}
               </div>
             </div>
 

@@ -13,6 +13,7 @@ import org.birdbro.common.utils.GadgetUtils;
 import org.birdbro.lumen.system.manage.dto.CreateOrgDepRequest;
 import org.birdbro.lumen.system.manage.dto.OrgDepPageQuery;
 import org.birdbro.lumen.system.manage.dto.UpdateOrgDepRequest;
+import org.birdbro.lumen.system.manage.dto.department.DepartmentInternalDetail;
 import org.birdbro.lumen.system.manage.entity.OrgDep;
 import org.birdbro.lumen.system.manage.entity.OrgInfo;
 import org.birdbro.lumen.system.manage.mapper.OrgDepMapper;
@@ -46,6 +47,20 @@ public class OrgDepServiceImpl implements OrgDepService {
     public OrgDepServiceImpl(OrgDepMapper orgDepMapper, OrgInfoMapper orgInfoMapper) {
         this.orgDepMapper = orgDepMapper;
         this.orgInfoMapper = orgInfoMapper;
+    }
+
+    @Override
+    public DepartmentInternalDetail getInternalByCode(String code) {
+        String normalized = GadgetUtils.isNotEmpty(code) ? code.trim() : null;
+        if (normalized == null) {
+            return null;
+        }
+        List<OrgDep> matches = orgDepMapper.selectList(new LambdaQueryWrapper<OrgDep>()
+                .eq(OrgDep::getCode, normalized)
+                .eq(OrgDep::getStatus, ORG_STATUS_ENABLED));
+        // `code` is immutable and campus-scoped, so multiple matches mean the caller
+        // under-specified campus; absent data keeps the station fail-closed.
+        return matches.size() == 1 ? toInternal(matches.get(0)) : null;
     }
 
     @Override
@@ -139,6 +154,13 @@ public class OrgDepServiceImpl implements OrgDepService {
                 .orderByAsc(OrgDep::getId);
         // @TableLogic appends deleted = 0.
         return orgDepMapper.selectPage(page, wrapper);
+    }
+
+    private DepartmentInternalDetail toInternal(OrgDep department) {
+        return DepartmentInternalDetail.builder()
+                .id(department.getId()).orgId(department.getOrgId())
+                .code(department.getCode()).name(department.getName())
+                .status(department.getStatus()).build();
     }
 
     private void requireLiveCampus(Integer orgId) {

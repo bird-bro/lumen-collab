@@ -57,6 +57,7 @@ class StationDescriptorFailClosedTests extends KernelIntegrationTestBase {
         List<RoomSummaryDto> rooms = stationRoomService.listStationRooms();
         assertTrue(rooms.isEmpty(), "an unbound station answers an empty room directory");
         verifyNoInteractions(systemRoomApi);
+        verifyNoInteractions(systemDepartmentApi);
     }
 
     @Test

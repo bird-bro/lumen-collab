@@ -60,6 +60,7 @@ import org.birdbro.lumen.core.station.dto.RegistrationOrderView;
 import org.birdbro.lumen.core.station.dto.SlotOptionsView;
 import org.birdbro.lumen.core.station.dto.PatientSnapshotPatch;
 import org.birdbro.lumen.core.station.dto.SlotOptionsView.SlotOption;
+import org.birdbro.lumen.core.station.StationDepartmentResolver;
 import org.birdbro.lumen.core.station.StationRegistrationDescriptor;
 import org.birdbro.lumen.core.station.StationRegistrationExtPort;
 import org.birdbro.lumen.core.station.service.RegistrationOrderService;
@@ -126,6 +127,10 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     private final TransactionTemplate transactionTemplate;
     private final SystemRoomApi systemRoomApi;
     private final StationRegistrationDescriptor descriptor;
+
+    /** Field injection preserves the create-path constructor contract (additive-first). */
+    @Autowired
+    private StationDepartmentResolver departmentResolver;
 
     /**
      * The department extension seam (workstation-station-kernel-sev design D3): the
@@ -486,7 +491,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         if (!anyRoom) {
             return views;
         }
-        Long deptId = descriptor.getDepartmentId();
+        Long deptId = resolveDepartmentId();
         if (deptId == null) {
             return views;
         }
@@ -927,7 +932,7 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         if (view.getRoomId() == null) {
             return;
         }
-        Long deptId = descriptor.getDepartmentId();
+        Long deptId = resolveDepartmentId();
         if (deptId == null) {
             return;
         }
@@ -1115,13 +1120,24 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         return text.length() == 0 ? null : text.toString();
     }
 
+    /**
+     * Code-first binding resolution; a null resolver preserves the legacy ID-only
+     * unit-contract in tests that construct the service without Spring.
+     */
+    private Long resolveDepartmentId() {
+        if (departmentResolver != null) {
+            return departmentResolver.resolve(descriptor).orElse(null);
+        }
+        return descriptor.getDepartmentId();
+    }
+
     private RoomDetailDto requireValidRoom(Integer roomId) {
         if (roomId == null) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "检查室不能为空");
         }
         org.birdbro.common.core.R<RoomDetailDto> answer = systemRoomApi.getInternalRoom(roomId);
         RoomDetailDto room = answer == null ? null : answer.getData();
-        Long deptId = descriptor.getDepartmentId();
+        Long deptId = resolveDepartmentId();
         if (room == null || room.getEnable() == null || room.getEnable() != 1
                 || deptId == null || room.getDid() == null
                 || deptId.intValue() != room.getDid()) {

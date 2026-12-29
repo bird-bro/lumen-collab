@@ -72,7 +72,10 @@ lumen:
       url: ${LUMEN_API_SYSTEM_URL:http://localhost:8081}
   internal-api-key: ${LUMEN_INTERNAL_API_KEY:}
   endo:
-    # Absent = the station is unbound: rooms empty and creation refused.
+    # The stable, immutable org_dep.code is canonical; the legacy department-id
+    # remains only as a compatibility fallback. Absent/unresolvable = the station is
+    # unbound: rooms empty and creation refused.
+    # department-code: endo
     # department-id: 0
     snapshot-poll-delay-ms: 10000
     snapshot-poll-limit: 50

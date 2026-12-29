@@ -53,6 +53,8 @@ public abstract class KernelIntegrationTestBase {
     @org.springframework.boot.test.mock.mockito.MockBean
     protected org.birdbro.lumen.feign.system.SystemRoomApi systemRoomApi;
     @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SystemDepartmentApi systemDepartmentApi;
+    @org.springframework.boot.test.mock.mockito.MockBean
     protected org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
     @org.springframework.boot.test.mock.mockito.MockBean
     protected org.birdbro.lumen.feign.system.SettingExamItemApi settingExamItemApi;
