@@ -2,6 +2,8 @@ import * as captureApi from '@/api/endo-reports'
 import * as orderApi from '@/api/endo-orders'
 import * as reportApi from '@/api/endo-reports'
 import * as templateApi from '@/api/endo-reports'
+import { listBodyMaps } from '@/api/setting-bodymap'
+import { hasPerm } from '@/utils/perm'
 import { ENDO_CAPTURE_RETRY_DATABASE } from '@/utils/capture-retry-db'
 import type { EndoOrderView } from '@/api/endo-orders'
 import type { ReportWorkbenchConfig } from '@/components/station/report/report-contracts'
@@ -41,6 +43,40 @@ export const endoReportWorkbenchConfig: ReportWorkbenchConfig = {
   reportRoute: (orderId) => `/endoscopy/report/${orderId}`,
   extension: {
     amendExtension: () => null,
+    specialContent: {
+      loadBodyMap: async (_orderId, examBody) => {
+        if (!examBody) return null
+        const maps = await listBodyMaps('ENDO')
+        const map = maps.find((row) => row.bodyName === examBody && !!row.imageUrl)
+        const imageUrl = map?.imageUrl
+        if (!map || !imageUrl) return null
+        return {
+          bodyId: map.bodyId,
+          bodyName: map.bodyName,
+          imageUrl,
+          updateTime: map.updateTime,
+          tags: map.tags.map((tag) => ({
+            id: tag.id,
+            tagName: tag.tagName,
+            tagColor: tag.tagColor,
+            coordX: Number(tag.coordX),
+            coordY: Number(tag.coordY),
+            sortNo: tag.sortNo,
+          })),
+        }
+      },
+      loadScopeDevices: async (orderId) => {
+        const devices = await reportApi.listScopeDeviceOptions(orderId)
+        return devices.map((device) => ({
+          id: device.id,
+          label: device.model ? `${device.name}（${device.model}）` : device.name,
+        }))
+      },
+      pathology: {
+        canEdit: () => hasPerm('endo:report:pathology'),
+        canBackfill: () => hasPerm('endo:report:backfill'),
+      },
+    },
   },
   api: {
     report: reportApi,
