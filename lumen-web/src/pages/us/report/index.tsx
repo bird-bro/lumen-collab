@@ -39,6 +39,8 @@ import type { CompareWritePair, CompareWriteSource } from './ReportCompareDrawer
 import { useAuthStore } from '@/stores/auth'
 import PrintPreviewDialog from './print-preview-dialog'
 import { runDirectPrint } from './direct-print'
+import { ReportWorkbenchProvider } from '@/components/station/report/report-runtime'
+import { usReportWorkbenchConfig } from './station'
 
 type PendingVideoUploadWithUrl = PendingVideoUpload & { url: string }
 
@@ -1257,6 +1259,7 @@ export default function UsReportPage() {
   )
 
   return (
+    <ReportWorkbenchProvider value={usReportWorkbenchConfig}>
     <div className="usrp">
       <style>{pageCss(token)}</style>
       <div className="workbench">
@@ -2050,5 +2053,6 @@ export default function UsReportPage() {
         )}
       </div>
     </div>
+    </ReportWorkbenchProvider>
   )
 }
