@@ -16,7 +16,7 @@ import org.birdbro.common.core.base.EntityBase;
 /**
  * One row of the ordered formal paste set (报告贴图; specs/exam-report "Report Image
  * Paste and Ordering"; us-report-workflow-sev batch 1 tasks 1.1/1.2 - the
- * {@code us_report_image} row): pasted from the capture staging pool, idempotent per
+ * {@code exam_report_image} row): pasted from the capture staging pool, idempotent per
  * the (capture_file_id, report_id) pair (the live-row partial unique index), carrying
  * the {@code number_no} sequence that drives the future print layout (user ruling #5
  * - the paper image strip and the side panel consume the one list). Unpinning removes
@@ -24,7 +24,7 @@ import org.birdbro.common.core.base.EntityBase;
  *
  * @author birdbro
  */
-@TableName("us_report_image")
+@TableName("exam_report_image")
 @Data
 @Builder
 @AllArgsConstructor

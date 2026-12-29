@@ -37,14 +37,20 @@ class KernelContextBootTests extends KernelIntegrationTestBase {
         assertTrue(names.contains("exam_report"), "exam_report must exist: " + names);
         assertTrue(names.contains("exam_apply_cache"), "exam_apply_cache must exist: " + names);
         // flyway_schema_history shares the core schema (the history-stays-in-service-
-        // schema ruling) - the KERNEL tables are exactly SIX (V2 adds exam_slot_config;
-        // V6 adds exam_order_operation_log, design D9):
+        // schema ruling) - the KERNEL tables are exactly TWELVE (V7 adds the six
+        // department-neutral report-domain tables):
         assertTrue(names.contains("exam_slot_config"), "exam_slot_config must exist: " + names);
         assertTrue(names.contains("exam_order_operation_log"),
                 "exam_order_operation_log must exist: " + names);
+        for (String reportTable : List.of("exam_report_document", "exam_capture_file",
+                "exam_report_critical_value", "exam_report_image",
+                "exam_report_pdf_version", "exam_report_print_log")) {
+            assertTrue(names.contains(reportTable),
+                    reportTable + " must exist: " + names);
+        }
         List<String> kernelTables = names.stream()
                 .filter(name -> !"flyway_schema_history".equals(name))
                 .collect(java.util.stream.Collectors.toList());
-        assertEquals(6, kernelTables.size(), "the canonical DDL carries exactly six tables: " + names);
+        assertEquals(12, kernelTables.size(), "the canonical DDL carries exactly twelve tables: " + names);
     }
 }

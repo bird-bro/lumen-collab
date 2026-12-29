@@ -63,17 +63,16 @@ class ReportStatusDictCatalogTests extends AuthIntegrationTestBase {
     }
 
     @Test
-    void endoCatalogSeedsTheAuditChainById() throws Exception {
-        // 1033 内镜报告状态 — the EIGHT-state chain (EIS endo = the radiology chain
-        // 整套; rows 3-6/8 are dormant until the report-audit workflow lands)
+    void endoCatalogSeedsTheOneLevelChainById() throws Exception {
+        // 1033 内镜报告状态 — the ENDO report stage one-level chain; the audit rows
+        // remain dormant and do not enter the enabled item lookup.
         JsonNode items = lookupById(1033);
-        assertTrue(items.isArray() && items.size() == 8,
-                "the eight seeded chain states ride the array: " + items);
-        List<String> expected = List.of("待诊断", "诊断中", "待初审", "待终审", "审核中",
-                "已审核", "已打印", "已拒绝");
-        List<String> expectedTags = List.of("blue", "amber", "amber", "amber", "amber",
-                "green", "green", "red");
-        assertSeedFamily(items, 103301, expected, expectedTags);
+        assertTrue(items.isArray() && items.size() == 5,
+                "the five live one-level states ride the array: " + items);
+        List<String> expected = List.of("待诊断", "诊断中", "已审核", "已打印", "已取消");
+        List<String> expectedTags = List.of("blue", "amber", "green", "green", "gray");
+        assertSeedFamily(items, List.of(103301, 103302, 103306, 103307, 103309),
+                expected, expectedTags);
     }
 
     @Test
@@ -105,11 +104,20 @@ class ReportStatusDictCatalogTests extends AuthIntegrationTestBase {
      *  the 中文 label and the color token at every position (the 1031 sibling shape). */
     private void assertSeedFamily(JsonNode items, int firstCode,
                                   List<String> values, List<String> tags) {
+        List<Integer> codes = new java.util.ArrayList<>();
+        for (int i = 0; i < values.size(); i++) {
+            codes.add(firstCode + i);
+        }
+        assertSeedFamily(items, codes, values, tags);
+    }
+
+    private void assertSeedFamily(JsonNode items, List<Integer> codes,
+                                  List<String> values, List<String> tags) {
         for (int i = 0; i < items.size(); i++) {
             JsonNode item = items.get(i);
             assertEquals(3, item.size(),
                     "the tagged item carries code+value+tag (the color carrier): " + item);
-            assertEquals(firstCode + i, item.path("code").asInt(-1),
+            assertEquals(codes.get(i), item.path("code").asInt(-1),
                     "the code is the bridge half, the catalog-id-prefixed family in "
                             + "sort order: " + item);
             assertEquals(values.get(i), item.path("value").asText(),

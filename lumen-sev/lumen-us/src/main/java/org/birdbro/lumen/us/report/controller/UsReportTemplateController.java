@@ -9,9 +9,9 @@ import io.swagger.annotations.ApiOperation;
 
 import org.birdbro.lumen.core.report.entity.ReportContent;
 
-import org.birdbro.lumen.us.report.dto.ReportTemplateNode;
-import org.birdbro.lumen.us.report.dto.UsReportTemplateSaveRequest;
-import org.birdbro.lumen.us.report.service.UsReportTemplateService;
+import org.birdbro.lumen.core.report.dto.ReportTemplateNode;
+import org.birdbro.lumen.core.report.dto.ReportTemplateSaveRequest;
+import org.birdbro.lumen.core.report.service.ReportTemplateService;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -46,9 +46,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/us/report-templates")
 public class UsReportTemplateController {
 
-    private final UsReportTemplateService usReportTemplateService;
+    private final ReportTemplateService usReportTemplateService;
 
-    public UsReportTemplateController(UsReportTemplateService usReportTemplateService) {
+    public UsReportTemplateController(ReportTemplateService usReportTemplateService) {
         this.usReportTemplateService = usReportTemplateService;
     }
 
@@ -126,7 +126,7 @@ public class UsReportTemplateController {
     @ApiOperation("保存个人模板（当前报告骨架 + 所见/意见；归属人取当前登录用户）")
     @PreAuthorize("hasAuthority('us:report:draft')")
     @PostMapping("/personal")
-    public Integer savePersonal(@Valid @RequestBody UsReportTemplateSaveRequest request) {
+    public Integer savePersonal(@Valid @RequestBody ReportTemplateSaveRequest request) {
         return usReportTemplateService.savePersonalTemplate(request);
     }
 }

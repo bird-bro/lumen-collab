@@ -59,6 +59,14 @@ public abstract class KernelIntegrationTestBase {
     @org.springframework.boot.test.mock.mockito.MockBean
     protected org.birdbro.lumen.feign.system.SettingExamItemApi settingExamItemApi;
 
+    /** Report-domain counterparties moved with the sink (test-only host contract). */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SettingPrintTemplateApi settingPrintTemplateApi;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.render.RenderClient renderClient;
+    @org.springframework.boot.test.mock.mockito.MockBean(name = "pdfArchiveExecutor")
+    protected java.util.concurrent.Executor pdfArchiveExecutor;
+
     /**
      * The host-supplied department descriptor: a Mockito mock whose NULL department
      * id IS the unbound station (the fail-closed posture reads straight off Mockito's

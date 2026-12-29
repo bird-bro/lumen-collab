@@ -51,7 +51,10 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
      *  of kernel V1+V2). */
     private static final List<String> FIVE_TABLES = Arrays.asList(
             "exam_order", "exam_execution", "exam_report", "exam_apply_cache",
-            "exam_slot_config", "exam_order_operation_log");
+            "exam_slot_config", "exam_order_operation_log",
+            "exam_report_document", "exam_capture_file",
+            "exam_report_critical_value", "exam_report_image",
+            "exam_report_pdf_version", "exam_report_print_log");
 
     /** The EntityBase audit block every table carries (exact columns, same order). */
     private static final List<String> AUDIT_COLUMNS = Arrays.asList(
@@ -77,11 +80,43 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
                 "modality", "granularity_minutes", "slot_capacity", "open_windows"));
         columns.put("exam_order_operation_log", Arrays.asList(
                 "order_id", "report_id", "action", "detail", "operate_time"));
+        columns.put("exam_report_document", Arrays.asList(
+                "order_id", "content", "status", "lock_owner_uid", "lock_at",
+                "signed_by", "signed_at"));
+        columns.put("exam_capture_file", Arrays.asList(
+                "order_id", "url", "mime", "file_name"));
+        columns.put("exam_report_critical_value", Arrays.asList(
+                "order_id", "report_id", "critical_text", "status", "reported_by",
+                "reported_at", "confirmed_by", "confirmed_at"));
+        columns.put("exam_report_image", Arrays.asList(
+                "report_id", "capture_file_id", "url", "number_no"));
+        columns.put("exam_report_pdf_version", Arrays.asList(
+                "report_id", "version", "pdf_url", "archive_status", "trigger_source",
+                "generated_by", "generated_time"));
+        columns.put("exam_report_print_log", Arrays.asList(
+                "report_id", "template_id", "pdf_url", "archive_status", "print_by",
+                "print_time"));
         REQUIRED_COLUMNS = Collections.unmodifiableMap(columns);
     }
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Test
+    void neutralReportTablesExistAndNoUsTableRemains() {
+        for (String table : Arrays.asList("exam_report_document", "exam_capture_file",
+                "exam_report_critical_value", "exam_report_image",
+                "exam_report_pdf_version", "exam_report_print_log")) {
+            Integer found = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'endo' "
+                            + "AND table_name = ?", Integer.class, table);
+            assertEquals(1, found.intValue(), "table endo." + table + " must exist");
+        }
+        Integer usTables = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'endo' "
+                        + "AND table_name LIKE 'us_%'", Integer.class);
+        assertEquals(0, usTables.intValue(), "the endo ledger must carry no us_ table");
+    }
 
     @Test
     void kernelTablesExist() {
@@ -127,6 +162,17 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
             if ("exam_order_operation_log".equals(table)) {
                 expected.add("changes");
                 expected.add("snapshot");
+            }
+            if ("exam_report_document".equals(table)) {
+                expected.add("rep_temp_id");
+                expected.add("record_by");
+            }
+            if ("exam_capture_file".equals(table)) {
+                expected.add("upload_id");
+            }
+            if ("exam_report_critical_value".equals(table)) {
+                expected.add("cancelled_by");
+                expected.add("cancelled_at");
             }
             assertEquals(expected, orderedColumns,
                     "endo." + table + " must carry EXACTLY the canonical kernel columns "
@@ -197,6 +243,7 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
         statements.addAll(migrationStatements("/db/migration/V4__exam_order_exam_room.sql"));
         statements.addAll(migrationStatements("/db/migration/V5__exam_order_device_snapshot.sql"));
         statements.addAll(migrationStatements("/db/migration/V6__exam_order_operation_log.sql"));
+        statements.addAll(migrationStatements("/db/migration/V8__report_domain_tables.sql"));
         try {
             try (Connection create = openSchemaConnection(null);
                  Statement statement = create.createStatement()) {

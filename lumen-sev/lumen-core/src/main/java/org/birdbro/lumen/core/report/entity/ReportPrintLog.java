@@ -18,7 +18,7 @@ import org.birdbro.common.core.base.EntityBase;
 /**
  * One print-log row of a signed report (specs/exam-report "Report Print Action and
  * Archive"; report-print-template batch 3 task 3.1, design D5 - the ADDITIVE core
- * entity landing in the CONSUMER's department schema, the {@code us_report_image}
+ * entity landing in the CONSUMER's department schema, the {@code exam_report_image}
  * shape): one row per print action (resolved template id, operator, print time);
  * {@code pdf_url} + {@code archive_status} record the PDF pipeline's outcome. The
  * archive is runtime-optional (design D2): the row is born {@link #ARCHIVE_PENDING}
@@ -27,7 +27,7 @@ import org.birdbro.common.core.base.EntityBase;
  *
  * @author birdbro
  */
-@TableName("us_report_print_log")
+@TableName("exam_report_print_log")
 @Data
 @Builder
 @AllArgsConstructor

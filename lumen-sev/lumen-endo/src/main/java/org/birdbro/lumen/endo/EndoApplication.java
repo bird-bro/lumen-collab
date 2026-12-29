@@ -20,7 +20,10 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         org.birdbro.lumen.feign.system.SystemRoomApi.class,
         org.birdbro.lumen.feign.system.SystemDepartmentApi.class,
         org.birdbro.lumen.feign.system.SystemUserApi.class,
-        org.birdbro.lumen.feign.system.SettingExamItemApi.class})
+        org.birdbro.lumen.feign.system.SettingExamItemApi.class,
+        org.birdbro.lumen.feign.system.SettingRepTempApi.class,
+        org.birdbro.lumen.feign.system.SettingPrintTemplateApi.class,
+        org.birdbro.lumen.feign.render.RenderClient.class})
 public class EndoApplication {
 
     public static void main(String[] args) {

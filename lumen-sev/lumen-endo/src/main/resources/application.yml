@@ -79,3 +79,15 @@ lumen:
     # department-id: 0
     snapshot-poll-delay-ms: 10000
     snapshot-poll-limit: 50
+
+# Capture staging pool upload - the US host convention copied 1:1. upload.capture is
+# the URL-path prefix persisted as the stored value; the disk tree mirrors the URL tree.
+upload:
+  home: ./upload
+  capture: /profile/captures
+
+# PDF renderer sidecar - RUNTIME-OPTIONAL. An unreachable sidecar degrades the archive,
+# never the print or sign transaction.
+pdf:
+  render:
+    url: ${PDF_RENDER_URL:http://localhost:8765}

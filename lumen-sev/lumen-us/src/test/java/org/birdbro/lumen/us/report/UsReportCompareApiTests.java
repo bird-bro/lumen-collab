@@ -196,7 +196,7 @@ class UsReportCompareApiTests extends UsApiTestBase {
                 "USRPT-C" + stamp + "-DT", "US", "PRINTED", doctorUid,
                 "2026-11-10 09:30:00", null);
         int printedReportId = UsReportFixtures.reportIdOf(jdbcTemplate, printedOrderId);
-        jdbcTemplate.update("UPDATE us_report SET lock_owner_uid = ?, lock_at = NOW()"
+        jdbcTemplate.update("UPDATE exam_report_document SET lock_owner_uid = ?, lock_at = NOW()"
                 + " WHERE id = ?", doctorUid, printedReportId);
         int secondCapture = seedCaptureFor(printedOrderId, stamp + 1);
         seedImage(printedReportId, secondCapture, 2, "USRPT-C" + stamp + "-DT-2.png");
@@ -282,7 +282,7 @@ class UsReportCompareApiTests extends UsApiTestBase {
 
     private Map<String, Object> reportRow(int reportId) {
         return jdbcTemplate.queryForMap("SELECT status, lock_owner_uid, lock_at, signed_by,"
-                + " signed_at FROM us_report WHERE id = ?", reportId);
+                + " signed_at FROM exam_report_document WHERE id = ?", reportId);
     }
 
     // -------------------------------------------------------------------- helpers
@@ -306,7 +306,7 @@ class UsReportCompareApiTests extends UsApiTestBase {
         UsReportFixtures.registerOrder(orderId);
 
         jdbcTemplate.update(
-                "INSERT INTO us_report (order_id, content, status, signed_by, signed_at)"
+                "INSERT INTO exam_report_document (order_id, content, status, signed_by, signed_at)"
                         + " VALUES (?, ?::jsonb, ?, ?, ?)",
                 orderId, REPORT_CONTENT_JSON, reportStatus, signedBy,
                 signedAt == null ? null : Timestamp.valueOf(signedAt));
@@ -315,7 +315,7 @@ class UsReportCompareApiTests extends UsApiTestBase {
 
     private int seedCaptureFor(int orderId, long marker) {
         Integer id = jdbcTemplate.queryForObject(
-                "INSERT INTO us_capture_file (order_id, url, mime, file_name)"
+                "INSERT INTO exam_capture_file (order_id, url, mime, file_name)"
                         + " VALUES (?, ?, 'image/png', ?) RETURNING id",
                 Integer.class, orderId,
                 "http://integration/us/captures/usrpt-c-" + marker + ".png",
@@ -325,7 +325,7 @@ class UsReportCompareApiTests extends UsApiTestBase {
 
     private void seedImage(int reportId, int captureFileId, int numberNo, String fileName) {
         jdbcTemplate.update(
-                "INSERT INTO us_report_image (report_id, capture_file_id, url, number_no)"
+                "INSERT INTO exam_report_image (report_id, capture_file_id, url, number_no)"
                         + " VALUES (?, ?, ?, ?)",
                 reportId, captureFileId, "http://integration/us/captures/" + fileName,
                 numberNo);

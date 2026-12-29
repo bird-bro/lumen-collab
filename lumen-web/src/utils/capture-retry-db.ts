@@ -12,16 +12,19 @@ export interface PendingVideoUpload {
   blob: Blob;
 }
 
-const DATABASE_NAME = 'lumen-us-capture-retry'
+const DEFAULT_DATABASE_NAME = 'lumen-us-capture-retry'
+
+export const US_CAPTURE_RETRY_DATABASE = DEFAULT_DATABASE_NAME
+export const ENDO_CAPTURE_RETRY_DATABASE = 'lumen-endo-capture-retry'
 const DATABASE_VERSION = 1
 const STORE_NAME = 'pending-videos'
 
-function openDatabase(): Promise<IDBDatabase> {
+function openDatabase(databaseName: string = DEFAULT_DATABASE_NAME): Promise<IDBDatabase> {
   if (typeof window === 'undefined' || !window.indexedDB) {
     return Promise.reject(new Error('IndexedDB unavailable'))
   }
   return new Promise((resolve, reject) => {
-    const request = window.indexedDB.open(DATABASE_NAME, DATABASE_VERSION)
+    const request = window.indexedDB.open(databaseName, DATABASE_VERSION)
     request.onupgradeneeded = () => {
       const database = request.result
       if (!database.objectStoreNames.contains(STORE_NAME)) {
@@ -40,8 +43,11 @@ function awaitRequest<T>(request: IDBRequest<T>): Promise<T> {
   })
 }
 
-export async function putPendingVideo(record: PendingVideoUpload): Promise<void> {
-  const database = await openDatabase()
+export async function putPendingVideo(
+  record: PendingVideoUpload,
+  databaseName?: string,
+): Promise<void> {
+  const database = await openDatabase(databaseName)
   const request = database
     .transaction(STORE_NAME, 'readwrite')
     .objectStore(STORE_NAME)
@@ -49,8 +55,11 @@ export async function putPendingVideo(record: PendingVideoUpload): Promise<void>
   await awaitRequest(request)
 }
 
-export async function listPendingVideos(orderId: number): Promise<PendingVideoUpload[]> {
-  const database = await openDatabase()
+export async function listPendingVideos(
+  orderId: number,
+  databaseName?: string,
+): Promise<PendingVideoUpload[]> {
+  const database = await openDatabase(databaseName)
   const request = database
     .transaction(STORE_NAME, 'readonly')
     .objectStore(STORE_NAME)
@@ -61,8 +70,11 @@ export async function listPendingVideos(orderId: number): Promise<PendingVideoUp
     .sort((left, right) => left.createdAt - right.createdAt)
 }
 
-export async function deletePendingVideo(uploadId: string): Promise<void> {
-  const database = await openDatabase()
+export async function deletePendingVideo(
+  uploadId: string,
+  databaseName?: string,
+): Promise<void> {
+  const database = await openDatabase(databaseName)
   const request = database
     .transaction(STORE_NAME, 'readwrite')
     .objectStore(STORE_NAME)

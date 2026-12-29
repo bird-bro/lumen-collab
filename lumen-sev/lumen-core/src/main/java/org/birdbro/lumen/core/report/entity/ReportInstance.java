@@ -19,7 +19,7 @@ import org.birdbro.lumen.core.exam.mapper.KernelJsonbTypeHandler;
 
 /**
  * The per-order report instance (specs/exam-report "Report Instance Lifecycle";
- * us-report-workflow-sev batch 1 tasks 1.1/1.2 - the {@code us_report} row, one per
+ * us-report-workflow-sev batch 1 tasks 1.1/1.2 - the {@code exam_report_document} row, one per
  * order, the US service's ledger): the jsonb content document (typed through the
  * kernel's Types.OTHER jsonb handler - real jsonb, never a double-encoded quoted
  * scalar), the KERNEL status token TEXT (REGISTERED/IN_EXAM/IN_DIAGNOSIS/COMPLETED/
@@ -32,12 +32,12 @@ import org.birdbro.lumen.core.exam.mapper.KernelJsonbTypeHandler;
  * live on for the next enter).
  *
  * <p>The entity lives in the kernel report domain and maps to the CONSUMER's schema
- * table under the consumer's ledger (the vendored-DDL rule - {@code us.us_report}
+ * table under the consumer's ledger (the vendored-DDL rule - {@code us.exam_report_document}
  * here).</p>
  *
  * @author birdbro
  */
-@TableName(value = "us_report", autoResultMap = true)
+@TableName(value = "exam_report_document", autoResultMap = true)
 @Data
 @Builder
 @AllArgsConstructor

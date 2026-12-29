@@ -63,16 +63,16 @@ class UsReportCriticalValueApiTests extends UsApiTestBase {
         assertEquals("REPORTED", first.get("status"));
         assertEquals("门静脉主干内径 16mm，提示危急值", first.get("critical_text"));
         assertEquals("REPORTED", jdbcTemplate.queryForObject(
-                "SELECT status FROM us_report_critical_value WHERE order_id = ?",
+                "SELECT status FROM exam_report_critical_value WHERE order_id = ?",
                 String.class, orderId));
 
         report(orderId, "大量腹腔积液，疑活动性出血");
         Integer liveRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_critical_value WHERE order_id = ? AND deleted = 0",
+                "SELECT COUNT(*) FROM exam_report_critical_value WHERE order_id = ? AND deleted = 0",
                 Integer.class, orderId);
         assertEquals(Integer.valueOf(1), liveRows, "only the replacement stays live");
         String text = jdbcTemplate.queryForObject(
-                "SELECT critical_text FROM us_report_critical_value WHERE order_id = ? AND deleted = 0",
+                "SELECT critical_text FROM exam_report_critical_value WHERE order_id = ? AND deleted = 0",
                 String.class, orderId);
         assertEquals("大量腹腔积液，疑活动性出血", text);
         Integer rows = jdbcTemplate.queryForObject(
@@ -97,7 +97,7 @@ class UsReportCriticalValueApiTests extends UsApiTestBase {
         assertNotNull(confirmed.path("data").path("criticalValue").path("confirmedAt")
                 .asText(null), "confirmation rides its moment");
         assertEquals("CONFIRMED", jdbcTemplate.queryForObject(
-                "SELECT status FROM us_report_critical_value WHERE order_id = ? AND deleted = 0",
+                "SELECT status FROM exam_report_critical_value WHERE order_id = ? AND deleted = 0",
                 String.class, orderId));
 
         JsonNode refused = parse(exchangeJson(HttpMethod.POST,
@@ -116,7 +116,7 @@ class UsReportCriticalValueApiTests extends UsApiTestBase {
         assertNotNull(cancelled.path("data").path("criticalValue").path("cancelledAt")
                 .asText(null), "revocation rides its moment");
         assertEquals("CANCELLED", jdbcTemplate.queryForObject(
-                "SELECT status FROM us_report_critical_value WHERE order_id = ? AND deleted = 0",
+                "SELECT status FROM exam_report_critical_value WHERE order_id = ? AND deleted = 0",
                 String.class, orderId));
 
         Map<String, Object> reReported = report(orderId, "重复上报");
@@ -170,7 +170,7 @@ class UsReportCriticalValueApiTests extends UsApiTestBase {
         assertEquals("A0400", refused.path("code").asText(),
                 "blank free text must refuse: " + refused);
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_critical_value WHERE order_id = ?",
+                "SELECT COUNT(*) FROM exam_report_critical_value WHERE order_id = ?",
                 Integer.class, orderId);
         assertEquals(Integer.valueOf(0), rows, "the refusal persists no event");
     }
@@ -216,7 +216,7 @@ class UsReportCriticalValueApiTests extends UsApiTestBase {
                 "the returned instance carries the live event");
         return jdbcTemplate.queryForMap(
                 "SELECT critical_text, status, reported_by FROM "
-                        + "us_report_critical_value WHERE order_id = ? AND deleted = 0",
+                        + "exam_report_critical_value WHERE order_id = ? AND deleted = 0",
                 orderId);
     }
 

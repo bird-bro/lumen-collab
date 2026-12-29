@@ -283,9 +283,8 @@ export interface ReportStatusChip {
 /**
  * The catalog-id ↔ chips bridge (the recorded cross-stack contract in
  * openspec/coordination/us-report-status-dict.md). The chip order = the seed
- * `sort` order. 1033/1034's machine-backed rows: x01 REGISTERED / x02
- * IN_DIAGNOSIS / x07 PRINTED; their audit-chain rows ride empty token sets
- * until the report-audit workflow activates them.
+ * `sort` order. 1033 uses the one-level live bridge; 1034's audit-chain rows ride empty
+ * token sets until the report-audit workflow activates them.
  */
 export const REPORT_STATUS_BRIDGES: Record<number, ReportStatusChip[]> = {
   [US_REPORT_STATUS_DICT_ID]: [
@@ -296,14 +295,11 @@ export const REPORT_STATUS_BRIDGES: Record<number, ReportStatusChip[]> = {
     { code: 103205, fallback: '已取消', tokens: ['CANCELLED'] },
   ],
   [ENDO_REPORT_STATUS_DICT_ID]: [
-    { code: 103301, fallback: '待诊断', tokens: ['REGISTERED'] },
+    { code: 103301, fallback: '待诊断', tokens: ['REGISTERED', 'IN_EXAM'] },
     { code: 103302, fallback: '诊断中', tokens: ['IN_DIAGNOSIS'] },
-    { code: 103303, fallback: '待初审', tokens: [] },
-    { code: 103304, fallback: '待终审', tokens: [] },
-    { code: 103305, fallback: '审核中', tokens: [] },
-    { code: 103306, fallback: '已审核', tokens: [] },
+    { code: 103306, fallback: '已审核', tokens: ['COMPLETED'] },
     { code: 103307, fallback: '已打印', tokens: ['PRINTED'] },
-    { code: 103308, fallback: '已拒绝', tokens: [] },
+    { code: 103309, fallback: '已取消', tokens: ['CANCELLED'] },
   ],
   [RADIOLOGY_REPORT_STATUS_DICT_ID]: [
     { code: 103401, fallback: '待诊断', tokens: ['REGISTERED'] },

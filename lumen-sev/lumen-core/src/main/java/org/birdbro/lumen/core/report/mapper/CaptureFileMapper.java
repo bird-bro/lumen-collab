@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Param;
 import org.birdbro.lumen.core.report.entity.CaptureFile;
 
 /**
- * MyBatis-Plus mapper for {@code us_capture_file} (us-report-workflow-sev batch 1,
+ * MyBatis-Plus mapper for {@code exam_capture_file} (us-report-workflow-sev batch 1,
  * task 1.2 - the staging pool's raw persistence surface). Batch 3 adds the pool DELETE
  * mechanics: the entity-CRUD delete route soft-deletes through the global logic-delete
  * field, but the pool FLOWS HARD-DELETE (the V62 DDL header's own contract - the
@@ -31,6 +31,6 @@ public interface CaptureFileMapper extends BaseMapper<CaptureFile> {
      * @param id the pool row id
      * @return removed rows (1 when the id existed)
      */
-    @Delete("DELETE FROM us_capture_file WHERE id = #{id}")
+    @Delete("DELETE FROM exam_capture_file WHERE id = #{id}")
     int hardDeleteById(@Param("id") Integer id);
 }

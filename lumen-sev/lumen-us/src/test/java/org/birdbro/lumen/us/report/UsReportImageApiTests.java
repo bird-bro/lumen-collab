@@ -135,8 +135,8 @@ class UsReportImageApiTests extends UsApiTestBase {
                 "the sequence is untouched by the no-op");
 
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image WHERE report_id = (SELECT id FROM"
-                        + " us_report WHERE order_id = ?) AND capture_file_id = ?",
+                "SELECT COUNT(*) FROM exam_report_image WHERE report_id = (SELECT id FROM"
+                        + " exam_report_document WHERE order_id = ?) AND capture_file_id = ?",
                 Integer.class, orderId, captureId);
         assertEquals(Integer.valueOf(1), rows, "exactly one live row (the pair holds)");
     }
@@ -156,7 +156,7 @@ class UsReportImageApiTests extends UsApiTestBase {
                 "the refusal names the video boundary: " + refused);
 
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image WHERE capture_file_id = ?",
+                "SELECT COUNT(*) FROM exam_report_image WHERE capture_file_id = ?",
                 Integer.class, videoCaptureId);
         assertEquals(Integer.valueOf(0), rows, "the refused paste persisted NOTHING");
     }
@@ -172,7 +172,7 @@ class UsReportImageApiTests extends UsApiTestBase {
         parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter", null,
                 operatorAToken()));
 
-        // hold the us_report row lock UNCOMMITTED on a private connection, so the paste
+        // hold the exam_report_document row lock UNCOMMITTED on a private connection, so the paste
         // blocks inside the serialization FOR UPDATE until the flip commits
         java.sql.Connection holder = openTestServerConnection();
         java.util.concurrent.ExecutorService pool =
@@ -180,7 +180,7 @@ class UsReportImageApiTests extends UsApiTestBase {
         try {
             holder.setAutoCommit(false);
             holder.createStatement().executeUpdate(
-                    "UPDATE us_report SET lock_owner_uid = lock_owner_uid WHERE order_id = "
+                    "UPDATE exam_report_document SET lock_owner_uid = lock_owner_uid WHERE order_id = "
                             + orderId);
             java.util.concurrent.Future<ResponseEntity<String>> pending = pool.submit(
                     () -> postJson(REPORTS_URL + "/" + orderId + "/images",
@@ -190,7 +190,7 @@ class UsReportImageApiTests extends UsApiTestBase {
             // the concurrent same-owner submit completes the report while the paste
             // waits inside the FOR UPDATE
             holder.createStatement().executeUpdate(
-                    "UPDATE us_report SET status = 'COMPLETED' WHERE order_id = "
+                    "UPDATE exam_report_document SET status = 'COMPLETED' WHERE order_id = "
                             + orderId);
             holder.createStatement().executeUpdate(
                     "UPDATE exam_order SET status = 'COMPLETED' WHERE id = " + orderId);
@@ -207,12 +207,12 @@ class UsReportImageApiTests extends UsApiTestBase {
             assertTrue(refused.path("msg").asText().contains("不在诊断中"),
                     "the refusal names the wrong stage: " + refused);
             Integer rows = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
-                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                    "SELECT COUNT(*) FROM exam_report_image WHERE report_id ="
+                        + " (SELECT id FROM exam_report_document WHERE order_id = ?)", Integer.class,
                 orderId);
             assertEquals(Integer.valueOf(0), rows, "nothing was pasted");
             String status = jdbcTemplate.queryForObject(
-                    "SELECT status FROM us_report WHERE order_id = ?", String.class,
+                    "SELECT status FROM exam_report_document WHERE order_id = ?", String.class,
                     orderId);
             assertEquals("COMPLETED", status, "the concurrent completion is untouched");
         } finally {
@@ -253,8 +253,8 @@ class UsReportImageApiTests extends UsApiTestBase {
                         "twin paste TWO stays a no-op 200 (round " + round + "): "
                                 + right);
                 Integer rows = jdbcTemplate.queryForObject(
-                        "SELECT COUNT(*) FROM us_report_image WHERE report_id = (SELECT id"
-                                + " FROM us_report WHERE order_id = ?) AND capture_file_id = ?",
+                        "SELECT COUNT(*) FROM exam_report_image WHERE report_id = (SELECT id"
+                                + " FROM exam_report_document WHERE order_id = ?) AND capture_file_id = ?",
                         Integer.class, orderId, captureN);
                 assertEquals(Integer.valueOf(1), rows,
                         "exactly one row survives the twin race (round " + round + ")");
@@ -310,8 +310,8 @@ class UsReportImageApiTests extends UsApiTestBase {
         assertTrue(refused.path("msg").asText().contains("请先进入报告页"),
                 "the refusal points at the enter-first flow: " + refused);
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
-                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                "SELECT COUNT(*) FROM exam_report_image WHERE report_id ="
+                        + " (SELECT id FROM exam_report_document WHERE order_id = ?)", Integer.class,
                 orderId);
         assertEquals(Integer.valueOf(0), rows, "nothing was pasted");
     }
@@ -331,8 +331,8 @@ class UsReportImageApiTests extends UsApiTestBase {
         assertTrue(refused.path("msg").asText().contains(String.valueOf(runUserId().intValue())),
                 "the refusal names the lock owner: " + refused);
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
-                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                "SELECT COUNT(*) FROM exam_report_image WHERE report_id ="
+                        + " (SELECT id FROM exam_report_document WHERE order_id = ?)", Integer.class,
                 orderId);
         assertEquals(Integer.valueOf(0), rows, "the refused paste persisted NOTHING");
     }
@@ -355,8 +355,8 @@ class UsReportImageApiTests extends UsApiTestBase {
         assertTrue(refused.path("msg").asText().contains("不在诊断中"),
                 "the refusal names the wrong stage: " + refused);
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
-                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                "SELECT COUNT(*) FROM exam_report_image WHERE report_id ="
+                        + " (SELECT id FROM exam_report_document WHERE order_id = ?)", Integer.class,
                 orderId);
         assertEquals(Integer.valueOf(0), rows, "nothing was pasted");
     }
@@ -385,8 +385,8 @@ class UsReportImageApiTests extends UsApiTestBase {
         assertTrue(foreign.path("msg").asText().contains("不属于该检查单"),
                 "the refusal names the cross-order mismatch: " + foreign);
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
-                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                "SELECT COUNT(*) FROM exam_report_image WHERE report_id ="
+                        + " (SELECT id FROM exam_report_document WHERE order_id = ?)", Integer.class,
                 orderId);
         assertEquals(Integer.valueOf(0), rows, "neither refusal persisted a row");
     }
@@ -410,10 +410,10 @@ class UsReportImageApiTests extends UsApiTestBase {
 
         // the image row is HARD gone; the pool file survives
         Integer imageRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image WHERE id = ?", Integer.class, imageId);
+                "SELECT COUNT(*) FROM exam_report_image WHERE id = ?", Integer.class, imageId);
         assertEquals(Integer.valueOf(0), imageRows, "the image row is hard deleted");
         Integer captureRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_capture_file WHERE id = ?", Integer.class,
+                "SELECT COUNT(*) FROM exam_capture_file WHERE id = ?", Integer.class,
                 captureId);
         assertEquals(Integer.valueOf(1), captureRows,
                 "the pool file is NOT deleted by the unpin");
@@ -441,8 +441,8 @@ class UsReportImageApiTests extends UsApiTestBase {
         assertEquals("200", unpinned.path("code").asText(), "the middle unpin succeeds");
 
         Map<Integer, Integer> numbersById = jdbcTemplate.query(
-                "SELECT id, number_no FROM us_report_image WHERE report_id ="
-                        + " (SELECT id FROM us_report WHERE order_id = ?)",
+                "SELECT id, number_no FROM exam_report_image WHERE report_id ="
+                        + " (SELECT id FROM exam_report_document WHERE order_id = ?)",
                 rs -> {
                     Map<Integer, Integer> map = new java.util.HashMap<>();
                     while (rs.next()) {
@@ -484,13 +484,13 @@ class UsReportImageApiTests extends UsApiTestBase {
                 "another report's image id refuses through THIS report's url: " + foreign);
 
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
-                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                "SELECT COUNT(*) FROM exam_report_image WHERE report_id ="
+                        + " (SELECT id FROM exam_report_document WHERE order_id = ?)", Integer.class,
                 orderId);
         assertEquals(Integer.valueOf(1), rows,
                 "neither refusal removed a row (both images survive)");
         Integer i1No = jdbcTemplate.queryForObject(
-                "SELECT number_no FROM us_report_image WHERE id = ?", Integer.class, i1);
+                "SELECT number_no FROM exam_report_image WHERE id = ?", Integer.class, i1);
         assertEquals(Integer.valueOf(1), i1No, "order1's numbering is untouched");
     }
 
@@ -510,7 +510,7 @@ class UsReportImageApiTests extends UsApiTestBase {
         assertTrue(refused.path("msg").asText().contains(String.valueOf(runUserId().intValue())),
                 "the refusal names the lock owner: " + refused);
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image WHERE id = ?", Integer.class, imageId);
+                "SELECT COUNT(*) FROM exam_report_image WHERE id = ?", Integer.class, imageId);
         assertEquals(Integer.valueOf(1), rows, "the refused unpin removed nothing");
     }
 
@@ -537,8 +537,8 @@ class UsReportImageApiTests extends UsApiTestBase {
                 "the out-of-order submission must succeed: " + reordered);
 
         Map<Integer, Integer> numbersById = jdbcTemplate.query(
-                "SELECT id, number_no FROM us_report_image WHERE report_id ="
-                        + " (SELECT id FROM us_report WHERE order_id = ?)",
+                "SELECT id, number_no FROM exam_report_image WHERE report_id ="
+                        + " (SELECT id FROM exam_report_document WHERE order_id = ?)",
                 rs -> {
                     Map<Integer, Integer> map = new java.util.HashMap<>();
                     while (rs.next()) {
@@ -586,8 +586,8 @@ class UsReportImageApiTests extends UsApiTestBase {
                 "a duplicate id in the batch refuses: " + duplicated);
 
         Map<Integer, Integer> numbersById = jdbcTemplate.query(
-                "SELECT id, number_no FROM us_report_image WHERE report_id ="
-                        + " (SELECT id FROM us_report WHERE order_id = ?)",
+                "SELECT id, number_no FROM exam_report_image WHERE report_id ="
+                        + " (SELECT id FROM exam_report_document WHERE order_id = ?)",
                 rs -> {
                     Map<Integer, Integer> map = new java.util.HashMap<>();
                     while (rs.next()) {
@@ -614,7 +614,7 @@ class UsReportImageApiTests extends UsApiTestBase {
         assertTrue(refused.path("msg").asText().contains(String.valueOf(runUserId().intValue())),
                 "the refusal names the lock owner: " + refused);
         Integer numberNo = jdbcTemplate.queryForObject(
-                "SELECT number_no FROM us_report_image WHERE id = ?", Integer.class, imageId);
+                "SELECT number_no FROM exam_report_image WHERE id = ?", Integer.class, imageId);
         assertEquals(Integer.valueOf(1), numberNo, "the refused reorder wrote nothing");
     }
 
@@ -689,7 +689,7 @@ class UsReportImageApiTests extends UsApiTestBase {
         parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter", null,
                 operatorAToken()));
         java.sql.Timestamp lockAt = jdbcTemplate.queryForObject(
-                "SELECT lock_at FROM us_report WHERE order_id = ?",
+                "SELECT lock_at FROM exam_report_document WHERE order_id = ?",
                 java.sql.Timestamp.class, orderId);
 
         JsonNode read = parse(exchangeJson(HttpMethod.GET,
@@ -700,7 +700,7 @@ class UsReportImageApiTests extends UsApiTestBase {
                 read.path("data").path("lockOwnerUid").asInt(-1),
                 "the read surfaces A's lock");
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT lock_owner_uid, lock_at FROM us_report WHERE order_id = ?", orderId);
+                "SELECT lock_owner_uid, lock_at FROM exam_report_document WHERE order_id = ?", orderId);
         assertEquals(runUserId().intValue(),
                 ((Number) row.get("lock_owner_uid")).intValue(), "the lock owner unchanged");
         assertEquals(lockAt, row.get("lock_at"), "the lock moment untouched (no refresh)");
@@ -738,12 +738,12 @@ class UsReportImageApiTests extends UsApiTestBase {
                 "the reorder is gated us:report:order: " + deniedReorder);
 
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image WHERE report_id ="
-                        + " (SELECT id FROM us_report WHERE order_id = ?)", Integer.class,
+                "SELECT COUNT(*) FROM exam_report_image WHERE report_id ="
+                        + " (SELECT id FROM exam_report_document WHERE order_id = ?)", Integer.class,
                 orderId);
         assertEquals(Integer.valueOf(0), rows, "the denied actions wrote nothing");
         Integer captureRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_capture_file WHERE id = ?", Integer.class,
+                "SELECT COUNT(*) FROM exam_capture_file WHERE id = ?", Integer.class,
                 captureId);
         assertEquals(Integer.valueOf(1), captureRows, "the pool row survives the denials");
     }

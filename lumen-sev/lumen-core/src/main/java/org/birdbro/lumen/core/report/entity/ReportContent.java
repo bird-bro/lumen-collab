@@ -24,7 +24,7 @@ import lombok.NoArgsConstructor;
  * read-only anchors while {@code value} is the only operator-writable field.
  *
  * <p>Lives in the kernel report domain's entity package ON PURPOSE: the shape IS the
- * persisted entity field (the {@code us_report.content} jsonb projection through the
+ * persisted entity field (the {@code exam_report_document.content} jsonb projection through the
  * kernel's Types.OTHER jsonb handler) and the validator's input at once. A document
  * with an unknown {@code version} is rejected (version pin, the validator's
  * assertContentVersion); unknown JSON FIELDS are ignored on parse - a client echoing

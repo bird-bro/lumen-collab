@@ -5,8 +5,8 @@ import java.util.List;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 
-import org.birdbro.lumen.us.report.dto.CaptureFileItem;
-import org.birdbro.lumen.us.report.service.UsCaptureService;
+import org.birdbro.lumen.core.report.dto.CaptureFileItem;
+import org.birdbro.lumen.core.report.service.CaptureService;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -40,9 +40,9 @@ import org.springframework.web.multipart.MultipartFile;
 @RequestMapping("/api/v1/us/captures")
 public class UsCaptureController {
 
-    private final UsCaptureService usCaptureService;
+    private final CaptureService usCaptureService;
 
-    public UsCaptureController(UsCaptureService usCaptureService) {
+    public UsCaptureController(CaptureService usCaptureService) {
         this.usCaptureService = usCaptureService;
     }
 

@@ -181,7 +181,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         // the sign landing RELEASES the lock pair (user ruling 2026-12-08, the
         // RCP-aligned status-keyed lock: a signed report is nobody's write surface)
         Map<String, Object> lockRow = jdbcTemplate.queryForMap(
-                "SELECT lock_owner_uid FROM us_report WHERE order_id = ?", orderId);
+                "SELECT lock_owner_uid FROM exam_report_document WHERE order_id = ?", orderId);
         assertNull(lockRow.get("lock_owner_uid"),
                 "the completed report carries no enter lock");
         // re-entering the signed report is a VIEW (2026-12-08): the status never
@@ -321,7 +321,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
 
         // the instance row: the lock pair stamped
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT status, lock_owner_uid, lock_at FROM us_report WHERE order_id = ?",
+                "SELECT status, lock_owner_uid, lock_at FROM exam_report_document WHERE order_id = ?",
                 orderId);
         assertEquals("IN_DIAGNOSIS", row.get("status"),
                 "the instance row carries the mirrored token");
@@ -397,7 +397,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         // row logs a plain ENTER (the explicit 修改报告 verb owns the recall)
         int orderId = UsReportFixtures.seedOrder(jdbcTemplate, "COMPLETED", null, stamp());
         // a signed order always carries its instance (the real submit shape)
-        jdbcTemplate.update("INSERT INTO us_report (order_id, content, status,"
+        jdbcTemplate.update("INSERT INTO exam_report_document (order_id, content, status,"
                 + " signed_by, signed_at) VALUES (?, '{}', 'COMPLETED', 999, NOW())",
                 orderId);
 
@@ -412,7 +412,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertEquals("COMPLETED", orderStatus,
                 "the order token NEVER moves on a view enter");
         Map<String, Object> instanceRow = jdbcTemplate.queryForMap(
-                "SELECT status, lock_owner_uid FROM us_report WHERE order_id = ?", orderId);
+                "SELECT status, lock_owner_uid FROM exam_report_document WHERE order_id = ?", orderId);
         assertEquals("COMPLETED", instanceRow.get("status"),
                 "the instance token stays signed (the grab never fires)");
         assertNull(instanceRow.get("lock_owner_uid"),
@@ -435,7 +435,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertTrue(response.path("msg").asText().contains("检查单不存在"),
                 "the refusal names the missing order: " + response);
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report WHERE order_id = ?", Integer.class,
+                "SELECT COUNT(*) FROM exam_report_document WHERE order_id = ?", Integer.class,
                 missingOrderId);
         assertEquals(Integer.valueOf(0), rows,
                 "the phantom instance insert rolled back with the refusal");
@@ -452,7 +452,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
                 REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
         assertEquals("200", first.path("code").asText(), "the first enter holds the lock");
 
-        // hold the us_report row lock UNCOMMITTED on a private connection, so the
+        // hold the exam_report_document row lock UNCOMMITTED on a private connection, so the
         // re-enter blocks inside the upsert (the grab) until the flip commits
         java.sql.Connection holder = openTestServerConnection();
         java.util.concurrent.ExecutorService pool =
@@ -460,7 +460,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         try {
             holder.setAutoCommit(false);
             holder.createStatement().executeUpdate(
-                    "UPDATE us_report SET lock_owner_uid = lock_owner_uid WHERE order_id = "
+                    "UPDATE exam_report_document SET lock_owner_uid = lock_owner_uid WHERE order_id = "
                             + orderId);
             java.util.concurrent.Future<ResponseEntity<String>> pending = pool.submit(
                     () -> exchangeJson(HttpMethod.POST,
@@ -473,7 +473,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
             holder.createStatement().executeUpdate(
                     "UPDATE exam_order SET status = 'COMPLETED' WHERE id = " + orderId);
             holder.createStatement().executeUpdate(
-                    "UPDATE us_report SET status = 'COMPLETED', lock_owner_uid = NULL,"
+                    "UPDATE exam_report_document SET status = 'COMPLETED', lock_owner_uid = NULL,"
                     + " lock_at = NULL, signed_by = " + runUserIdA().intValue()
                     + ", signed_at = NOW() WHERE order_id = " + orderId);
             holder.commit();
@@ -535,7 +535,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
                 REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
         assertEquals("200", enterA.path("code").asText(), "operator A enters first");
         java.sql.Timestamp lockAt = jdbcTemplate.queryForObject(
-                "SELECT lock_at FROM us_report WHERE order_id = ?",
+                "SELECT lock_at FROM exam_report_document WHERE order_id = ?",
                 java.sql.Timestamp.class, orderId);
         assertNotNull(lockAt, "the lock acquisition moment is stored");
         // the refusal message formats the moment WITHOUT fractional seconds - the same
@@ -560,7 +560,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertEquals("IN_DIAGNOSIS", order.get("status"),
                 "the order token is unchanged by the refused enter");
         Integer lockOwner = jdbcTemplate.queryForObject(
-                "SELECT lock_owner_uid FROM us_report WHERE order_id = ?",
+                "SELECT lock_owner_uid FROM exam_report_document WHERE order_id = ?",
                 Integer.class, orderId);
         assertEquals(runUserIdA().intValue(), lockOwner.intValue(),
                 "the lock stays with operator A");
@@ -616,7 +616,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         Map<String, Object> row = jdbcTemplate.queryForMap(
                 "SELECT content->>'version' AS v, content->>'findingsText' AS ft,"
                         + " jsonb_array_length(content->'sections') AS sections, update_by"
-                        + " FROM us_report WHERE order_id = ?", orderId);
+                        + " FROM exam_report_document WHERE order_id = ?", orderId);
         assertEquals("1", row.get("v"), "the stored document keeps the v1 pin");
         assertEquals("USRPT 第一次所见文本", row.get("ft"), "the prose home persists");
         assertEquals(2, ((Number) row.get("sections")).intValue(),
@@ -641,7 +641,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertTrue(refused.path("msg").asText().contains("content.version"),
                 "the version refusal names the field: " + refused);
         String findingsText = jdbcTemplate.queryForObject(
-                "SELECT content->>'findingsText' FROM us_report WHERE order_id = ?",
+                "SELECT content->>'findingsText' FROM exam_report_document WHERE order_id = ?",
                 String.class, orderId);
         assertEquals("USRPT 第一次所见文本", findingsText,
                 "the refused version-2 save persisted NOTHING (the v1 draft survives)");
@@ -661,7 +661,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertTrue(refused.path("msg").asText().contains(String.valueOf(runUserIdA().intValue())),
                 "the refusal names the lock owner: " + refused);
         String findingsText = jdbcTemplate.queryForObject(
-                "SELECT content->>'findingsText' FROM us_report WHERE order_id = ?",
+                "SELECT content->>'findingsText' FROM exam_report_document WHERE order_id = ?",
                 String.class, orderId);
         assertTrue(findingsText == null,
                 "the refused draft persisted NOTHING (the skeleton has no prose yet)");
@@ -742,7 +742,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
                 "the re-anchored verdict rides the NEW skeleton's normal (min 35 puts "
                         + "34.5 below it - flagged)");
         String stored = jdbcTemplate.queryForObject(
-                "SELECT content->'sections'->0->>'name' FROM us_report WHERE order_id = ?",
+                "SELECT content->'sections'->0->>'name' FROM exam_report_document WHERE order_id = ?",
                 String.class, orderId);
         assertEquals("新节", stored, "the re-applied structure persists verbatim "
                 + "(no server-side section mutation, ruling #9)");
@@ -773,7 +773,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertEquals("COMPLETED", order.get("status"),
                 "the order token becomes COMPLETED in the same transaction");
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT status, signed_by, signed_at, update_by FROM us_report"
+                "SELECT status, signed_by, signed_at, update_by FROM exam_report_document"
                         + " WHERE order_id = ?", orderId);
         assertEquals("COMPLETED", row.get("status"), "the instance mirrors COMPLETED");
         assertEquals(runUserIdA().intValue(), ((Number) row.get("signed_by")).intValue(),
@@ -801,7 +801,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertEquals("IN_DIAGNOSIS", order.get("status"),
                 "the refused submit leaves the order token unchanged");
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT status, signed_by FROM us_report WHERE order_id = ?", orderId);
+                "SELECT status, signed_by FROM exam_report_document WHERE order_id = ?", orderId);
         assertEquals("IN_DIAGNOSIS", row.get("status"), "the instance stays IN_DIAGNOSIS");
         assertTrue(row.get("signed_by") == null, "no sign stamp lands on the refusal");
     }
@@ -865,7 +865,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         Map<String, Object> row = jdbcTemplate.queryForMap(
                 "SELECT status, lock_owner_uid, lock_at, update_by,"
                         + " content->>'findingsText' AS ft"
-                        + " FROM us_report WHERE order_id = ?", orderId);
+                        + " FROM exam_report_document WHERE order_id = ?", orderId);
         assertEquals("REGISTERED", row.get("status"), "the instance mirrors REGISTERED");
         assertTrue(row.get("lock_owner_uid") == null, "the lock owner is cleared");
         assertTrue(row.get("lock_at") == null, "the lock moment is cleared");
@@ -876,11 +876,11 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
 
         // the staging pool and the pasted images survive untouched
         Integer captureRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_capture_file WHERE order_id = ?", Integer.class,
+                "SELECT COUNT(*) FROM exam_capture_file WHERE order_id = ?", Integer.class,
                 orderId);
         assertEquals(Integer.valueOf(2), captureRows, "the staging pool survives");
         Integer imageRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_image WHERE report_id = ?", Integer.class,
+                "SELECT COUNT(*) FROM exam_report_image WHERE report_id = ?", Integer.class,
                 reportId);
         assertEquals(Integer.valueOf(2), imageRows, "the pasted images survive");
 
@@ -921,7 +921,7 @@ class UsReportLifecycleApiTests extends UsApiTestBase {
         assertEquals("IN_DIAGNOSIS", order.get("status"),
                 "the refused abandon leaves the order IN_DIAGNOSIS");
         Integer lockOwner = jdbcTemplate.queryForObject(
-                "SELECT lock_owner_uid FROM us_report WHERE order_id = ?",
+                "SELECT lock_owner_uid FROM exam_report_document WHERE order_id = ?",
                 Integer.class, orderId);
         assertEquals(runUserIdA().intValue(), lockOwner.intValue(),
                 "the lock stays with operator A");
