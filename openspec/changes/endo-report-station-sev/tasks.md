@@ -20,8 +20,8 @@
 
 ## 4. Menu and perms seed
 
-- [ ] 4.1 `V9__endo_report_menu_seed.sql` (the V63 twin): report C page `endo/report/index` + F buttons for the `endo:report:*` action family under the seeded 诊断列表 C page, grant carry-over, admin auto-grant, setval tails, content-only anchors, explicit `system.` qualification
-- [ ] 4.2 Seed tests: fresh apply / re-run no-op / role-1 chain complete / anchors break loudly
+- [x] 4.1 `V9__endo_report_menu_seed.sql` (the V63 twin): report C page `endo/report/index` + F buttons for the `endo:report:*` action family under the seeded 诊断列表 C page, grant carry-over, admin auto-grant, setval tails, content-only anchors, explicit `system.` qualification
+- [x] 4.2 Seed tests: fresh apply / re-run no-op / role-1 chain complete / anchors break loudly
 
 ## 5. 1033 one-level vocabulary
 
