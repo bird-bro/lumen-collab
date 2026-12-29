@@ -25,8 +25,8 @@
 
 ## 5. 1033 one-level vocabulary
 
-- [ ] 5.1 lumen-system `V74__endo_report_status_one_level.sql`: live one-level rows for the complete chain (待诊断/诊断中/已审核/已打印/已取消), dormant audit rows untouched (no delete/enable), content-guarded idempotent statements (the V59 discipline)
-- [ ] 5.2 Dict tests: one-level chain complete on 1033; dormant rows still disabled; re-run no-op
+- [x] 5.1 lumen-system `V74__endo_report_status_one_level.sql`: live one-level rows for the complete chain (待诊断/诊断中/已审核/已打印/已取消), dormant audit rows untouched (no delete/enable), content-guarded idempotent statements (the V59 discipline)
+- [x] 5.2 Dict tests: one-level chain complete on 1033; dormant rows still disabled; re-run no-op
 
 ## 6. Gate
 
