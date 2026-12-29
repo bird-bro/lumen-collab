@@ -23,6 +23,7 @@ import org.birdbro.lumen.system.setting.service.BodyMapConfigService;
 import org.birdbro.lumen.system.setting.service.ExamBodyService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * {@link ExamBodyService} implementation - the body is unchanged from the former
@@ -115,6 +116,7 @@ public class ExamBodyServiceImpl implements ExamBodyService {
     }
 
     @Override
+    @Transactional
     public Boolean delete(Integer id) {
         ExamBody current = examBodyMapper.selectById(id);
         if (current == null) {

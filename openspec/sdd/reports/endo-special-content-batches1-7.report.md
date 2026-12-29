@@ -87,3 +87,22 @@
 - Reactor compile: `integration-gap-reactor-compile.log`, exit `0`.
 - OpenSpec validation: `integration-gap-openspec-validate.log`, exit `0`; only existing long-requirement warnings.
 - No commit was made and no existing method signature or behavior was changed.
+
+## L2-audit closure addendum
+
+### Changes
+
+- `ExamBodyServiceImpl.delete` is now `@Transactional`, so the body delete and the stage-D config cascade commit or roll back together.
+- Added `BodyDeleteTransactionTests`: a spy failure after the cascade proves the body stays live and both map/tag soft-deletes roll back. TDD red before annotation failed at the body-live assertion; green after annotation is 1/0/0.
+- No existing multi-item print-resolution test was found in lumen-core/lumen-us/lumen-endo. Added `EndoReportPrintApiTests.multiItemOrderResolvesOnePrintTemplateChain`, extending the order's fixture JSONB in the test to two ENDO items without changing fixtures.
+- Extended `EndoPathologyApiTests` with the backfill timeline render assertion (operator name, human detail, structured changes, no report/pathology row-id field) and foreign-owner/signed-report refusal assertions (record unchanged, no extra oplog row).
+- Added a standing byte-identity guard for endo V11 == kernel V8 in `EndoKernelDdlIdentityTests`.
+
+### Verification
+
+- TX TDD red: `closure-tx-red-test.log`, exit `1`, 1 test / 1 failure.
+- TX green: `closure-tx-green-test3.log`, exit `0`, 1/0/0.
+- Endo affected suites: `closure-endo-tests.log`, exit `1` (one Mockito over-count because the sign-time PDF archive had already resolved once), then `closure-multi-item-test.log`, exit `0`: `EndoReportPrintApiTests` 14/0/0, `EndoPathologyApiTests` 9/0/0, `EndoKernelDdlIdentityTests` 7/0/0.
+- System affected suites: `closure-system-tests.log`, exit `0`: `BodyDeleteTransactionTests` 1/0/0, `BodyMapConfigApiTests` 6/0/0, `BodyMapConfigSchemaTests` 5/0/0.
+- Reactor compile: `closure-reactor-compile.log`, exit `0`.
+- No commit was made.
