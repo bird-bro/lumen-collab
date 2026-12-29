@@ -57,6 +57,14 @@ public class BodyMapController {
         return bodyMapConfigService.upsertMap(bodyId, file);
     }
 
+    @Log(title = "部位示意图配置", type = "删除")
+    @ApiOperation("移除部位底图")
+    @PreAuthorize("hasAuthority('setting:bodymap:delete')")
+    @DeleteMapping("/body-maps/{bodyId}")
+    public Boolean deleteBodyMap(@PathVariable Integer bodyId) {
+        return bodyMapConfigService.deleteMap(bodyId);
+    }
+
     @ApiOperation("部位标签列表")
     @GetMapping("/lesion-tags/list")
     public List<LesionTagItem> listTags(@RequestParam("bodyId") Integer bodyId) {

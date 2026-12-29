@@ -1,5 +1,7 @@
 package org.birdbro.lumen.feign.system;
 
+import java.util.List;
+
 import org.birdbro.common.core.R;
 
 import org.springframework.cloud.openfeign.FeignClient;
@@ -24,4 +26,12 @@ public interface SystemDeviceApi {
      */
     @GetMapping("/api/v1/system/internal/org-devices/{id}")
     R<DeviceInternalDetail> getInternalDevice(@PathVariable("id") Integer id);
+
+    /**
+     * Lists the live ENDO-type devices as the report 镜号 options feed.
+     *
+     * @return the envelope carrying slim device rows ordered by id
+     */
+    @GetMapping("/api/v1/system/internal/org-devices/list")
+    R<List<DeviceInternalDetail>> listInternalEndo();
 }

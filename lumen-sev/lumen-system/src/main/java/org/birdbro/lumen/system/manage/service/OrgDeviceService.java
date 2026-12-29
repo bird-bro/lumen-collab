@@ -46,6 +46,15 @@ public interface OrgDeviceService {
      */
     List<OrgDevice> getList(Integer orgId, Integer depId);
 
+    /**
+     * The INTERNAL ENDO report options source: live devices whose dict-1024 type is
+     * ENDO, id-ascending. The Feign provider returns the slim projection; callers
+     * need no console device permission.
+     *
+     * @return the live ENDO-type device rows
+     */
+    List<OrgDevice> listInternalEndo();
+
     /** One device, or null when the id misses a live row. */
     OrgDevice getById(Integer id);
 

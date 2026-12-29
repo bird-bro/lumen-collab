@@ -219,6 +219,37 @@ class EndoSpecialContentApiTests extends EndoApiTestBase {
     }
 
     @Test
+    void scopeDeviceOptionsServesEndoRowsToTheReportFamilyOnly() throws Exception {
+        java.util.List<org.birdbro.lumen.feign.system.DeviceInternalDetail> devices =
+                java.util.List.of(
+                        org.birdbro.lumen.feign.system.DeviceInternalDetail.builder()
+                                .id(505).name("胃镜1号").model("EG-2990").type("ENDO")
+                                .build(),
+                        org.birdbro.lumen.feign.system.DeviceInternalDetail.builder()
+                                .id(507).name("肠镜1号").model("EC-100").type("ENDO")
+                                .build());
+        when(systemDeviceApi.listInternalEndo()).thenReturn(
+                org.birdbro.common.core.R.ofSuccess(devices));
+        int orderId = EndoReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+        JsonNode feed = parse(getJson(REPORTS_URL + "/" + orderId
+                + "/scope-device/options", mintToken("endo:report:enter")));
+        assertEquals("200", feed.path("code").asText(),
+                "the report-family caller gets the feed: " + feed);
+        assertEquals(2, feed.path("data").size(), "both ENDO devices ride the feed");
+        assertEquals(505, feed.path("data").path(0).path("id").asInt(-1),
+                "the feed carries id");
+        assertEquals("胃镜1号", feed.path("data").path(0).path("name").asText(),
+                "the feed carries name");
+        assertEquals("EG-2990", feed.path("data").path(0).path("model").asText(),
+                "the feed carries model");
+
+        JsonNode refused = parse(getJson(REPORTS_URL + "/" + orderId
+                + "/scope-device/options", mintToken()));
+        assertEquals("A0301", refused.path("code").asText(),
+                "a no-grant report caller refuses: " + refused);
+    }
+
+    @Test
     void specialContentWritesRefuseForeignOwnerOrSignedReport() throws Exception {
         int orderId = EndoReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
         parse(exchangeJson(HttpMethod.POST, REPORTS_URL + "/" + orderId + "/enter",
@@ -287,6 +318,10 @@ class EndoSpecialContentApiTests extends EndoApiTestBase {
 
     private ResponseEntity<String> postJson(String url, String json, String token) {
         return exchangeJson(HttpMethod.POST, url, json, token);
+    }
+
+    private ResponseEntity<String> getJson(String url, String token) {
+        return exchangeJson(HttpMethod.GET, url, null, token);
     }
 
     private ResponseEntity<String> putJson(String url, String json, String token) {

@@ -145,6 +145,15 @@ public class BodyMapConfigServiceImpl implements BodyMapConfigService {
     }
 
     @Override
+    @Transactional
+    public Boolean deleteMap(Integer bodyId) {
+        requireBody(bodyId);
+        examBodyMapMapper.delete(new LambdaQueryWrapper<ExamBodyMap>()
+                .eq(ExamBodyMap::getBodyId, bodyId));
+        return Boolean.TRUE;
+    }
+
+    @Override
     public List<LesionTagItem> listTags(Integer bodyId) {
         requireBody(bodyId);
         return examBodyLesionTagMapper.selectList(new LambdaQueryWrapper<ExamBodyLesionTag>()

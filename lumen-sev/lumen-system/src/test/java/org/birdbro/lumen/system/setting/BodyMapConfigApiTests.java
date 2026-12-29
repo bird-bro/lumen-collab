@@ -122,6 +122,52 @@ class BodyMapConfigApiTests extends SettingIntegrationTestBase {
     }
 
     @Test
+    void baseMapRemovalClearsOnlyTheMapRow() throws Exception {
+        long ts = System.currentTimeMillis();
+        int bodyId = createBody("ENDO", "ut_bm_remove_" + ts);
+        uploadMap(bodyId, "remove.png", "remove");
+        ResponseEntity<String> tag = postJson(TAGS_URL, "{\"bodyId\":" + bodyId
+                + ",\"tagName\":\"保留\",\"tagColor\":\"BLUE\",\"coordX\":2,"
+                + "\"coordY\":3,\"sortNo\":1}", fullBodyMapToken());
+        assertEquals("200", parse(tag).path("code").asText(), "the tag fixture succeeds: "
+                + tag);
+        ResponseEntity<String> removed = deleteMap(bodyId);
+        assertEquals("200", parse(removed).path("code").asText(),
+                "the base-map removal succeeds: " + removed);
+        JsonNode row = findBodyRow(parse(getJson(MAPS_URL + "/list?modality=ENDO",
+                fullBodyMapToken())).path("data"), bodyId);
+        assertTrue(row.path("id").isNull() && row.path("imageUrl").isNull(),
+                "the live map row leaves the list: " + row);
+        assertEquals("保留", row.path("tags").path(0).path("tagName").asText(),
+                "the lesion tags stay configured");
+
+        ResponseEntity<String> recreated = uploadMap(bodyId, "again.png", "again");
+        assertEquals("200", parse(recreated).path("code").asText(),
+                "a later upload recreates the map: " + recreated);
+        assertEquals(1, countMapRows(bodyId), "the recreated row is unique");
+        deleteBody(bodyId);
+        jdbcTemplate.update("DELETE FROM system.exam_body_map WHERE body_id = ?", bodyId);
+        jdbcTemplate.update("DELETE FROM system.exam_body_lesion_tag WHERE body_id = ?",
+                bodyId);
+        jdbcTemplate.update("DELETE FROM system.exam_body WHERE id = ?", bodyId);
+    }
+
+    @Test
+    void baseMapRemovalRequiresDeletePermission() throws Exception {
+        long ts = System.currentTimeMillis();
+        int bodyId = createBody("ENDO", "ut_bm_perm_remove_" + ts);
+        uploadMap(bodyId, "perm-remove.png", "map");
+        ResponseEntity<String> refused = deleteMapWithToken(bodyId,
+                mintToken("setting:bodymap:list"));
+        assertEquals("A0301", parse(refused).path("code").asText(),
+                "missing setting:bodymap:delete refuses: " + refused);
+        assertEquals(1, countMapRows(bodyId), "a perms refusal leaves the map live");
+        deleteBody(bodyId);
+        jdbcTemplate.update("DELETE FROM system.exam_body_map WHERE body_id = ?", bodyId);
+        jdbcTemplate.update("DELETE FROM system.exam_body WHERE id = ?", bodyId);
+    }
+
+    @Test
     void bodyDeleteSoftDeletesMapAndTagsInTheSameFlow() throws Exception {
         long ts = System.currentTimeMillis();
         int bodyId = createBody("ENDO", "ut_bm_cascade_" + ts);
@@ -158,6 +204,15 @@ class BodyMapConfigApiTests extends SettingIntegrationTestBase {
     private void deleteBody(int id) {
         restTemplate.exchange(BODIES_URL + "/" + id, HttpMethod.DELETE, withJson(null,
                 mintToken("setting:body:list", "setting:body:delete")), String.class);
+    }
+
+    private ResponseEntity<String> deleteMap(int bodyId) {
+        return deleteMapWithToken(bodyId, fullBodyMapToken());
+    }
+
+    private ResponseEntity<String> deleteMapWithToken(int bodyId, String token) {
+        return restTemplate.exchange(MAPS_URL + "/" + bodyId, HttpMethod.DELETE,
+                withJson(null, token), String.class);
     }
 
     private ResponseEntity<String> uploadMap(int bodyId, String filename, String content) {
