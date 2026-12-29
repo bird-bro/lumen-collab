@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: applying
+change: endo-special-content-sev
+execution_mode: SDD
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: 9cfaa7c9bec18b327a5c578560f93d577b4e1d08d5b116f3f5b04de07cbdf59f
