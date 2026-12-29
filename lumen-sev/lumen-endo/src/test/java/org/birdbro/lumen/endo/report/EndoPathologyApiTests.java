@@ -52,9 +52,12 @@ class EndoPathologyApiTests extends EndoApiTestBase {
         EndoReportFixtures.sweep(jdbcTemplate);
     }
 
+    private static final String OPERATOR_D = "itendo3pd_" + System.currentTimeMillis();
+
     @AfterAll
     void sweepAfterClass() {
         EndoReportFixtures.sweep(jdbcTemplate);
+        EndoReportFixtures.sweepOperator(jdbcTemplate, OPERATOR_D);
     }
 
     @Test
@@ -142,6 +145,69 @@ class EndoPathologyApiTests extends EndoApiTestBase {
     }
 
     @Test
+    void backfillTimelineRendersOperatorDetailAndStructuredChanges() throws Exception {
+        int orderId = seedSignedOrder(stamp());
+        JsonNode backfilled = parse(putJson(REPORTS_URL + "/" + orderId
+                        + "/pathology/backfill",
+                "{\"pathologyNo\":\"TL-1\",\"pathoFinding\":\"腺癌\","
+                        + "\"pathoImpression\":\"中度分化\"}", operatorAToken()));
+        assertEquals("200", backfilled.path("code").asText(), "the backfill succeeds: "
+                + backfilled);
+        org.mockito.Mockito.when(systemUserApi.listInternalByIds(
+                org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> org.birdbro.common.core.R.ofSuccess(java.util.List.of(
+                        org.birdbro.lumen.feign.system.UserInternalSummary.builder()
+                                .id(runUserId().intValue())
+                                .name("病理回填医生").build())));
+
+        JsonNode operations = parse(getJson(REPORTS_URL + "/" + orderId + "/operations",
+                operatorAToken()));
+        JsonNode entry = findAction(operations.path("data"), "PATHOLOGY_BACKFILL");
+        assertEquals("病理回填医生", entry.path("operatorName").asText(),
+                "the timeline renders the resolved operator");
+        assertEquals("TL-1", entry.path("detail").asText(),
+                "the timeline renders the human pathology-number detail");
+        String changes = entry.path("changes").toString();
+        assertTrue(changes.contains("病理号") && changes.contains("TL-1")
+                        && changes.contains("病理所见"),
+                "the timeline renders structured result-section changes: " + changes);
+        assertTrue(!entry.has("reportId") && !entry.has("pathologyId"),
+                "internal report/pathology row ids do not surface: " + entry);
+    }
+
+    @Test
+    void pathologySavesRefuseForeignOwnerOrSignedReportWithoutMutation() throws Exception {
+        int orderId = seedDiagnosingOrder(stamp());
+        JsonNode saved = parse(putJson(REPORTS_URL + "/" + orderId + "/pathology",
+                "{\"pathologyNo\":\"P-OWNER\",\"biopsySite\":\"胃窦\","
+                        + "\"hp\":\"POSITIVE\"}", operatorAToken()));
+        assertEquals("200", saved.path("code").asText(), "the owner save succeeds: "
+                + saved);
+        int recordId = recordId(orderId);
+        int oplogRows = countActionRows(orderId, "SAVE_DRAFT");
+
+        JsonNode foreign = parse(putJson(REPORTS_URL + "/" + orderId + "/pathology",
+                "{\"pathologyNo\":\"P-FOREIGN\"}", operatorDToken()));
+        assertEquals("A0440", foreign.path("code").asText(),
+                "a non-owner pathology save refuses: " + foreign);
+        assertRecordUnchanged(orderId, recordId, "P-OWNER");
+        assertEquals(oplogRows, countActionRows(orderId, "SAVE_DRAFT"),
+                "a foreign-owner refusal writes no extra oplog row");
+
+        parse(putJson(REPORTS_URL + "/" + orderId + "/draft", DRAFT_JSON,
+                operatorAToken()));
+        parse(postJson(REPORTS_URL + "/" + orderId + "/submit", null, operatorAToken()));
+        int signedLogRows = countAllActionRows(orderId);
+        JsonNode signed = parse(putJson(REPORTS_URL + "/" + orderId + "/pathology",
+                "{\"pathologyNo\":\"P-SIGNED\"}", operatorAToken()));
+        assertEquals("A0440", signed.path("code").asText(),
+                "a signed-report diagnosis save refuses: " + signed);
+        assertRecordUnchanged(orderId, recordId, "P-OWNER");
+        assertEquals(signedLogRows, countAllActionRows(orderId),
+                "a signed-report refusal writes no extra oplog row");
+    }
+
+    @Test
     void backfillAlsoWorksOnPrintedAndKeepsStatus() throws Exception {
         int orderId = seedSignedOrder(stamp());
         JsonNode printed = parse(postJson(REPORTS_URL + "/" + orderId + "/print", null,
@@ -179,6 +245,67 @@ class EndoPathologyApiTests extends EndoApiTestBase {
         assertEquals(0, countActionRows(orderId, "PATHOLOGY_BACKFILL"),
                 "a permission refusal writes no oplog row");
         assertEquals(1, countPdfVersions(orderId), "only the sign-time version exists");
+    }
+
+    private int recordId(int orderId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT id FROM exam_report_pathology WHERE report_id = "
+                        + "(SELECT id FROM exam_report_document WHERE order_id = ?)",
+                Integer.class, orderId);
+    }
+
+    private void assertRecordUnchanged(int orderId, int recordId, String expectedNo) {
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+                "SELECT id, pathology_no FROM exam_report_pathology WHERE id = ?", recordId);
+        assertEquals(recordId, ((Number) row.get("id")).intValue(),
+                "the refused save leaves the single record row");
+        assertEquals(expectedNo, row.get("pathology_no"),
+                "the refused save leaves the pathology number");
+    }
+
+    private int countAllActionRows(int orderId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ?",
+                Integer.class, orderId);
+    }
+
+    private JsonNode findAction(JsonNode rows, String action) {
+        for (JsonNode row : rows) {
+            if (action.equals(row.path("action").asText())) {
+                return row;
+            }
+        }
+        return rows.path(-1);
+    }
+
+    private String operatorDToken() {
+        Long uid = EndoReportFixtures.ensureOperatorClone(jdbcTemplate, OPERATOR_D);
+        if (org.springframework.web.context.request.RequestContextHolder
+                .getRequestAttributes() == null) {
+            org.springframework.mock.web.MockHttpServletRequest mockRequest =
+                    new org.springframework.mock.web.MockHttpServletRequest();
+            mockRequest.addHeader("User-Agent", "endo-pathology-tests/1.0");
+            mockRequest.setRemoteAddr("127.0.0.1");
+            org.springframework.web.context.request.RequestContextHolder
+                    .setRequestAttributes(
+                            new org.springframework.web.context.request
+                                    .ServletRequestAttributes(mockRequest));
+        }
+        org.birdbro.common.core.pojo.user.UserEntry entry =
+                new org.birdbro.common.core.pojo.user.UserEntry();
+        entry.setOid(RUN_OID);
+        org.birdbro.common.core.pojo.user.UserSign sign =
+                new org.birdbro.common.core.pojo.user.UserSign();
+        sign.setUid(uid.intValue());
+        sign.setAccount(OPERATOR_D);
+        sign.setName("it-endo3 pathology operator D");
+        sign.setEnable(1);
+        sign.setEntry(entry);
+        java.util.Set<String> perms = new java.util.LinkedHashSet<>();
+        perms.add("endo:report:pathology");
+        org.birdbro.common.core.pojo.user.UserLogin login =
+                new org.birdbro.common.core.pojo.user.UserLogin(uid.intValue(), sign, perms);
+        return tokenService.createToken(login);
     }
 
     private int seedDiagnosingOrder(long marker) throws Exception {
