@@ -77,6 +77,15 @@ export default defineConfig(({ mode }) => {
         target: env.VITE_ENDO_ENTRY_URL ?? 'http://localhost:8084',
         changeOrigin: true,
       },
+      // Capture/report image bytes ride the framework's anonymous /profile/**
+      // static mapping on EACH department host. One target today (the active
+      // ENDO verification) - the department-file-namespace proposal will split
+      // /profile/<dep>/** properly (US images on this dev form hit the same gap
+      // they already had: no rule at all). VITE_PROFILE_ENTRY_URL overrides.
+      '/profile': {
+        target: env.VITE_PROFILE_ENTRY_URL ?? 'http://localhost:8084',
+        changeOrigin: true,
+      },
       // Unified API entry (design D3): /api/v1 goes to the nginx entry on port 80
       // per openspec/coordination/init-project-skeleton.md's port table - there is
       // no Java gateway. Override the target with VITE_API_ENTRY_URL; no service
