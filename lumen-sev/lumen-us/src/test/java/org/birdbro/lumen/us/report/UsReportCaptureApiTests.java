@@ -266,7 +266,8 @@ class UsReportCaptureApiTests extends UsApiTestBase {
 
         JsonNode deleted = parse(exchangeJson(HttpMethod.DELETE,
                 CAPTURES_URL + "/" + captureId, null, operatorAToken()));
-        assertEquals("200", deleted.path("code").asText(), "the pool row deletes");
+        // the house void-delete envelope: code 204 / data null for a void delete
+        assertEquals("204", deleted.path("code").asText(), "the pool row deletes");
 
         Integer stamped = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ? "
