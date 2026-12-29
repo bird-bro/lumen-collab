@@ -68,3 +68,22 @@
 - The sketch surface follows the coordinator/frontend pin as a single multipart call and returns `{url}`.
 - Backfill creates the version chain now; rendered PDF content parity for the pathology section remains with the separate print-layout proposal.
 - No `verify.md` was written; PM verification is still required.
+
+## Integration-gap addendum
+
+### Changes
+
+- Added `DELETE /api/v1/setting/body-maps/{bodyId}` and `BodyMapConfigService.deleteMap(Integer bodyId)`, gated by `setting:bodymap:delete`. It soft-deletes only the live `exam_body_map` row; tags remain and a later upload recreates the map row.
+- Added the internal system provider `GET /api/v1/system/internal/org-devices/list`, returning live ENDO devices as `{id,name,model,type}` through a new additive `OrgDeviceService.listInternalEndo()` method.
+- Added `SystemDeviceApi.listInternalEndo()` and its fail-closed fallback, plus the ENDO report operator feed `GET /api/v1/endo/reports/{orderId}/scope-device/options`.
+- The operator feed uses the same token as the report detail read: `endo:report:enter`. It requires no `system:device:*` grant.
+- Synced the amended `exam-setting` and `endo-report` delta files into this worktree from the PM workstation worktree.
+
+### Verification
+
+- TDD red: `integration-red-testcompile.log`, exit `1` (`listInternalEndo()` missing).
+- Affected suites: `integration-gap-tests.log`, exit `0` (`BodyMapConfigApiTests` + `EndoSpecialContentApiTests`).
+- Internal provider suite: `internal-device-options-test2.log`, exit `0`.
+- Reactor compile: `integration-gap-reactor-compile.log`, exit `0`.
+- OpenSpec validation: `integration-gap-openspec-validate.log`, exit `0`; only existing long-requirement warnings.
+- No commit was made and no existing method signature or behavior was changed.

@@ -32,7 +32,9 @@ soft-delete convention.
 
 The service SHALL expose `/api/v1/setting/body-maps` (`GET /list?modality=` returning
 the live rows with their body anchors, `PUT /{bodyId}` upserting the base map with the
-uploaded image) and `/api/v1/setting/lesion-tags` (`GET /list?bodyId=`, `POST`, `PUT
+uploaded image, `DELETE /{bodyId}` soft-deleting the live base-map row — tags stay
+configured and the workbench sketch simply stops rendering for that body) and
+`/api/v1/setting/lesion-tags` (`GET /list?bodyId=`, `POST`, `PUT
 /{id}`, `DELETE /{id}`) — gated by the `setting:bodymap:{list,create,update,delete}`
 perms family. Deleting a body SHALL soft-delete its base map and tag rows in the same
 transaction (dependents die with the parent — no dangling config). The endpoints serve
@@ -44,6 +46,13 @@ all departments: the ENDO workbench consumes them read-only through the unified 
   `setting:bodymap:list`
 - **THEN** the response carries each live base map and its tags with body id/name —
   enough for the workbench to render the sketch and the tag picker without further calls
+
+#### Scenario: Base-map removal clears only the map row
+
+- **WHEN** `DELETE /api/v1/setting/body-maps/{bodyId}` is called with
+  `setting:bodymap:delete`
+- **THEN** the live base-map row is soft-deleted (the list no longer carries that body's
+  map), the body's lesion tags stay configured, and re-uploading recreates the row
 
 #### Scenario: Perms gate every write
 

@@ -83,6 +83,13 @@ public class OrgDeviceServiceImpl implements OrgDeviceService {
     }
 
     @Override
+    public List<OrgDevice> listInternalEndo() {
+        return orgDeviceMapper.selectList(new LambdaQueryWrapper<OrgDevice>()
+                .eq(OrgDevice::getType, "ENDO")
+                .orderByAsc(OrgDevice::getId));
+    }
+
+    @Override
     public OrgDevice getById(Integer id) {
         return orgDeviceMapper.selectById(id);
     }

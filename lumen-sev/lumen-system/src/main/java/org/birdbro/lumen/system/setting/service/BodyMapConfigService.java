@@ -22,6 +22,9 @@ public interface BodyMapConfigService {
     /** Upserts the one live base-map url for the body. */
     Boolean upsertMap(Integer bodyId, MultipartFile file);
 
+    /** Soft-deletes the body's live base-map row; tags remain configured. */
+    Boolean deleteMap(Integer bodyId);
+
     /** Live tags for one body, sortNo/id ascending. */
     List<LesionTagItem> listTags(Integer bodyId);
 

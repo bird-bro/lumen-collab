@@ -43,6 +43,7 @@ import org.birdbro.lumen.endo.report.dto.PathologyBackfillRequest;
 import org.birdbro.lumen.endo.report.dto.PathologyFace;
 import org.birdbro.lumen.endo.report.dto.PathologySaveRequest;
 import org.birdbro.lumen.endo.report.service.PathologyService;
+import org.birdbro.lumen.feign.system.SystemDeviceApi;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -126,6 +127,12 @@ public class EndoReportController {
      */
     @Autowired
     private PathologyService pathologyService;
+
+    /**
+     * The stage-D 镜号 options seam - ADDITIVE-DI field form.
+     */
+    @Autowired
+    private SystemDeviceApi systemDeviceApi;
 
     /**
      * The PDF-version archive surface service (report-pdf-at-complete, task 3.2) -
@@ -345,6 +352,20 @@ public class EndoReportController {
             @RequestBody(required = false) ReportImageTagRequest request) {
         ReportLesionTagSnapshot tag = request == null ? null : request.getLesionTag();
         return usReportImageService.updateTag(orderId, imageId, tag);
+    }
+
+    /**
+     * Lists the live ENDO device options for 镜号 through the internal seam; report
+     * operators need no console device permission.
+     */
+    @ApiOperation("镜号设备选项（ENDO 类型；报告读权限门控）")
+    @PreAuthorize("hasAuthority('endo:report:enter')")
+    @GetMapping("/{orderId}/scope-device/options")
+    public java.util.List<org.birdbro.lumen.feign.system.DeviceInternalDetail> scopeDeviceOptions(
+            @PathVariable Integer orderId) {
+        var answer = systemDeviceApi.listInternalEndo();
+        return answer == null || answer.getData() == null
+                ? java.util.List.of() : answer.getData();
     }
 
     /**

@@ -22,6 +22,7 @@ public class InternalDeviceApiWebConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new InternalKeyInterceptor(internalKey))
-                .addPathPatterns("/api/v1/system/internal/org-devices/*");
+                .addPathPatterns("/api/v1/system/internal/org-devices/list",
+                        "/api/v1/system/internal/org-devices/*");
     }
 }
