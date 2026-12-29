@@ -378,6 +378,7 @@ export interface ReportWorkbenchConfig {
   modality: string
   storagePrefix: string
   captureStreamKey: string
+  captureRetryDatabaseName?: string
   permissions: ReportWorkbenchPermissions
   statusDictId: number
   statusBridge: ReportStatusChip[]

@@ -115,6 +115,7 @@ describe('ENDO report route (endo-report-station-web tasks 2.2-2.3)', () => {
     expect(endoReportWorkbenchConfig.modality).toBe('ENDO')
     expect(endoReportWorkbenchConfig.permissions.enter).toBe('endo:report:enter')
     expect(endoReportWorkbenchConfig.statusDictId).toBe(1033)
+    expect(endoReportWorkbenchConfig.captureRetryDatabaseName).toBe('lumen-endo-capture-retry')
     expect(endoReportWorkbenchConfig.bodyHeadings.finding).toBe('内镜所见')
     expect(endoReportWorkbenchConfig.bodyHeadings.impression).toBe('内镜诊断')
     expect(endoReportWorkbenchConfig.api.report).toBe(endoReportApi)

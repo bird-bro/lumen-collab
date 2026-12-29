@@ -654,7 +654,7 @@ export default function UsReportPage() {
   const refreshPendingUploads = useCallback(() => {
     if (!Number.isFinite(orderIdNum)) return
     captureRetryDb
-      .listPendingVideos(orderIdNum)
+      .listPendingVideos(orderIdNum, ...(workbench.captureRetryDatabaseName ? [workbench.captureRetryDatabaseName] : []))
       .then((rows) => {
         pendingUrlRef.current.forEach((url) => {
           if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
@@ -681,10 +681,10 @@ export default function UsReportPage() {
       createdAt: Date.now(),
       blob: file,
     }
-    await captureRetryDb.putPendingVideo(record).catch(() => undefined)
+    await captureRetryDb.putPendingVideo(record, ...(workbench.captureRetryDatabaseName ? [workbench.captureRetryDatabaseName] : [])).catch(() => undefined)
     try {
       await captureApi.uploadCapture(orderIdNum, file, uploadId)
-      await captureRetryDb.deletePendingVideo(uploadId)
+      await captureRetryDb.deletePendingVideo(uploadId, ...(workbench.captureRetryDatabaseName ? [workbench.captureRetryDatabaseName] : []))
       refreshCaptures()
       refreshPendingUploads()
     } catch (error) {
