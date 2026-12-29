@@ -226,3 +226,32 @@ export async function apiUpload<T>(path: string, file: File, partName = 'file'):
   clearInFlightGetRequests();
   return unwrapEnvelope<T>(response, path);
 }
+
+/**
+ * The multipart mutation transport for PUT uploads (body-map upsert): same
+ * envelope and FormData rules as `apiUpload`, with the verb the endpoint owns.
+ */
+export async function apiMultipartRequest<T>(
+  path: string,
+  file: File,
+  partName = 'file',
+  method: 'POST' | 'PUT' = 'POST',
+): Promise<T> {
+  const url = `${BASE_PATH}${path}`;
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const body = new FormData();
+  body.append(partName, file);
+
+  let response: Response;
+  try {
+    response = await fetch(url, { method, headers, body });
+  } catch (cause) {
+    throw new ApiError(TRANSPORT_ERROR_CODE, `network failure calling ${path}: ${describeCause(cause)}`);
+  }
+
+  clearInFlightGetRequests();
+  return unwrapEnvelope<T>(response, path);
+}

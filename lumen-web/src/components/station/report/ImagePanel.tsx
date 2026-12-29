@@ -1,8 +1,9 @@
 import { CheckOutlined, DeleteOutlined } from '@ant-design/icons'
-import { Button, Empty, Image, Modal, Tabs, Tooltip, theme } from 'antd'
+import { Button, Empty, Image, Modal, Popover, Tabs, Tooltip, theme } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { CaptureFileItem } from './report-contracts'
+import type { CaptureFileItem, LesionTagItem, LesionTagSnapshot } from './report-contracts'
+import { LesionTagPickerContent } from './lesion-tag-picker'
 import type { PendingVideoUpload } from '@/utils/capture-retry-db'
 
 /**
@@ -36,6 +37,13 @@ export interface ImagePanelProps {
   retryingPendingIds?: Set<string>
   /** extra action in the image tab bar (the report page's capture toggle) */
   tabBarExtra?: ReactNode
+  /** Stage-D extension: configured tags and the selected picker verb. */
+  tagPicker?: {
+    tags: LesionTagItem[]
+    onPick: (captureFileId: number, tag: LesionTagItem | null) => void
+  }
+  /** Capture-id keyed chips for pinned tiles (absent = US path). */
+  tagsByCaptureId?: Record<number, LesionTagSnapshot | null>
 }
 
 export function ImagePanel({
@@ -50,11 +58,14 @@ export function ImagePanel({
   onRetryPending,
   retryingPendingIds,
   tabBarExtra,
+  tagPicker,
+  tagsByCaptureId,
 }: ImagePanelProps) {
   const { token } = theme.useToken()
   const [preview, setPreview] = useState<{ open: boolean; index: number }>({ open: false, index: 0 })
   const [videoPreview, setVideoPreview] = useState<CaptureFileItem | null>(null)
   const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [tagPickerId, setTagPickerId] = useState<number | null>(null)
   useEffect(() => () => {
     if (previewTimer.current) clearTimeout(previewTimer.current)
   }, [])
@@ -73,8 +84,23 @@ export function ImagePanel({
       {images.map((file, index) => {
         const pasted = pastedIds.has(file.id)
         return (
-          <div
+          <Popover
             key={file.id}
+            open={tagPickerId === file.id}
+            placement="rightTop"
+            trigger={[]}
+            content={tagPicker ? (
+              <LesionTagPickerContent
+                token={token}
+                tags={tagPicker.tags}
+                onPick={(tag) => {
+                  tagPicker.onPick(file.id, tag)
+                  setTagPickerId(null)
+                }}
+              />
+            ) : null}
+          >
+          <div
             data-capture-id={file.id}
             onClick={() => {
               // the EIS grammar: a single click browses (pasted tiles too —
@@ -85,6 +111,10 @@ export function ImagePanel({
             }}
             onDoubleClick={() => {
               if (previewTimer.current) clearTimeout(previewTimer.current)
+              if (!readOnly && tagPicker) {
+                setTagPickerId(file.id)
+                return
+              }
               if (!pasted && !readOnly) onPaste(file.id)
             }}
             style={{
@@ -94,6 +124,19 @@ export function ImagePanel({
             title={pasted ? '已贴入报告 · 单击放大' : '单击放大 · 双击贴图'}
           >
             <img src={file.url} alt={file.fileName} style={{ width: '100%', height: 72, objectFit: 'cover', display: 'block' }} />
+            {pasted && tagsByCaptureId?.[file.id] && (
+              <span
+                aria-label={`病灶标签 ${tagsByCaptureId[file.id]!.tagName}`}
+                style={{
+                  position: 'absolute', left: 4, top: 4, height: 16, padding: '0 6px',
+                  borderRadius: 4, fontSize: 10, lineHeight: '16px', color: token.colorTextLightSolid,
+                  fontWeight: 600, userSelect: 'none',
+                  background: tagsByCaptureId[file.id]!.tagColor === 'BLUE' ? token.colorPrimary : tagsByCaptureId[file.id]!.tagColor === 'GREEN' ? token.colorSuccess : token.colorWarning,
+                }}
+              >
+                {tagsByCaptureId[file.id]!.tagName}
+              </span>
+            )}
             {/* the checked badge renders ONLY on pasted tiles (2026-12-08
                 ruling: unpasted tiles stay bare — double-click pastes) */}
             {pasted && (
@@ -115,6 +158,7 @@ export function ImagePanel({
               </Tooltip>
             )}
           </div>
+          </Popover>
         )
       })}
     </div>
