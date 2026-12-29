@@ -29,7 +29,7 @@ import org.springframework.web.multipart.MultipartFile;
  * enter, and the delete's image cascade runs whatever the report lock says (the
  * pool-delete service handles the cascade + hole-free renumber in one transaction).
  *
- * <p>Perms: every action sits behind {@code us:report:capture} (the V63 family's
+ * <p>Perms: every action sits behind {@code the host report-capture pin} (the V63 family's
  * 采图 node) via the framework security chain's method pins (the
  * {@code RegistrationController} precedent).</p>
  *

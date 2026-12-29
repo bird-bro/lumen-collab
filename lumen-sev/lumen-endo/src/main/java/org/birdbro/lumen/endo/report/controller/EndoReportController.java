@@ -57,7 +57,7 @@ import org.springframework.web.bind.annotation.RestController;
  * the owner identity and the acquisition moment; the kernel machine's transition
  * refusals surface verbatim (A0400).
  *
- * <p>Perms: every action sits behind the {@code us:report:*} family the us ledger V63
+ * <p>Perms: every action sits behind the {@code the host report perm family} family the us ledger V63
  * seeded (bound to the 诊断 page) via the framework security chain's method pins (the
  * {@code RegistrationController} precedent); tokenless requests answer the entry
  * point's "203" and an authenticated perm-less caller the A0301 deny envelope.</p>
@@ -237,7 +237,7 @@ public class EndoReportController {
      * Reads the report instance (us-report-workflow-sev batch 3, task 3.1b - the
      * coordination contract's 读实例 row, the web stack's dependency face): content
      * document + paste list (numberNo ascending) + staging pool, with NO lock side
-     * effects, readable at ANY status. Gated us:report:enter (the report page's own
+     * effects, readable at ANY status. Gated the host report-enter pin (the report page's own
      * data fetch; the V63 family carries no dedicated read node).
      */
     @ApiOperation("读取报告实例（content/贴图列表 numberNo 升序/临时池；无锁副作用，任何状态可读）")
@@ -250,7 +250,7 @@ public class EndoReportController {
     /**
      * THE OPERATION LOG (user ruling 2026-12-08): the order's full-lifecycle operation
      * timeline (登记/修改/取消/进入/草稿/贴图/签署/重开/放弃/采集...), newest first -
-     * the 操作记录 modal's feed. Gated us:report:enter (the report page's own surface).
+     * the 操作记录 modal's feed. Gated the host report-enter pin (the report page's own surface).
      */
     @ApiOperation("操作记录（订单全生命周期时间线，operate_time 降序）")
     @PreAuthorize("hasAuthority('endo:report:enter')")
@@ -263,7 +263,7 @@ public class EndoReportController {
      * THE EXPLICIT SIGNED RECALL (user ruling 2026-12-08): the 修改报告 verb - a
      * COMPLETED/PRINTED report re-opens into IN_DIAGNOSIS for correction, the caller
      * holds the lock, the REOPEN row lands on the operation log. Gated
-     * us:report:enter (the report page's own surface).
+     * the host report-enter pin (the report page's own surface).
      */
     @ApiOperation("修改报告（显式撤签重开：已诊断/已打印 → 诊断中，REOPEN 留痕）")
     @PreAuthorize("hasAuthority('endo:report:enter')")

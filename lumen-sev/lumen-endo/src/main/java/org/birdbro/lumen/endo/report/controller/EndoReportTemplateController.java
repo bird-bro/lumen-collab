@@ -35,7 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
  * instance; the tree degrades to the honest EMPTY tree on a setting-domain failure, the
  * apply fail-closes on an unavailable template.
  *
- * <p>Perms: both reads sit behind {@code us:report:enter} - the report page's own data
+ * <p>Perms: both reads sit behind {@code the host report-enter pin} - the report page's own data
  * fetch (the batch-3 instance-read precedent; the V63 family carries no dedicated
  * template node), via the framework security chain's method pins.</p>
  *

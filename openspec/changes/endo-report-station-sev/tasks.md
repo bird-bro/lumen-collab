@@ -30,6 +30,6 @@
 
 ## 6. Gate
 
-- [ ] 6.1 House scan: no `us:report` literal / `us_` report table name inside `lumen-endo` or `lumen-core` (entity annotations are the single SQL source)
-- [ ] 6.2 `export JAVA_HOME=$(/usr/libexec/java_home -v 11) && cd lumen-sev && ./mvnw test -q` exits 0 across the reactor
-- [ ] 6.3 `openspec validate endo-report-station-sev` passes; spec WHEN/THEN covered by the tests above
+- [x] 6.1 House scan: no `us:report` literal / `us_` report table name inside `lumen-endo` or `lumen-core` (entity annotations are the single SQL source)
+- [x] 6.2 `export JAVA_HOME=$(/usr/libexec/java_home -v 11) && cd lumen-sev && ./mvnw test -q` exits 0 across the reactor
+- [x] 6.3 `openspec validate endo-report-station-sev` passes; spec WHEN/THEN covered by the tests above

@@ -131,7 +131,7 @@ public interface ReportLifecycleService {
      * the machine's recall edge flips COMPLETED/PRINTED back to IN_DIAGNOSIS, the
      * caller grabs the enter lock, and the REOPEN row lands on the operation log with
      * the previous signed status. Refuses on any other stage (仅已诊断/已打印的报告可
-     * 重开修改). Gated us:report:enter (the report page's own surface).
+     * 重开修改). Gated the host report-enter pin (the report page's own surface).
      *
      * @param orderId the order id whose signed report is being re-opened
      * @return the re-opened instance view (IN_DIAGNOSIS, the caller's lock)
@@ -144,7 +144,7 @@ public interface ReportLifecycleService {
      * 草稿/签署/放弃 from the lifecycle, the image family and the capture family -
      * newest first, the operator display names resolved through the system user
      * directory (a degraded read answers null names, never a guess). Read-only at
-     * any status; gated us:report:enter (the report page's own surface).
+     * any status; gated the host report-enter pin (the report page's own surface).
      *
      * @param orderId the order id whose timeline is being read
      * @return the log rows, operate_time desc (the id desc breaks ties)
