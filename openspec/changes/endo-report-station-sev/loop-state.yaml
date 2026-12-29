@@ -1,8 +1,8 @@
 # Per-change workflow state (parallel-safe: each change owns its own file).
-phase: proposing
+phase: applying
 change: endo-report-station-sev
 execution_mode: SDD
 tasks_total: 12
 tasks_done: 12
 workflow_mode: full
-artifacts_hash: 223f012760dae2ccc39212f849899e16e342542c7c86d4df8e8d2ba8cc5ade82
+artifacts_hash: abe85104c46cea475a0830eb9097661ef5e20b84e23217546670f36c5dfce616
