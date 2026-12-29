@@ -78,12 +78,12 @@ export default defineConfig(({ mode }) => {
         changeOrigin: true,
       },
       // Capture/report image bytes ride the framework's anonymous /profile/**
-      // static mapping on EACH department host. One target today (the active
-      // ENDO verification) - the department-file-namespace proposal will split
-      // /profile/<dep>/** properly (US images on this dev form hit the same gap
-      // they already had: no rule at all). VITE_PROFILE_ENTRY_URL overrides.
-      '/profile': {
-        target: env.VITE_PROFILE_ENTRY_URL ?? 'http://localhost:8084',
+      // static mapping on EACH department host. The bare /profile segment is the
+      // org-logo unified-entry rule below (system-owned); the CAPTURES prefix is
+      // narrowed to the department host - /profile/<dep>/** is the namespace-split
+      // proposal still to come. VITE_PROFILE_CAPTURES_ENTRY_URL overrides.
+      '/profile/captures': {
+        target: env.VITE_PROFILE_CAPTURES_ENTRY_URL ?? 'http://localhost:8084',
         changeOrigin: true,
       },
       // Unified API entry (design D3): /api/v1 goes to the nginx entry on port 80
