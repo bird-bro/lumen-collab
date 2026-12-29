@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: archived
+change: endo-report-station-sev
+execution_mode: SDD
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: 49c22066142a98c6bdb58b887ec516e3dd812aca2c533c9812dca3519ef148a5

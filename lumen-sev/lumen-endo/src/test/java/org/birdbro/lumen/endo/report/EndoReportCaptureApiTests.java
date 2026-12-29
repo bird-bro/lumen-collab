@@ -254,6 +254,29 @@ class EndoReportCaptureApiTests extends EndoApiTestBase {
                 "the refusal names the missing order: " + refused);
     }
 
+    @Test
+    void stagingVerbsLeaveNoOperationRow() throws Exception {
+        int orderId = EndoReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, stamp());
+
+        Path frame = writeTemp("usrpt-nooplog.png", content(64, (byte) 7));
+        JsonNode uploaded = parse(postCapture(frame, orderId, operatorAToken()));
+        assertEquals("200", uploaded.path("code").asText(), "the capture lands");
+        int captureId = uploaded.path("data").path("id").asInt(-1);
+        assertTrue(captureId > 0, "the pool row landed");
+
+        JsonNode deleted = parse(exchangeJson(HttpMethod.DELETE,
+                CAPTURES_URL + "/" + captureId, null, operatorAToken()));
+        // the house void-delete envelope: code 204 / data null for a void delete
+        assertEquals("204", deleted.path("code").asText(), "the pool row deletes");
+
+        Integer stamped = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM exam_order_operation_log WHERE order_id = ? "
+                        + "AND action IN ('CAPTURE', 'DELETE_CAPTURE')", Integer.class, orderId);
+        assertEquals(0, stamped.intValue(),
+                "采集影像不记录操作记录 (user ruling 2026-12-29): the staging pool stays "
+                        + "out of the operation timeline");
+    }
+
     // ------------------------------- 3.1 the 免锁旁路 (staging bypasses the report lock)
 
     @Test

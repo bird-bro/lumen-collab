@@ -120,6 +120,8 @@ rejected.
 - **WHEN** a draft PUT carries `version` other than 1
 - **THEN** the save is rejected with a version error and nothing is persisted
 
+<!-- synced from: endo-report-station-sev 2026-12-29 (the department-neutral table names) -->
+
 ### Requirement: Capture Staging Pool
 
 The capture staging pool (采图临时池, the EIS order_file staging counterpart) SHALL collect
@@ -132,7 +134,9 @@ pool row instead of creating a duplicate — even if the first server write succ
 response was lost. Staging operates as the 免锁旁路: creating/listing/deleting
 staging files SHALL NOT require or touch the report lock (the pre-registration capture path
 works from the queue before any enter), and entering the report page surfaces the pool for
-pasting.
+pasting. Staging rows live in the department-neutral `exam_capture_file` table (the physical
+name is department-neutral since endo-report-station-sev; the endpoint paths remain
+department-prefixed).
 
 #### Scenario: Staging capture bypasses the report lock
 
@@ -155,8 +159,8 @@ pasting.
 #### Scenario: A response-lost recording retry is idempotent
 
 - **WHEN** the same `orderId + uploadId` recording is submitted more than once
-- **THEN** the endpoint returns the original pool item and `us_capture_file` contains exactly
-  one row for that key
+- **THEN** the endpoint returns the original pool item and `exam_capture_file` contains
+  exactly one row for that key
 
 ### Requirement: Report Image Paste and Ordering
 
@@ -168,7 +172,8 @@ file; deleting a staging file that is already pasted SHALL cascade-remove the pa
 reordering (`PUT …/images/order`) SHALL persist the submitted numberNo sequence as one batch
 (drag-reorder write-back). The paper image strip and the side panel consume the one list
 (ruling #5: 同一数据源). Video captures SHALL remain pool-only assets and SHALL NOT enter the
-formal image set, print layout, or PDF archive.
+formal image set, print layout, or PDF archive. Formal images live in the department-neutral
+`exam_report_image` table (physical name department-neutral since endo-report-station-sev).
 
 #### Scenario: Pasting is idempotent per staging file
 
@@ -190,7 +195,7 @@ formal image set, print layout, or PDF archive.
 #### Scenario: A video capture cannot be pasted
 
 - **WHEN** a video capture is submitted to the paste endpoint
-- **THEN** the request is refused and no `us_report_image` row is created
+- **THEN** the request is refused and no `exam_report_image` row is created
 
 ### Requirement: Cross-Order History Read
 

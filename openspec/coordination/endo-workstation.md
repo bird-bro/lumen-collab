@@ -100,8 +100,8 @@ ENDO-specific content.
 | A | frontend | `workstation-shell-shared-web` | archived (2026-12-25) | PASS |
 | B | backend | `endo-station-sev` | archived (2026-12-29) | PASS (12/12) |
 | B | frontend | `endo-station-web` | archived (2026-12-29) | PASS (7/7) |
-| C | backend | `endo-report-station-sev` | proposed (2026-12-29) | - |
-| C | frontend | `endo-report-station-web` | proposed (2026-12-29) | - |
+| C | backend | `endo-report-station-sev` | archived (2026-12-29) | PASS (7/7) |
+| C | frontend | `endo-report-station-web` | archived (2026-12-29) | PASS (8/8) |
 | D | backend | `endo-special-content-sev` | planned | - |
 | D | frontend | `endo-special-content-web` | planned | - |
 
