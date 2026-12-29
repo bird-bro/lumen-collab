@@ -929,7 +929,7 @@ export default function UsReportPage() {
   const openOrder = (row: ReportOrderView) => {
     if (row.orderId === orderIdNum) return
     flushAutosave().finally(() => {
-      navigate(`/us/report/${row.orderId}`, {
+      navigate(workbench.reportRoute(row.orderId), {
         state: {
           row,
           query: {
@@ -1297,7 +1297,7 @@ export default function UsReportPage() {
               </div>
             )}
             <div className="tilegrp">
-              <button className="tile warn" aria-label="退出诊断" onClick={() => navigate('/us/worklist')}>
+              <button className="tile warn" aria-label="退出诊断" onClick={() => navigate(workbench.worklistRoute)}>
                 <LeftOutlined />退出
               </button>
             </div>

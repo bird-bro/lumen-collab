@@ -5,6 +5,7 @@
 - [x] 1.1 `ReportWorkbenchConfig` type + the shared component area `src/components/station/report/`: move the writing surface (index body), CaptureFloatWindow, ImagePanel (staging pool + paste/reorder), HistorySideRail, ReportCompareDrawer, CriticalValueDialog, TemplatePanel, print preview + direct-print — batched, US page tests green after each batch
 - [x] 1.2 `pages/us/report/*` thins to configured wrappers preserving default + named exports; relocated page tests stay the parity anchors
 - [x] 1.3 Boundary test extension: no `us:report:` / `/api/v1/us` / US dict id inside `components/station/report/**`
+- [x] 1.4 Rework: move report-shell exit and rail-open navigation behind workbench-config routes; sweep and forbid US route literals in the shared shell
 
 ## 2. ENDO report route
 

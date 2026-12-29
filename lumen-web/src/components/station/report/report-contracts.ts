@@ -384,6 +384,8 @@ export interface ReportWorkbenchConfig {
   statusBridge: ReportStatusChip[]
   statusResolver: ReportStatusResolver
   bodyHeadings: { finding: string; impression: string }
+  worklistRoute: string
+  reportRoute: (orderId: number) => string
   extension: ReportWorkbenchExtension
   api: {
     report: ReportApi
