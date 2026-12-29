@@ -15,8 +15,8 @@
 
 ## 3. ENDO report surface
 
-- [ ] 3.1 Controller trio mirroring the US annotations 1:1 under `/api/v1/endo` (reports/captures/report-templates) with `endo:report:*` method checks, thin kernel delegates; host config twins (PDF sidecar target, capture ceilings, pdf-archive executor wiring); Feign array unchanged unless a report port requires a client
-- [ ] 3.2 HTTP parity tests mirroring the us report suites (lifecycle lock/transitions/refusals, capture pool incl. `orderId + uploadId` idempotency, image paste/order/cascade, history read, compare, critical value, print + pdf archive, record doctor, personal template tree/apply) + permission denial on every endpoint
+- [x] 3.1 Controller trio mirroring the US annotations 1:1 under `/api/v1/endo` (reports/captures/report-templates) with `endo:report:*` method checks, thin kernel delegates; host config twins (PDF sidecar target, capture ceilings, pdf-archive executor wiring); Feign array unchanged unless a report port requires a client
+- [x] 3.2 HTTP parity tests mirroring the us report suites (lifecycle lock/transitions/refusals, capture pool incl. `orderId + uploadId` idempotency, image paste/order/cascade, history read, compare, critical value, print + pdf archive, record doctor, personal template tree/apply) + permission denial on every endpoint
 
 ## 4. Menu and perms seed
 
