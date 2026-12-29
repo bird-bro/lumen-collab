@@ -69,7 +69,8 @@ export function ReportCompareDrawer({
   detailReader?: (reportId: number) => Promise<ReportHistoryDetail>
   onWriteBack: (mode: 'replace' | 'insert', pair: CompareWritePair, source: CompareWriteSource) => void
 }) {
-  const reportApi = useReportWorkbench().api.report
+  const { api, bodyHeadings } = useReportWorkbench()
+  const reportApi = api.report
   const { token } = theme.useToken()
   const dicts = useDictItems([GENDER_DICT_ID])
   const [pickedColumns, setPickedColumns] = useState<CompareColumn[]>([])
@@ -268,7 +269,7 @@ export function ReportCompareDrawer({
         ))}
         <div style={{ marginTop: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 16, fontWeight: 600, color: token.colorText, marginBottom: 4 }}>
-            <span style={{ color: token.colorPrimary, fontSize: 12 }}>▎</span>影像学所见
+            <span style={{ color: token.colorPrimary, fontSize: 12 }}>▎</span>{bodyHeadings.finding}
           </div>
           <div style={{ fontSize: 16, lineHeight: 1.9, whiteSpace: 'pre-wrap', color: token.colorText, wordBreak: 'break-word' }}>
             {col.content.findingsText}
@@ -276,7 +277,7 @@ export function ReportCompareDrawer({
         </div>
         <div style={{ marginTop: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 16, fontWeight: 600, color: token.colorText, marginBottom: 4 }}>
-            <span style={{ color: token.colorPrimary, fontSize: 12 }}>▎</span>影像学意见
+            <span style={{ color: token.colorPrimary, fontSize: 12 }}>▎</span>{bodyHeadings.impression}
           </div>
           <div style={{ fontSize: 16, lineHeight: 1.9, whiteSpace: 'pre-wrap', color: token.colorText, wordBreak: 'break-word' }}>
             {col.content.impression}

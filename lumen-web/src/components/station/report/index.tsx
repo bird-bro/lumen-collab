@@ -1488,7 +1488,7 @@ export default function UsReportPage() {
                       + watermark pin the strip's corners, four fixed field rows;
                       an absent value renders BLANK — never an em-dash filler) */}
                   <div className="pstrip">
-                    <div className="paper-watermark">US</div>
+                    <div className="paper-watermark">{workbench.modality}</div>
                     <span
                       className="paper-status"
                       data-status-hue={statusHue(instance.status as ReportOrderStatus) ?? undefined}

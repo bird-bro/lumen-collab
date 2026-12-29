@@ -33,6 +33,19 @@ describe('shared report shell boundary', () => {
     }
   })
 
+  it('keeps rendered department prose captions out of shared sources', () => {
+    const departmentCaption = /(?:影像学|超声|内镜)(?:所见|意见|诊断)/
+    for (const file of sharedFiles) {
+      expect(stripComments(readFileSync(file, 'utf8')), file).not.toMatch(departmentCaption)
+    }
+  })
+
+  it('does not hard-code a department modality watermark', () => {
+    for (const file of sharedFiles) {
+      expect(stripComments(readFileSync(file, 'utf8')), file).not.toMatch(/>\s*(?:US|ENDO)\s*</)
+    }
+  })
+
   it('does not import department report clients directly', () => {
     for (const file of sharedFiles) {
       const source = readFileSync(file, 'utf8')

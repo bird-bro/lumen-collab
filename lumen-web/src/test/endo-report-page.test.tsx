@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import EndoReportPage from '@/pages/endo/report'
 import type { ReportInstanceView } from '@/components/station/report/report-contracts'
 import { endoReportWorkbenchConfig } from '@/pages/endo/report/station'
+import { ReportCompareDrawer } from '@/components/station/report/ReportCompareDrawer'
+import { ReportWorkbenchProvider } from '@/components/station/report/report-runtime'
 import * as endoReportApi from '@/api/endo-reports'
 import * as endoOrdersApi from '@/api/endo-orders'
 import * as userPrefApi from '@/api/user-pref'
@@ -122,6 +124,38 @@ describe('ENDO report route (endo-report-station-web tasks 2.2-2.3)', () => {
     expect(endoReportWorkbenchConfig.api.capture).toBe(endoReportApi)
     expect(endoReportWorkbenchConfig.api.template).toBe(endoReportApi)
     expect(endoReportWorkbenchConfig.api.order).toBe(endoOrdersApi)
+  })
+
+  it('renders compare prose captions through the ENDO headings', async () => {
+    render(
+      <ConfigProvider theme={themeConfig}>
+        <ReportWorkbenchProvider value={endoReportWorkbenchConfig}>
+        <ReportCompareDrawer
+          open
+          onClose={() => undefined}
+          picked={[]}
+          editable
+          onWriteBack={() => undefined}
+          current={{
+            accessionNo: 'EN26000001',
+            examItemName: '胃镜',
+            patientName: '张三',
+            gender: 1,
+            signedAt: '2026-12-28 10:00:00',
+            signedByName: '王医生',
+            content: { version: 1, sections: [], findingsText: '当前所见', impression: '当前意见' },
+            images: [],
+          }}
+        />
+        </ReportWorkbenchProvider>
+      </ConfigProvider>,
+    )
+    await screen.findByText('检查详情')
+    const panel = document.querySelector('[data-compare-panel="current"]')
+    expect(panel?.textContent).toContain('内镜所见')
+    expect(panel?.textContent).toContain('内镜诊断')
+    expect(panel?.textContent).not.toContain('影像学所见')
+    expect(panel?.textContent).not.toContain('影像学意见')
   })
 
   it('maps the seeded report menu and registers the route', () => {

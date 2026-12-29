@@ -220,7 +220,7 @@ export default function PrintPreviewDialog({
         title={(
           <div className="ppd-title-bar">
             {/* the modal's own verb (user ruling 2026-12-10: the title reads
-               预览 - the paper's 超声检查报告单 header lives ON the paper) */}
+               预览 - the paper's department-specific print header lives ON the paper) */}
             <span className="t">预览</span>
             <span className="grow" />
             {/* the archive download rides LEFT of 打印 (user ask 2026-12-10); it
