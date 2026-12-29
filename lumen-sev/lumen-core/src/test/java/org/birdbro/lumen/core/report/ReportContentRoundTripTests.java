@@ -95,12 +95,12 @@ class ReportContentRoundTripTests extends KernelIntegrationTestBase {
     void sweepSuiteBand() {
         // hard DELETE only (the shared-test-server discipline) - images/captures first
         // (they reference the report/order rows logically)
-        jdbcTemplate.update("DELETE FROM us_report_image WHERE report_id IN "
-                + "(SELECT id FROM us_report WHERE order_id >= ? AND order_id < ?)",
+        jdbcTemplate.update("DELETE FROM exam_report_image WHERE report_id IN "
+                + "(SELECT id FROM exam_report_document WHERE order_id >= ? AND order_id < ?)",
                 ORDER_BASE, ORDER_BAND_END);
-        jdbcTemplate.update("DELETE FROM us_capture_file WHERE order_id >= ? AND order_id < ?",
+        jdbcTemplate.update("DELETE FROM exam_capture_file WHERE order_id >= ? AND order_id < ?",
                 ORDER_BASE, ORDER_BAND_END);
-        jdbcTemplate.update("DELETE FROM us_report WHERE order_id >= ? AND order_id < ?",
+        jdbcTemplate.update("DELETE FROM exam_report_document WHERE order_id >= ? AND order_id < ?",
                 ORDER_BASE, ORDER_BAND_END);
     }
 

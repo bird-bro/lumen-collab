@@ -48,7 +48,7 @@ import org.birdbro.lumen.core.report.service.ReportTemplateService;
  * template's own v3 content into the REPORT content skeleton (version 1, empty
  * measure values, the template's fixed finding/impression pair backfilled into the
  * skeleton's prose homes - ruling #9 + rep-temp-content-v3 2026-12-03). LOCK-FREE:
- * no code path reads {@code us_report.lock_*} or touches any report row - the
+ * no code path reads {@code exam_report_document.lock_*} or touches any report row - the
  * aggregation never depends on a report instance existing (the enter skeleton is the
  * batch-2 EMPTY content document; the template panel is optional-for-correctness).
  *

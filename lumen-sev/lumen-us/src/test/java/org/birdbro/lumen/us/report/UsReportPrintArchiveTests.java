@@ -107,7 +107,7 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         // the pasted image carries the REAL upload-tree url (the fixture helper seeds
         // its own http face - the dataUri conversion reads THIS row's url)
         jdbcTemplate.update(
-                "INSERT INTO us_report_image (report_id, capture_file_id, url, number_no)"
+                "INSERT INTO exam_report_image (report_id, capture_file_id, url, number_no)"
                         + " VALUES (?, ?, ?, 1)",
                 reportId, captureId, imageUrl);
         // the seeded report signed BEFORE the image landed - re-archiving needs a
@@ -137,7 +137,7 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         // the version row settles ARCHIVED with the stored url; the PDF file is real
         Map<String, Object> version = jdbcTemplate.queryForMap(
                 "SELECT version, pdf_url, archive_status, trigger_source, generated_by "
-                + "FROM us_report_pdf_version WHERE report_id = ? ORDER BY version DESC LIMIT 1",
+                + "FROM exam_report_pdf_version WHERE report_id = ? ORDER BY version DESC LIMIT 1",
                 reportId);
         assertEquals(2, ((Number) version.get("version")).intValue(),
                 "the re-sign owns version 2 (version 1 archived pre-image)");
@@ -165,7 +165,7 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         int pdfFilesBefore = archivedPdfCount();
 
         Map<String, Object> version = jdbcTemplate.queryForMap(
-                "SELECT version, pdf_url, archive_status FROM us_report_pdf_version "
+                "SELECT version, pdf_url, archive_status FROM exam_report_pdf_version "
                 + "WHERE report_id = ?", reportId);
         assertEquals(1, ((Number) version.get("version")).intValue(),
                 "the sign owns version 1");
@@ -186,13 +186,13 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         assertEquals("PRINTED", printed.path("data").path("status").asText(),
                 "the status transition is unaffected by the archive degrade");
         Map<String, Object> logRow = jdbcTemplate.queryForMap(
-                "SELECT archive_status, pdf_url FROM us_report_print_log WHERE report_id = ?",
+                "SELECT archive_status, pdf_url FROM exam_report_print_log WHERE report_id = ?",
                 reportId);
         assertNull(logRow.get("archive_status"),
                 "the print log's archive face is dormant (design D4)");
         assertNull(logRow.get("pdf_url"), "the dormant log row carries no pdf url");
         Integer versionRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id = ?",
+                "SELECT COUNT(*) FROM exam_report_pdf_version WHERE report_id = ?",
                 Integer.class, reportId);
         assertEquals(1, versionRows.intValue(), "the plain print creates NO version");
     }
@@ -208,7 +208,7 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         int pdfFilesBefore = archivedPdfCount();
 
         Map<String, Object> version = jdbcTemplate.queryForMap(
-                "SELECT pdf_url, archive_status FROM us_report_pdf_version "
+                "SELECT pdf_url, archive_status FROM exam_report_pdf_version "
                 + "WHERE report_id = ?", reportId);
         assertEquals("FAILED", version.get("archive_status"),
                 "the version row records the archive failure state");
@@ -243,7 +243,7 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
         Map<String, Object> version = jdbcTemplate.queryForMap(
                 "SELECT version, trigger_source, archive_status, pdf_url FROM "
-                + "us_report_pdf_version WHERE report_id = ?", reportId);
+                + "exam_report_pdf_version WHERE report_id = ?", reportId);
         assertEquals(1, ((Number) version.get("version")).intValue(),
                 "the compound sign owns version 1");
         assertEquals("COMPOUND_PRINT", version.get("trigger_source"),
@@ -260,7 +260,7 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         int orderId = seedSignedReport(marker);
         int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
         Map<String, Object> versionOne = jdbcTemplate.queryForMap(
-                "SELECT version, pdf_url, archive_status FROM us_report_pdf_version "
+                "SELECT version, pdf_url, archive_status FROM exam_report_pdf_version "
                 + "WHERE report_id = ? AND version = 1", reportId);
         assertEquals("ARCHIVED", versionOne.get("archive_status"),
                 "version 1 archived under the success stub");
@@ -276,18 +276,18 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
                 null, printToken()));
 
         Integer versionCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id = ?",
+                "SELECT COUNT(*) FROM exam_report_pdf_version WHERE report_id = ?",
                 Integer.class, reportId);
         assertEquals(2, versionCount.intValue(), "the re-sign appends version 2");
         Map<String, Object> versionOneAfter = jdbcTemplate.queryForMap(
-                "SELECT pdf_url, archive_status, generated_time FROM us_report_pdf_version "
+                "SELECT pdf_url, archive_status, generated_time FROM exam_report_pdf_version "
                 + "WHERE report_id = ? AND version = 1", reportId);
         assertEquals(versionOneUrl, versionOneAfter.get("pdf_url"),
                 "version 1's archived url is untouched (immutable history)");
         assertEquals("ARCHIVED", versionOneAfter.get("archive_status"),
                 "version 1 stays ARCHIVED");
         Map<String, Object> versionTwo = jdbcTemplate.queryForMap(
-                "SELECT pdf_url, archive_status FROM us_report_pdf_version "
+                "SELECT pdf_url, archive_status FROM exam_report_pdf_version "
                 + "WHERE report_id = ? AND version = 2", reportId);
         assertEquals("ARCHIVED", versionTwo.get("archive_status"),
                 "version 2 archives too");
@@ -330,7 +330,7 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         int orderId = seedSignedReport(marker);
         int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
         jdbcTemplate.update(
-                "INSERT INTO us_report_pdf_version (report_id, version, archive_status, "
+                "INSERT INTO exam_report_pdf_version (report_id, version, archive_status, "
                         + "trigger_source) VALUES (?, 2, 'PENDING', 'SUBMIT')", reportId);
         JsonNode pending = parse(exchangeJson(HttpMethod.GET,
                 REPORTS_URL + "/" + orderId + "/pdf-archive/latest", null, printToken()));
@@ -343,7 +343,7 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
 
         // the same row settling FAILED keeps the null url (no older-version fallback)
         jdbcTemplate.update(
-                "UPDATE us_report_pdf_version SET archive_status = 'FAILED' "
+                "UPDATE exam_report_pdf_version SET archive_status = 'FAILED' "
                         + "WHERE report_id = ? AND version = 2", reportId);
         JsonNode failed = parse(exchangeJson(HttpMethod.GET,
                 REPORTS_URL + "/" + orderId + "/pdf-archive/latest", null, printToken()));
@@ -374,7 +374,7 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
         assertNotNull(latest.path("data").path("generatedTime").asText(null),
                 "the sign moment rides the read");
         Integer versionRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id = ?",
+                "SELECT COUNT(*) FROM exam_report_pdf_version WHERE report_id = ?",
                 Integer.class, reportId);
         assertEquals(3, versionRows.intValue(), "the read wrote nothing");
     }
@@ -406,7 +406,7 @@ class UsReportPrintArchiveTests extends UsApiTestBase {
     /** One staging-pool row pointing at the REAL upload-tree file. */
     private int seedCaptureRow(int orderId, String url, long marker) {
         Integer id = jdbcTemplate.queryForObject(
-                "INSERT INTO us_capture_file (order_id, url, mime, file_name)"
+                "INSERT INTO exam_capture_file (order_id, url, mime, file_name)"
                         + " VALUES (?, ?, 'image/png', ?) RETURNING id",
                 Integer.class, orderId, url, "usrpt-" + marker + ".png");
         return id;

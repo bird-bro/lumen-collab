@@ -42,7 +42,7 @@ import org.birdbro.lumen.core.report.service.ReportHistoryService;
 
 /**
  * The cross-order history read impl (us-report-workflow-sev batch 4, tasks 4.2-4.4;
- * design decision 6): a READ-ONLY join of the kernel {@code us_report} rows to their
+ * design decision 6): a READ-ONLY join of the kernel {@code exam_report_document} rows to their
  * ORDER aggregates - the reports resolve by the order-id set (the unique order anchor
  * index), the scope resolves on {@code exam_order} (the V1 {@code patient_uid} index
  * for the own mode; the V64 snapshot-name expression index for the same-name mode);

@@ -176,7 +176,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
 
         // NO side effects: no log row, no status flip, no PRINT timeline row
         Integer logRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_print_log WHERE report_id = ?",
+                "SELECT COUNT(*) FROM exam_report_print_log WHERE report_id = ?",
                 Integer.class, reportId);
         assertEquals(0, logRows.intValue(), "the print view creates NO log row");
         String orderStatus = jdbcTemplate.queryForObject(
@@ -239,11 +239,11 @@ class UsReportPrintApiTests extends UsApiTestBase {
         // the shared test server holds cross-session orphan log rows no sweep
         // family reaches - a GLOBAL count would assert on strangers' data
         Integer logRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_print_log WHERE report_id = ?",
+                "SELECT COUNT(*) FROM exam_report_print_log WHERE report_id = ?",
                 Integer.class, UsReportFixtures.reportIdOf(jdbcTemplate, orderId));
         assertEquals(0, logRows.intValue(), "no print log rides the refusal");
         Integer versionRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id = ?",
+                "SELECT COUNT(*) FROM exam_report_pdf_version WHERE report_id = ?",
                 Integer.class, UsReportFixtures.reportIdOf(jdbcTemplate, orderId));
         assertEquals(0, versionRows.intValue(), "no PDF-version row rides the refusal");
         Integer submitOps = jdbcTemplate.queryForObject(
@@ -262,7 +262,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
         parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
                 DRAFT_JSON_REP, printToken()));
         Integer recorded = jdbcTemplate.queryForObject(
-                "SELECT rep_temp_id FROM us_report WHERE order_id = ?", Integer.class,
+                "SELECT rep_temp_id FROM exam_report_document WHERE order_id = ?", Integer.class,
                 orderId);
         assertEquals(APPLIED_TEMPLATE_ID, recorded.intValue(),
                 "the draft save records the applied writing-template id");
@@ -272,7 +272,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
         parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
                 reApplied, printToken()));
         Integer overwritten = jdbcTemplate.queryForObject(
-                "SELECT rep_temp_id FROM us_report WHERE order_id = ?", Integer.class,
+                "SELECT rep_temp_id FROM exam_report_document WHERE order_id = ?", Integer.class,
                 orderId);
         assertEquals(606, overwritten.intValue(), "the latest applied id overwrites");
 
@@ -282,11 +282,11 @@ class UsReportPrintApiTests extends UsApiTestBase {
         parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
                 DRAFT_JSON, printToken()));
         Integer untouched = jdbcTemplate.queryForObject(
-                "SELECT rep_temp_id FROM us_report WHERE order_id = ?", Integer.class,
+                "SELECT rep_temp_id FROM exam_report_document WHERE order_id = ?", Integer.class,
                 orderId);
         assertEquals(606, untouched.intValue(), "the null-safe save never clears the id");
         String contentRaw = jdbcTemplate.queryForObject(
-                "SELECT content::text FROM us_report WHERE order_id = ?", String.class,
+                "SELECT content::text FROM exam_report_document WHERE order_id = ?", String.class,
                 orderId);
         assertFalse(contentRaw.contains("repTempId"),
                 "the content jsonb never persists the anchor field");
@@ -313,13 +313,13 @@ class UsReportPrintApiTests extends UsApiTestBase {
         assertEquals("PRINTED", orderStatus,
                 "the order token flips COMPLETED → PRINTED through the kernel machine");
         Map<String, Object> instance = jdbcTemplate.queryForMap(
-                "SELECT status, lock_owner_uid FROM us_report WHERE order_id = ?", orderId);
+                "SELECT status, lock_owner_uid FROM exam_report_document WHERE order_id = ?", orderId);
         assertEquals("PRINTED", instance.get("status"),
                 "the instance mirror follows the machine");
         assertNull(instance.get("lock_owner_uid"), "a signed report carries no enter lock");
         Map<String, Object> logRow = jdbcTemplate.queryForMap(
                 "SELECT template_id, print_by, archive_status, pdf_url, print_time "
-                + "FROM us_report_print_log WHERE report_id = ?", reportId);
+                + "FROM exam_report_print_log WHERE report_id = ?", reportId);
         assertEquals(1, ((Number) logRow.get("template_id")).intValue(),
                 "the log row records the resolved template id (the seam's default)");
         assertEquals(runUserIdA().intValue(),
@@ -333,7 +333,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
         // the version chain: the SIGN (the fixture's submit) owns row 1 - the print
         // creates NO version (signed content is frozen; report-pdf-at-complete D3)
         Map<String, Object> version = jdbcTemplate.queryForMap(
-                "SELECT version, trigger_source, archive_status FROM us_report_pdf_version "
+                "SELECT version, trigger_source, archive_status FROM exam_report_pdf_version "
                 + "WHERE report_id = ?", reportId);
         assertEquals(1, ((Number) version.get("version")).intValue(),
                 "the sign event owns exactly version 1");
@@ -362,8 +362,8 @@ class UsReportPrintApiTests extends UsApiTestBase {
         assertEquals("A0440", refused.path("code").asText(),
                 "an un-entered report refuses the missing-instance shape: " + refused);
         Integer logRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_print_log WHERE report_id IN "
-                + "(SELECT id FROM us_report WHERE order_id = ?)", Integer.class, orderId);
+                "SELECT COUNT(*) FROM exam_report_print_log WHERE report_id IN "
+                + "(SELECT id FROM exam_report_document WHERE order_id = ?)", Integer.class, orderId);
         assertEquals(0, logRows.intValue(), "no log row may ride a refused print");
         String status = jdbcTemplate.queryForObject(
                 "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
@@ -394,12 +394,12 @@ class UsReportPrintApiTests extends UsApiTestBase {
         assertEquals("PRINTED", orderStatus,
                 "the compound print lands sign (COMPLETED) then flip (PRINTED)");
         Integer lockOwner = jdbcTemplate.queryForObject(
-                "SELECT lock_owner_uid FROM us_report WHERE order_id = ?",
+                "SELECT lock_owner_uid FROM exam_report_document WHERE order_id = ?",
                 Integer.class, orderId);
         assertNull(lockOwner, "the compound print releases the lock on the sign landing");
         int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
         Map<String, Object> version = jdbcTemplate.queryForMap(
-                "SELECT version, trigger_source, generated_by FROM us_report_pdf_version "
+                "SELECT version, trigger_source, generated_by FROM exam_report_pdf_version "
                 + "WHERE report_id = ?", reportId);
         assertEquals(1, ((Number) version.get("version")).intValue(),
                 "the compound sign owns version 1");
@@ -409,7 +409,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
                 ((Number) version.get("generated_by")).intValue(),
                 "the version row records the signing operator");
         Integer logRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_print_log WHERE report_id = ?",
+                "SELECT COUNT(*) FROM exam_report_print_log WHERE report_id = ?",
                 Integer.class, reportId);
         assertEquals(1, logRows.intValue(), "the compound print appends its log row");
         Integer submitOps = jdbcTemplate.queryForObject(
@@ -433,7 +433,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
         parse(exchangeJson(HttpMethod.PUT, REPORTS_URL + "/" + orderId + "/draft",
                 DRAFT_JSON, token));
         // simulate a rival doctor holding the lock (the CAS predicate's own input)
-        jdbcTemplate.update("UPDATE us_report SET lock_owner_uid = 987654 "
+        jdbcTemplate.update("UPDATE exam_report_document SET lock_owner_uid = 987654 "
                 + "WHERE order_id = ?", orderId);
 
         JsonNode refused = parse(exchangeJson(HttpMethod.POST,
@@ -447,8 +447,8 @@ class UsReportPrintApiTests extends UsApiTestBase {
                 "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
         assertEquals("IN_DIAGNOSIS", status, "the refused compound print signs nothing");
         Integer versionRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id IN "
-                + "(SELECT id FROM us_report WHERE order_id = ?)", Integer.class, orderId);
+                "SELECT COUNT(*) FROM exam_report_pdf_version WHERE report_id IN "
+                + "(SELECT id FROM exam_report_document WHERE order_id = ?)", Integer.class, orderId);
         assertEquals(0, versionRows.intValue(), "no version row rides a refused sign");
     }
 
@@ -465,12 +465,12 @@ class UsReportPrintApiTests extends UsApiTestBase {
                 "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
         assertEquals("PRINTED", orderStatus, "the reprint leaves the status PRINTED");
         Integer logRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_print_log WHERE report_id = "
-                + "(SELECT id FROM us_report WHERE order_id = ?)", Integer.class, orderId);
+                "SELECT COUNT(*) FROM exam_report_print_log WHERE report_id = "
+                + "(SELECT id FROM exam_report_document WHERE order_id = ?)", Integer.class, orderId);
         assertEquals(2, logRows.intValue(), "each print appends its OWN log row");
         Integer versionRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_pdf_version WHERE report_id = "
-                + "(SELECT id FROM us_report WHERE order_id = ?)", Integer.class, orderId);
+                "SELECT COUNT(*) FROM exam_report_pdf_version WHERE report_id = "
+                + "(SELECT id FROM exam_report_document WHERE order_id = ?)", Integer.class, orderId);
         assertEquals(1, versionRows.intValue(),
                 "prints never fork versions (the sign owns the chain)");
     }
@@ -533,8 +533,8 @@ class UsReportPrintApiTests extends UsApiTestBase {
                 "the print view gates the same family (the report page's own surface): "
                 + deniedView);
         Integer logRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_report_print_log WHERE report_id IN "
-                + "(SELECT id FROM us_report WHERE order_id = ?)", Integer.class, orderId);
+                "SELECT COUNT(*) FROM exam_report_print_log WHERE report_id IN "
+                + "(SELECT id FROM exam_report_document WHERE order_id = ?)", Integer.class, orderId);
         assertEquals(0, logRows.intValue(), "the denied calls wrote nothing");
     }
 
@@ -544,7 +544,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
         int orderId = seedSignedReport(marker, null);
         int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
         jdbcTemplate.update(
-                "INSERT INTO us_report_critical_value (order_id, report_id,"
+                "INSERT INTO exam_report_critical_value (order_id, report_id,"
                 + " critical_text, status, reported_by, reported_at)"
                 + " VALUES (?, ?, 'USRPT 危急值', 'REPORTED', ?, NOW())",
                 orderId, reportId, runUserIdA());
@@ -554,7 +554,7 @@ class UsReportPrintApiTests extends UsApiTestBase {
                 .asText(null), "the REPORTED marker renders the snapshot only");
 
         jdbcTemplate.update(
-                "UPDATE us_report_critical_value SET status = 'CONFIRMED', confirmed_by = ?,"
+                "UPDATE exam_report_critical_value SET status = 'CONFIRMED', confirmed_by = ?,"
                 + " confirmed_at = NOW() WHERE report_id = ?", runUserIdA(), reportId);
         JsonNode confirmed = parse(exchangeJson(HttpMethod.GET,
                 REPORTS_URL + "/" + orderId + "/print-view", null, printToken()));

@@ -43,7 +43,7 @@ import org.birdbro.lumen.core.report.service.support.ReportImageNumbering;
  * carried over - the endpoint's contract pins no cap, the transport ceiling
  * {@code spring.servlet.multipart.max-file-size} guards the service), the list rides
  * the entity-CRUD route, the delete cascades pasted images with the hole-free
- * renumber in ONE transaction. NOTHING here reads or checks {@code us_report.lock_*} -
+ * renumber in ONE transaction. NOTHING here reads or checks {@code exam_report_document.lock_*} -
  * the 免锁旁路 iron rule (the row-lock serialization in the delete is a transactional
  * DB lock, never a report-lock check).
  *

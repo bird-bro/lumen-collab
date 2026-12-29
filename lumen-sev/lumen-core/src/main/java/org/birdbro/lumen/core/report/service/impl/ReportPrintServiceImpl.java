@@ -7,6 +7,7 @@ import cn.hutool.core.util.StrUtil;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -106,7 +107,7 @@ public class ReportPrintServiceImpl implements ReportPrintService {
             ReportContentValidator reportContentValidator,
             SettingPrintTemplateApi settingPrintTemplateApi, SystemUserApi systemUserApi,
             SystemRoomApi systemRoomApi, ReportImageMapper reportImageMapper,
-            CaptureFileMapper captureFileMapper, ReportApplyDeptResolver applyDeptResolver) {
+            CaptureFileMapper captureFileMapper, ObjectProvider<ReportApplyDeptResolver> applyDeptResolverProvider) {
         this.reportInstanceMapper = reportInstanceMapper;
         this.reportPrintLogMapper = reportPrintLogMapper;
         this.examOrderMapper = examOrderMapper;
@@ -117,7 +118,7 @@ public class ReportPrintServiceImpl implements ReportPrintService {
         this.systemRoomApi = systemRoomApi;
         this.reportImageMapper = reportImageMapper;
         this.captureFileMapper = captureFileMapper;
-        this.applyDeptResolver = applyDeptResolver;
+        this.applyDeptResolver = applyDeptResolverProvider.getIfAvailable();
     }
 
     @Override

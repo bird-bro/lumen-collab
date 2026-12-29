@@ -17,7 +17,7 @@ import org.birdbro.common.core.base.EntityBase;
 
 /**
  * One PDF-version row of a report instance (report-pdf-at-complete, design D1 -
- * the {@code us_report_print_log} shape: ADDITIVE core entity landing in the
+ * the {@code exam_report_print_log} shape: ADDITIVE core entity landing in the
  * CONSUMER's department schema): one row per sign event (submit, incl. the
  * compound-print sign), 1-based version per instance - the report's change-history
  * chain for the cloud-report scenario. {@code pdf_url} + {@code archive_status}
@@ -26,7 +26,7 @@ import org.birdbro.common.core.base.EntityBase;
  *
  * @author birdbro
  */
-@TableName("us_report_pdf_version")
+@TableName("exam_report_pdf_version")
 @Data
 @Builder
 @AllArgsConstructor

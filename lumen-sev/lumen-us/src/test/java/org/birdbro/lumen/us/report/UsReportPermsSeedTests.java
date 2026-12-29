@@ -137,7 +137,7 @@ class UsReportPermsSeedTests extends UsIntegrationTestBase {
 
     /** Re-executes every statement of the us report perms seed migration. */
     private void reExecuteSeed() throws SQLException {
-        for (String sql : migrationStatements("/db/migration/V63__us_report_perms_seed.sql")) {
+        for (String sql : migrationStatements("/db/migration/V63__exam_report_document_perms_seed.sql")) {
             try (Connection connection = openMigrationConnection();
                  Statement statement = connection.createStatement()) {
                 statement.execute(sql);

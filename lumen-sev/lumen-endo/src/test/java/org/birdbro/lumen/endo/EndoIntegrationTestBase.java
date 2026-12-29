@@ -298,6 +298,7 @@ public abstract class EndoIntegrationTestBase {
         registry.add("lumen.endo.department-id", () -> "307");
         // the capture upload root (endo-report-workflow-sev batch 3) - see UPLOAD_TEST_HOME
         registry.add("upload.home", () -> UPLOAD_TEST_HOME.toString());
+        registry.add("upload.capture", () -> "/profile/captures");
         String redisPassword = env.optional(EndoTestEnv.REDIS_PASSWORD, null);
 
         String pgHost = required.get(EndoTestEnv.PG_HOST);

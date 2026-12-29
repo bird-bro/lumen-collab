@@ -36,3 +36,9 @@ dispose:
   adviceFilterPackage:
     - springfox.documentation
     - org.springframework
+
+# Report-domain host values (the sink test context): capture/PDF services moved to the
+# kernel carry @Value contracts that production departments own.
+upload:
+  home: target/test-uploads
+  capture: /profile/captures

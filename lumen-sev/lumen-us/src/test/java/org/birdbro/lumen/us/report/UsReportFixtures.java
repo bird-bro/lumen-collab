@@ -11,7 +11,7 @@ import org.birdbro.lumen.us.UsIntegrationTestBase;
  * us-report-workflow-sev batch-2 fixture registry + hard-DELETE sweep (mirrors {@code
  * UsRegistrationFixtures}): every order id the lifecycle API tests create is captured
  * here so {@link #sweep(JdbcTemplate)} can hard-delete the report-domain children
- * (us_report_image / us_capture_file / us_report) and the kernel aggregate members
+ * (exam_report_image / exam_capture_file / exam_report_document) and the kernel aggregate members
  * (exam_report / exam_execution) plus the order rows themselves (user ruling
  * 2026-11-07: shared-test-DB residue is always hard deleted, never soft-deleted).
  *
@@ -65,15 +65,15 @@ final class UsReportFixtures {
                 Integer.class).forEach(orderIds::add);
         for (Integer id : orderIds) {
             // report-domain children before the kernel members before the order row
-            jdbcTemplate.update("DELETE FROM us_report_critical_value WHERE order_id = ?", id);
-            jdbcTemplate.update("DELETE FROM us_report_pdf_version WHERE report_id IN "
-                    + "(SELECT id FROM us_report WHERE order_id = ?)", id);
-            jdbcTemplate.update("DELETE FROM us_report_print_log WHERE report_id IN "
-                    + "(SELECT id FROM us_report WHERE order_id = ?)", id);
-            jdbcTemplate.update("DELETE FROM us_report_image WHERE report_id IN "
-                    + "(SELECT id FROM us_report WHERE order_id = ?)", id);
-            jdbcTemplate.update("DELETE FROM us_capture_file WHERE order_id = ?", id);
-            jdbcTemplate.update("DELETE FROM us_report WHERE order_id = ?", id);
+            jdbcTemplate.update("DELETE FROM exam_report_critical_value WHERE order_id = ?", id);
+            jdbcTemplate.update("DELETE FROM exam_report_pdf_version WHERE report_id IN "
+                    + "(SELECT id FROM exam_report_document WHERE order_id = ?)", id);
+            jdbcTemplate.update("DELETE FROM exam_report_print_log WHERE report_id IN "
+                    + "(SELECT id FROM exam_report_document WHERE order_id = ?)", id);
+            jdbcTemplate.update("DELETE FROM exam_report_image WHERE report_id IN "
+                    + "(SELECT id FROM exam_report_document WHERE order_id = ?)", id);
+            jdbcTemplate.update("DELETE FROM exam_capture_file WHERE order_id = ?", id);
+            jdbcTemplate.update("DELETE FROM exam_report_document WHERE order_id = ?", id);
             jdbcTemplate.update("DELETE FROM exam_report WHERE order_id = ?", id);
             jdbcTemplate.update("DELETE FROM exam_execution WHERE order_id = ?", id);
             jdbcTemplate.update("DELETE FROM exam_order WHERE id = ?", id);
@@ -119,7 +119,7 @@ final class UsReportFixtures {
     /** Seeds one staging-pool row for the order (the 免锁旁路 fixture shape). */
     static int seedCaptureFile(JdbcTemplate jdbcTemplate, int orderId, long marker) {
         Integer id = jdbcTemplate.queryForObject(
-                "INSERT INTO us_capture_file (order_id, url, mime, file_name)"
+                "INSERT INTO exam_capture_file (order_id, url, mime, file_name)"
                         + " VALUES (?, ?, 'image/png', ?) RETURNING id",
                 Integer.class, orderId,
                 "http://integration/us/captures/usrpt-" + marker + ".png",
@@ -130,7 +130,7 @@ final class UsReportFixtures {
     /** Seeds a WebM capture row for the non-pasteable video guard proof. */
     static int seedVideoCaptureFile(JdbcTemplate jdbcTemplate, int orderId, long marker) {
         Integer id = jdbcTemplate.queryForObject(
-                "INSERT INTO us_capture_file (order_id, url, mime, file_name)"
+                "INSERT INTO exam_capture_file (order_id, url, mime, file_name)"
                         + " VALUES (?, ?, 'video/webm', ?) RETURNING id",
                 Integer.class, orderId,
                 "http://integration/us/captures/usrpt-" + marker + ".webm",
@@ -142,7 +142,7 @@ final class UsReportFixtures {
     static void seedPastedImage(JdbcTemplate jdbcTemplate, int reportId, int captureFileId,
             int numberNo, long marker) {
         jdbcTemplate.update(
-                "INSERT INTO us_report_image (report_id, capture_file_id, url, number_no)"
+                "INSERT INTO exam_report_image (report_id, capture_file_id, url, number_no)"
                         + " VALUES (?, ?, ?, ?)",
                 reportId, captureFileId,
                 "http://integration/us/captures/usrpt-" + marker + ".png", numberNo);
@@ -194,7 +194,7 @@ final class UsReportFixtures {
     /** The order's live report instance id, or null when the order carries none. */
     static Integer reportIdOf(JdbcTemplate jdbcTemplate, int orderId) {
         return jdbcTemplate.queryForObject(
-                "SELECT id FROM us_report WHERE order_id = ? AND deleted = 0",
+                "SELECT id FROM exam_report_document WHERE order_id = ? AND deleted = 0",
                 Integer.class, orderId);
     }
 }

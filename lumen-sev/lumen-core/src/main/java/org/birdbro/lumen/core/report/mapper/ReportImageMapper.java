@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Param;
 import org.birdbro.lumen.core.report.entity.ReportImage;
 
 /**
- * MyBatis-Plus mapper for {@code us_report_image} (us-report-workflow-sev batch 1,
+ * MyBatis-Plus mapper for {@code exam_report_image} (us-report-workflow-sev batch 1,
  * task 1.2 - the paste set's raw persistence surface). Batch 3 adds the IMAGE WRITE
  * mechanics (design decision 5): the HARD deletes behind unpin and the staging-file
  * cascade (the entity-CRUD delete route soft-deletes through the global logic-delete
@@ -32,7 +32,7 @@ public interface ReportImageMapper extends BaseMapper<ReportImage> {
      * @param id the image row id
      * @return removed rows (1 when the id existed)
      */
-    @Delete("DELETE FROM us_report_image WHERE id = #{id}")
+    @Delete("DELETE FROM exam_report_image WHERE id = #{id}")
     int hardDeleteById(@Param("id") Integer id);
 
     /**
@@ -44,6 +44,6 @@ public interface ReportImageMapper extends BaseMapper<ReportImage> {
      * @param captureFileId the staged source file id being deleted from the pool
      * @return removed rows
      */
-    @Delete("DELETE FROM us_report_image WHERE capture_file_id = #{captureFileId}")
+    @Delete("DELETE FROM exam_report_image WHERE capture_file_id = #{captureFileId}")
     int hardDeleteByCaptureFileId(@Param("captureFileId") Integer captureFileId);
 }

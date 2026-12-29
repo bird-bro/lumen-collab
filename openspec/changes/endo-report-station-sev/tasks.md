@@ -8,10 +8,10 @@
 
 ## 2. Neutral report tables
 
-- [ ] 2.1 Canonical kernel `V7__report_domain_tables.sql`: the six tables distilled to the CURRENT us shapes (V62/V64/V67 evolution collapsed — derive from the live us table definitions); entity `@TableName` updates (`us_report` → `exam_report_document` + the five siblings)
-- [ ] 2.2 lumen-us `V80__report_tables_neutral_rename.sql`: six data-preserving `ALTER TABLE ... RENAME`; same-batch us test-name fixes (the D9 discipline)
-- [ ] 2.3 endo ledger V8 copy of canonical V7 (content-identical; the applied V7 menu seed is immutable — version sequences diverge per ledger) + ledger test (fresh-`endo` table set incl. the six neutral names, no `us_` table anywhere)
-- [ ] 2.4 Schema test pinning the canonical V7 shapes (the `OperationLogSchemaTests` pattern)
+- [x] 2.1 Canonical kernel `V7__report_domain_tables.sql`: the six tables distilled to the CURRENT us shapes (V62/V64/V67 evolution collapsed — derive from the live us table definitions); entity `@TableName` updates (`us_report` → `exam_report_document` + the five siblings)
+- [x] 2.2 lumen-us `V80__report_tables_neutral_rename.sql`: six data-preserving `ALTER TABLE ... RENAME`; same-batch us test-name fixes (the D9 discipline)
+- [x] 2.3 endo ledger V8 copy of canonical V7 (content-identical; the applied V7 menu seed is immutable — version sequences diverge per ledger) + ledger test (fresh-`endo` table set incl. the six neutral names, no `us_` table anywhere)
+- [x] 2.4 Schema test pinning the canonical V7 shapes (the `OperationLogSchemaTests` pattern)
 
 ## 3. ENDO report surface
 

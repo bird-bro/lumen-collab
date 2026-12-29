@@ -126,7 +126,7 @@ class UsReportRecordDoctorApiTests extends UsApiTestBase {
         assertEquals(RECORD_NAME, selected.path("data").path("recordByName").asText(),
                 "the display name resolves server-side");
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT record_by FROM us_report WHERE order_id = ?", orderId);
+                "SELECT record_by FROM exam_report_document WHERE order_id = ?", orderId);
         assertEquals(RECORD_UID, ((Number) row.get("record_by")).intValue(),
                 "the explicit uid persists");
 
@@ -168,7 +168,7 @@ class UsReportRecordDoctorApiTests extends UsApiTestBase {
         assertEquals("A0440", foreign.path("code").asText(),
                 "a non-owner selection is the lock-conflict shape: " + foreign);
         assertNull(jdbcTemplate.queryForObject(
-                "SELECT record_by FROM us_report WHERE order_id = ?", Integer.class, orderId));
+                "SELECT record_by FROM exam_report_document WHERE order_id = ?", Integer.class, orderId));
 
         // pin the explicit choice before signing so the signed-refusal check proves the
         // selected value is immutable (not the submit-time operator fallback)
@@ -183,7 +183,7 @@ class UsReportRecordDoctorApiTests extends UsApiTestBase {
         assertEquals("A0440", signedRefusal.path("code").asText(),
                 "a signed report cannot change its record doctor: " + signedRefusal);
         assertEquals(RECORD_UID, jdbcTemplate.queryForObject(
-                "SELECT record_by FROM us_report WHERE order_id = ?", Integer.class, orderId),
+                "SELECT record_by FROM exam_report_document WHERE order_id = ?", Integer.class, orderId),
                 "the refused signed selection persists nothing");
     }
 
@@ -215,7 +215,7 @@ class UsReportRecordDoctorApiTests extends UsApiTestBase {
         parse(exchangeJson(HttpMethod.POST,
                 REPORTS_URL + "/" + abandonedOrderId + "/abandon", null, operatorAToken()));
         assertNull(jdbcTemplate.queryForObject(
-                "SELECT record_by FROM us_report WHERE order_id = ?",
+                "SELECT record_by FROM exam_report_document WHERE order_id = ?",
                 Integer.class, abandonedOrderId), "abandon clears the picker choice");
 
         int reopenedOrderId = UsReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null,
@@ -230,7 +230,7 @@ class UsReportRecordDoctorApiTests extends UsApiTestBase {
         parse(exchangeJson(HttpMethod.POST,
                 REPORTS_URL + "/" + reopenedOrderId + "/reopen", null, operatorAToken()));
         assertEquals(RECORD_UID, jdbcTemplate.queryForObject(
-                "SELECT record_by FROM us_report WHERE order_id = ?",
+                "SELECT record_by FROM exam_report_document WHERE order_id = ?",
                 Integer.class, reopenedOrderId), "reopen preserves the recorder");
     }
 

@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.birdbro.lumen.core.report.entity.ReportPdfVersion;
 
 /**
- * MyBatis-Plus mapper for {@code us_report_pdf_version} (report-pdf-at-complete,
+ * MyBatis-Plus mapper for {@code exam_report_pdf_version} (report-pdf-at-complete,
  * task 1.1 - the kernel report domain's raw persistence surface, mapped into the
  * CONSUMER's schema under the consumer's ledger). Only the entity-CRUD route is
  * needed: the sign inserts the PENDING version, the archive pipeline updates the

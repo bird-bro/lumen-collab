@@ -10,7 +10,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.birdbro.lumen.core.report.entity.ReportInstance;
 
 /**
- * MyBatis-Plus mapper for {@code us_report} (us-report-workflow-sev batch 1, task 1.2
+ * MyBatis-Plus mapper for {@code exam_report_document} (us-report-workflow-sev batch 1, task 1.2
  * - the kernel report domain's raw persistence surface). Batch 2 adds the LIFECYCLE's
  * conditional lock/stage SQL (design.md decision 1: the lock predicate is one
  * conditional UPDATE - acquire via the insert-or-grab upsert whose guard is the
@@ -45,15 +45,15 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @param contentJson the serialized skeleton content (insert branch only)
      * @return 1 acquired (insert or re-grab), 0 lock conflict / signed row
      */
-    @Update("INSERT INTO us_report (order_id, content, status, lock_owner_uid, lock_at,"
+    @Update("INSERT INTO exam_report_document (order_id, content, status, lock_owner_uid, lock_at,"
             + " create_by) VALUES (#{orderId}, #{contentJson}::jsonb, 'IN_DIAGNOSIS',"
             + " #{operatorUid}, NOW(), #{operatorUid})"
             + " ON CONFLICT (order_id) DO UPDATE"
             + " SET lock_owner_uid = EXCLUDED.lock_owner_uid, lock_at = EXCLUDED.lock_at,"
             + " status = 'IN_DIAGNOSIS', update_time = NOW()"
-            + " WHERE (us_report.lock_owner_uid IS NULL"
-            + " OR us_report.lock_owner_uid = EXCLUDED.lock_owner_uid)"
-            + " AND us_report.status IN ('IN_DIAGNOSIS', 'REGISTERED')")
+            + " WHERE (exam_report_document.lock_owner_uid IS NULL"
+            + " OR exam_report_document.lock_owner_uid = EXCLUDED.lock_owner_uid)"
+            + " AND exam_report_document.status IN ('IN_DIAGNOSIS', 'REGISTERED')")
     int acquireEnterLock(@Param("orderId") Integer orderId,
             @Param("operatorUid") Integer operatorUid,
             @Param("contentJson") String contentJson);
@@ -72,7 +72,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @param contentJson the serialized full content document
      * @return 1 saved, 0 refused (lock conflict or the report not in IN_DIAGNOSIS)
      */
-    @Update("UPDATE us_report SET content = #{contentJson}::jsonb, lock_at = NOW(),"
+    @Update("UPDATE exam_report_document SET content = #{contentJson}::jsonb, lock_at = NOW(),"
             + " update_by = #{operatorUid}, update_time = NOW()"
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
             + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
@@ -91,7 +91,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @param recordBy    the selected record doctor uid
      * @return 1 selected, 0 refused
      */
-    @Update("UPDATE us_report SET record_by = #{recordBy},"
+    @Update("UPDATE exam_report_document SET record_by = #{recordBy},"
             + " update_by = #{operatorUid}, update_time = NOW()"
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
             + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
@@ -111,7 +111,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @param operatorUid the submitting operator (must be the lock owner)
      * @return 1 signed, 0 refused
      */
-    @Update("UPDATE us_report SET status = 'COMPLETED', signed_by = #{operatorUid},"
+    @Update("UPDATE exam_report_document SET status = 'COMPLETED', signed_by = #{operatorUid},"
             + " signed_at = NOW(), update_by = #{operatorUid}, update_time = NOW()"
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
             + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
@@ -129,7 +129,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @param operatorUid the submitting operator (must be the lock owner)
      * @return 1 signed, 0 refused
      */
-    @Update("UPDATE us_report SET status = 'COMPLETED', signed_by = #{operatorUid},"
+    @Update("UPDATE exam_report_document SET status = 'COMPLETED', signed_by = #{operatorUid},"
             + " signed_at = NOW(), record_by = COALESCE(record_by, #{operatorUid}),"
             + " update_by = #{operatorUid}, update_time = NOW()"
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
@@ -149,7 +149,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @param operatorUid the signing operator (must be the lock owner)
      * @return 1 released, 0 nothing to release
      */
-    @Update("UPDATE us_report SET lock_owner_uid = NULL, lock_at = NULL,"
+    @Update("UPDATE exam_report_document SET lock_owner_uid = NULL, lock_at = NULL,"
             + " update_by = #{operatorUid}, update_time = NOW()"
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
             + " AND status = 'COMPLETED' AND deleted = 0")
@@ -168,7 +168,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @param operatorUid the re-opening operator (the new lock owner)
      * @return 1 re-opened, 0 the row is not signed (nothing to recall)
      */
-    @Update("UPDATE us_report SET status = 'IN_DIAGNOSIS', lock_owner_uid = #{operatorUid},"
+    @Update("UPDATE exam_report_document SET status = 'IN_DIAGNOSIS', lock_owner_uid = #{operatorUid},"
             + " lock_at = NOW(), update_by = #{operatorUid}, update_time = NOW()"
             + " WHERE order_id = #{orderId}"
             + " AND status IN ('COMPLETED', 'PRINTED') AND deleted = 0")
@@ -186,7 +186,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @param operatorUid the abandoning operator (must be the lock owner)
      * @return 1 released, 0 refused
      */
-    @Update("UPDATE us_report SET lock_owner_uid = NULL, lock_at = NULL,"
+    @Update("UPDATE exam_report_document SET lock_owner_uid = NULL, lock_at = NULL,"
             + " status = 'REGISTERED', update_by = #{operatorUid}, update_time = NOW()"
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
             + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
@@ -203,7 +203,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @param operatorUid the abandoning operator (must be the lock owner)
      * @return 1 released, 0 refused
      */
-    @Update("UPDATE us_report SET lock_owner_uid = NULL, lock_at = NULL,"
+    @Update("UPDATE exam_report_document SET lock_owner_uid = NULL, lock_at = NULL,"
             + " status = 'REGISTERED', record_by = NULL,"
             + " update_by = #{operatorUid}, update_time = NOW()"
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
@@ -225,7 +225,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @param orderId the owning order id
      * @return the instance row id (locked until the caller's transaction ends), or null
      */
-    @Select("SELECT id FROM us_report WHERE order_id = #{orderId} AND deleted = 0"
+    @Select("SELECT id FROM exam_report_document WHERE order_id = #{orderId} AND deleted = 0"
             + " FOR UPDATE")
     Integer selectOrderIdForUpdate(@Param("orderId") Integer orderId);
 
@@ -242,7 +242,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @param repTempId   the applied writing-template id
      * @return 1 recorded, 0 refused
      */
-    @Update("UPDATE us_report SET rep_temp_id = #{repTempId},"
+    @Update("UPDATE exam_report_document SET rep_temp_id = #{repTempId},"
             + " update_by = #{operatorUid}, update_time = NOW()"
             + " WHERE order_id = #{orderId} AND lock_owner_uid = #{operatorUid}"
             + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
@@ -262,7 +262,7 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
      * @param orderId the owning order id
      * @return 1 marked, 0 the instance is not COMPLETED anymore
      */
-    @Update("UPDATE us_report SET status = 'PRINTED', update_time = NOW()"
+    @Update("UPDATE exam_report_document SET status = 'PRINTED', update_time = NOW()"
             + " WHERE order_id = #{orderId} AND status = 'COMPLETED' AND deleted = 0")
     int markPrinted(@Param("orderId") Integer orderId);
 }

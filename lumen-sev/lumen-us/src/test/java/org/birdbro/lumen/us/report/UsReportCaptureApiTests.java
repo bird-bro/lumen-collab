@@ -127,7 +127,7 @@ class UsReportCaptureApiTests extends UsApiTestBase {
 
         // the pool row: the order anchor + the carried url/mime/fileName
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT order_id, url, mime, file_name FROM us_capture_file WHERE id = ?",
+                "SELECT order_id, url, mime, file_name FROM exam_capture_file WHERE id = ?",
                 captureId);
         assertEquals(orderId, ((Number) row.get("order_id")).intValue(),
                 "the pool row anchors the order");
@@ -179,7 +179,7 @@ class UsReportCaptureApiTests extends UsApiTestBase {
                 "the original display name is kept");
 
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT order_id, url, mime, file_name FROM us_capture_file WHERE id = ?",
+                "SELECT order_id, url, mime, file_name FROM exam_capture_file WHERE id = ?",
                 captureId);
         assertEquals(orderId, ((Number) row.get("order_id")).intValue(),
                 "the video row anchors the order");
@@ -217,7 +217,7 @@ class UsReportCaptureApiTests extends UsApiTestBase {
                 "the original row is authoritative");
 
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_capture_file WHERE order_id = ? AND upload_id = ?",
+                "SELECT COUNT(*) FROM exam_capture_file WHERE order_id = ? AND upload_id = ?",
                 Integer.class, orderId, uploadId);
         assertEquals(Integer.valueOf(1), rows, "upload_id deduplicates exactly one row");
     }
@@ -273,7 +273,7 @@ class UsReportCaptureApiTests extends UsApiTestBase {
         int captureId = uploaded.path("data").path("id").asInt(-1);
         assertTrue(captureId > 0, "the pool row landed");
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT create_by FROM us_capture_file WHERE id = ?", captureId);
+                "SELECT create_by FROM exam_capture_file WHERE id = ?", captureId);
         assertEquals(runUserIdC().intValue(), ((Number) row.get("create_by")).intValue(),
                 "the pool row carries operator C as its creator (the audit fill)");
 
@@ -289,7 +289,7 @@ class UsReportCaptureApiTests extends UsApiTestBase {
         assertEquals("IN_DIAGNOSIS", order.get("status"),
                 "the order token is unchanged by the bypass write");
         Integer lockOwner = jdbcTemplate.queryForObject(
-                "SELECT lock_owner_uid FROM us_report WHERE order_id = ?",
+                "SELECT lock_owner_uid FROM exam_report_document WHERE order_id = ?",
                 Integer.class, orderId);
         assertEquals(runUserId().intValue(), lockOwner.intValue(),
                 "the lock stays with operator A");
@@ -335,7 +335,7 @@ class UsReportCaptureApiTests extends UsApiTestBase {
         // GlobalResponseAdvice answers code 204 / data null for a void delete
         assertEquals("204", deleted.path("code").asText(), "the delete succeeds");
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_capture_file WHERE id = ?", Integer.class,
+                "SELECT COUNT(*) FROM exam_capture_file WHERE id = ?", Integer.class,
                 captureId);
         assertEquals(Integer.valueOf(0), rows, "the pool row is HARD deleted");
     }
@@ -362,11 +362,11 @@ class UsReportCaptureApiTests extends UsApiTestBase {
 
         // the capture row and its pasted image are both gone
         Integer captureRows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_capture_file WHERE id = ?", Integer.class, c2);
+                "SELECT COUNT(*) FROM exam_capture_file WHERE id = ?", Integer.class, c2);
         assertEquals(Integer.valueOf(0), captureRows, "the pool row is gone");
         List<Map<String, Object>> images = jdbcTemplate.queryForList(
-                "SELECT capture_file_id, number_no FROM us_report_image"
-                        + " WHERE report_id = (SELECT id FROM us_report WHERE order_id = ?)"
+                "SELECT capture_file_id, number_no FROM exam_report_image"
+                        + " WHERE report_id = (SELECT id FROM exam_report_document WHERE order_id = ?)"
                         + " ORDER BY number_no", orderId);
         assertEquals(2, images.size(), "the cascade removed the pasted image");
         assertEquals(c1, ((Number) images.get(0).get("capture_file_id")).intValue(),
@@ -443,7 +443,7 @@ class UsReportCaptureApiTests extends UsApiTestBase {
                 "the pool delete is gated us:report:capture: " + deniedDelete);
 
         Integer rows = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_capture_file WHERE order_id = ?", Integer.class,
+                "SELECT COUNT(*) FROM exam_capture_file WHERE order_id = ?", Integer.class,
                 orderId);
         assertEquals(Integer.valueOf(1), rows,
                 "the denied writes touched nothing (only the fixture row remains)");
@@ -502,7 +502,7 @@ class UsReportCaptureApiTests extends UsApiTestBase {
 
     private Integer poolCount(int orderId) {
         return jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM us_capture_file WHERE order_id = ?", Integer.class,
+                "SELECT COUNT(*) FROM exam_capture_file WHERE order_id = ?", Integer.class,
                 orderId);
     }
 

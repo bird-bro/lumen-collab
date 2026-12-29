@@ -42,7 +42,7 @@ public interface ReportCompareMapper {
             + "   WHERE item->>'itemName' IS NOT NULL AND item->>'itemName' &lt;&gt; ''"
             + " ) distinct_items) AS exam_item_name,"
             + " r.signed_by, r.signed_at, o.accession_no, o.booking_time, r.status"
-            + " FROM us_report r"
+            + " FROM exam_report_document r"
             + " JOIN exam_order o ON o.id = r.order_id AND o.deleted = 0"
             + " WHERE r.deleted = 0"
             + " AND r.status IN ('COMPLETED', 'PRINTED')"

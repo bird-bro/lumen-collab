@@ -18,7 +18,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class RecordDoctorOption {
 
-    /** The selectable user uid (the value persisted on {@code us_report.record_by}). */
+    /** The selectable user uid (the value persisted on {@code exam_report_document.record_by}). */
     private Integer uid;
 
     /** The backend-resolved display name. */

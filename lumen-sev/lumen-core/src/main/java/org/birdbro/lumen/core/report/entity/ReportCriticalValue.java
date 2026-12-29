@@ -23,12 +23,12 @@ import org.birdbro.common.core.base.EntityBase;
  * the doctor-entered finding snapshot, so history/print preserves the actual wording.
  *
  * <p>The entity lives in the kernel report domain and maps to the CONSUMER's schema table
- * under the consumer's ledger (the vendored-DDL rule - {@code us.us_report_critical_value}
+ * under the consumer's ledger (the vendored-DDL rule - {@code us.exam_report_critical_value}
  * here).</p>
  *
  * @author birdbro
  */
-@TableName("us_report_critical_value")
+@TableName("exam_report_critical_value")
 @Data
 @Builder
 @AllArgsConstructor

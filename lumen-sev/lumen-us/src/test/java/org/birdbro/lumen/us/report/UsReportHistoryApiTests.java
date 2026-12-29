@@ -398,7 +398,7 @@ class UsReportHistoryApiTests extends UsApiTestBase {
         int reportId = UsReportFixtures.reportIdOf(jdbcTemplate, orderId);
         // an inert lock pair on the COMPLETED row (submit keeps the pair - batch-2 (e)):
         // the detail must read through it and touch NOTHING
-        jdbcTemplate.update("UPDATE us_report SET lock_owner_uid = ?, lock_at = NOW()"
+        jdbcTemplate.update("UPDATE exam_report_document SET lock_owner_uid = ?, lock_at = NOW()"
                 + " WHERE id = ?", doctorUid, reportId);
         int secondCapture = seedCaptureFor(orderId, stamp + 1);
         seedImage(reportId, secondCapture, 2, "USRPT-H" + stamp + "-DT-2.png");
@@ -407,7 +407,7 @@ class UsReportHistoryApiTests extends UsApiTestBase {
 
         Map<String, Object> before = jdbcTemplate.queryForMap(
                 "SELECT status, lock_owner_uid, lock_at, signed_by, signed_at"
-                        + " FROM us_report WHERE id = ?", reportId);
+                        + " FROM exam_report_document WHERE id = ?", reportId);
 
         JsonNode response = parse(exchangeJson(HttpMethod.GET,
                 HISTORY_URL + "/" + reportId, null, historyToken()));
@@ -436,7 +436,7 @@ class UsReportHistoryApiTests extends UsApiTestBase {
         // NO lock, NO status side effects: the row byte-unchanged after the read
         Map<String, Object> after = jdbcTemplate.queryForMap(
                 "SELECT status, lock_owner_uid, lock_at, signed_by, signed_at"
-                        + " FROM us_report WHERE id = ?", reportId);
+                        + " FROM exam_report_document WHERE id = ?", reportId);
         assertEquals(before.get("status"), after.get("status"),
                 "the status token is untouched by the detail read");
         assertEquals(before.get("lock_owner_uid"), after.get("lock_owner_uid"),
@@ -497,7 +497,7 @@ class UsReportHistoryApiTests extends UsApiTestBase {
     // ------------------------------------------------------------------ fixtures
 
     /**
-     * Seeds one live order + its us_report row in the given report state (the history
+     * Seeds one live order + its exam_report_document row in the given report state (the history
      * fixtures ride DIRECT row inserts - the sweep family keeps them hard-deleted).
      * The order snapshot carries the exam-time identity (the name/gender/age the list
      * reads); the exam_items carry the item-name snapshot with the modality token. The
@@ -531,7 +531,7 @@ class UsReportHistoryApiTests extends UsApiTestBase {
         UsReportFixtures.registerOrder(orderId);
 
         jdbcTemplate.update(
-                "INSERT INTO us_report (order_id, content, status, signed_by, signed_at)"
+                "INSERT INTO exam_report_document (order_id, content, status, signed_by, signed_at)"
                         + " VALUES (?, ?::jsonb, ?, ?, ?)",
                 orderId, REPORT_CONTENT_JSON, reportStatus, signedBy,
                 signedAt == null ? null : Timestamp.valueOf(signedAt));
@@ -547,7 +547,7 @@ class UsReportHistoryApiTests extends UsApiTestBase {
     /** Seeds one staging-pool row for the order (the detail's image fixture parent). */
     private int seedCaptureFor(int orderId, long marker) {
         Integer id = jdbcTemplate.queryForObject(
-                "INSERT INTO us_capture_file (order_id, url, mime, file_name)"
+                "INSERT INTO exam_capture_file (order_id, url, mime, file_name)"
                         + " VALUES (?, ?, 'image/png', ?) RETURNING id",
                 Integer.class, orderId,
                 "http://integration/us/captures/usrpt-h-" + marker + ".png",
@@ -558,7 +558,7 @@ class UsReportHistoryApiTests extends UsApiTestBase {
     /** Seeds one pasted report image (numberNo explicit - the order pin seeds 2,1). */
     private void seedImage(int reportId, int captureFileId, int numberNo, String fileName) {
         jdbcTemplate.update(
-                "INSERT INTO us_report_image (report_id, capture_file_id, url, number_no)"
+                "INSERT INTO exam_report_image (report_id, capture_file_id, url, number_no)"
                         + " VALUES (?, ?, ?, ?)",
                 reportId, captureFileId, "http://integration/us/captures/" + fileName,
                 numberNo);

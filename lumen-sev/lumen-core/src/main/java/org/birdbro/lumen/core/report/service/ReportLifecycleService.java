@@ -23,7 +23,7 @@ import org.birdbro.lumen.core.report.dto.ReportInstanceView;
  * <p>Recorded decisions (design.md 1/2/3):</p>
  *
  * <ol>
- *   <li>The lock is {@code us_report.lock_owner_uid} + the ONE conditional SQL (the
+ *   <li>The lock is {@code exam_report_document.lock_owner_uid} + the ONE conditional SQL (the
  *       kernel {@code ReportInstanceMapper}'s lifecycle methods): enter's
  *       insert-or-grab upsert merges row creation and lock acquisition (guard =
  *       {@code lock_owner_uid IS NULL OR = :me}); draft/submit/abandon validate through
