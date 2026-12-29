@@ -32,6 +32,16 @@ export const usReportWorkbenchConfig: ReportWorkbenchConfig = {
     chipIndex: (labels) => reportStatusChipIndex(labels),
   },
   bodyHeadings: { finding: '影像学所见', impression: '影像学意见' },
+  extension: {
+    amendExtension: (row, values) => ({
+      pregnancyStatus: row.pregnancyStatus ?? null,
+      gestationalWeeks: row.gestationalWeeks ?? null,
+      note: row.note ?? null,
+      applyDept: (values.applyDept ?? '').trim() || null,
+      applyDoctor: (values.applyDoctor ?? '').trim() || null,
+      applyTime: row.applyTime ?? null,
+    }),
+  },
   api: {
     report: reportApi,
     capture: captureApi,

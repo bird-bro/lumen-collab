@@ -51,8 +51,6 @@ export interface ReportOrderView {
   deviceId: number | null
   deviceName: string | null
   note: string | null
-  pregnancyStatus?: string | null
-  gestationalWeeks?: number | null
   applyNo?: string | null
   applyDept?: string | null
   applyDoctor?: string | null
@@ -367,6 +365,14 @@ export interface ReportWorkbenchPermissions {
   history: string
 }
 
+export interface ReportWorkbenchExtension {
+  /** Builds only the department-owned ext fields for the 修改信息 write-back. */
+  amendExtension(
+    row: ReportOrderView,
+    values: { applyDept?: string | null; applyDoctor?: string | null },
+  ): Record<string, unknown> | null
+}
+
 export interface ReportWorkbenchConfig {
   stationCode: string
   modality: string
@@ -376,6 +382,7 @@ export interface ReportWorkbenchConfig {
   statusDictId: number
   statusResolver: ReportStatusResolver
   bodyHeadings: { finding: string; impression: string }
+  extension: ReportWorkbenchExtension
   api: {
     report: ReportApi
     capture: ReportCaptureApi

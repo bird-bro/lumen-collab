@@ -160,7 +160,7 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   /* the lead row's values match the name's size (the name keeps its 700 weight) */
   .usrp .pstrip-row.lead .pf .v { font-size: 18px; }
   /* the status chip pins the strip's top-right (zero document-flow height —
-     the prototype's .paper-status anatomy); the hue rides the 1032 chip map */
+     the prototype's .paper-status anatomy); the hue rides the configured status chip map */
   .usrp .paper-status { position: absolute; right: 10px; top: 8px; z-index: 2;
     display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; line-height: 1;
     border-radius: 999px; white-space: nowrap; font-size: 16px; font-weight: 500; }
@@ -1231,11 +1231,11 @@ export default function UsReportPage() {
         {rows.map((row) => (
           <div key={row.orderId} data-ocard-cur={row.orderId === orderIdNum || undefined}>
             <QueueOrderCard
-              row={row as Parameters<typeof QueueOrderCard>[0]['row']}
+              row={row as unknown as Parameters<typeof QueueOrderCard>[0]['row']}
               genderItems={genderItems}
               nameFontSize={18}
               statusHue={statusHue}
-              statusChip={reportStatusChip as Parameters<typeof QueueOrderCard>[0]['statusChip']}
+              statusChip={reportStatusChip as unknown as Parameters<typeof QueueOrderCard>[0]['statusChip']}
               actions={
                 row.orderId === orderIdNum && instance?.status === 'IN_DIAGNOSIS' ? (
                   // the lock mark (icon in the right action slot, no text —
@@ -1995,14 +1995,7 @@ export default function UsReportPage() {
                 roomId: currentRow.roomId as number,
                 bookingTime: currentRow.bookingTime,
                 emgFlag: currentRow.emgFlag ?? 0,
-                ext: {
-                  pregnancyStatus: currentRow.pregnancyStatus ?? null,
-                  gestationalWeeks: currentRow.gestationalWeeks ?? null,
-                  note: currentRow.note ?? null,
-                  applyDept: (values.applyDept ?? '').trim() || null,
-                  applyDoctor: (values.applyDoctor ?? '').trim() || null,
-                  applyTime: currentRow.applyTime ?? null,
-                },
+                ext: workbench.extension.amendExtension(currentRow, values),
                 patientSnapshot: {
                   name: (values.name ?? '').trim() || null,
                   gender: values.gender ?? null,

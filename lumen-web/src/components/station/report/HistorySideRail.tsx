@@ -24,7 +24,8 @@ import { GENDER_DICT_ID } from '@/utils/dict-items'
 import { useDictItems } from '@/hooks/use-dict-items'
 import { hueChipColors } from '@/pages/us/shared/chip-colors'
 import { useReportWorkbench } from './report-runtime'
-import type { OperationFieldChange, OrderOperationItem, ReportCompareCandidate, ReportHistoryItem, ReportOrderStatus, ReportStatusLabel } from './report-contracts'
+import type { OperationFieldChange, OrderOperationItem, ReportCompareCandidate, ReportHistoryItem,
+  ReportOrderView, ReportOrderStatus, ReportStatusLabel } from './report-contracts'
 import { ReportCompareDrawer, type CompareCurrentColumn, type CompareWritePair, type CompareWriteSource } from './ReportCompareDrawer'
 
 const { RangePicker } = DatePicker
@@ -687,7 +688,7 @@ export function HistorySideRail({
   const multiRowsShown = multiRows.filter((row) => row.orderId !== orderId)
   const multiPickableCount = Object.values(multiSelected)
     .filter((row) => row.orderId !== orderId).length
-  const rowToQueueOrder = (row: ReportHistoryItem, status: ReportOrderStatus = 'COMPLETED'): Parameters<typeof QueueOrderCard>[0]['row'] => ({
+  const rowToQueueOrder = (row: ReportHistoryItem, status: ReportOrderStatus = 'COMPLETED'): ReportOrderView => ({
     orderId: row.orderId,
     accessionNo: row.accessionNo ?? '',
     status,
@@ -708,8 +709,6 @@ export function HistorySideRail({
     roomName: null,
     deviceId: null,
     deviceName: null,
-    pregnancyStatus: null,
-    gestationalWeeks: null,
     note: null,
     applyDept: null,
     applyDoctor: null,
@@ -736,7 +735,7 @@ export function HistorySideRail({
         }}
       >
         <QueueOrderCard
-          row={rowToQueueOrder(row, row.status)}
+          row={rowToQueueOrder(row, row.status) as unknown as Parameters<typeof QueueOrderCard>[0]['row']}
           genderItems={genderItems}
           statusHue={statusHue}
           actions={<></>}
@@ -820,7 +819,7 @@ export function HistorySideRail({
         }}
       >
         <QueueOrderCard
-          row={rowToQueueOrder(row, 'COMPLETED')}
+          row={rowToQueueOrder(row, 'COMPLETED') as unknown as Parameters<typeof QueueOrderCard>[0]['row']}
           genderItems={genderItems}
           statusHue={statusHue}
           actions={<></>}
