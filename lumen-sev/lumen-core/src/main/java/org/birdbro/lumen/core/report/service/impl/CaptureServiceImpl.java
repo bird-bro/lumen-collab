@@ -65,13 +65,6 @@ public class CaptureServiceImpl implements CaptureService {
 
     private final CaptureFileMapper captureFileMapper;
 
-    /**
-     * The order operation-log writer (user ruling 2026-12-08: the full-lifecycle
-     * log). Additive DI (the house never-modify rule) - the documented
-     * LogController precedent.
-     */
-    @org.springframework.beans.factory.annotation.Autowired
-    private org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper orderOperationLogMapper;
     private final ReportImageMapper reportImageMapper;
     private final ReportInstanceMapper reportInstanceMapper;
     private final ExamOrderMapper examOrderMapper;
@@ -153,7 +146,6 @@ public class CaptureServiceImpl implements CaptureService {
             }
             return toItem(existing);
         }
-        logOperation(orderId, null, "CAPTURE", file.getOriginalFilename());
         return toItem(capture);
     }
 
@@ -189,22 +181,9 @@ public class CaptureServiceImpl implements CaptureService {
         for (Integer reportId : affectedReports) {
             ReportImageNumbering.renumberCompacted(reportImageMapper, reportId);
         }
-        logOperation(capture.getOrderId(), null, "DELETE_CAPTURE", null);
     }
 
     // ------------------------------------------------------------------ internals
-
-    /** The operation-log writer (the full-lifecycle ruling, 2026-12-08): append-only,
-     * the insert joins the caller transaction - a refusal never leaves a row. */
-    private void logOperation(Integer orderId, Integer reportId, String action, String detail) {
-        orderOperationLogMapper.insert(org.birdbro.lumen.core.exam.entity.OrderOperationLog.builder()
-                .orderId(orderId)
-                .reportId(reportId)
-                .action(action)
-                .detail(detail)
-                .operateTime(new java.util.Date())
-                .build());
-    }
 
 
     /** The extension &rarr; mime mapping (the endpoint's accepted set). */
