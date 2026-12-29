@@ -62,6 +62,8 @@ export interface ReportOrderView {
   [key: string]: unknown
 }
 
+export type ReportStatus = Exclude<ReportOrderStatus, 'CANCELLED'>
+
 export interface ReportMeasureNormal {
   kind: string
   min?: number | null
@@ -380,4 +382,14 @@ export interface ReportWorkbenchConfig {
     template: ReportTemplateApi
     order: ReportOrderApi
   }
+}
+
+export interface CompareWritePair {
+  findingsText: string | null
+  impression: string | null
+}
+
+export interface CompareWriteSource {
+  accessionNo: string | null
+  examItemName: string | null
 }
