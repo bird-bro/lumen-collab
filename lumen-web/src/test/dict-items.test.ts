@@ -205,26 +205,35 @@ describe('report status bridges (us-report-status-dict-web task 1.1)', () => {
     ])
   })
 
-  it('the 1033/1034 bridges carry the EIGHT-state audit chain; dormant rows ride empty token sets', async () => {
-    const { REPORT_STATUS_BRIDGES, ENDO_REPORT_STATUS_DICT_ID, RADIOLOGY_REPORT_STATUS_DICT_ID } = await freshResolver()
+  it('the 1033 bridge carries the complete one-level ENDO chain without audit rows', async () => {
+    const { REPORT_STATUS_BRIDGES, ENDO_REPORT_STATUS_DICT_ID } = await freshResolver()
     expect(ENDO_REPORT_STATUS_DICT_ID).toBe(1033)
+    const chips = REPORT_STATUS_BRIDGES[1033]
+    expect(chips.map((c) => c.code)).toEqual([103301, 103302, 103306, 103307, 103309])
+    expect(chips.map((c) => c.fallback)).toEqual(['待诊断', '诊断中', '已审核', '已打印', '已取消'])
+    expect(chips.map((c) => c.tokens)).toEqual([
+      ['REGISTERED', 'IN_EXAM'],
+      ['IN_DIAGNOSIS'],
+      ['COMPLETED'],
+      ['PRINTED'],
+      ['CANCELLED'],
+    ])
+    expect(chips.flatMap((c) => c.tokens)).toEqual([
+      'REGISTERED', 'IN_EXAM', 'IN_DIAGNOSIS', 'COMPLETED', 'PRINTED', 'CANCELLED',
+    ])
+  })
+
+  it('the 1034 bridge keeps the dormant audit rows with empty token sets', async () => {
+    const { REPORT_STATUS_BRIDGES, RADIOLOGY_REPORT_STATUS_DICT_ID } = await freshResolver()
     expect(RADIOLOGY_REPORT_STATUS_DICT_ID).toBe(1034)
-    for (const catalogId of [1033, 1034]) {
-      const chips = REPORT_STATUS_BRIDGES[catalogId]
-      expect(chips.map((c) => c.fallback)).toEqual([
-        '待诊断', '诊断中', '待初审', '待终审', '审核中', '已审核', '已打印', '已拒绝',
-      ])
-      // the machine-backed rows: x01 REGISTERED / x02 IN_DIAGNOSIS / x07 PRINTED;
-      // the audit-chain rows (待初审/待终审/审核中/已审核/已拒绝) have NO producing
-      // machine state yet - the dormant vocabulary rides empty token sets
-      expect(chips.map((c) => c.tokens)).toEqual([
-        ['REGISTERED'], ['IN_DIAGNOSIS'], [], [], [], [], ['PRINTED'], [],
-      ])
-    }
-    expect(REPORT_STATUS_BRIDGES[1033].map((c) => c.code)).toEqual(
-      [103301, 103302, 103303, 103304, 103305, 103306, 103307, 103308],
-    )
-    expect(REPORT_STATUS_BRIDGES[1034].map((c) => c.code)).toEqual(
+    const chips = REPORT_STATUS_BRIDGES[1034]
+    expect(chips.map((c) => c.fallback)).toEqual([
+      '待诊断', '诊断中', '待初审', '待终审', '审核中', '已审核', '已打印', '已拒绝',
+    ])
+    expect(chips.map((c) => c.tokens)).toEqual([
+      ['REGISTERED'], ['IN_DIAGNOSIS'], [], [], [], [], ['PRINTED'], [],
+    ])
+    expect(chips.map((c) => c.code)).toEqual(
       [103401, 103402, 103403, 103404, 103405, 103406, 103407, 103408],
     )
   })

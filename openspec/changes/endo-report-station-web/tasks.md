@@ -14,8 +14,8 @@
 
 ## 3. Worklist flip + 1033 bridge
 
-- [ ] 3.1 `pages/endo/worklist/station.tsx`: drop `reportAvailable: false` (default true applies); `reportRoute` → `/endoscopy/report/:orderId` + enter state — worklist tests updated for the 诊断 action
-- [ ] 3.2 `utils/dict-items.ts`: `REPORT_STATUS_BRIDGES[1033]` + fallback labels → the complete one-level chain (same-batch with backend V74 dict rows); dormant audit tokens out of the live bridge; 1033 chip tests
+- [x] 3.1 `pages/endo/worklist/station.tsx`: drop `reportAvailable: false` (default true applies); `reportRoute` → `/endoscopy/report/:orderId` + enter state — worklist tests updated for the 诊断 action
+- [x] 3.2 `utils/dict-items.ts`: `REPORT_STATUS_BRIDGES[1033]` + fallback labels → the complete one-level chain (same-batch with backend V74 dict rows); dormant audit tokens out of the live bridge; 1033 chip tests
 
 ## 4. Gate
 

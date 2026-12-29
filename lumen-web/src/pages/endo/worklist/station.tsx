@@ -60,7 +60,6 @@ const endoWorklistConfig: StationWorklistConfig = {
       ].find((value) => value?.trim())?.trim() ?? '',
     },
   }),
-  reportAvailable: false,
   api,
 }
 
