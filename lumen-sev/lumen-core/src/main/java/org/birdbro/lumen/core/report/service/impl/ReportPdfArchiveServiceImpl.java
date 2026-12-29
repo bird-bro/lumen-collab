@@ -117,6 +117,34 @@ public class ReportPdfArchiveServiceImpl implements ReportPdfArchiveService {
     }
 
     @Override
+    @Transactional
+    public Integer appendVersion(Integer orderId, String triggerSource, Integer operatorUid) {
+        ReportInstance instance = reportInstanceMapper.selectOne(
+                new LambdaQueryWrapper<ReportInstance>()
+                        .eq(ReportInstance::getOrderId, orderId));
+        if (instance == null) {
+            throw new org.birdbro.common.exception.BusinessException(
+                    org.birdbro.common.enums.ExceptionEnum.ERROR_A0440,
+                    "请先进入报告页: " + orderId);
+        }
+        ReportPdfVersion prior = reportPdfVersionMapper.selectOne(
+                new LambdaQueryWrapper<ReportPdfVersion>()
+                        .eq(ReportPdfVersion::getReportId, instance.getId())
+                        .orderByDesc(ReportPdfVersion::getVersion)
+                        .last("LIMIT 1"));
+        ReportPdfVersion row = ReportPdfVersion.builder()
+                .reportId(instance.getId())
+                .version((prior == null ? 0 : prior.getVersion()) + 1)
+                .archiveStatus(ReportPdfVersion.ARCHIVE_PENDING)
+                .triggerSource(triggerSource)
+                .generatedBy(operatorUid)
+                .generatedTime(new Date())
+                .build();
+        reportPdfVersionMapper.insert(row);
+        return row.getId();
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public ReportPdfVersionLatest latestVersion(Integer orderId) {
         ReportInstance instance = reportInstanceMapper.selectOne(

@@ -114,6 +114,13 @@ public abstract class UsIntegrationTestBase {
     protected org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
 
     /**
+     * The device-directory internal seam (endo-special-content-sev): the report
+     * 镜号 validation read joins the ONE-context mock family; suites override per-case.
+     */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SystemDeviceApi systemDeviceApi;
+
+    /**
      * The setting exam-item catalog seam (us-order-type-body-projection): the order
      * page's 检查类型/检查部位 read joins the ONE-context seam family - every suite
      * shares the mock. WITHOUT it the real Feign factory bean (an explicit

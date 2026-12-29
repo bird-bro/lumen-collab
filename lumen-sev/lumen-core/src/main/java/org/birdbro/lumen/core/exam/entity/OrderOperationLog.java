@@ -27,7 +27,7 @@ import org.birdbro.lumen.core.report.entity.ReportContent;
  * the whole surface). Action tokens: REGISTER (登记落单) / AMEND (登记单修改) /
  * CANCEL (取消登记) / ENTER / REOPEN (the enter path, REOPEN = the signed recall with
  * detail = the previous signed status) / SAVE_DRAFT / SUBMIT / ABANDON / PASTE /
- * UNPIN / REORDER / CAPTURE / DELETE_CAPTURE. The operator rides {@code create_by}
+ * UNPIN / REORDER / CAPTURE / DELETE_CAPTURE / PATHOLOGY_BACKFILL. The operator rides {@code create_by}
  * (the audit meta-fill); the display name resolves through the system user directory
  * at read time - never stored. {@code reportId} is NULLABLE: the registration family
  * and the capture family write before any report row exists.

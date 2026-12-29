@@ -21,4 +21,7 @@ public class ReportImagePasteRequest {
 
     /** The staged source file id (the pool row the paste carries over). */
     private Integer captureFileId;
+
+    /** The optional lesion-tag snapshot (null = 不标记). */
+    private ReportLesionTagSnapshot lesionTag;
 }

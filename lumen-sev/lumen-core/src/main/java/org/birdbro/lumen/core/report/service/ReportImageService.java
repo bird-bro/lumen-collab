@@ -2,7 +2,9 @@ package org.birdbro.lumen.core.report.service;
 
 import java.util.List;
 
+import org.birdbro.lumen.core.report.dto.ReportImagePasteRequest;
 import org.birdbro.lumen.core.report.dto.ReportInstanceView;
+import org.birdbro.lumen.core.report.dto.ReportLesionTagSnapshot;
 
 /**
  * The report image service (报告贴图, us-report-workflow-sev batch 3, tasks 3.2-3.4;
@@ -40,6 +42,41 @@ public interface ReportImageService {
      * @return the refreshed instance view (the paste list numberNo ascending)
      */
     ReportInstanceView paste(Integer orderId, Integer captureFileId);
+
+    /**
+     * PASTE with an explicit request face (stage D additive overload): the request
+     * may carry the frontend-composed lesion-tag snapshot. Existing ids-only callers
+     * and behavior stay unchanged.
+     *
+     * @param orderId the order id whose report receives the paste
+     * @param request the staged file and optional tag snapshot
+     * @return the refreshed instance view
+     */
+    ReportInstanceView paste(Integer orderId, ReportImagePasteRequest request);
+
+    /**
+     * PASTE with the tag snapshot at paste time (stage D additive overload). A null
+     * snapshot is the US 不标记 path; a present snapshot persists exactly as given.
+     *
+     * @param orderId       the order id whose report receives the paste
+     * @param captureFileId the staged source file id
+     * @param tag           the frontend-composed snapshot, or null
+     * @return the refreshed instance view
+     */
+    ReportInstanceView paste(Integer orderId, Integer captureFileId,
+            ReportLesionTagSnapshot tag);
+
+    /**
+     * TAG RE-SELECT (stage D additive seam): overwrites the image's snapshot under
+     * the draft-save envelope; null clears the four columns in one update.
+     *
+     * @param orderId  the order id whose report owns the image
+     * @param imageId  the pasted image id
+     * @param tag      the replacement snapshot, or null for 不标记
+     * @return the refreshed instance view
+     */
+    ReportInstanceView updateTag(Integer orderId, Integer imageId,
+            ReportLesionTagSnapshot tag);
 
     /**
      * UNPIN: removes ONE pasted image row - the image row only, the staged source file

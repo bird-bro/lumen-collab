@@ -43,6 +43,18 @@ public interface ReportPdfArchiveService {
     void archiveAsync(Integer orderId, Integer versionId);
 
     /**
+     * Appends the next PENDING version row inside the caller transaction (stage D
+     * additive entry). The caller owns the after-commit archive handoff, so pathology
+     * and any future post-sign write control its transaction boundary.
+     *
+     * @param orderId       the signed order id
+     * @param triggerSource the row's trigger token
+     * @param operatorUid   the acting operator
+     * @return the inserted version row id
+     */
+    Integer appendVersion(Integer orderId, String triggerSource, Integer operatorUid);
+
+    /**
      * The newest version row of the report, ANY archive status (report-pdf-at-complete
      * task 3.2; pdf-archive-latest-pending re-anchors it): the web download entry's
      * read. No instance or no version row answers null - the honest absence; a

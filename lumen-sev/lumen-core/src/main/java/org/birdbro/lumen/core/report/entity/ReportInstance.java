@@ -89,4 +89,13 @@ public class ReportInstance extends EntityBase {
      * Recorded ADDITIVELY on the draft save; re-applying a template overwrites it.
      */
     private Integer repTempId;
+
+    /** The composited body-map snapshot url (frontend upload; null = no sketch). */
+    private String sketchUrl;
+
+    /** The selected endoscope device id (镜号; null = unset). */
+    private Integer scopeDeviceId;
+
+    /** The 镜号 display snapshot 「设备名（型号）」 at selection time. */
+    private String scopeDeviceText;
 }
