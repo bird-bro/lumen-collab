@@ -55,6 +55,7 @@ const CONSOLE_ROUTE_BY_COMPONENT: Record<string, string> = {
   // ENDO workstation (endo-station-sev V6 seed / endo-station-web tasks 4.1-4.2).
   'endo/registration/index': '/endoscopy/registration',
   'endo/worklist/index': '/endoscopy/worklist',
+  'endo/report/index': '/endoscopy/report',
 };
 
 /**

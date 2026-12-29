@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ConfigProvider } from 'antd'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import EndoRegistrationPage, {
@@ -68,7 +69,7 @@ const ZERO_COUNTS: Record<EndoOrderStatus, number> = {
 
 function renderPage(node: React.ReactNode) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/endoscopy/worklist']}>
       <ConfigProvider theme={themeConfig}>{node}</ConfigProvider>
     </MemoryRouter>,
   )
@@ -144,14 +145,21 @@ describe('ENDO station route wrappers + menu wiring', () => {
     expect(vi.mocked(endoOrdersApi.pageOrders)).toHaveBeenCalled()
   })
 
-  it('renders the worklist wrapper with the stage-B report action suppressed', async () => {
+  it('renders the worklist wrapper and navigates 诊断 to the report route', async () => {
+    const user = userEvent.setup()
     vi.mocked(endoOrdersApi.pageOrders).mockResolvedValue(
       pageFixture([
         orderView({ orderId: 21, roomName: '内镜1室', examType: 'ENDO', examBody: '胃' }),
       ]) as never,
     )
-    renderPage(<EndoWorklistPage />)
+    renderPage(
+      <Routes>
+        <Route path="/endoscopy/worklist" element={<EndoWorklistPage />} />
+        <Route path="/endoscopy/report/:orderId" element={<div data-testid="endo-report-route" />} />
+      </Routes>,
+    )
     expect(await screen.findByText('张三')).toBeInTheDocument()
-    expect(screen.queryAllByLabelText('诊断')).toHaveLength(0)
+    await user.click(screen.getByLabelText('诊断'))
+    expect(await screen.findByTestId('endo-report-route')).toBeInTheDocument()
   })
 })

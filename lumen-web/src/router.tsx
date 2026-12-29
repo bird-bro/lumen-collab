@@ -50,6 +50,7 @@ const UltrasoundPage = lazy(() => import('@/pages/ultrasound'))
 const EndoscopyPage = lazy(() => import('@/pages/endoscopy'))
 const EndoRegistrationPage = lazy(() => import('@/pages/endo/registration'))
 const EndoWorklistPage = lazy(() => import('@/pages/endo/worklist'))
+const EndoReportPage = lazy(() => import('@/pages/endo/report'))
 const UsRegistrationPage = lazy(() => import('@/pages/us/registration'))
 const UsWorklistPage = lazy(() => import('@/pages/us/worklist'))
 const UsReportPage = lazy(() => import('@/pages/us/report'))
@@ -61,6 +62,11 @@ const UsReportPage = lazy(() => import('@/pages/us/report'))
 function UsReportRoute() {
   const { orderId } = useParams()
   return <UsReportPage key={orderId} />
+}
+
+function EndoReportRoute() {
+  const { orderId } = useParams()
+  return <EndoReportPage key={orderId} />
 }
 
 /**
@@ -96,6 +102,15 @@ export const appRoutes: RouteObject[] = [
     element: (
       <RequireAuth>
         <UsReportRoute />
+      </RequireAuth>
+    ),
+  },
+  {
+    // the ENDO report workbench is a standalone fullscreen route like its US twin
+    path: '/endoscopy/report/:orderId',
+    element: (
+      <RequireAuth>
+        <EndoReportRoute />
       </RequireAuth>
     ),
   },

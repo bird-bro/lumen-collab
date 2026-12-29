@@ -1501,6 +1501,11 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     // a report without sections renders no measure block
     expect(sectionsOf('701')).toEqual([])
     expect(valuesOf('701')).toEqual([])
+    // compare prose captions ride the host workbench config, not a US literal
+    expect(panel('702').textContent).toContain('影像学所见')
+    expect(panel('702').textContent).toContain('影像学意见')
+    expect(panel('702').textContent).not.toContain('内镜所见')
+    expect(panel('702').textContent).not.toContain('内镜诊断')
   })
 
   it('renders per-panel 贴图 thumbnails with preview and leaves imageless panels blank', async () => {
