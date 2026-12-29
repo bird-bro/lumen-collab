@@ -2,15 +2,15 @@
 
 ## 1. Shared report workbench extraction
 
-- [ ] 1.1 `ReportWorkbenchConfig` type + the shared component area `src/components/station/report/`: move the writing surface (index body), CaptureFloatWindow, ImagePanel (staging pool + paste/reorder), HistorySideRail, ReportCompareDrawer, CriticalValueDialog, TemplatePanel, print preview + direct-print — batched, US page tests green after each batch
-- [ ] 1.2 `pages/us/report/*` thins to configured wrappers preserving default + named exports; relocated page tests stay the parity anchors
-- [ ] 1.3 Boundary test extension: no `us:report:` / `/api/v1/us` / US dict id inside `components/station/report/**`
+- [x] 1.1 `ReportWorkbenchConfig` type + the shared component area `src/components/station/report/`: move the writing surface (index body), CaptureFloatWindow, ImagePanel (staging pool + paste/reorder), HistorySideRail, ReportCompareDrawer, CriticalValueDialog, TemplatePanel, print preview + direct-print — batched, US page tests green after each batch
+- [x] 1.2 `pages/us/report/*` thins to configured wrappers preserving default + named exports; relocated page tests stay the parity anchors
+- [x] 1.3 Boundary test extension: no `us:report:` / `/api/v1/us` / US dict id inside `components/station/report/**`
 
 ## 2. ENDO report route
 
-- [ ] 2.1 `src/api/endo-reports.ts` mirroring `us-reports.ts` against `/api/v1/endo/reports|captures|report-templates/**`
-- [ ] 2.2 `src/pages/endo/report/{index,station}.tsx`: ENDO workbench config (stationCode `endo`, `endo:report:*` tokens, 1033, headings 内镜所见/内镜诊断, no extension); `router.tsx` lazy child `/endoscopy/report/:orderId`; `menu-paths.ts` `endo/report/index` entry
-- [ ] 2.3 ENDO wrapper/route tests (vi.mock at the API seam) + config-boundary test (`pages/endo/report/**` + `api/endo-reports.ts` free of US tokens)
+- [x] 2.1 `src/api/endo-reports.ts` mirroring `us-reports.ts` against `/api/v1/endo/reports|captures|report-templates/**`
+- [x] 2.2 `src/pages/endo/report/{index,station}.tsx`: ENDO workbench config (stationCode `endo`, `endo:report:*` tokens, 1033, headings 内镜所见/内镜诊断, no extension); `router.tsx` lazy child `/endoscopy/report/:orderId`; `menu-paths.ts` `endo/report/index` entry
+- [x] 2.3 ENDO wrapper/route tests (vi.mock at the API seam) + config-boundary test (`pages/endo/report/**` + `api/endo-reports.ts` free of US tokens)
 
 ## 3. Worklist flip + 1033 bridge
 

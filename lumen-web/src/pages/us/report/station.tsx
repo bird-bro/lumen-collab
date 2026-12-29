@@ -4,6 +4,7 @@ import * as reportApi from '@/api/us-report'
 import * as templateApi from '@/api/us-report-template'
 import type { ReportWorkbenchConfig } from '@/components/station/report/report-contracts'
 import {
+  REPORT_STATUS_BRIDGES,
   US_REPORT_STATUS_DICT_ID,
   reportStatusChipIndex,
   reportStatusFallbackLabels,
@@ -26,6 +27,7 @@ export const usReportWorkbenchConfig: ReportWorkbenchConfig = {
     history: 'us:report:history',
   },
   statusDictId: US_REPORT_STATUS_DICT_ID,
+  statusBridge: REPORT_STATUS_BRIDGES[US_REPORT_STATUS_DICT_ID],
   statusResolver: {
     fallbackLabels: () => reportStatusFallbackLabels(US_REPORT_STATUS_DICT_ID),
     labels: () => reportStatusLabels(US_REPORT_STATUS_DICT_ID),

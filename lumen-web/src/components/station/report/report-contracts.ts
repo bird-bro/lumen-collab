@@ -380,6 +380,7 @@ export interface ReportWorkbenchConfig {
   captureStreamKey: string
   permissions: ReportWorkbenchPermissions
   statusDictId: number
+  statusBridge: ReportStatusChip[]
   statusResolver: ReportStatusResolver
   bodyHeadings: { finding: string; impression: string }
   extension: ReportWorkbenchExtension
