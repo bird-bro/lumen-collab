@@ -40,12 +40,15 @@ precedents for the seed and the renames.
   prefix. One us migration (V80) with six `ALTER TABLE ... RENAME` statements (rows preserved);
   canonical kernel `V7__report_domain_tables.sql` distills the six CURRENT us shapes (the
   V62/V64/V67-era evolution collapsed, like V6 did for the op-log) and the endo ledger copies
-  it verbatim. Entity annotations (`ReportInstance` etc.) update in the same batch — the
+  its CONTENT at the next free version V8 — the canonical dir and each department ledger are
+  independent version sequences (the applied endo V7 menu seed is immutable; renumbering an
+  applied migration breaks existing endo databases), so byte-identity is CONTENT identity,
+  verified by the ledger test mapping endo V8 ↔ canonical V7. Entity annotations (`ReportInstance` etc.) update in the same batch — the
   single SQL source rule.
 - **D3 — ENDO surface**: the controller trio mirrors `UsReportController` /
   `UsCaptureController` / `UsReportTemplateController` annotations 1:1 under `/api/v1/endo`
   with the `endo:report:*` family (`enter/draft/submit/abandon/paste/capture/history/order` +
-  the full US token set). `V8__endo_report_menu_seed.sql` mirrors V63's shape (report C page
+  the full US token set). `V9__endo_report_menu_seed.sql` mirrors V63's shape (report C page
   `endo/report/index` + F buttons under the seeded 诊断列表 C page, content-only anchors,
   admin auto-grant, setval tails).
 - **D4 — 1033 adjustment**: system ledger V74 aligns 内镜报告状态 to the one-level chain

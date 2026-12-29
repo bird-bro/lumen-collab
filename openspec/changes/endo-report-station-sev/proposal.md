@@ -27,11 +27,11 @@ same way stage A prevented for registration.
   `us_report_print_log` → `exam_report_print_log`. Entity `@TableName` updates (the kernel
   entities are the single SQL source, the D9 pattern), canonical kernel DDL **V7** (the six
   tables distilled to the current us shapes, like V6), lumen-us ledger **V80** (one migration,
-  six data-preserving `ALTER TABLE ... RENAME`), endo ledger **V7** copy.
+  six data-preserving `ALTER TABLE ... RENAME`), endo ledger **V8** copy (content-identical to canonical V7 at the endo ledger's next free version — the applied endo V7 menu seed is immutable, version numbers diverge per ledger).
 - ENDO report surface: controllers mirroring the US trio under `/api/v1/endo/reports/**` +
   `/api/v1/endo/captures` + report templates, gated behind the `endo:report:*` permission
   family (the `us:report:*` family substituted 1:1), the host config twins (PDF renderer
-  sidecar, capture transport ceilings), and `V8__endo_report_menu_seed.sql` (the
+  sidecar, capture transport ceilings), and `V9__endo_report_menu_seed.sql` (the
   `V63__us_report_perms_seed` twin: report F buttons under the seeded 诊断列表 C page, report
   C page + action perms, content-only anchors, admin auto-grant).
 - 1033 one-level vocabulary (the coordination Vocabulary clause): a system-ledger migration

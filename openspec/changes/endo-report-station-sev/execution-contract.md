@@ -109,23 +109,15 @@ same way stage A prevented for registration.
 
 ## Test Obligations
 
-- **Behaviors requiring failing-test-first**: fresh-endo ledger table set incl. six neutral
-  names (2.3); canonical V7 shape pin (2.4); us V80 rename preserves rows (2.2); seed
-  fresh/no-op/chain (4.2); 1033 one-level complete + dormant intact (5.2); permission denial on
-  every endpoint (3.2).
-- **Required edge cases**: capture orderId+uploadId idempotency; video-capture paste refusal;
-  lock/transitions/refusal contracts under the endo substitution; dormant 1033 rows untouched.
-- **Regression-sensitive areas**: the us report API suites are the US parity authority (V80
-  name fixes same batch); exam-report spec scenario set; entity annotations are the single SQL
-  source.
+<!-- AI: identify behaviors requiring failing-test-first from scenarios above -->
 - **Behaviors requiring failing-test-first**: 
 - **Required edge cases**: 
 - **Regression-sensitive areas**: 
 
 ## Execution Mode
 
-- **Selection rationale**: 16 tasks across 6 groups, single Maven reactor with two governed migrations (V7/V80) + the sink + the ENDO surface - batch inline by one dispatched worker.
-- **Mode**: `Batch Inline`
+- **Mode**: `Inline` | `Batch Inline` | `SDD`
+- **Selection rationale**: <!-- AI: choose based on task count and complexity -->
 
 ## Verification Dimensions
 
