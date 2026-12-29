@@ -34,6 +34,8 @@ export const usReportWorkbenchConfig: ReportWorkbenchConfig = {
     chipIndex: (labels) => reportStatusChipIndex(labels),
   },
   bodyHeadings: { finding: '影像学所见', impression: '影像学意见' },
+  worklistRoute: '/us/worklist',
+  reportRoute: (orderId) => `/us/report/${orderId}`,
   extension: {
     amendExtension: (row, values) => ({
       pregnancyStatus: row.pregnancyStatus ?? null,

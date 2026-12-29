@@ -37,6 +37,8 @@ export const endoReportWorkbenchConfig: ReportWorkbenchConfig = {
     chipIndex: (labels) => reportStatusChipIndex(labels),
   },
   bodyHeadings: { finding: '内镜所见', impression: '内镜诊断' },
+  worklistRoute: '/endoscopy/worklist',
+  reportRoute: (orderId) => `/endoscopy/report/${orderId}`,
   extension: {
     amendExtension: () => null,
   },
