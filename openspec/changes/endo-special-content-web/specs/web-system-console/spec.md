@@ -26,9 +26,9 @@ static demo data, never through `src/api/`) — the confirmed prototype is
 The tag editor SHALL create/edit tags with: name, color from the three-token palette
 BLUE/GREEN/AMBER only (red is reserved for clinical warning — the palette offers no red),
 and dot coordinates picked by clicking the base-map preview (the click point maps to the
-stored percentage coordinates). Editing an existing tag re-picks by clicking or clears to
-re-pick; deletion is the console delete affordance gated by its own permission. Tag name
-uniqueness per body and the palette restriction surface the backend refusals as form
+stored percentage coordinates; clicking again re-picks). Editing an existing tag re-picks
+by clicking; deletion is the console delete affordance gated by its own permission. Tag
+name uniqueness per body and the palette restriction surface the backend refusals as form
 errors.
 
 #### Scenario: Click sets the tag coordinate
