@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: proposing
+change: capture-oplog-trim
+execution_mode: SDD
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: 78b5f82099af88ced61ff1b8f96fe437981eed1cd3a8c0a3d2f78360d31073c3
