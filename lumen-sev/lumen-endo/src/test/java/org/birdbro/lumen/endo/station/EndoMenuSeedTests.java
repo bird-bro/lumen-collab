@@ -45,15 +45,17 @@ class EndoMenuSeedTests extends EndoIntegrationTestBase {
         assertEquals(1, wCount.intValue(), "the ENDO workstation W node must exist once");
 
         for (String[] expected : Arrays.asList(
-                new String[] {"登记", "registration", "endo/registration/index", "1"},
-                new String[] {"诊断列表", "worklist", "endo/worklist/index", "2"})) {
+                new String[] {"registration", "endo/registration/index", "1"},
+                new String[] {"worklist", "endo/worklist/index", "2"})) {
             List<Map<String, Object>> page = jdbcTemplate.queryForList(
                     "SELECT title, path, component, perms, sort FROM system.menu_info "
                     + "WHERE type = 'C' AND component = ? AND deleted = 0 "
-                    + "AND up_id = (" + W_ANCHOR_SQL + ")", expected[2]);
-            assertEquals(1, page.size(), expected[2] + " must exist exactly once");
-            assertEquals(expected[0], page.get(0).get("title"));
-            assertEquals(expected[1], page.get(0).get("path"));
+                    + "AND up_id = (" + W_ANCHOR_SQL + ")", expected[1]);
+            assertEquals(1, page.size(), expected[1] + " must exist exactly once");
+            // the TITLE is never asserted: later ledgers legitimately rename it
+            // (the V61 US twin, the user's V10 诊断列表→诊断) - component/path/perms/sort
+            // are the contract
+            assertEquals(expected[0], page.get(0).get("path"));
             assertEquals("endo:order:list", page.get(0).get("perms"));
             assertEquals(Integer.parseInt(expected[3]),
                     ((Number) page.get(0).get("sort")).intValue());
