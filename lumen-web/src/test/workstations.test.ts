@@ -170,8 +170,9 @@ describe('ENDO station page wiring (endo-station-web tasks 4.1-4.2)', () => {
       .toBe('/endoscopy/registration')
     expect(resolveMenuRoute(menu({ mid: 102, title: '诊断列表', upId: 100, type: 'C', path: 'worklist', component: 'endo/worklist/index' })))
       .toBe('/endoscopy/worklist')
-    expect(resolveMenuRoute(menu({ mid: 103, title: '诊断报告', upId: 100, type: 'C', path: 'report', component: 'endo/report/index' })))
-      .toBe('/endoscopy/report')
+    // no report menu entry: the V9 seed ships no report C page (the US V63 shape)
+    expect(resolveMenuRoute(menu({ mid: 103, title: '报告', upId: 100, type: 'C', path: 'report', component: 'endo/report/index' })))
+      .toBeNull()
   })
 
   it('registers both endoscopy station pages under the authenticated layout', () => {

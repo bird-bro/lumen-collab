@@ -28,9 +28,6 @@ class EndoReportSeedTests extends EndoIntegrationTestBase {
     private static final String WORKSTATION_SQL =
             "SELECT id FROM system.menu_info WHERE up_id = 0 AND type = 'W' "
             + "AND title = '内镜工作站' AND deleted = 0";
-    private static final String REPORT_PAGE_SQL =
-            "SELECT id FROM system.menu_info WHERE type = 'C' "
-            + "AND component = 'endo/report/index' AND deleted = 0";
     private static final String WORKLIST_SQL =
             "SELECT id FROM system.menu_info WHERE type = 'C' "
             + "AND component = 'endo/worklist/index' AND deleted = 0";
@@ -49,7 +46,9 @@ class EndoReportSeedTests extends EndoIntegrationTestBase {
         Integer reportPageRows = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM system.menu_info WHERE type = 'C' AND "
                 + "component = 'endo/report/index' AND deleted = 0", Integer.class);
-        assertEquals(1, reportPageRows.intValue(), "the report C page seeds exactly once");
+        assertEquals(0, reportPageRows.intValue(),
+                "NO report C page exists - the report opens via the worklist 诊断 action "
+                + "only (the US V63 shape)");
         for (String perms : FAMILY) {
             Integer rows = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM system.menu_info WHERE type = 'F' AND perms = ? "
@@ -63,8 +62,7 @@ class EndoReportSeedTests extends EndoIntegrationTestBase {
     void roleOneHoldsTheWholeReportMenuChain() {
         for (String anchor : Arrays.asList(
                 "up_id = 0 AND type = 'W' AND title = '内镜工作站'",
-                "type = 'C' AND component = 'endo/worklist/index'",
-                "type = 'C' AND component = 'endo/report/index'")) {
+                "type = 'C' AND component = 'endo/worklist/index'")) {
             Integer granted = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM system.role_menu rm JOIN system.menu_info m "
                     + "ON m.id = rm.menu_id WHERE rm.role_id = 1 AND rm.deleted = 0 "
@@ -119,15 +117,13 @@ class EndoReportSeedTests extends EndoIntegrationTestBase {
 
     private List<Map<String, Object>> seedState() {
         return jdbcTemplate.queryForList(
-                "SELECT (SELECT COUNT(*) FROM system.menu_info WHERE type = 'C' AND "
-                + "component = 'endo/report/index' AND deleted = 0) AS page_rows, "
-                + "(SELECT COUNT(*) FROM system.menu_info WHERE type = 'F' AND perms LIKE "
+                "SELECT (SELECT COUNT(*) FROM system.menu_info WHERE type = 'F' AND perms LIKE "
                 + "'endo:report:%' AND deleted = 0 AND up_id = (" + WORKLIST_SQL
                 + ")) AS button_rows, "
                 + "(SELECT COUNT(*) FROM system.role_menu rm JOIN system.menu_info m ON "
                 + "m.id = rm.menu_id WHERE rm.role_id = 1 AND rm.deleted = 0 AND m.deleted = 0 "
-                + "AND ((m.type = 'W' AND m.title = '内镜工作站') OR m.component = "
-                + "'endo/report/index' OR m.perms LIKE 'endo:report:%')) AS role_one_rows");
+                + "AND ((m.type = 'W' AND m.title = '内镜工作站') OR m.perms LIKE "
+                + "'endo:report:%')) AS role_one_rows");
     }
 
     private void reExecuteSeed() throws SQLException {

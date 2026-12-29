@@ -158,8 +158,8 @@ describe('ENDO report route (endo-report-station-web tasks 2.2-2.3)', () => {
     expect(panel?.textContent).not.toContain('影像学意见')
   })
 
-  it('maps the seeded report menu and registers the route', () => {
-    expect(resolveMenuRoute(leaf('endo/report/index', 'report'))).toBe('/endoscopy/report')
+  it('registers the report route with no menu entry (the US V63 shape)', () => {
+    expect(resolveMenuRoute(leaf('endo/report/index', 'report'))).toBeNull()
     expect(appRoutes).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ path: '/endoscopy/report/:orderId' }),
