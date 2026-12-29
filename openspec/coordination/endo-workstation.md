@@ -106,8 +106,8 @@ ENDO-specific content.
 | B | frontend | `endo-station-web` | archived (2026-12-29) | PASS (7/7) |
 | C | backend | `endo-report-station-sev` | archived (2026-12-29) | PASS (7/7) |
 | C | frontend | `endo-report-station-web` | archived (2026-12-29) | PASS (8/8) |
-| D | backend | `endo-special-content-sev` | proposed (2026-12-29) | - |
-| D | frontend | `endo-special-content-web` | proposed (2026-12-29) | - |
+| D | backend | `endo-special-content-sev` | archived (2026-12-29) | PASS (45/45) |
+| D | frontend | `endo-special-content-web` | archived (2026-12-29) | PASS (14/14) |
 
 Names for stages B-D may be finalized by their proposals, but every cross-stack stage must be
 registered here before implementation.
