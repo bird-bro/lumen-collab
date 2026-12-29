@@ -14,10 +14,12 @@ seams, gated by `endo:report:*`:
   report is refused. An absent snapshot rides null (无底图部位不渲染 — no fabrication).
 - **Scope device (镜号) set/clear** — store the chosen endoscope as the device id plus a
   display-text snapshot in the unified 「设备名（型号）」 format; the device source is the
-  device dict (org_device) restricted to ENDO-type devices; clearing nulls both columns.
-  Same envelope: IN_DIAGNOSIS + lock owner. The stored choice affects only this report —
-  the order's registered device ownership is never modified, and the order's registered
-  device remains the frontend's default carry-over.
+  device dict (org_device) restricted to ENDO-type devices, surfaced to report operators
+  through `GET …/scope-device/options` (an endo-host read over the internal device seam —
+  report operators need NO `system:device:*` grant), gated by the report read family;
+  clearing nulls both columns. Same envelope: IN_DIAGNOSIS + lock owner. The stored choice
+  affects only this report — the order's registered device ownership is never modified,
+  and the order's registered device remains the frontend's default carry-over.
 - **Lesion-tag snapshot writes** — the image paste/re-select/unpin endpoints accept and
   persist the tag snapshot per the kernel additive seams; the snapshot values pass
   through as the frontend composed them (the setting-side config is not read by the
@@ -40,6 +42,14 @@ scope device id/text, per-image tag snapshots) so one read drives the whole work
 - **WHEN** the lock owner selects an ENDO-type device for the report's 镜号
 - **THEN** the instance stores the device id and the 「设备名（型号）」 display snapshot;
   clearing the selection nulls both; the order row is never touched
+
+#### Scenario: Options feed serves ENDO devices without console grants
+
+- **WHEN** an operator holding only the `endo:report:*` family calls
+  `GET /api/v1/endo/reports/{orderId}/scope-device/options`
+- **THEN** the response lists the live ENDO-type devices (id/name/model) read through the
+  internal device seam — no `system:device:*` permission is required and no console
+  endpoint is exposed to the report page
 
 #### Scenario: Report detail read carries the special-content fields
 

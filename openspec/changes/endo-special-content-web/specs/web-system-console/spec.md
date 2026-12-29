@@ -8,10 +8,12 @@ The console SHALL render the 部位示意图配置 page (menu component `setting
 route `/setting/body-maps`, `setting:bodymap:*` gating per the button-level permission
 rule) against the real `/api/v1/setting/body-maps|lesion-tags` endpoints. The page SHALL
 present the exam body tree as the left selection context (the console tree grammar) and,
-for the selected body: the base-map preview with upload/replace (the org-logo upload
-control pattern) and the lesion-tag list editor. The implementation SHALL be preceded by
-a `frontend-design` UI prototype confirmed by the user (new-page rule; static demo data,
-never through `src/api/`).
+for the selected body: the base-map preview with upload/replace and a 移除底图 action
+(soft-delete — tags stay configured, the sketch stops rendering) following the
+org-logo upload control pattern, and the lesion-tag list editor. The implementation SHALL
+be preceded by a `frontend-design` UI prototype confirmed by the user (new-page rule;
+static demo data, never through `src/api/`) — the confirmed prototype is
+`docs/prototypes/endo-body-map.html`.
 
 #### Scenario: Tree selection drives the editor
 
