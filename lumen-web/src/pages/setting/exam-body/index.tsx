@@ -233,6 +233,7 @@ export default function ExamBodyPage() {
   const mapByBody = useMemo(() => new Map(bodyMaps.map((row) => [row.bodyId, row])), [bodyMaps])
   const selectedMap = mapBody ? mapByBody.get(mapBody.id) ?? null : null
   const selectedTags = selectedMap?.tags ?? []
+  const editingBodyMap = editingBody ? mapByBody.get(editingBody.id) ?? null : null
 
   // ===================== body CRUD =====================
 
@@ -674,7 +675,8 @@ export default function ExamBodyPage() {
         destroyOnClose
         zIndex={1100}
       >
-        <div style={{ width: 360 }}>
+        <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
+          <div style={{ width: 360, flex: 'none' }}>
           {selectedMap?.imageUrl ? (
               <div
                 data-testid="coordinate-picker"
@@ -776,9 +778,9 @@ export default function ExamBodyPage() {
                 )}
               </div>
             )}
-        </div>
+          </div>
 
-        <div style={{ marginTop: 12 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: token.marginSM }}>
             <strong>病灶标签</strong>
             <span style={{ marginLeft: 'auto' }}>
@@ -874,6 +876,7 @@ export default function ExamBodyPage() {
               ),
             }}
           />
+          </div>
         </div>
       </Modal>
 
@@ -945,27 +948,60 @@ export default function ExamBodyPage() {
         </Form>
         {/* 示意图 entry rides the EDIT drawer only (user ruling 2026-12-30) - a
             body being CREATED has no id to hang a base map on yet. */}
+        {/* 示意图 entry rides the EDIT drawer only (user ruling 2026-12-30) - a
+            body being CREATED has no id to hang a base map on yet. The thumbnail
+            IS the entry (user ruling: a bare button reads wrong; the preview
+            opens the modal, the unconfigured face states the action). */}
         {editingBody && hasPerm('setting:bodymap:list') && (
           <div
             style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
               marginTop: token.marginSM,
               paddingTop: token.marginSM,
               borderTop: `1px solid ${token.colorBorderSecondary}`,
             }}
           >
-            <span style={{ color: token.colorTextSecondary }}>部位示意图</span>
-            <Button
-              size="small"
+            <div style={{ marginBottom: 8, fontSize: token.fontSizeSM, color: token.colorTextSecondary }}>
+              部位示意图
+            </div>
+            <button
+              type="button"
+              aria-label="示意图配置"
               onClick={() => {
                 setMapBody({ id: editingBody.id, name: editingBody.name })
                 setMapModalOpen(true)
               }}
+              style={{
+                display: 'block',
+                width: '100%',
+                padding: 0,
+                border: `1px solid ${editingBodyMap?.imageUrl ? token.colorBorderSecondary : token.colorBorder}`,
+                borderRadius: token.borderRadiusLG,
+                background: token.colorBgContainer,
+                cursor: 'pointer',
+                overflow: 'hidden',
+              }}
             >
-              示意图配置
-            </Button>
+              {editingBodyMap?.imageUrl ? (
+                <img
+                  src={editingBodyMap.imageUrl}
+                  alt={`部位示意图 ${editingBody.name}`}
+                  style={{ display: 'block', width: '100%', maxHeight: 140, objectFit: 'contain' }}
+                />
+              ) : (
+                <span
+                  style={{
+                    display: 'flex',
+                    height: 64,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: token.colorTextTertiary,
+                    fontSize: token.fontSizeSM,
+                  }}
+                >
+                  未配置 · 点击设置
+                </span>
+              )}
+            </button>
           </div>
         )}
       </Drawer>
