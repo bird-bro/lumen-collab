@@ -147,7 +147,19 @@ beforeEach(() => {
   vi.mocked(endoOrdersApi.pageOrders).mockResolvedValue({ records: [orderRow], total: 1, size: 20, current: 1, pages: 1 } as never)
   vi.mocked(endoOrdersApi.statusCounts).mockResolvedValue({} as never)
   vi.mocked(endoOrdersApi.listStationRooms).mockResolvedValue([])
-  vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({})
+  vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
+    // the V78 screening vocabularies (the pathology dialog's Segmented options)
+    '1036': [
+      { code: 103601, value: '阴性' },
+      { code: 103602, value: '阳性' },
+      { code: 103603, value: '未查' },
+    ],
+    '1037': [
+      { code: 103701, value: '阴性' },
+      { code: 103702, value: '阳性' },
+      { code: 103703, value: '未做' },
+    ],
+  })
   vi.mocked(settingBodyMapApi.listBodyMaps).mockResolvedValue([bodyMap])
   vi.mocked(uploadSketchSnapshot).mockResolvedValue({ url: '/profile/sketch.png' })
 })
@@ -182,7 +194,9 @@ describe('ENDO stage-D workbench faces', () => {
       expect(el).not.toBeNull()
       return el as HTMLElement
     })
-    fireEvent.doubleClick(tile)
+    // the tag entry rides the tile's hover tag button (user ruling 2026-12-30:
+    // the double click belongs to the big-image browser)
+    fireEvent.click(tile.querySelector('[aria-label="选择标签 c201.png"]') as HTMLElement)
     await waitFor(() => expect(screen.getByRole('listbox', { name: '病灶标签' })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('option', { name: '胃窦' }))
     expect(endoReportApi.pasteImage).toHaveBeenCalledWith(33, 201, {
@@ -209,7 +223,9 @@ describe('ENDO stage-D workbench faces', () => {
     expect(screen.queryByLabelText('部位示意图')).not.toBeInTheDocument()
     const tile = document.querySelector('[data-capture-id="201"]') as HTMLElement
     expect(tile).not.toBeNull()
-    fireEvent.doubleClick(tile)
+    // the swapped grammar (user ruling 2026-12-30): single click pastes — the
+    // tile defers it 250ms so the dblclick never mis-pastes on its way to the browser
+    fireEvent.click(tile)
     await waitFor(() => expect(endoReportApi.pasteImage).toHaveBeenCalledTimes(1))
     expect(vi.mocked(endoReportApi.pasteImage).mock.calls[0]).toEqual([33, 201])
   })
@@ -219,7 +235,7 @@ describe('ENDO stage-D workbench faces', () => {
     await screen.findByLabelText('内镜诊断')
     fireEvent.click(screen.getByLabelText('病理信息'))
     await screen.findByText('乙肝表面抗原（HBsAg）')
-    fireEvent.click(document.querySelector('.ant-drawer-footer .ant-btn-primary') as HTMLElement)
+    fireEvent.click(document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement)
     await waitFor(() => expect(endoReportApi.savePathology).toHaveBeenCalledWith(33, expect.objectContaining({
       hbsag: 'POSITIVE',
     })))
@@ -238,8 +254,8 @@ describe('ENDO stage-D workbench faces', () => {
     renderReport()
     await screen.findByLabelText('内镜诊断')
     fireEvent.click(screen.getByLabelText('病理回填'))
-    await screen.findByText('签发后仅结果段可编辑')
-    expect(document.querySelectorAll('.ant-drawer-body .ant-segmented-disabled').length).toBeGreaterThanOrEqual(5)
+    await screen.findByLabelText('病理号')
+    expect(document.querySelectorAll('.ant-modal-body .ant-segmented-disabled').length).toBeGreaterThanOrEqual(5)
     const pathologyNo = screen.getByLabelText('病理号') as HTMLInputElement
     const pathoFinding = screen.getByLabelText('病理所见') as HTMLTextAreaElement
     const pathoImpression = screen.getByLabelText('病理诊断') as HTMLTextAreaElement
@@ -249,7 +265,7 @@ describe('ENDO stage-D workbench faces', () => {
     fireEvent.change(pathologyNo, { target: { value: 'P2603-0114' } })
     fireEvent.change(pathoFinding, { target: { value: '黏膜慢性炎' } })
     fireEvent.change(pathoImpression, { target: { value: '慢性胃炎' } })
-    fireEvent.click(document.querySelector('.ant-drawer-footer .ant-btn-primary') as HTMLElement)
+    fireEvent.click(document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement)
     await waitFor(() => expect(endoReportApi.backfillPathology).toHaveBeenCalledWith(33, {
       pathologyNo: 'P2603-0114',
       pathoFinding: '黏膜慢性炎',

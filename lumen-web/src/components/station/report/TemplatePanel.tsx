@@ -196,7 +196,7 @@ export function TemplatePanel({
         value={keyword}
         onChange={(event) => setKeyword(event.target.value)}
       />
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 2px' }}>
         {/* the tree rows stay ONE line (user ruling 2026-12-07): with showIcon
             rc-tree renders the node icon INSIDE the content-wrapper as an
             inline-block, and a block-level title would always start on the
