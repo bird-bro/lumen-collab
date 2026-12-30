@@ -31,6 +31,9 @@
 > template/record-doctor), examReportMapper.markIssued (the kernel 已出 fact now
 > WRITTEN per signed row - the cancel/snapshot guards were dead until this).
 > Legacy orderId forms delegate via requireSingleRowId (A0400 on K>1).
+> Progress 2 (batch 5 DONE, commit e34dca6): split/merge service + window guard +
+> coverage validation + readBundle synthesis + us/endo POST /split/{repId} & /merge
+> endpoints + ReportPartitionServiceTests 7/7 + us/endo lifecycle suites 21/21.
 > REMAINING: 4.4 conversions (image :249 / critical :180,332 / pdf-archive :122,150 /
 > state-machine reportIssued selectOne -> list semantics; runtime-reachable only via
 > order-keyed endpoints, K>1 cannot occur until repId endpoints + web land);
