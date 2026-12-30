@@ -80,6 +80,33 @@ class BodyMapConfigSchemaTests extends SettingIntegrationTestBase {
     }
 
     @Test
+    void tagColorDictionaryRowsCarryChineseDisplayLabels() {
+        List<String> tags = jdbcTemplate.queryForList(
+                "SELECT COALESCE(tag, '') FROM public.dict_detail WHERE ca_id = 1038 "
+                        + "AND deleted = 0 ORDER BY id", String.class);
+        Integer blankLabels = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.dict_detail WHERE ca_id = 1038 "
+                        + "AND deleted = 0 AND (tag IS NULL OR tag = '')", Integer.class);
+        assertEquals(List.of("蓝", "绿", "琥珀", "青", "紫", "金"), tags,
+                "tagColor display labels ride the V9 tag metadata column");
+        assertEquals(0, blankLabels.intValue(), "every seeded tag color carries a label");
+    }
+
+    @Test
+    void tagColorDictionaryLabelBackfillReExecutionIsARowCountNoOp() throws Exception {
+        List<String> before = jdbcTemplate.queryForList(
+                "SELECT COALESCE(tag, '') FROM public.dict_detail WHERE ca_id = 1038 "
+                        + "AND deleted = 0 ORDER BY id", String.class);
+        reExecuteSeed("/db/migration/V81__tag_color_dict_labels.sql");
+        List<String> after = jdbcTemplate.queryForList(
+                "SELECT COALESCE(tag, '') FROM public.dict_detail WHERE ca_id = 1038 "
+                        + "AND deleted = 0 ORDER BY id", String.class);
+        assertEquals(List.of("蓝", "绿", "琥珀", "青", "紫", "金"), before,
+                "the Flyway-applied labels exist before the replay");
+        assertEquals(before, after, "the V81 replay changes no label values");
+    }
+
+    @Test
     void tagColorDictionarySeedReExecutionIsARowCountNoOp() throws Exception {
         Integer beforeCatalogue = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM public.dict_catal WHERE id = 1038 "
