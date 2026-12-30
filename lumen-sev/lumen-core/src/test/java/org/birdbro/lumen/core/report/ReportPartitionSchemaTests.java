@@ -37,12 +37,20 @@ class ReportPartitionSchemaTests extends KernelIntegrationTestBase {
             assertEquals("jsonb", column.get("data_type"), table + ".item_ids must be jsonb");
             assertEquals("NO", column.get("is_nullable"),
                     table + ".item_ids must be NOT NULL (the coverage partition is mandatory)");
-            String last = jdbcTemplate.queryForObject(
+            List<String> tail = jdbcTemplate.queryForList(
                     "SELECT column_name FROM information_schema.columns "
                     + "WHERE table_schema = ? AND table_name = ? "
-                    + "ORDER BY ordinal_position DESC LIMIT 1", String.class,
+                    + "ORDER BY ordinal_position DESC LIMIT 2", String.class,
                     KernelTestServerBootstrap.CORE_SCHEMA, table);
-            assertEquals("item_ids", last, table + " must append item_ids last (ALTER reality)");
+            // V10 appended report_id AFTER item_ids: the tail is [report_id, item_ids]
+            // for exam_report_document; exam_report (no report_id) tails with item_ids
+            if ("exam_report_document".equals(table)) {
+                assertEquals(java.util.List.of("report_id", "item_ids"), tail,
+                        table + " must append item_ids (V9) then report_id (V10) last");
+            } else {
+                assertEquals("item_ids", tail.get(0),
+                        table + " must append item_ids last (ALTER reality)");
+            }
         }
     }
 

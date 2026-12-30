@@ -312,6 +312,7 @@ public class EndoReportController {
     // ------------------------------------------------- partition verbs (report-partition task 5)
 
     /** SPLIT: expands the row into one row per item (pre-writing window only). */
+    @PreAuthorize("hasAuthority('endo:report:enter')")
     @PostMapping("/{orderId}/split/{repId}")
     public ReportBundleView split(@PathVariable Integer orderId,
             @PathVariable Integer repId) {
@@ -319,6 +320,7 @@ public class EndoReportController {
     }
 
     /** MERGE: folds the absorbed rows into the kept row (pre-writing window only). */
+    @PreAuthorize("hasAuthority('endo:report:enter')")
     @PostMapping("/{orderId}/merge")
     public ReportBundleView merge(@PathVariable Integer orderId,
             @javax.validation.Valid @org.springframework.web.bind.annotation.RequestBody
@@ -329,7 +331,17 @@ public class EndoReportController {
 
     // ------------------------------------------------- repId paths (report-partition 4.4)
 
+    /** DRAFT ROW: the per-row autosave for the ACTIVE tab's row. */
+    @PreAuthorize("hasAuthority('endo:report:draft')")
+    @PutMapping("/{orderId}/draft/{repId}")
+    public ReportDraftResult draftRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId,
+            @RequestBody ReportContent content) {
+        return usReportLifecycleService.saveDraft(orderId, repId, content);
+    }
+
     /** CRITICAL VALUE ROW: the per-row report (the event lives on the ACTIVE tab's row). */
+    @PreAuthorize("hasAuthority('endo:report:draft')")
     @PostMapping("/{orderId}/critical-value/{repId}")
     public ReportInstanceView reportCriticalValueRow(@PathVariable Integer orderId,
             @PathVariable Integer repId,
@@ -337,12 +349,14 @@ public class EndoReportController {
         return usReportCriticalValueService.report(orderId, repId, request);
     }
 
+    @PreAuthorize("hasAuthority('endo:report:enter')")
     @PostMapping("/{orderId}/critical-value/{repId}/confirm")
     public ReportInstanceView confirmCriticalValueRow(@PathVariable Integer orderId,
             @PathVariable Integer repId) {
         return usReportCriticalValueService.confirm(orderId, repId);
     }
 
+    @PreAuthorize("hasAuthority('endo:report:draft')")
     @PostMapping("/{orderId}/critical-value/{repId}/cancel")
     public ReportInstanceView cancelCriticalValueRow(@PathVariable Integer orderId,
             @PathVariable Integer repId) {
@@ -350,6 +364,7 @@ public class EndoReportController {
     }
 
     /** RECORD DOCTOR ROW: the picker acts on the ACTIVE tab's row. */
+    @PreAuthorize("hasAuthority('endo:report:draft')")
     @PutMapping("/{orderId}/record-doctor/{repId}")
     public ReportInstanceView updateRecordDoctorRow(@PathVariable Integer orderId,
             @PathVariable Integer repId,
@@ -359,6 +374,7 @@ public class EndoReportController {
     }
 
     /** SUBMIT ROW: signs ONE row; the order completes at the last unsigned row. */
+    @PreAuthorize("hasAuthority('endo:report:submit')")
     @PostMapping("/{orderId}/submit/{repId}")
     public ReportInstanceView submitRow(@PathVariable Integer orderId,
             @PathVariable Integer repId) {
@@ -366,6 +382,7 @@ public class EndoReportController {
     }
 
     /** IMAGE ROW: the paste/unpin/reorder family scoped to the ACTIVE tab's row. */
+    @PreAuthorize("hasAuthority('endo:report:paste')")
     @PostMapping("/{orderId}/images/{repId}")
     public ReportInstanceView pasteRow(@PathVariable Integer orderId,
             @PathVariable Integer repId,
@@ -375,12 +392,14 @@ public class EndoReportController {
                 request == null ? null : request.getLesionTag());
     }
 
+    @PreAuthorize("hasAuthority('endo:report:paste')")
     @org.springframework.web.bind.annotation.DeleteMapping("/{orderId}/images/{repId}/{imageId}")
     public ReportInstanceView unpinRow(@PathVariable Integer orderId,
             @PathVariable Integer repId, @PathVariable Integer imageId) {
         return usReportImageService.unpin(orderId, repId, imageId);
     }
 
+    @PreAuthorize("hasAuthority('endo:report:order')")
     @PutMapping("/{orderId}/images/{repId}/order")
     public ReportInstanceView reorderRow(@PathVariable Integer orderId,
             @PathVariable Integer repId,
@@ -388,7 +407,16 @@ public class EndoReportController {
         return usReportImageService.reorder(orderId, repId, imageIds);
     }
 
+    /** PRINT VIEW ROW: the per-row print preview for the ACTIVE tab's signed row. */
+    @PreAuthorize("hasAuthority('endo:report:enter')")
+    @GetMapping("/{orderId}/print-view/{repId}")
+    public ReportPrintView printViewRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId) {
+        return usReportPrintService.printView(orderId, repId);
+    }
+
     /** PRINT ROW: the compound 完成-and-print for the ACTIVE tab's row. */
+    @PreAuthorize("hasAuthority('endo:report:enter')")
     @PostMapping("/{orderId}/print/{repId}")
     public ReportPrintView printRow(@PathVariable Integer orderId,
             @PathVariable Integer repId) {
@@ -396,6 +424,14 @@ public class EndoReportController {
     }
 
     /** PDF ROW: the row's latest version state (by STATUS repId). */
+    @PreAuthorize("hasAuthority('endo:report:enter')")
+    @GetMapping("/{orderId}/pdf-archive/latest/{repId}")
+    public org.birdbro.lumen.core.report.dto.ReportPdfVersionLatest latestPdfVersionRow(
+            @PathVariable Integer orderId, @PathVariable Integer repId) {
+        return usReportPdfArchiveService.latestVersionRow(repId);
+    }
+
+    @PreAuthorize("hasAuthority('endo:report:enter')")
     @GetMapping("/{orderId}/print-log/latest/{repId}")
     public org.birdbro.lumen.core.report.dto.ReportPdfVersionLatest latestLogRow(
             @PathVariable Integer orderId, @PathVariable Integer repId) {

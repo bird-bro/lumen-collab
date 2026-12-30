@@ -111,6 +111,7 @@ class ReportContentRoundTripTests extends KernelIntegrationTestBase {
                 .orderId(ORDER_BASE + 1)
                 .status("IN_DIAGNOSIS")
                 .content(submitted)
+                .itemIds(java.util.List.of(101))
                 .build();
         reportInstanceMapper.insert(instance);
         assertNotNull(instance.getId(), "the auto-increment id must ride back on the entity");
@@ -164,6 +165,7 @@ class ReportContentRoundTripTests extends KernelIntegrationTestBase {
         ReportInstance instance = ReportInstance.builder()
                 .orderId(ORDER_BASE + 3)
                 .status("IN_DIAGNOSIS")
+                .itemIds(java.util.List.of(101))
                 .build();
         reportInstanceMapper.insert(instance);
 
