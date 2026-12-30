@@ -618,8 +618,55 @@ export default function ExamBodyPage() {
         />
       </ConsolePanel>
 
+      {/* tail-group modal chrome (pathology-dialog family): 6px content padding
+          and a re-gridded header/close/body — the default 20/24 padding reads
+          too airy for a working dialog (user ruling 2026-12-30). */}
+      <style>{`
+        .setting-bodymap-modal .ant-modal-content {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          grid-template-areas:
+            "header close"
+            "body body"
+            "footer footer";
+          align-items: center;
+          padding: 6px;
+        }
+        .setting-bodymap-modal .ant-modal-header {
+          grid-area: header;
+          min-width: 0;
+          display: flex;
+          align-items: center;
+          margin-bottom: 0;
+          padding: 4px 0 4px 8px;
+          background: transparent;
+          border-bottom: none;
+        }
+        .setting-bodymap-modal .ant-modal-title {
+          flex: 1 1 auto;
+          min-width: 0;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+          font-size: 16px;
+          line-height: 1.25;
+        }
+        .setting-bodymap-modal .ant-modal-close {
+          grid-area: close;
+          position: static;
+          width: 28px;
+          height: 28px;
+          margin: 4px 6px 4px 8px;
+        }
+        .setting-bodymap-modal .ant-modal-body {
+          grid-area: body;
+          min-width: 0;
+          padding: 8px 10px 10px;
+        }
+      `}</style>
       <Modal
         title={`部位示意图 — ${mapBody?.name ?? ''}`}
+        className="setting-bodymap-modal"
         width={720}
         open={mapModalOpen}
         onCancel={() => setMapModalOpen(false)}
@@ -628,7 +675,7 @@ export default function ExamBodyPage() {
         zIndex={1100}
       >
         <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
-          <div style={{ width: 300, flex: 'none' }}>
+          <div style={{ width: 240, flex: 'none' }}>
             {selectedMap?.imageUrl ? (
               <div
                 data-testid="coordinate-picker"
@@ -730,111 +777,122 @@ export default function ExamBodyPage() {
                 )}
               </div>
             )}
-            <div style={{ marginTop: 8, fontSize: token.fontSizeSM, color: token.colorTextSecondary }}>
-              点击底图取点 · PNG / JPG / WEBP
-            </div>
           </div>
 
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: token.marginSM }}>
-              <strong>病灶标签</strong>
-              <span style={{ marginLeft: 'auto' }}>
-                <Button
-                  type="primary"
-                  size="small"
-                  disabled={!selectedMap?.imageUrl || !hasPerm('setting:bodymap:create')}
-                  onClick={() => openTagForm(null)}
-                >
-                  新增标签
-                </Button>
-              </span>
-            </div>
-            {tagFormOpen && (
-              <Form
-                form={tagForm}
-                layout="vertical"
-                style={{
-                  border: `1px solid ${token.colorBorderSecondary}`,
-                  borderRadius: token.borderRadiusLG,
-                  padding: 12,
-                  marginBottom: token.marginSM,
-                }}
-              >
-                <Form.Item name="tagName" label="标签名称" rules={[{ required: true, message: '标签名称不能为空' }]} style={{ marginBottom: 12 }}>
-                  <Input maxLength={64} placeholder="如 胃体" />
-                </Form.Item>
-                <Form.Item name="tagColor" label="颜色" rules={[{ required: true, message: '颜色不能为空' }]} style={{ marginBottom: 12 }}>
-                  <div style={{ display: 'flex', gap: 10 }}>
-                    {PALETTE.map((color) => (
-                      <Form.Item key={color} noStyle shouldUpdate>
-                        {({ getFieldValue }) => (
-                          <Button
-                            type={getFieldValue('tagColor') === color ? 'primary' : 'default'}
-                            onClick={() => tagForm.setFieldValue('tagColor', color)}
-                          >
-                            <span
-                              aria-hidden
-                              style={{
-                                width: 10,
-                                height: 10,
-                                borderRadius: '50%',
-                                display: 'inline-block',
-                                marginRight: 6,
-                                background: color === 'BLUE'
-                                  ? token.colorPrimary
-                                  : color === 'GREEN'
-                                    ? token.colorSuccess
-                                    : token.colorWarning,
-                              }}
-                            />
-                            {PALETTE_LABELS[color]}
-                          </Button>
-                        )}
-                      </Form.Item>
-                    ))}
-                  </div>
-                </Form.Item>
-                <Form.Item name="sortNo" label="排序" style={{ marginBottom: 12 }}>
-                  <InputNumber min={0} style={{ width: 120 }} />
-                </Form.Item>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                  <Button size="small" onClick={() => setTagFormOpen(false)}>取消</Button>
-                  <Button type="primary" size="small" loading={savingTag} onClick={() => void saveTag()}>保存</Button>
-                </div>
-                {!pendingCoord && (
-                  <div style={{ marginTop: 8, fontSize: token.fontSizeSM, color: token.colorWarning }}>
-                    尚未取点：点击左侧底图选取坐标
-                  </div>
-                )}
-              </Form>
-            )}
-            <ConsoleStationTable<LesionTagItem>
-              rowKey={(row) => row.id}
-              columns={tagColumns}
-              dataSource={selectedTags}
-              emptyText="暂无标签"
-              selectedRowKey={activeTagId}
-              onRow={(row) => ({ onClick: () => setActiveTagId(row.id) })}
-              actions={{
-                width: 110,
-                render: (row) => (
-                  <span style={{ display: 'inline-flex', gap: 4 }}>
-                    {hasPerm('setting:bodymap:update') && (
-                      <Button type="text" size="small" onClick={() => openTagForm(row)}>编辑</Button>
-                    )}
-                    {hasPerm('setting:bodymap:delete') && (
-                      <Popconfirm title={`确定删除标签“${row.tagName}”？`} onConfirm={() => void removeTag(row)}>
-                        <Button type="text" size="small" danger>删除</Button>
-                      </Popconfirm>
-                    )}
-                  </span>
-                ),
-              }}
-            />
-            <div style={{ marginTop: 8, fontSize: token.fontSizeSM, color: token.colorTextSecondary }}>
-              选中行后点击底图即改点位并保存；同一部位内标签名称不可重复；颜色仅 蓝/绿/琥珀（红保留给临床警示）。
-            </div>
+          <div
+            style={{
+              flex: 1,
+              minWidth: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+              paddingTop: 4,
+              fontSize: token.fontSizeSM,
+              color: token.colorTextSecondary,
+            }}
+          >
+            <div>点击底图取点 · PNG / JPG / WEBP</div>
+            <div>选中行后点击底图即改点位并保存</div>
+            <div>同一部位内标签名称不可重复；颜色仅 蓝/绿/琥珀（红保留给临床警示）</div>
           </div>
+        </div>
+
+        <div style={{ marginTop: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: token.marginSM }}>
+            <strong>病灶标签</strong>
+            <span style={{ marginLeft: 'auto' }}>
+              <Button
+                type="primary"
+                size="small"
+                disabled={!selectedMap?.imageUrl || !hasPerm('setting:bodymap:create')}
+                onClick={() => openTagForm(null)}
+              >
+                新增标签
+              </Button>
+            </span>
+          </div>
+          {tagFormOpen && (
+            <Form
+              form={tagForm}
+              layout="vertical"
+              style={{
+                border: `1px solid ${token.colorBorderSecondary}`,
+                borderRadius: token.borderRadiusLG,
+                padding: 12,
+                marginBottom: token.marginSM,
+              }}
+            >
+              <Form.Item name="tagName" label="标签名称" rules={[{ required: true, message: '标签名称不能为空' }]} style={{ marginBottom: 12 }}>
+                <Input maxLength={64} placeholder="如 胃体" />
+              </Form.Item>
+              <Form.Item name="tagColor" label="颜色" rules={[{ required: true, message: '颜色不能为空' }]} style={{ marginBottom: 12 }}>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  {PALETTE.map((color) => (
+                    <Form.Item key={color} noStyle shouldUpdate>
+                      {({ getFieldValue }) => (
+                        <Button
+                          type={getFieldValue('tagColor') === color ? 'primary' : 'default'}
+                          onClick={() => tagForm.setFieldValue('tagColor', color)}
+                        >
+                          <span
+                            aria-hidden
+                            style={{
+                              width: 10,
+                              height: 10,
+                              borderRadius: '50%',
+                              display: 'inline-block',
+                              marginRight: 6,
+                              background: color === 'BLUE'
+                                ? token.colorPrimary
+                                : color === 'GREEN'
+                                  ? token.colorSuccess
+                                  : token.colorWarning,
+                            }}
+                          />
+                          {PALETTE_LABELS[color]}
+                        </Button>
+                      )}
+                    </Form.Item>
+                  ))}
+                </div>
+              </Form.Item>
+              <Form.Item name="sortNo" label="排序" style={{ marginBottom: 12 }}>
+                <InputNumber min={0} style={{ width: 120 }} />
+              </Form.Item>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <Button size="small" onClick={() => setTagFormOpen(false)}>取消</Button>
+                <Button type="primary" size="small" loading={savingTag} onClick={() => void saveTag()}>保存</Button>
+              </div>
+              {!pendingCoord && (
+                <div style={{ marginTop: 8, fontSize: token.fontSizeSM, color: token.colorWarning }}>
+                  尚未取点：点击左侧底图选取坐标
+                </div>
+              )}
+            </Form>
+          )}
+          <ConsoleStationTable<LesionTagItem>
+            rowKey={(row) => row.id}
+            columns={tagColumns}
+            dataSource={selectedTags}
+            emptyText="暂无标签"
+            selectedRowKey={activeTagId}
+            onRow={(row) => ({ onClick: () => setActiveTagId(row.id) })}
+            actions={{
+              width: 110,
+              render: (row) => (
+                <span style={{ display: 'inline-flex', gap: 4 }}>
+                  {hasPerm('setting:bodymap:update') && (
+                    <Button type="text" size="small" onClick={() => openTagForm(row)}>编辑</Button>
+                  )}
+                  {hasPerm('setting:bodymap:delete') && (
+                    <Popconfirm title={`确定删除标签“${row.tagName}”？`} onConfirm={() => void removeTag(row)}>
+                      <Button type="text" size="small" danger>删除</Button>
+                    </Popconfirm>
+                  )}
+                </span>
+              ),
+            }}
+          />
         </div>
       </Modal>
 
