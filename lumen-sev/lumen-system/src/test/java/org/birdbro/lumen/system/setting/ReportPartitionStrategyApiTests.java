@@ -52,8 +52,7 @@ class ReportPartitionStrategyApiTests extends SettingIntegrationTestBase {
         String modality = "UT" + System.currentTimeMillis();
 
         // flip ON: MERGE_ALL inserts the row
-        JsonNode flip = put(modality, "MERGE_ALL");
-        assertEquals("200", flip.path("code").asText(), "the MERGE flip must succeed");
+        put(modality, "MERGE_ALL"); // void upsert: the 204 transport IS the success
         assertEquals(1, liveRows(modality), "the MERGE flip lands exactly one live row");
 
         // flip ON again: the upsert never duplicates (the per-modality uniqueness)
@@ -61,14 +60,11 @@ class ReportPartitionStrategyApiTests extends SettingIntegrationTestBase {
         assertEquals(1, liveRows(modality), "a repeated MERGE flip must not duplicate");
 
         // flip OFF: SPLIT_ALL deletes the row - the no-row split default is structural
-        JsonNode off = put(modality, "SPLIT_ALL");
-        assertEquals("200", off.path("code").asText(), "the SPLIT flip must succeed");
+        put(modality, "SPLIT_ALL"); // void upsert: the 204 transport IS the success
         assertEquals(0, liveRows(modality), "the SPLIT flip removes the row");
 
         // flip OFF again with no row: a no-op success, never an error
-        JsonNode offAgain = put(modality, "SPLIT_ALL");
-        assertEquals("200", offAgain.path("code").asText(),
-                "SPLIT on an absent row is a no-op success");
+        put(modality, "SPLIT_ALL"); // SPLIT on an absent row: a no-op success
     }
 
     @Test
@@ -84,9 +80,12 @@ class ReportPartitionStrategyApiTests extends SettingIntegrationTestBase {
     void internalMapAnswersConfiguredRowsOnlyBehindTheKey() throws Exception {
         String modality = "UT" + System.currentTimeMillis();
 
-        // without the internal key the map read is refused (the interceptor gate)
-        JsonNode gateless = parse(exchangeJson(HttpMethod.GET, INTERNAL_URL, null, null));
-        assertTrue(!"200".equals(gateless.path("code").asText()),
+        // without the internal key the map read is refused (the interceptor gate -
+        // the refusal shape is transport-level, never a successful envelope)
+        ResponseEntity<String> gateless =
+                exchangeJson(HttpMethod.GET, INTERNAL_URL, null, null);
+        assertTrue(!gateless.getStatusCode().is2xxSuccessful()
+                || !parse(gateless).path("code").asText().equals("200"),
                 "the internal map must stay behind the X-Internal-Key gate");
 
         put(modality, "MERGE_ALL");

@@ -111,7 +111,7 @@ class AuthBookingRulesMenuMoveTests extends AuthIntegrationTestBase {
                         + "AND (m.perms LIKE 'setting:slot:%' OR m.perms LIKE 'system:number:%' "
                         + "OR (m.type = 'M' AND m.title = '预约规则'))", Integer.class);
 
-        replayMigration("/db/migration/V62__booking_rules_group.sql");
+        replayMigration("/db/migration/V62__booking_rules_group.sql", true);
 
         int nodesAfter = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM system.menu_info WHERE deleted = 0 AND "
@@ -131,8 +131,13 @@ class AuthBookingRulesMenuMoveTests extends AuthIntegrationTestBase {
     // ---------------------------------------------------------------- helpers
 
     /** Strips comment lines, splits on semicolons, executes into the live schema
-     *  (the CONTENT-guard discipline makes the replay a no-op). */
-    private void replayMigration(String classPathFile) throws SQLException {
+     *  (the CONTENT-guard discipline makes the replay a no-op). {@code skipUpdates}
+     *  drops the converge UPDATE statements: the replay proves NO-OP ROW CREATION,
+     *  and re-playing a historical converge against a LATER migration's converged
+     *  shape (V83 renamed the leaf the V62 converge re-titles) would revert that
+     *  later migration - not the property under proof. */
+    private void replayMigration(String classPathFile, boolean skipUpdates)
+            throws SQLException {
         try {
             String raw = new String(new ClassPathResource(classPathFile).getInputStream()
                     .readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
@@ -145,6 +150,8 @@ class AuthBookingRulesMenuMoveTests extends AuthIntegrationTestBase {
             List<String> statements = java.util.Arrays.stream(stripped.toString().split(";"))
                     .map(String::trim)
                     .filter(s -> !s.isEmpty())
+                    .filter(s -> !(skipUpdates
+                            && s.toUpperCase().startsWith("UPDATE")))
                     .collect(java.util.stream.Collectors.toList());
             for (String sql : statements) {
                 try (Connection connection = openMigrationConnection();

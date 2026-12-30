@@ -1,0 +1,41 @@
+# Tasks: report-partition-sev
+
+> Backend dispatch order per coordination doc gate: backend first, frontend
+> (report-partition-web) starts only after this change's API is user-verified.
+
+## 1. Schema (Flyway, dual-ledger)
+
+- [x] 1.1 Kernel canonical V: add `item_ids jsonb NOT NULL` to `exam_report` + `exam_report_document`, backfill each existing row from its order's `exam_order.exam_items` (full set), drop `exam_report_document.order_id` UNIQUE
+- [x] 1.2 Mirror V in each department ledger (us V82 / endo V14; radiology module does not exist yet - N/A, inherits on scaffolding): same structural change + backfill, own ledger version numbers
+- [x] 1.3 Entities: `ExamReport.itemIds`, `ReportInstance.itemIds` (+ typed jsonb handler per house convention), tests' column pins updated in the same batch
+
+## 2. Strategy config (lumen-system setting domain)
+
+- [x] 2.1 `report_partition_strategy` table V in lumen-system ledger (`modality` UNIQUE, `strategy` CHECK IN ('MERGE_ALL','SPLIT_ALL'), zero FK) + entity/mapper/service
+- [x] 2.2 Console CRUD endpoints under `/api/v1/setting/**` (`setting:*` perms seed rows in the same migration), upsert switch semantics (MERGE_ALL upserts row / SPLIT_ALL deletes row)
+- [x] 2.3 Internal read endpoint returning the modality→strategy map (X-Internal-Key + `security.permit-all` single-path entry); InternalPermitAllConfigTests pinned for the new path
+- [x] 2.4 menus V migration: 放号设置 leaf renamed 登记设置 (V83, by-perms locate + converge discipline; the live-replay proof test scoped to inserts so the historical converge cannot revert the rename)
+
+## 3. Kernel partition
+
+- [x] 3.1 Strategy port in `lumen-core` (department-neutral interface; Feign-backed impl in department hosts) — fail-closed 5xx, no fallback partition (TDD: unreachable endpoint fails registration)
+- [x] 3.2 `createAggregate` partition: resolve strategy, create 1-or-N report rows with `item_ids`; exactly-once coverage validation shared by all partition writes (TDD: split-all N rows, merge-all 1 row, coverage violation refused)
+- [x] 3.3 Snapshot refresh guard: any-ISSUED refusal (TDD: one signed row blocks refresh)
+
+## 4. Lifecycle per repId
+
+- [ ] 4.1 Enter returns the instance bundle (per-row content or empty skeleton), order lock + IN_DIAGNOSIS semantics unchanged; re-enter on unlocked 诊断中 re-locks without re-stamping exam start (TDD per scenario)
+- [ ] 4.2 Draft/submit/print pathed by repId; submit signs one row and flips order COMPLETED only at the last unsigned row (TDD: multi-row order completes at last submit)
+- [ ] 4.3 Abandon: allowed only with NO 已出 row (refused with client error otherwise) (TDD both branches)
+- [ ] 4.4 Convert the 6 `selectOne(orderId)` sites to list/repId semantics (lifecycle read, snapshot guard, critical value, pdf archive ×2, report image); multi-item fixtures in each affected suite
+
+## 5. Manual split/merge
+
+- [ ] 5.1 Kernel split/merge services: whole-partition, exactly-once coverage, strategy-independent (TDD merge-union + split-expand)
+- [ ] 5.2 Pre-writing window guard: refuse when any row is locked / has content beyond skeleton / is 已出 (TDD three refusal branches)
+- [ ] 5.3 Department surface endpoints under the report perms family (US first; radiology/endo inherit kernel)
+
+## 6. API contract + verify
+
+- [ ] 6.1 api spec delta: enter bundle shape, repId-pathed draft/submit/print, abandon-refusal error, split/merge endpoints
+- [ ] 6.2 `openspec instructions verify` flow: L1 build (reactor from lumen-sev/, JDK 11), L2 spec WHEN/THEN sweep, L3 configured suite
