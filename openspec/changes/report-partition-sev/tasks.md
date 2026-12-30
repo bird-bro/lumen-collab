@@ -34,7 +34,7 @@
 > Progress 2 (batch 5 DONE, commit e34dca6): split/merge service + window guard +
 > coverage validation + readBundle synthesis + us/endo POST /split/{repId} & /merge
 > endpoints + ReportPartitionServiceTests 7/7 + us/endo lifecycle suites 21/21.
-> REMAINING: 4.4 conversions (image :249 / critical :180,332 / pdf-archive :122,150 /
+> Progress 3 (4.4 DONE + api delta DONE): all per-row surfaces live (image/critical/print/pdf/state machine + controllers repId paths). REMAINING: verify (6.2 L1/L2/L3). SUPERSEDED: 4.4 conversions (image :249 / critical :180,332 / pdf-archive :122,150 /
 > state-machine reportIssued selectOne -> list semantics; runtime-reachable only via
 > order-keyed endpoints, K>1 cannot occur until repId endpoints + web land);
 > print compound per-row overload; 5.x split/merge kernel services + guards + dept
@@ -65,5 +65,5 @@
 
 ## 6. API contract + verify
 
-- [ ] 6.1 api spec delta: enter bundle shape, repId-pathed draft/submit/print, abandon-refusal error, split/merge endpoints
+- [x] 6.1 api spec delta: enter bundle shape, repId-pathed draft/submit/print, abandon-refusal error, split/merge endpoints
 - [ ] 6.2 `openspec instructions verify` flow: L1 build (reactor from lumen-sev/, JDK 11), L2 spec WHEN/THEN sweep, L3 configured suite
