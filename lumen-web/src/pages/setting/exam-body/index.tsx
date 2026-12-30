@@ -667,16 +667,15 @@ export default function ExamBodyPage() {
       <Modal
         title={`部位示意图 — ${mapBody?.name ?? ''}`}
         className="setting-bodymap-modal"
-        width={720}
+        width={860}
         open={mapModalOpen}
         onCancel={() => setMapModalOpen(false)}
         footer={null}
         destroyOnClose
         zIndex={1100}
       >
-        <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
-          <div style={{ width: 240, flex: 'none' }}>
-            {selectedMap?.imageUrl ? (
+        <div style={{ width: 360 }}>
+          {selectedMap?.imageUrl ? (
               <div
                 data-testid="coordinate-picker"
                 onClick={pickCoordinate}
@@ -777,24 +776,6 @@ export default function ExamBodyPage() {
                 )}
               </div>
             )}
-          </div>
-
-          <div
-            style={{
-              flex: 1,
-              minWidth: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-              paddingTop: 4,
-              fontSize: token.fontSizeSM,
-              color: token.colorTextSecondary,
-            }}
-          >
-            <div>点击底图取点 · PNG / JPG / WEBP</div>
-            <div>选中行后点击底图即改点位并保存</div>
-            <div>同一部位内标签名称不可重复；颜色仅 蓝/绿/琥珀（红保留给临床警示）</div>
-          </div>
         </div>
 
         <div style={{ marginTop: 12 }}>
