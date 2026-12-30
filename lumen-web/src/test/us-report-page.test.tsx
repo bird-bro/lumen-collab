@@ -322,7 +322,9 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     const criticalIndex = labels.findIndex((label) => label?.includes('危急上报'))
     expect(labels.indexOf('申请信息')).toBeLessThan(criticalIndex)
     expect(criticalIndex).toBeLessThan(labels.indexOf('患者信息'))
-    expect(labels.indexOf('患者信息')).toBeLessThan(labels.indexOf('另存模板'))
+    // the save-as-template entry left the bench (and the 更多 tail) for the
+    // template panel header
+    expect(labels).not.toContain('另存模板')
     // re-docking on resize closes the drawer and restores the inline rail
     Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true })
     window.dispatchEvent(new Event('resize'))
@@ -1145,7 +1147,10 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     await screen.findByText('心腔')
     vi.mocked(usReportTemplateApi.savePersonalReportTemplate).mockImplementation(async () => 801)
-    await userEvent.click(screen.getByRole('button', { name: '另存模板' }))
+    // the entry rides the template panel header (report-save-template-to-panel) —
+    // the bench carries no save-as-template affordance in either viewport mode
+    expect(screen.queryByRole('button', { name: '另存模板' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '另存为模板' }))
     const dialog = await screen.findByRole('dialog', { name: '存为模板' })
     await waitFor(() => expect(usReportTemplateApi.listPersonalReportTemplates).toHaveBeenCalled())
     await userEvent.type(within(dialog).getByLabelText('模板名称'), '我的腹部常规')
@@ -1189,7 +1194,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    await userEvent.click(screen.getByRole('button', { name: '另存模板' }))
+    await userEvent.click(screen.getByRole('button', { name: '另存为模板' }))
     const dialog = await screen.findByRole('dialog', { name: '存为模板' })
     await userEvent.type(within(dialog).getByLabelText('模板名称'), '我的腹部常规')
     await userEvent.click(within(dialog).getByRole('button', { name: /^保\s*存$/ }))

@@ -1464,7 +1464,9 @@ deferred); 信息修改 (the patient-snapshot amend entry — a bench-top tile a
 moved off the strip's corner by us-report-edit-tile 2026-12-11) enables in 诊断中 and
 dims `.off` + disabled otherwise (tiles never appear and vanish — the 2026-12-10 ruling);
 危急值 is a toolbar toggle tile (neutral default, solid red when reported —
-red reserved for clinical alarm) and 申请单 / 存为模板 stay always-on. The autosave
+red reserved for clinical alarm) and 申请单 stays always-on. 存为模板 no longer rides the
+action bar — its entry lives in the template panel header (Personal Template Scope and
+Save Action). The autosave
 indicator lives at the bar's right end (green dot + time): section/measure/findings/
 impression changes debounce 5s into draft saves, effective only in 诊断中. The
 content-acting verbs — 预览, 完成 and 打印 (the dialog's compound sign included) — SHALL
@@ -1495,8 +1497,7 @@ card returns to the queue as 已诊断.
 
 #### Scenario: 完成 inside the autosave window signs the edits
 
-- **WHEN** the operator edits the findings and clicks 完成报告 within the 5s debounce
-  window
+- **WHEN** the operator edits the findings and clicks 完成报告 within the 5s debounce window
 - **THEN** the pending draft PUT fires immediately (serialized after any in-flight save)
   and the sign reads the fresh draft — the signed content is what the editor showed
 
@@ -1676,10 +1677,13 @@ identity from the current session.
 ### Requirement: Personal Template Scope and Save Action
 
 The report workbench's template panel SHALL provide 公共 and 个人 tabs. The 个人 tab SHALL
-list and apply the operator's personal US templates. The 存模板 action SHALL open a save modal
+list and apply the operator's personal US templates. The 另存为模板 entry SHALL ride the
+panel header — a star icon button on the right end of the 公共/个人 Segmented row (Tooltip
+另存为模板), disabled by the panel's `readOnly` gate — and SHALL open the save modal
 that prefills the current 影像学所见/影像学意见, accepts a name and optional personal folder,
 and saves the current section skeleton without measure values. A successful save SHALL switch
-to 个人, refresh the template tree, and close the modal.
+to 个人, refresh the template tree, and close the modal. The bench tail tiles and the
+narrow-viewport 更多操作 dropdown SHALL NOT carry the entry.
 
 #### Scenario: The personal tab lists and applies personal templates
 
@@ -1689,7 +1693,8 @@ to 个人, refresh the template tree, and close the modal.
 
 #### Scenario: Saving the current report creates a personal template
 
-- **WHEN** the operator names the template and confirms the save modal
+- **WHEN** the operator opens the save modal from the panel header star and names the
+  template and confirms the save modal
 - **THEN** the request carries the prose pair and the current section skeleton with values
   stripped, and the personal tab refreshes after success
 
@@ -1698,6 +1703,12 @@ to 个人, refresh the template tree, and close the modal.
 - **WHEN** the save request fails
 - **THEN** the modal stays open with the backend error message and the report content is not
   changed
+
+#### Scenario: The entry is absent from the bench
+
+- **WHEN** the report bench renders (docked or the collapsed 更多操作 variant)
+- **THEN** no 另存模板 tile or menu item exists, and the panel header star is disabled
+  whenever the panel is read-only
 
 ### Requirement: Diagnosis Critical-Value Action
 

@@ -1,4 +1,4 @@
-import { AlertOutlined, CameraOutlined, CheckOutlined, CloseOutlined, EditOutlined, ExperimentOutlined, EyeOutlined, FileTextOutlined, FormOutlined, LeftOutlined, LockOutlined, MenuUnfoldOutlined, MoreOutlined, PrinterOutlined, RightOutlined, SaveOutlined, StarOutlined } from '@ant-design/icons'
+import { AlertOutlined, CameraOutlined, CheckOutlined, CloseOutlined, EditOutlined, ExperimentOutlined, EyeOutlined, FileTextOutlined, FormOutlined, LeftOutlined, LockOutlined, MenuUnfoldOutlined, MoreOutlined, PrinterOutlined, RightOutlined, SaveOutlined } from '@ant-design/icons'
 import { Button, DatePicker, Drawer, Dropdown, Form, Image, Input, InputNumber, message, Modal, Popover, Select, theme, Tooltip, TreeSelect } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { rangePresets } from '@/utils/date-presets'
@@ -1668,14 +1668,6 @@ export default function UsReportPage() {
                 >
                   <EditOutlined />患者信息
                 </button>
-                <button
-                  className={editable ? 'tile' : 'tile off'}
-                  aria-label="另存模板"
-                  disabled={!editable}
-                  onClick={openSaveTemplate}
-                >
-                  <StarOutlined />另存模板
-                </button>
               </div>
             ) : (
               // the wrapped/narrow bench (the EIS ≤1440 idiom, wrap-driven):
@@ -1694,13 +1686,11 @@ export default function UsReportPage() {
                         disabled: !pathologyButtonEnabled,
                       }] : []),
                       { key: 'edit', icon: <EditOutlined />, label: '患者信息', disabled: !editable },
-                      { key: 'tpl', icon: <StarOutlined />, label: '另存模板', disabled: !editable },
                     ],
                     onClick: ({ key }) => {
                       if (key === 'crit') setCriticalOpen(true)
                       if (key === 'pathology') setPathologyOpen(true)
                       if (key === 'apply') setApplyOpen(true)
-                      if (key === 'tpl') openSaveTemplate()
                       if (key === 'edit') openInfoEdit()
                     },
                   }}
@@ -2032,6 +2022,7 @@ export default function UsReportPage() {
               refreshKey={templateRefreshKey}
               anchorKeys={templateAnchorKeys}
               readOnly={!editable}
+              onSaveAsTemplate={openSaveTemplate}
               onApply={(next) => setContent(next)}
               onAppend={(next) => setContent((prev) => prev
                 ? {
