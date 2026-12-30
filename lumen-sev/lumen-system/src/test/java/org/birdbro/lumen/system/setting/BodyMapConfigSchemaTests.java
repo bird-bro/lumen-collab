@@ -55,30 +55,47 @@ class BodyMapConfigSchemaTests extends SettingIntegrationTestBase {
     }
 
     @Test
-    void bodyMapSeedReExecutionIsARowCountNoOp() throws Exception {
+    void bodyMapMenuMergeReExecutionIsARowCountNoOp() throws Exception {
         Integer before = seedRowCount();
-        reExecuteSeed("/db/migration/V77__body_map_menu_seed.sql");
-        assertEquals(before, seedRowCount(), "the V77 re-run inserts nothing");
+        reExecuteSeed("/db/migration/V79__body_map_menu_merge.sql");
+        assertEquals(before, seedRowCount(), "the V79 re-run inserts nothing");
     }
 
     @Test
-    void bodyMapPageAndButtonsSeedExactlyOnceAndRoleOneHoldsThem() {
-        Integer page = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM system.menu_info WHERE type = 'C' "
-                        + "AND perms = 'setting:bodymap:list' AND deleted = 0",
+    void bodyMapButtonsMergeUnderExamBodyPage() {
+        Integer retiredPage = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM system.menu_info "
+                        + "WHERE component = 'setting/body-map/index'", Integer.class);
+        assertEquals(0, retiredPage.intValue(),
+                "the standalone body-map page must retire with its grants");
+        Integer retiredGrants = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM system.role_menu rm JOIN system.menu_info m "
+                        + "ON m.id = rm.menu_id WHERE m.component = 'setting/body-map/index'",
                 Integer.class);
-        assertEquals(1, page.intValue(), "the body-map C page seeds exactly once");
-        for (String perms : List.of("setting:bodymap:create", "setting:bodymap:update",
-                "setting:bodymap:delete")) {
+        assertEquals(0, retiredGrants.intValue(),
+                "the standalone body-map page grants must retire");
+
+        Integer examBodyPage = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM system.menu_info WHERE type = 'C' "
+                        + "AND component = 'setting/exam-body/index' AND deleted = 0",
+                Integer.class);
+        assertEquals(1, examBodyPage.intValue(), "the exam-body C page anchors the merge");
+        for (String perms : List.of("setting:bodymap:list", "setting:bodymap:create",
+                "setting:bodymap:update", "setting:bodymap:delete")) {
             Integer button = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM system.menu_info WHERE type = 'F' "
-                            + "AND perms = ? AND deleted = 0", Integer.class, perms);
-            assertEquals(1, button.intValue(), perms + " seeds exactly once");
+                    "SELECT COUNT(*) FROM system.menu_info f JOIN system.menu_info c "
+                            + "ON c.id = f.up_id WHERE f.type = 'F' AND f.perms = ? "
+                            + "AND f.deleted = 0 AND c.type = 'C' "
+                            + "AND c.component = 'setting/exam-body/index' "
+                            + "AND c.deleted = 0", Integer.class, perms);
+            assertEquals(1, button.intValue(), perms + " seeds exactly once under exam-body");
             Integer granted = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM system.role_menu rm JOIN system.menu_info m "
-                            + "ON m.id = rm.menu_id WHERE rm.role_id = 1 "
-                            + "AND rm.deleted = 0 AND m.deleted = 0 "
-                            + "AND m.type = 'F' AND m.perms = ?", Integer.class, perms);
+                    "SELECT COUNT(*) FROM system.role_menu rm JOIN system.menu_info f "
+                            + "ON f.id = rm.menu_id JOIN system.menu_info c ON c.id = f.up_id "
+                            + "WHERE rm.role_id = 1 AND rm.deleted = 0 AND f.deleted = 0 "
+                            + "AND f.type = 'F' AND f.perms = ? AND c.type = 'C' "
+                            + "AND c.component = 'setting/exam-body/index' "
+                            + "AND c.deleted = 0", Integer.class, perms);
             assertEquals(1, granted.intValue(), "role 1 holds " + perms);
         }
     }

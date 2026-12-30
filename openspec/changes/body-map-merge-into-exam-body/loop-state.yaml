@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: applying
+change: body-map-merge-into-exam-body
+execution_mode: SDD
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: 430539c681308d538a7dc623ce78be4197a70270374cbd5fa5d5b53d45e632d3
