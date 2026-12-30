@@ -1,6 +1,7 @@
 package org.birdbro.lumen.core.report.entity;
 
 import java.util.Date;
+import java.util.List;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
@@ -15,6 +16,7 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 
 import org.birdbro.common.core.base.EntityBase;
+import org.birdbro.lumen.core.exam.mapper.ItemIdListJsonbTypeHandler;
 import org.birdbro.lumen.core.exam.mapper.KernelJsonbTypeHandler;
 
 /**
@@ -50,8 +52,15 @@ public class ReportInstance extends EntityBase {
     @TableId(value = "id", type = IdType.AUTO)
     private Integer id;
 
-    /** The owning order id (1:1, unique - logical reference, no physical FK). */
+    /** The owning order id (K rows per order under the coverage partition - logical reference, no physical FK). */
     private Integer orderId;
+
+    /**
+     * The coverage partition - the exam-item ids this row covers, together partitioning
+     * the order's exam items exactly once (report-partition, 2026-12-30).
+     */
+    @TableField(typeHandler = ItemIdListJsonbTypeHandler.class)
+    private List<Integer> itemIds;
 
     /**
      * The v1 content document (sections/measures/normals/values + findingsText +

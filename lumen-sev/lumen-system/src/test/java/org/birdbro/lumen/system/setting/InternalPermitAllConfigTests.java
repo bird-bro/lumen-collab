@@ -35,5 +35,10 @@ class InternalPermitAllConfigTests extends SettingIntegrationTestBase {
         assertTrue(paths.contains("/api/v1/setting/internal/rep-temps/personal"));
         assertTrue(paths.contains("/api/v1/setting/internal/rep-temps/personal/tree"));
         assertTrue(paths.contains("/api/v1/setting/internal/rep-temps/personal/*/content"));
+        // report-partition-sev task 2.3: the department registration transactions
+        // resolve the per-modality partition through this map - a dropped entry
+        // token-guards the read and registration fails closed (the strategy port's
+        // no-fallback ruling)
+        assertTrue(paths.contains("/api/v1/setting/internal/partition-strategies"));
     }
 }

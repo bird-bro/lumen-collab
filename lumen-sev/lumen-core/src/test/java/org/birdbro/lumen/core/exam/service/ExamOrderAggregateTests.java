@@ -220,4 +220,96 @@ class ExamOrderAggregateTests extends KernelIntegrationTestBase {
                 "SELECT room_id FROM exam_order WHERE id = ?", Integer.class, legacyId);
         assertNull(legacyRoom, "a roomless (legacy-shape) order carries a NULL room anchor");
     }
+
+    /** A two-item order (the multi-row partition fixtures' source). */
+    private ExamOrder twoItemOrder(Integer patientUid) {
+        ExamOrder order = order(patientUid);
+        order.setExamItems(Arrays.asList(
+                ExamItemRef.builder().itemId(101).itemName("肝胆胰脾").modality("US").build(),
+                ExamItemRef.builder().itemId(102).itemName("泌尿系").modality("US").build()));
+        return order;
+    }
+
+    @Test
+    void splitAllCreatesOneRowPerItem() {
+        org.mockito.Mockito.when(settingPartitionStrategyApi.strategyMap())
+                .thenReturn(org.birdbro.common.core.R.ofSuccess(Collections.singletonMap("US", "SPLIT_ALL")));
+        ExamOrder order = twoItemOrder(990101);
+
+        Integer orderId = aggregateService.insertWithMembers(
+                order, ExamExecution.builder().build(), ExamReport.builder().build());
+
+        Integer rows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM exam_report WHERE order_id = ?", Integer.class, orderId);
+        assertEquals(2, rows, "SPLIT_ALL partitions one report row per item");
+        Integer singleItemRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM exam_report WHERE order_id = ? "
+                + "AND jsonb_array_length(item_ids) = 1", Integer.class, orderId);
+        assertEquals(2, singleItemRows, "each row covers exactly one item id");
+    }
+
+    @Test
+    void mergeAllCollapsesToOneRowCoveringAllItems() {
+        org.mockito.Mockito.when(settingPartitionStrategyApi.strategyMap())
+                .thenReturn(org.birdbro.common.core.R.ofSuccess(Collections.singletonMap("US", "MERGE_ALL")));
+        ExamOrder order = twoItemOrder(990102);
+
+        Integer orderId = aggregateService.insertWithMembers(
+                order, ExamExecution.builder().build(), ExamReport.builder().build());
+
+        Integer rows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM exam_report WHERE order_id = ?", Integer.class, orderId);
+        assertEquals(1, rows, "MERGE_ALL collapses the order to ONE report row");
+        Integer itemIds = jdbcTemplate.queryForObject(
+                "SELECT jsonb_array_length(r.item_ids) FROM exam_report r "
+                + "WHERE r.order_id = ?", Integer.class, orderId);
+        assertEquals(2, itemIds, "the merged row covers the full item set");
+    }
+
+    @Test
+    void absentConfigurationResolvesToSplit() {
+        // the class-default empty map IS this test's subject: a modality with no row
+        // resolves to SPLIT_ALL (the no-configuration default)
+        ExamOrder order = twoItemOrder(990103);
+
+        Integer orderId = aggregateService.insertWithMembers(
+                order, ExamExecution.builder().build(), ExamReport.builder().build());
+
+        Integer rows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM exam_report WHERE order_id = ?", Integer.class, orderId);
+        assertEquals(2, rows, "the absent-config default partitions per item");
+    }
+
+    @Test
+    void strategyReadFailureRefusesAndPersistsNothing() {
+        org.mockito.Mockito.when(settingPartitionStrategyApi.strategyMap())
+                .thenThrow(new BusinessException(org.birdbro.common.enums.ExceptionEnum.ERROR_C0001,
+                        "报告划分策略服务不可达"));
+        ExamOrder order = twoItemOrder(990104);
+
+        assertThrows(BusinessException.class, () -> aggregateService.insertWithMembers(
+                order, ExamExecution.builder().build(), ExamReport.builder().build()));
+
+        // the transactional refusal persists NOTHING - the order never lands
+        Integer orders = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM exam_order WHERE accession_no = ?", Integer.class,
+                order.getAccessionNo());
+        assertEquals(0, orders, "a strategy failure rolls the whole registration back");
+    }
+
+    @Test
+    @Transactional
+    void snapshotRefreshRefusedWithAnyIssuedRow() {
+        ExamOrder order = twoItemOrder(990105);
+        Integer orderId = aggregateService.insertWithMembers(
+                order, ExamExecution.builder().build(), ExamReport.builder().build());
+
+        // one of the two split rows signs - the OTHER row alone must refuse the refresh
+        jdbcTemplate.update(
+                "UPDATE exam_report SET status = 'ISSUED' WHERE order_id = ? "
+                + "AND item_ids @> '[101]'::jsonb", orderId);
+
+        assertThrows(BusinessException.class, () -> aggregateService.refreshPatientSnapshot(
+                orderId, PatientSnapshot.builder().patId("P2611300001").build()));
+    }
 }

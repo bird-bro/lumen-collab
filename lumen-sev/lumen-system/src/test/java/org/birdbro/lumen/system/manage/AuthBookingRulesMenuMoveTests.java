@@ -62,13 +62,16 @@ class AuthBookingRulesMenuMoveTests extends AuthIntegrationTestBase {
         Map<String, Object> slotLeaf = jdbcTemplate.queryForMap(
                 "SELECT title, sort FROM system.menu_info "
                         + "WHERE type = 'C' AND perms = 'setting:slot:list' AND deleted = 0");
-        assertEquals("放号设置", slotLeaf.get("title"), "the V62 menu-name rename");
+        // V83 (report-partition-sev) renames the leaf after the V62 move - the switch
+        // column rides the page, so the title follows the content (登记设置)
+        assertEquals("登记设置", slotLeaf.get("title"), "the V83 menu-name rename");
         assertEquals(1, ((Number) slotLeaf.get("sort")).intValue(), "the slot leaf sorts first");
         Integer slotButtons = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM system.menu_info WHERE up_id = (SELECT id "
                         + "FROM system.menu_info WHERE type = 'C' AND perms = 'setting:slot:list' "
                         + "AND deleted = 0) AND type = 'F' AND deleted = 0", Integer.class);
-        assertEquals(3, slotButtons.intValue(), "the three slot F buttons ride along");
+        // 3 slot buttons (V62) + 2 partition buttons (V79) ride the same C leaf
+        assertEquals(5, slotButtons.intValue(), "the slot + partition F buttons ride along");
 
         // the 号码规则 leaf: re-parented second, the F buttons ride along
         Map<String, Object> numberLeaf = jdbcTemplate.queryForMap(

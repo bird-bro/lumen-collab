@@ -135,6 +135,19 @@ public abstract class UsIntegrationTestBase {
     @org.springframework.boot.test.mock.mockito.MockBean
     protected org.birdbro.lumen.feign.system.SettingExamItemApi settingExamItemApi;
 
+    /** The report partition strategy map (report-partition-sev task 3.1). */
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SettingPartitionStrategyApi
+            settingPartitionStrategyApi;
+    @org.junit.jupiter.api.BeforeEach
+    void defaultPartitionStrategyAbsent() {
+        // the unstubbed mock answers null -> the fail-closed port refuses every
+        // registration - the base default is the NO-CONFIGURATION map (absent = the
+        // split default); partition-specific tests override this stub per scenario
+        org.mockito.Mockito.when(settingPartitionStrategyApi.strategyMap())
+                .thenReturn(org.birdbro.common.core.R.ofSuccess(java.util.Collections.emptyMap()));
+    }
+
     /**
      * The report-template internal seam (us-report-workflow-sev batch 4, task 4.1):
      * the writing workbench's template tree + apply content read joins the ONE-context

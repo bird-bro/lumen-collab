@@ -122,6 +122,11 @@ class UsSchemaMigrationTests extends UsIntegrationTestBase {
                 expected.add("device_id");
                 expected.add("device_name");
             }
+            if ("exam_report".equals(table)) {
+                // V82 (report-partition-sev) appends the coverage partition last - the
+                // ALTER-appends-last reality, identical to the kernel core schema
+                expected.add("item_ids");
+            }
             assertEquals(expected, orderedColumns,
                     "us." + table + " must carry EXACTLY the canonical kernel columns "
                     + "+ audit block in order (vendored verbatim, no department columns)");
@@ -176,6 +181,33 @@ class UsSchemaMigrationTests extends UsIntegrationTestBase {
             assertEquals(0, fkCount.intValue(),
                     "us." + table + " must carry NO physical foreign keys (kernel shape: "
                     + "logical references stay service-level)");
+        }
+    }
+
+    @Test
+    void partitionColumnsLandAndOrderAnchorsRetire() {
+        // report-partition-sev V82 (vendored kernel V9): both report tables carry the
+        // NOT NULL jsonb partition and the 1:1 order-anchor UNIQUE is gone - the us
+        // copy of exam_report_document kept its PRE-RENAME constraint name
+        // (us_report_order_id_key) through the V80 table rename, so the drop probes
+        // by shape, not by name
+        for (String table : Arrays.asList("exam_report", "exam_report_document")) {
+            Map<String, Object> column = jdbcTemplate.queryForMap(
+                    "SELECT data_type, is_nullable FROM information_schema.columns "
+                    + "WHERE table_schema = 'us' AND table_name = ? "
+                    + "AND column_name = 'item_ids'", table);
+            assertEquals("jsonb", column.get("data_type"),
+                    "us." + table + ".item_ids must be jsonb");
+            assertEquals("NO", column.get("is_nullable"),
+                    "us." + table + ".item_ids must be NOT NULL");
+            Integer unique = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pg_constraint con "
+                    + "JOIN pg_class rel ON rel.oid = con.conrelid "
+                    + "JOIN pg_namespace ns ON ns.oid = rel.relnamespace "
+                    + "WHERE con.contype = 'u' AND ns.nspname = 'us' AND rel.relname = ?",
+                    Integer.class, table);
+            assertEquals(0, unique.intValue(),
+                    "us." + table + " must carry NO order-anchor UNIQUE after V82");
         }
     }
 

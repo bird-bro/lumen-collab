@@ -119,6 +119,12 @@ security:
     # endpoints stay JWT + setting:printTemp:* gated).
     - /api/v1/setting/print-templates/internal/resolve
     - /api/v1/setting/print-templates/internal/renderer
+    # The INTERNAL report partition strategy map (report-partition-sev task 2.3): the
+    # department services' registration transactions resolve the per-modality
+    # partition through it - exempt from user-token auth, guarded by the X-Internal-Key
+    # interceptor (the exam-items family precedent; the console partition-strategy
+    # endpoints stay JWT + setting:partition:* gated).
+    - /api/v1/setting/internal/partition-strategies
     # The SM2 public-key distribution for password transport encryption (coordinate D3):
     # the login page must fetch the key BEFORE it can produce a login body, so the key
     # endpoint is anonymous like /login itself.

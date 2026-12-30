@@ -163,12 +163,18 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
                 expected.add("changes");
                 expected.add("snapshot");
             }
+            if ("exam_report".equals(table)) {
+                // V14 (report-partition-sev) appends the coverage partition last - the
+                // ALTER-appends-last reality, identical to the kernel core schema
+                expected.add("item_ids");
+            }
             if ("exam_report_document".equals(table)) {
                 expected.add("rep_temp_id");
                 expected.add("record_by");
                 expected.add("sketch_url");
                 expected.add("scope_device_id");
                 expected.add("scope_device_text");
+                expected.add("item_ids");
             }
             if ("exam_report_image".equals(table)) {
                 expected.add("lesion_tag_name");
@@ -223,6 +229,30 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
                 Integer.class);
         assertEquals(1, slotConfig.intValue(),
                 "endo.exam_slot_config (the V4 vendored per-modality policy) must exist");
+    }
+
+    @Test
+    void partitionColumnsLandAndOrderAnchorsRetire() {
+        // report-partition-sev V14 (vendored kernel V9): both report tables carry the
+        // NOT NULL jsonb partition and the 1:1 order-anchor UNIQUE is gone
+        for (String table : Arrays.asList("exam_report", "exam_report_document")) {
+            Map<String, Object> column = jdbcTemplate.queryForMap(
+                    "SELECT data_type, is_nullable FROM information_schema.columns "
+                    + "WHERE table_schema = 'endo' AND table_name = ? "
+                    + "AND column_name = 'item_ids'", table);
+            assertEquals("jsonb", column.get("data_type"),
+                    "endo." + table + ".item_ids must be jsonb");
+            assertEquals("NO", column.get("is_nullable"),
+                    "endo." + table + ".item_ids must be NOT NULL");
+            Integer unique = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pg_constraint con "
+                    + "JOIN pg_class rel ON rel.oid = con.conrelid "
+                    + "JOIN pg_namespace ns ON ns.oid = rel.relnamespace "
+                    + "WHERE con.contype = 'u' AND ns.nspname = 'endo' AND rel.relname = ?",
+                    Integer.class, table);
+            assertEquals(0, unique.intValue(),
+                    "endo." + table + " must carry NO order-anchor UNIQUE after V14");
+        }
     }
 
     @Test

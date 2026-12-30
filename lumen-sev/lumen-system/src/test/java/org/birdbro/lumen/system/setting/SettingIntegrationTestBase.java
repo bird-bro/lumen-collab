@@ -260,7 +260,9 @@ public abstract class SettingIntegrationTestBase {
                 // rep-temp-scope-perms: the public family - the admin shape holds BOTH
                 // families, so the legacy public-row fixtures keep flowing (design D5).
                 "setting:temp:public:list", "setting:temp:public:create",
-                "setting:temp:public:update", "setting:temp:public:delete");
+                "setting:temp:public:update", "setting:temp:public:delete",
+                // report-partition-sev task 2.2: the strategy switch column family
+                "setting:partition:list", "setting:partition:update");
     }
 
     /** Token carrying NO permissions (every perm-gated path must refuse it). */

@@ -1,12 +1,20 @@
 package org.birdbro.lumen.core.exam.service.impl;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import cn.hutool.core.collection.CollUtil;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
 import org.birdbro.common.core.base.EntityBase;
 import org.birdbro.common.enums.ExceptionEnum;
 import org.birdbro.common.exception.BusinessException;
+import org.birdbro.lumen.core.exam.ReportPartitionStrategyPort;
 import org.birdbro.lumen.core.exam.entity.ExamChannel;
 import org.birdbro.lumen.core.exam.entity.ExamExecution;
+import org.birdbro.lumen.core.exam.entity.ExamItemRef;
 import org.birdbro.lumen.core.exam.entity.ExamOrder;
 import org.birdbro.lumen.core.exam.entity.ExamReport;
 import org.birdbro.lumen.core.exam.entity.ExamReportStatus;
@@ -16,6 +24,7 @@ import org.birdbro.lumen.core.exam.mapper.ExamExecutionMapper;
 import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
 import org.birdbro.lumen.core.exam.mapper.ExamReportMapper;
 import org.birdbro.lumen.core.exam.service.ExamOrderAggregateService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +56,11 @@ public class ExamOrderAggregateServiceImpl implements ExamOrderAggregateService 
     private final ExamOrderMapper examOrderMapper;
     private final ExamExecutionMapper examExecutionMapper;
     private final ExamReportMapper examReportMapper;
+
+    /** Additive DI (the documented LogController precedent): the constructor stays
+     *  byte-identical for the existing call sites; the partition port rides a field. */
+    @Autowired
+    private ReportPartitionStrategyPort partitionStrategyPort;
 
     public ExamOrderAggregateServiceImpl(ExamOrderMapper examOrderMapper,
             ExamExecutionMapper examExecutionMapper, ExamReportMapper examReportMapper) {
@@ -86,17 +100,70 @@ public class ExamOrderAggregateServiceImpl implements ExamOrderAggregateService 
             report.setCompletionSource(ReportCompletionSource.LOCAL);
         }
         report.setOrderId(order.getId());
-        examReportMapper.insert(report);
+        // the coverage partition (report-partition, 2026-12-30): the incoming report is
+        // the PROTOTYPE - the resolved strategy expands it into K >= 1 rows whose
+        // item_ids cover the order's items exactly once (fail-closed port: a strategy
+        // read failure rolls the registration back, never a guessed partition)
+        List<Integer> itemIds = extractItemIds(order.getExamItems());
+        String strategy = partitionStrategyPort.resolveStrategy(
+                firstExamItemModality(order.getExamItems()));
+        for (ExamReport row : partitionRows(report, itemIds, strategy)) {
+            examReportMapper.insert(row);
+        }
 
         return order.getId();
+    }
+
+    /** The order's item id list in item order (the partition's coverage source). */
+    private List<Integer> extractItemIds(List<ExamItemRef> examItems) {
+        if (CollUtil.isEmpty(examItems)) {
+            return List.of();
+        }
+        return examItems.stream()
+                .map(ExamItemRef::getItemId)
+                .filter(java.util.Objects::nonNull)
+                .collect(Collectors.toList());
+    }
+
+    /** The first item's modality token (the accession's scope rule, same derivation). */
+    private String firstExamItemModality(List<ExamItemRef> examItems) {
+        ExamItemRef first = CollUtil.getFirst(examItems);
+        return first == null ? null : first.getModality();
+    }
+
+    /**
+     * Expands the prototype into the partition rows: MERGE_ALL (or the defensive
+     * empty-item case) keeps ONE row covering the full item set; anything else splits
+     * one row per item. Construction-side the exactly-once coverage is structural —
+     * each source item contributes exactly one id to exactly one row.
+     */
+    private List<ExamReport> partitionRows(ExamReport prototype, List<Integer> itemIds,
+            String strategy) {
+        if ("MERGE_ALL".equals(strategy) || itemIds.isEmpty()) {
+            prototype.setItemIds(itemIds);
+            return List.of(prototype);
+        }
+        List<ExamReport> rows = new ArrayList<>(itemIds.size());
+        for (Integer itemId : itemIds) {
+            rows.add(ExamReport.builder()
+                    .orderId(prototype.getOrderId())
+                    .status(prototype.getStatus())
+                    .completionSource(prototype.getCompletionSource())
+                    .itemIds(List.of(itemId))
+                    .build());
+        }
+        return rows;
     }
 
     @Override
     @Transactional
     public void refreshPatientSnapshot(Integer orderId, PatientSnapshot snapshot) {
-        ExamReport report = examReportMapper.selectOne(new LambdaQueryWrapper<ExamReport>()
-                .eq(ExamReport::getOrderId, orderId));
-        if (report != null && report.getStatus() == ExamReportStatus.ISSUED) {
+        // K rows per order under the partition: the 已出 guard reads ANY row
+        Integer issued = Math.toIntExact(examReportMapper.selectCount(
+                new LambdaQueryWrapper<ExamReport>()
+                        .eq(ExamReport::getOrderId, orderId)
+                        .eq(ExamReport::getStatus, ExamReportStatus.ISSUED)));
+        if (issued > 0) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "报告已出，患者快照不再自动刷新（医疗文书不静默改，请人工重出报告）");
         }
