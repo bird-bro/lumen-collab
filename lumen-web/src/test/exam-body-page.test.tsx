@@ -92,24 +92,35 @@ beforeEach(() => {
   vi.mocked(bodyApi.deleteExamBody).mockResolvedValue(true)
 })
 
-describe('exam body page - body map drawer', () => {
-  const drawerByTitle = (title: string) =>
-    screen.getByText(title).closest('.ant-drawer') as HTMLElement
-  const primaryIn = (container: HTMLElement) =>
-    container.querySelector('.ant-drawer-footer .ant-btn-primary') as HTMLElement
+describe('exam body page - body map modal', () => {
+  const modalByTitle = (title: string | RegExp) =>
+    screen.getByText(title).closest('.ant-modal') as HTMLElement
+  // Entry rides the EDIT drawer (user ruling 2026-12-30): 编辑 row action →
+  // drawer's 示意图配置 → the 720 modal. A created body has no id to map yet.
+  const openMapModal = async (user: ReturnType<typeof userEvent.setup>, rowName: string) => {
+    const row = screen.getByText(rowName).closest('tr') as HTMLElement
+    await user.click(within(row).getByRole('button', { name: '编辑' }))
+    const bodyDrawer = screen.getByText('编辑部位').closest('.ant-drawer') as HTMLElement
+    await user.click(within(bodyDrawer).getByRole('button', { name: '示意图配置' }))
+    return modalByTitle(/部位示意图 — /)
+  }
+  const mockPickerRect = (picker: HTMLElement) => {
+    vi.spyOn(picker, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, toJSON: () => ({}),
+    } as DOMRect)
+  }
 
-  it('opens the drawer for the row body and renders genuine empty faces', async () => {
+  it('opens the modal from the edit drawer and renders genuine empty faces', async () => {
     const user = userEvent.setup()
+    vi.mocked(settingBodyMapApi.listBodyMaps).mockResolvedValue([])
     renderPage()
     await screen.findByText('腹')
 
-    const abdomenRow = screen.getByText('腹').closest('tr') as HTMLElement
-    await user.click(within(abdomenRow).getByRole('button', { name: '示意图' }))
-    const drawer = drawerByTitle('示意图 — 部位「腹」')
-
+    const modal = await openMapModal(user, '腹')
     expect(settingBodyMapApi.listBodyMaps).toHaveBeenCalledWith('CT')
-    expect(within(drawer).getByText('暂无底图')).toBeInTheDocument()
-    expect(within(drawer).getByText('暂无标签')).toBeInTheDocument()
+    expect(within(modal).getByText('暂无底图')).toBeInTheDocument()
+    expect(within(modal).getByText('暂无标签')).toBeInTheDocument()
+    expect(within(modal).getByRole('button', { name: '上传底图' })).toBeInTheDocument()
   })
 
   it('uploads an empty body base map and refreshes the configured map', async () => {
@@ -126,10 +137,8 @@ describe('exam body page - body map drawer', () => {
     renderPage()
     await screen.findByText('腹')
 
-    const abdomenRow = screen.getByText('腹').closest('tr') as HTMLElement
-    await user.click(within(abdomenRow).getByRole('button', { name: '示意图' }))
-    const drawer = drawerByTitle('示意图 — 部位「腹」')
-    const input = drawer.querySelector('input[type="file"]') as HTMLInputElement
+    const modal = await openMapModal(user, '腹')
+    const input = modal.querySelector('input[type="file"]') as HTMLInputElement
     const file = new File(['base'], 'abdomen.png', { type: 'image/png' })
     fireEvent.change(input, { target: { files: [file] } })
 
@@ -137,11 +146,11 @@ describe('exam body page - body map drawer', () => {
       expect(settingBodyMapApi.upsertBodyMap).toHaveBeenCalledWith(11, file)
     })
     await waitFor(() => {
-      expect(within(drawer).getByAltText('腹')).toBeInTheDocument()
+      expect(within(modal).getByAltText('腹')).toBeInTheDocument()
     })
   })
 
-  it('removes only the base map and keeps the body tags listed', async () => {
+  it('removes only the base map, drops the timestamp echo and keeps the tags listed', async () => {
     const user = userEvent.setup()
     let mapLoad = 0
     vi.mocked(settingBodyMapApi.listBodyMaps).mockImplementation(async () => {
@@ -153,78 +162,68 @@ describe('exam body page - body map drawer', () => {
     renderPage()
     await screen.findByText('肺')
 
-    const chestRow = screen.getByText('胸部').closest('tr') as HTMLElement
-    await user.click(within(chestRow).getByRole('button', { name: '示意图' }))
-    const drawer = drawerByTitle('示意图 — 部位「胸部」')
+    const modal = await openMapModal(user, '胸部')
     await waitFor(() => {
-      expect(within(drawer).getByAltText('胸部')).toBeInTheDocument()
+      expect(within(modal).getByAltText('胸部')).toBeInTheDocument()
     })
+    expect(within(modal).queryByText(CHEST_MAP.updateTime ?? '')).toBeNull()
 
-    await user.click(within(drawer).getByRole('button', { name: '移除底图' }))
+    await user.click(within(modal).getByRole('button', { name: '移除底图' }))
     await user.click(document.querySelector('.ant-popconfirm .ant-btn-primary') as HTMLElement)
     await waitFor(() => {
       expect(settingBodyMapApi.removeBodyMap).toHaveBeenCalledWith(9)
     })
     await waitFor(() => {
-      expect(within(drawer).getByText('暂无底图')).toBeInTheDocument()
+      expect(within(modal).getByText('暂无底图')).toBeInTheDocument()
     })
-    expect(within(drawer).getByText('肺门')).toBeInTheDocument()
+    expect(within(modal).getByText('肺门')).toBeInTheDocument()
   })
 
-  it('creates a tag with BLUE/GREEN/AMBER only and a click-picked percentage coordinate', async () => {
+  it('creates a tag through the inline form with a click-picked percentage coordinate', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('肺')
 
-    const chestRow = screen.getByText('胸部').closest('tr') as HTMLElement
-    await user.click(within(chestRow).getByRole('button', { name: '示意图' }))
-    const mapDrawer = drawerByTitle('示意图 — 部位「胸部」')
-    await waitFor(() => {
-      expect(within(mapDrawer).getByAltText('胸部')).toBeInTheDocument()
-    })
-    await user.click(within(mapDrawer).getByRole('button', { name: /新增标签/ }))
-    const tagDrawer = drawerByTitle('新增标签 — 部位「胸部」')
+    const modal = await openMapModal(user, '胸部')
+    await within(modal).findByAltText('胸部')
+    await user.click(within(modal).getByRole('button', { name: /新增标签/ }))
+    // the EIS-parity rework: no second drawer, the form lives in the same modal
+    expect(screen.queryByText(/新增标签 — 部位/)).toBeNull()
 
-    await user.type(within(tagDrawer).getByLabelText('标签名称'), '肺尖')
-    await user.click(within(tagDrawer).getByRole('button', { name: '蓝' }))
-    const picker = within(tagDrawer).getByTestId('coordinate-picker') as HTMLElement
-    vi.spyOn(picker, 'getBoundingClientRect').mockReturnValue({
-      x: 0, y: 0, left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, toJSON: () => ({}),
-    } as DOMRect)
+    await user.type(within(modal).getByLabelText('标签名称'), '肺尖')
+    await user.click(within(modal).getByRole('button', { name: '蓝' }))
+    const picker = within(modal).getByTestId('coordinate-picker') as HTMLElement
+    mockPickerRect(picker)
     fireEvent.click(picker, { clientX: 100, clientY: 50 })
-    await user.type(within(tagDrawer).getByLabelText('排序'), '{backspace}3')
-    await user.click(primaryIn(tagDrawer))
+    await user.type(within(modal).getByLabelText('排序'), '{backspace}3')
+    // antd auto-inserts a space between two CJK button glyphs -> 保 存
+    await user.click(within(modal).getByRole('button', { name: /^保\s*存$/ }))
 
     await waitFor(() => {
       expect(settingBodyMapApi.createLesionTag).toHaveBeenCalledWith(expect.objectContaining({
         bodyId: 9, tagName: '肺尖', tagColor: 'BLUE', coordX: 50, coordY: 25, sortNo: 3,
       }))
     })
-    expect(within(tagDrawer).queryByRole('button', { name: '红' })).toBeNull()
+    expect(within(modal).queryByRole('button', { name: '红' })).toBeNull()
   })
 
-  it('edits an existing tag through the second-level drawer', async () => {
+  it('edits an existing tag through the inline form', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('肺')
 
-    const chestRow = screen.getByText('胸部').closest('tr') as HTMLElement
-    await user.click(within(chestRow).getByRole('button', { name: '示意图' }))
-    const mapDrawer = drawerByTitle('示意图 — 部位「胸部」')
-    await user.click(await within(mapDrawer).findByRole('button', { name: '编辑' }))
-    const tagDrawer = drawerByTitle('编辑标签 — 部位「胸部」')
-    const nameInput = await within(tagDrawer).findByLabelText('标签名称')
+    const modal = await openMapModal(user, '胸部')
+    await user.click(await within(modal).findByRole('button', { name: '编辑' }))
+    const nameInput = await within(modal).findByLabelText('标签名称')
     expect((nameInput as HTMLInputElement).value).toBe('肺门')
 
     await user.clear(nameInput)
     await user.type(nameInput, '肺门改')
-    const picker = within(tagDrawer).getByTestId('coordinate-picker') as HTMLElement
-    vi.spyOn(picker, 'getBoundingClientRect').mockReturnValue({
-      x: 0, y: 0, left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, toJSON: () => ({}),
-    } as DOMRect)
+    const picker = within(modal).getByTestId('coordinate-picker') as HTMLElement
+    mockPickerRect(picker)
     fireEvent.click(picker, { clientX: 50, clientY: 100 })
-    await user.click(within(tagDrawer).getByRole('button', { name: '琥珀' }))
-    await user.click(primaryIn(tagDrawer))
+    await user.click(within(modal).getByRole('button', { name: '琥珀' }))
+    await user.click(within(modal).getByRole('button', { name: /^保\s*存$/ }))
 
     await waitFor(() => {
       expect(settingBodyMapApi.updateLesionTag).toHaveBeenCalledWith(201, expect.objectContaining({
@@ -233,15 +232,33 @@ describe('exam body page - body map drawer', () => {
     })
   })
 
-  it('deletes a tag from the drawer after confirmation', async () => {
+  it('repositions a selected tag by clicking the base map', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('肺')
 
-    const chestRow = screen.getByText('胸部').closest('tr') as HTMLElement
-    await user.click(within(chestRow).getByRole('button', { name: '示意图' }))
-    const drawer = drawerByTitle('示意图 — 部位「胸部」')
-    await user.click(await within(drawer).findByRole('button', { name: '删除' }))
+    const modal = await openMapModal(user, '胸部')
+    await within(modal).findByAltText('胸部')
+    const tagRow = within(modal).getByText('肺门').closest('tr') as HTMLElement
+    await user.click(within(tagRow).getByText('肺门'))
+    const picker = within(modal).getByTestId('coordinate-picker') as HTMLElement
+    mockPickerRect(picker)
+    fireEvent.click(picker, { clientX: 60, clientY: 40 })
+
+    await waitFor(() => {
+      expect(settingBodyMapApi.updateLesionTag).toHaveBeenCalledWith(201, expect.objectContaining({
+        bodyId: 9, tagName: '肺门', tagColor: 'GREEN', coordX: 30, coordY: 20, sortNo: 1,
+      }))
+    })
+  })
+
+  it('deletes a tag from the modal after confirmation', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('肺')
+
+    const modal = await openMapModal(user, '胸部')
+    await user.click(await within(modal).findByRole('button', { name: '删除' }))
     await user.click(document.querySelector('.ant-popconfirm .ant-btn-primary') as HTMLElement)
 
     await waitFor(() => {
