@@ -124,7 +124,12 @@ public class ReportPrintServiceImpl implements ReportPrintService {
     @Override
     @Transactional(readOnly = true)
     public ReportPrintView printView(Integer orderId) {
-        ReportInstance instance = readInstanceOrNull(orderId);
+        return printView(orderId, singleRowId(orderId));
+    }
+
+    @Override
+    public ReportPrintView printView(Integer orderId, Integer repId) {
+        ReportInstance instance = readInstanceRowOrNull(repId);
         if (instance == null) {
             throw ReportRefusals.missingInstance(orderId);
         }
@@ -138,8 +143,13 @@ public class ReportPrintServiceImpl implements ReportPrintService {
     @Override
     @Transactional
     public ReportPrintView print(Integer orderId) {
+        return print(orderId, singleRowId(orderId));
+    }
+
+    @Override
+    public ReportPrintView print(Integer orderId, Integer repId) {
         Integer operatorUid = SecurityUtils.getUserId();
-        ReportInstance instance = readInstanceOrNull(orderId);
+        ReportInstance instance = readInstanceRowOrNull(repId);
         if (instance == null) {
             throw ReportRefusals.missingInstance(orderId);
         }
@@ -154,8 +164,9 @@ public class ReportPrintServiceImpl implements ReportPrintService {
                 throw new BusinessException(ExceptionEnum.ERROR_A0400,
                         "打印失败：影像学所见为空，请先书写所见");
             }
-            reportLifecycleService.submit(orderId, ReportPdfVersion.TRIGGER_COMPOUND_PRINT);
-            instance = readInstanceOrNull(orderId);
+            reportLifecycleService.submit(orderId, repId,
+                    ReportPdfVersion.TRIGGER_COMPOUND_PRINT);
+            instance = readInstanceRowOrNull(repId);
         }
         if (!ExamOrderStatus.COMPLETED.name().equals(instance.getStatus())
                 && !ExamOrderStatus.PRINTED.name().equals(instance.getStatus())) {
@@ -166,7 +177,7 @@ public class ReportPrintServiceImpl implements ReportPrintService {
         // a reprint (already PRINTED) appends its log row with NO transition
         if (ExamOrderStatus.COMPLETED.name().equals(instance.getStatus())) {
             examOrderStateMachineService.transition(orderId, ExamOrderStatus.PRINTED, null);
-            if (reportInstanceMapper.markPrinted(orderId) == 0) {
+            if (reportInstanceMapper.markPrintedRow(repId) == 0) {
                 // the instance moved under us (a concurrent recall) - the machine's own
                 // read-guard shape: the refusal rolls the whole transaction back
                 throw new BusinessException(ExceptionEnum.ERROR_A0400,
@@ -188,13 +199,13 @@ public class ReportPrintServiceImpl implements ReportPrintService {
                 .action("PRINT")
                 .operateTime(printTime)
                 .build());
-        return buildView(order, readInstanceOrNull(orderId), template, printTime);
+        return buildView(order, readInstanceRowOrNull(repId), template, printTime);
     }
 
     @Override
     @Transactional(readOnly = true)
     public ReportPrintLogView latestLog(Integer orderId) {
-        ReportInstance instance = readInstanceOrNull(orderId);
+        ReportInstance instance = readInstanceRowOrNull(singleRowId(orderId));
         if (instance == null) {
             return null;
         }
@@ -259,9 +270,34 @@ public class ReportPrintServiceImpl implements ReportPrintService {
                 .build();
     }
 
-    private ReportInstance readInstanceOrNull(Integer orderId) {
+    private ReportInstance readInstanceRowOrNull(Integer repId) {
         return reportInstanceMapper.selectOne(new LambdaQueryWrapper<ReportInstance>()
-                .eq(ReportInstance::getOrderId, orderId));
+                .eq(ReportInstance::getReportId, repId));
+    }
+
+    /**
+     * The legacy single-row delegate anchor (report-partition 4.4): the order-keyed
+     * print forms address THE one report row - a multi-row order must carry the repId.
+     */
+    private Integer singleRowId(Integer orderId) {
+        java.util.List<Integer> ids = reportInstanceMapper.selectList(
+                        new LambdaQueryWrapper<ReportInstance>()
+                                .eq(ReportInstance::getOrderId, orderId)
+                                .eq(ReportInstance::getDeleted, 0)
+                                .orderByAsc(ReportInstance::getReportId))
+                .stream().map(ReportInstance::getReportId)
+                .collect(java.util.stream.Collectors.toList());
+        if (ids.size() > 1) {
+            throw new org.birdbro.common.exception.BusinessException(
+                    org.birdbro.common.enums.ExceptionEnum.ERROR_A0400,
+                    "多报告检查单必须携带 repId（报告划分后一单多报告）: " + orderId);
+        }
+        if (ids.isEmpty()) {
+            throw new org.birdbro.common.exception.BusinessException(
+                    org.birdbro.common.enums.ExceptionEnum.ERROR_A0400,
+                    "检查单无报告行: " + orderId);
+        }
+        return ids.get(0);
     }
 
     /** The host-supplied 申请科室 resolver (degraded read = null). */

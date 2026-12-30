@@ -306,9 +306,13 @@ class EndoReportCompareApiTests extends EndoApiTestBase {
         EndoReportFixtures.registerOrder(orderId);
 
         jdbcTemplate.update(
-                "INSERT INTO exam_report_document (order_id, content, status, signed_by, signed_at)"
-                        + " VALUES (?, ?::jsonb, ?, ?, ?)",
-                orderId, REPORT_CONTENT_JSON, reportStatus, signedBy,
+                "INSERT INTO exam_report_document (order_id, report_id, item_ids, content,"
+                        + " status, signed_by, signed_at)"
+                        + " VALUES (?, (SELECT r.id FROM exam_report r WHERE r.order_id = ?"
+                        + " AND r.deleted = 0 LIMIT 1),"
+                        + " (SELECT COALESCE(jsonb_path_query_array(o.exam_items, '$[*].itemId'),"
+                        + " '[]'::jsonb) FROM exam_order o WHERE o.id = ?), ?::jsonb, ?, ?, ?)",
+                orderId, orderId, orderId, REPORT_CONTENT_JSON, reportStatus, signedBy,
                 signedAt == null ? null : Timestamp.valueOf(signedAt));
         return orderId;
     }

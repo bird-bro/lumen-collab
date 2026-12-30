@@ -54,6 +54,15 @@ public interface ReportPdfArchiveService {
      */
     Integer appendVersion(Integer orderId, String triggerSource, Integer operatorUid);
 
+    // ------------------------------------------------- row variants (report-partition 4.4)
+
+    /** APPEND VERSION ROW: the version row keys the given DOCUMENT row. */
+    Integer appendVersionRow(Integer orderId, Integer documentRowId, String triggerSource,
+            Integer operatorUid);
+
+    /** LATEST VERSION ROW: the given document row's latest version state. */
+    org.birdbro.lumen.core.report.dto.ReportPdfVersionLatest latestVersionRow(Integer documentRowId);
+
     /**
      * The newest version row of the report, ANY archive status (report-pdf-at-complete
      * task 3.2; pdf-archive-latest-pending re-anchors it): the web download entry's

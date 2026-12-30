@@ -72,6 +72,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class EndoReportLifecycleApiTests extends EndoApiTestBase {
 
     private static final String REPORTS_URL = "/api/v1/endo/reports";
+    /** The bundle face (report-partition 2026-12-30): enter/reopen/abandon answer
+     *  {orderId, instances[]} - the single-row assertions read instances[0]. */
+    private JsonNode firstInstance(JsonNode response) {
+        JsonNode data = response.path("data");
+        return data.has("instances") ? data.path("instances").get(0) : data;
+    }
+
 
     /**
      * The drafted document (the draft round-trip yardstick): a two-sided range normal
@@ -190,14 +197,14 @@ class EndoReportLifecycleApiTests extends EndoApiTestBase {
                 REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
         assertEquals("200", secondEnter.path("code").asText(), "the view enter must succeed: "
                 + secondEnter);
-        assertEquals("COMPLETED", secondEnter.path("data").path("status").asText(),
+        assertEquals("COMPLETED", firstInstance(secondEnter).path("status").asText(),
                 "the view enter keeps the signed status");
         // the EXPLICIT 修改报告 verb owns the recall (2026-12-08)
         JsonNode reopened = parse(exchangeJson(HttpMethod.POST,
                 REPORTS_URL + "/" + orderId + "/reopen", null, operatorAToken()));
         assertEquals("200", reopened.path("code").asText(), "the reopen must succeed: "
                 + reopened);
-        assertEquals("IN_DIAGNOSIS", reopened.path("data").path("status").asText(),
+        assertEquals("IN_DIAGNOSIS", firstInstance(reopened).path("status").asText(),
                 "the reopen flips the report back to IN_DIAGNOSIS");
 
         Map<String, Object> status = jdbcTemplate.queryForMap(
@@ -283,7 +290,7 @@ class EndoReportLifecycleApiTests extends EndoApiTestBase {
                 REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
         assertEquals("200", response.path("code").asText(),
                 "the enter must succeed through the real chain: " + response);
-        JsonNode report = response.path("data");
+        JsonNode report = firstInstance(response);
         assertEquals("IN_DIAGNOSIS", report.path("status").asText(),
                 "the instance mirrors the order's IN_DIAGNOSIS token");
         assertEquals(runUserIdA().intValue(), report.path("lockOwnerUid").asInt(-1),
@@ -338,7 +345,7 @@ class EndoReportLifecycleApiTests extends EndoApiTestBase {
                 REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
         assertEquals("200", response.path("code").asText(),
                 "the IN_EXAM enter must succeed: " + response);
-        assertEquals("IN_DIAGNOSIS", response.path("data").path("status").asText(),
+        assertEquals("IN_DIAGNOSIS", firstInstance(response).path("status").asText(),
                 "the IN_EXAM order also lands IN_DIAGNOSIS (both live pre-tokens)");
         String startTime = jdbcTemplate.queryForObject(
                 "SELECT start_time::text FROM exam_execution WHERE order_id = ?",
@@ -372,7 +379,7 @@ class EndoReportLifecycleApiTests extends EndoApiTestBase {
         JsonNode first = parse(exchangeJson(HttpMethod.POST,
                 REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
         assertEquals("200", first.path("code").asText(), "the first enter succeeds");
-        int reportId = first.path("data").path("id").asInt(-1);
+        int reportId = firstInstance(first).path("id").asInt(-1);
         assertTrue(reportId > 0, "the instance id rides the enter response");
 
         JsonNode second = parse(exchangeJson(HttpMethod.POST,
@@ -380,11 +387,11 @@ class EndoReportLifecycleApiTests extends EndoApiTestBase {
         assertEquals("200", second.path("code").asText(),
                 "the owner's re-enter succeeds (the lock predicate holds for the owner): "
                         + second);
-        assertEquals(reportId, second.path("data").path("id").asInt(-1),
+        assertEquals(reportId, firstInstance(second).path("id").asInt(-1),
                 "the re-enter returns the SAME instance row (插行与抢锁幂等合并)");
-        assertEquals("IN_DIAGNOSIS", second.path("data").path("status").asText(),
+        assertEquals("IN_DIAGNOSIS", firstInstance(second).path("status").asText(),
                 "the re-enter keeps the IN_DIAGNOSIS mirror");
-        assertEquals(runUserIdA().intValue(), second.path("data").path("lockOwnerUid").asInt(-1),
+        assertEquals(runUserIdA().intValue(), firstInstance(second).path("lockOwnerUid").asInt(-1),
                 "the lock stays with the owner");
     }
 
@@ -397,15 +404,19 @@ class EndoReportLifecycleApiTests extends EndoApiTestBase {
         // row logs a plain ENTER (the explicit 修改报告 verb owns the recall)
         int orderId = EndoReportFixtures.seedOrder(jdbcTemplate, "COMPLETED", null, stamp());
         // a signed order always carries its instance (the real submit shape)
-        jdbcTemplate.update("INSERT INTO exam_report_document (order_id, content, status,"
-                + " signed_by, signed_at) VALUES (?, '{}', 'COMPLETED', 999, NOW())",
-                orderId);
+        jdbcTemplate.update("INSERT INTO exam_report_document (order_id, report_id,"
+                + " item_ids, content, status, signed_by, signed_at)"
+                + " VALUES (?, (SELECT r.id FROM exam_report r WHERE r.order_id = ?"
+                + " AND r.deleted = 0 LIMIT 1),"
+                + " (SELECT COALESCE(jsonb_path_query_array(o.exam_items, '$[*].itemId'),"
+                + " '[]'::jsonb) FROM exam_order o WHERE o.id = ?), '{}', 'COMPLETED', 999, NOW())",
+                orderId, orderId, orderId);
 
         JsonNode response = parse(exchangeJson(HttpMethod.POST,
                 REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
         assertEquals("200", response.path("code").asText(),
                 "the enter on a COMPLETED order is a view: " + response);
-        assertEquals("COMPLETED", response.path("data").path("status").asText(),
+        assertEquals("COMPLETED", firstInstance(response).path("status").asText(),
                 "the view keeps the signed status");
         String orderStatus = jdbcTemplate.queryForObject(
                 "SELECT status FROM exam_order WHERE id = ?", String.class, orderId);
@@ -889,14 +900,14 @@ class EndoReportLifecycleApiTests extends EndoApiTestBase {
                 REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
         assertEquals("200", reEntered.path("code").asText(),
                 "the re-enter after abandon must succeed: " + reEntered);
-        assertEquals(reportId.intValue(), reEntered.path("data").path("id").asInt(-1),
+        assertEquals(reportId.intValue(), firstInstance(reEntered).path("id").asInt(-1),
                 "the re-enter reopens the SAME instance row");
         assertEquals("ENDRPT 第一次所见文本",
-                reEntered.path("data").path("content").path("findingsText").asText(),
+                firstInstance(reEntered).path("content").path("findingsText").asText(),
                 "the drafted content is still there for the next enter");
-        assertEquals(2, reEntered.path("data").path("captures").size(),
+        assertEquals(2, firstInstance(reEntered).path("captures").size(),
                 "the pool surfaces on enter");
-        JsonNode images = reEntered.path("data").path("images");
+        JsonNode images = firstInstance(reEntered).path("images");
         assertEquals(2, images.size(), "the paste list surfaces on enter");
         assertEquals(1, images.path(0).path("numberNo").asInt(-1),
                 "the paste list sorts numberNo ASCENDING (1 first despite the insert order)");

@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.birdbro.lumen.core.report.entity.ReportContent;
 
+import org.birdbro.lumen.core.report.dto.ReportBundleView;
 import org.birdbro.lumen.core.report.dto.OrderOperationItem;
 import org.birdbro.lumen.core.report.dto.ReportDraftResult;
 import org.birdbro.lumen.core.report.dto.ReportInstanceView;
@@ -62,10 +63,11 @@ public interface ReportLifecycleService {
      * kernel machine verbatim (rolling the whole transaction back, lock included).
      *
      * @param orderId the order id to enter the report surface for
-     * @return the instance view (skeleton or surviving content, paste list numberNo
-     *         ascending, staging pool)
+     * @return the instance BUNDLE (report-partition 2026-12-30: one view per report
+     *         row of the order, status-row id ascending - existing content rows carry
+     *         their saved documents, never-entered rows the empty skeleton)
      */
-    ReportInstanceView enter(Integer orderId);
+    ReportBundleView enter(Integer orderId);
 
     /**
      * DRAFT: the full-content autosave. Version-pinned first (an unknown version
@@ -87,6 +89,18 @@ public interface ReportLifecycleService {
      * @return the draft result: the refreshed view + the positional flag list
      */
     ReportDraftResult saveDraft(Integer orderId, ReportContent content);
+
+    /**
+     * DRAFT ROW (report-partition 2026-12-30): the per-row autosave - the write and
+     * the verdict anchor scope to the ONE report row the active tab addresses. Same
+     * version-pin, owner+stage predicate and anchor semantics as the order form.
+     *
+     * @param orderId the order id whose report is being drafted
+     * @param repId   the report row (exam_report.id) the active tab addresses
+     * @param content the full content document for that row
+     * @return the draft result: the refreshed ROW view + the positional flag list
+     */
+    ReportDraftResult saveDraft(Integer orderId, Integer repId, ReportContent content);
 
     /**
      * SUBMIT: 提交即签 - validates the lock ownership (a non-owner refuses with the
@@ -113,6 +127,29 @@ public interface ReportLifecycleService {
      * @return the signed instance view (COMPLETED)
      */
     ReportInstanceView submit(Integer orderId, String triggerSource);
+    /**
+     * SUBMIT ROW (report-partition 2026-12-30): signs ONE row of the order (提交即签,
+     * 报告医师 = the submitting operator) - the ORDER flips COMPLETED only when this
+     * was the last unsigned row (the aggregated 完成报告 edge), otherwise it stays
+     * 诊断中 for the remaining tabs. The signed row's lock pair releases; the other
+     * rows keep the held lock.
+     *
+     * @param orderId the order id whose report row is being submitted
+     * @param repId   the report row (exam_report.id) to sign
+     * @return the signed ROW view (COMPLETED)
+     */
+    ReportInstanceView submit(Integer orderId, Integer repId);
+
+    /**
+     * SUBMIT ROW with an explicit PDF-version trigger source (the compound
+     * 完成-and-print print action rides this path with COMPOUND_PRINT).
+     *
+     * @param orderId       the order id whose report row is being submitted
+     * @param repId         the report row (exam_report.id) to sign
+     * @param triggerSource the version row's trigger source
+     * @return the signed ROW view (COMPLETED)
+     */
+    ReportInstanceView submit(Integer orderId, Integer repId, String triggerSource);
 
     /**
      * ABANDON: releases the lock (owner+stage-pinned - a non-owner refuses with the
@@ -121,9 +158,12 @@ public interface ReportLifecycleService {
      * the pasted images all survive for the next enter.
      *
      * @param orderId the order id whose report is being abandoned
-     * @return the released instance view (REGISTERED, lock pair cleared)
+     * @return the released instance BUNDLE (REGISTERED, every held row's pair cleared)
+     * @throws org.birdbro.common.exception.BusinessException when ANY row of the order
+     *         is 已出 (the abandon guard - a partially-signed order is past the
+     *         abandon boundary)
      */
-    ReportInstanceView abandon(Integer orderId);
+    ReportBundleView abandon(Integer orderId);
 
     /**
      * THE EXPLICIT SIGNED RECALL (user ruling 2026-12-08: 已诊断/已打印可重开修改 -
@@ -134,9 +174,10 @@ public interface ReportLifecycleService {
      * 重开修改). Gated the host report-enter pin (the report page's own surface).
      *
      * @param orderId the order id whose signed report is being re-opened
-     * @return the re-opened instance view (IN_DIAGNOSIS, the caller's lock)
+     * @return the re-opened instance BUNDLE (report-partition: the grab pins every
+     *         signed row of the order; the bundle carries all rows)
      */
-    ReportInstanceView reopen(Integer orderId);
+    ReportBundleView reopen(Integer orderId);
 
     /**
      * THE OPERATION LOG (user ruling 2026-12-08): the order's full-lifecycle
@@ -166,6 +207,26 @@ public interface ReportLifecycleService {
     ReportInstanceView readInstance(Integer orderId);
 
     /**
+     * READ ROW (report-partition 2026-12-30): the per-row read - no lock side effects,
+     * any status, keyed by the report row.
+     *
+     * @param orderId the order id whose report row is read
+     * @param repId   the report row (exam_report.id) to read
+     * @return the ROW view (content + paste list numberNo ascending + pool)
+     */
+    ReportInstanceView readInstance(Integer orderId, Integer repId);
+
+    /**
+     * READ BUNDLE (report-partition task 5): the order's full instance bundle with NO
+     * lock side effects - the split/merge responses and the workbench refresh ride
+     * this read (enter is the only verb that grabs).
+     *
+     * @param orderId the order id whose bundle is read
+     * @return the bundle (one view per status row, id ascending)
+     */
+    ReportBundleView readBundle(Integer orderId);
+
+    /**
      * The record-doctor picker source (us-report-record-doctor-sev task 2.3): the
      * enabled users eligible for the report workbench, read-only and independent of any
      * report lock. A directory outage answers the honest empty list, never fabricated
@@ -187,4 +248,15 @@ public interface ReportLifecycleService {
      * @return the refreshed instance view with backend-resolved names
      */
     ReportInstanceView updateRecordDoctor(Integer orderId, Integer recordBy);
+
+    /**
+     * RECORD DOCTOR ROW (report-partition 2026-12-30): the picker acts on the ACTIVE
+     * tab's row only (the same owner+stage predicate, keyed by report_id).
+     *
+     * @param orderId the order id whose report row is being updated
+     * @param repId   the report row (exam_report.id) the active tab addresses
+     * @param recordBy the selected record doctor uid
+     * @return the ROW view (record doctor stamped)
+     */
+    ReportInstanceView updateRecordDoctor(Integer orderId, Integer repId, Integer recordBy);
 }

@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: proposing
+change: report-partition-web
+execution_mode: Batch Inline
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: c35c431359ded1c31b9f74c3a4250200167c556ae2856a6dc98355884149141c

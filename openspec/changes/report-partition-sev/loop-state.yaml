@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: verifying
+change: report-partition-sev
+execution_mode: SDD
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: e082963607e22fcbc5168ab261df266f188f272bd6148db7a0b68217ea0b2bec

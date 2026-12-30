@@ -60,4 +60,12 @@ public interface ReportPrintService {
      * @return the newest row's archive face, or null when nothing is readable
      */
     ReportPrintLogView latestLog(Integer orderId);
+
+    // ------------------------------------------------- row variants (report-partition 4.4)
+
+    /** PRINT VIEW ROW: the per-row print data (the ACTIVE tab's signed row). */
+    ReportPrintView printView(Integer orderId, Integer repId);
+
+    /** PRINT ACTION ROW: the per-row compound print (the signed row's flip). */
+    ReportPrintView print(Integer orderId, Integer repId);
 }

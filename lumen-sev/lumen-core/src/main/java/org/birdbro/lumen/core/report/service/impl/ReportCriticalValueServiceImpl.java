@@ -2,6 +2,8 @@ package org.birdbro.lumen.core.report.service.impl;
 
 import java.util.Date;
 
+import java.util.List;
+
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
 import org.springframework.stereotype.Service;
@@ -68,15 +70,22 @@ public class ReportCriticalValueServiceImpl implements ReportCriticalValueServic
     @Override
     @Transactional
     public ReportInstanceView report(Integer orderId, ReportCriticalValueRequest request) {
+        return report(orderId, singleDocumentRowId(orderId), request);
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView report(Integer orderId, Integer repId,
+            ReportCriticalValueRequest request) {
         Integer operatorUid = SecurityUtils.getUserId();
-        ReportInstance instance = lockReport(orderId, operatorUid);
+        ReportInstance instance = lockReportRow(repId, operatorUid);
         assertOrderActionable(orderId);
         String criticalText = request == null
                 ? null : StrUtil.trimToNull(request.getCriticalText());
         if (criticalText == null) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "请填写危急值");
         }
-        ReportCriticalValue live = criticalValueMapper.selectLiveByOrderId(orderId);
+        ReportCriticalValue live = criticalValueMapper.selectLiveByReportId(repId);
         if (live != null && "CONFIRMED".equals(live.getStatus())) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "危急值已确认，不能再次上报");
         }
@@ -99,32 +108,44 @@ public class ReportCriticalValueServiceImpl implements ReportCriticalValueServic
         criticalValueMapper.insert(event);
         logOperation(orderId, instance.getId(), "CRITICAL_REPORT",
                 "上报危急值: " + event.getCriticalText());
-        return buildView(orderId);
+        return buildView(repId);
     }
 
     @Override
     @Transactional
     public ReportInstanceView confirm(Integer orderId) {
+        return confirm(orderId, singleDocumentRowId(orderId));
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView confirm(Integer orderId, Integer repId) {
         Integer operatorUid = SecurityUtils.getUserId();
-        ReportInstance instance = lockReport(orderId, operatorUid);
+        ReportInstance instance = lockReportRow(repId, operatorUid);
         assertOrderActionable(orderId);
         int confirmed = criticalValueMapper.confirmLiveReported(instance.getId(), operatorUid);
         if (confirmed == 0) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "没有待确认的危急值");
         }
-        ReportCriticalValue live = criticalValueMapper.selectLiveByOrderId(orderId);
+        ReportCriticalValue live = criticalValueMapper.selectLiveByReportId(repId);
         logOperation(orderId, instance.getId(), "CRITICAL_CONFIRM",
                 "确认危急值: " + (live == null ? "" : live.getCriticalText()));
-        return buildView(orderId);
+        return buildView(repId);
     }
 
     @Override
     @Transactional
     public ReportInstanceView cancel(Integer orderId) {
+        return cancel(orderId, singleDocumentRowId(orderId));
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView cancel(Integer orderId, Integer repId) {
         Integer operatorUid = SecurityUtils.getUserId();
-        ReportInstance instance = lockReport(orderId, operatorUid);
+        ReportInstance instance = lockReportRow(repId, operatorUid);
         assertOrderActionable(orderId);
-        ReportCriticalValue live = criticalValueMapper.selectLiveByOrderId(orderId);
+        ReportCriticalValue live = criticalValueMapper.selectLiveByReportId(repId);
         boolean cancellable = live != null
                 && ("REPORTED".equals(live.getStatus())
                         || "CONFIRMED".equals(live.getStatus()));
@@ -138,7 +159,7 @@ public class ReportCriticalValueServiceImpl implements ReportCriticalValueServic
         logOperation(orderId, instance.getId(), "CRITICAL_CANCEL",
                 ("CONFIRMED".equals(live.getStatus()) ? "撤销已确认危急值: " : "撤销危急值: ")
                         + live.getCriticalText());
-        return buildView(orderId);
+        return buildView(repId);
     }
 
     /** The serialization point: one report-row lock covers read/replacement/confirm. */
@@ -176,15 +197,15 @@ public class ReportCriticalValueServiceImpl implements ReportCriticalValueServic
         }
     }
 
-    private ReportInstanceView buildView(Integer orderId) {
+    private ReportInstanceView buildView(Integer repId) {
         ReportInstance instance = reportInstanceMapper.selectOne(
                 new LambdaQueryWrapper<ReportInstance>()
-                        .eq(ReportInstance::getOrderId, orderId));
+                        .eq(ReportInstance::getReportId, repId));
         if (instance == null) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "报告实例不存在: order " + orderId);
+                    "报告实例不存在: report " + repId);
         }
-        ReportCriticalValue live = criticalValueMapper.selectLiveByOrderId(orderId);
+        ReportCriticalValue live = criticalValueMapper.selectLiveByReportId(repId);
         return ReportViews.assemble(instance, reportImageMapper, captureFileMapper,
                 systemUserApi, live);
     }
@@ -197,5 +218,49 @@ public class ReportCriticalValueServiceImpl implements ReportCriticalValueServic
                 .detail(detail)
                 .operateTime(new Date())
                 .build());
+    }
+
+    /** The per-row serialization lock (report-partition 4.4). */
+    private ReportInstance lockReportRow(Integer repId, Integer operatorUid) {
+        Integer rowId = reportInstanceMapper.selectReportIdForUpdate(repId);
+        if (rowId == null) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "报告实例不存在: report " + repId);
+        }
+        ReportInstance instance = reportInstanceMapper.selectById(rowId);
+        if (instance == null || Integer.valueOf(1).equals(instance.getDeleted())) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "报告实例不存在: report " + repId);
+        }
+        if ("IN_DIAGNOSIS".equals(instance.getStatus())
+                && instance.getLockOwnerUid() != null
+                && !instance.getLockOwnerUid().equals(operatorUid)) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400, "报告已被其他医生锁定");
+        }
+        return instance;
+    }
+
+    /**
+     * The legacy single-row delegate anchor (report-partition 4.4): the order-keyed
+     * critical-value forms address THE one document row - a multi-row order must carry
+     * the repId (A0400, never an implicit first-row guess).
+     */
+    private Integer singleDocumentRowId(Integer orderId) {
+        List<Integer> ids = reportInstanceMapper.selectList(
+                        new LambdaQueryWrapper<ReportInstance>()
+                                .eq(ReportInstance::getOrderId, orderId)
+                                .eq(ReportInstance::getDeleted, 0)
+                                .orderByAsc(ReportInstance::getReportId))
+                .stream().map(ReportInstance::getReportId)
+                .collect(java.util.stream.Collectors.toList());
+        if (ids.size() > 1) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "多报告检查单必须携带 repId（报告划分后一单多报告）: " + orderId);
+        }
+        if (ids.isEmpty()) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "检查单无报告行: " + orderId);
+        }
+        return ids.get(0);
     }
 }

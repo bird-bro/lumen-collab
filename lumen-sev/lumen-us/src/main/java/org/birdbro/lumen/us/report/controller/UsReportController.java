@@ -19,6 +19,7 @@ import org.birdbro.lumen.core.report.dto.ReportCompareCandidateQuery;
 import org.birdbro.lumen.core.report.dto.ReportHistoryDetail;
 import org.birdbro.lumen.core.report.dto.ReportHistoryItem;
 import org.birdbro.lumen.core.report.dto.ReportImagePasteRequest;
+import org.birdbro.lumen.core.report.dto.ReportBundleView;
 import org.birdbro.lumen.core.report.dto.ReportInstanceView;
 import org.birdbro.lumen.core.report.dto.ReportPdfVersionLatest;
 import org.birdbro.lumen.core.report.dto.ReportPrintLogView;
@@ -70,6 +71,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class UsReportController {
 
     private final ReportLifecycleService usReportLifecycleService;
+
+    /** Additive DI (the documented LogController precedent): the constructor stays
+     *  byte-identical; the partition verbs ride a field. */
+    @Autowired
+    private org.birdbro.lumen.core.report.service.ReportPartitionService reportPartitionService;
 
     /**
      * The capture-pool/image surface service (us-report-workflow-sev batch 3) - the
@@ -134,7 +140,7 @@ public class UsReportController {
     @ApiOperation("进入报告页（抢占锁，置诊断中，返回报告实例：content/贴图列表/临时池）")
     @PreAuthorize("hasAuthority('us:report:enter')")
     @PostMapping("/{orderId}/enter")
-    public ReportInstanceView enter(@PathVariable Integer orderId) {
+    public ReportBundleView enter(@PathVariable Integer orderId) {
         return usReportLifecycleService.enter(orderId);
     }
 
@@ -229,7 +235,7 @@ public class UsReportController {
     @ApiOperation("放弃报告（清锁回待诊断；报告实例与临时池、贴图均保留）")
     @PreAuthorize("hasAuthority('us:report:abandon')")
     @PostMapping("/{orderId}/abandon")
-    public ReportInstanceView abandon(@PathVariable Integer orderId) {
+    public ReportBundleView abandon(@PathVariable Integer orderId) {
         return usReportLifecycleService.abandon(orderId);
     }
 
@@ -268,8 +274,137 @@ public class UsReportController {
     @ApiOperation("修改报告（显式撤签重开：已诊断/已打印 → 诊断中，REOPEN 留痕）")
     @PreAuthorize("hasAuthority('us:report:enter')")
     @PostMapping("/{orderId}/reopen")
-    public ReportInstanceView reopen(@PathVariable Integer orderId) {
+    public ReportBundleView reopen(@PathVariable Integer orderId) {
         return usReportLifecycleService.reopen(orderId);
+    }
+
+    // ------------------------------------------------- partition verbs (report-partition task 5)
+
+    /** SPLIT: expands the row into one row per item (pre-writing window only). */
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @PostMapping("/{orderId}/split/{repId}")
+    public ReportBundleView split(@PathVariable Integer orderId,
+            @PathVariable Integer repId) {
+        return reportPartitionService.split(orderId, repId);
+    }
+
+    /** MERGE: folds the absorbed rows into the kept row (pre-writing window only). */
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @PostMapping("/{orderId}/merge")
+    public ReportBundleView merge(@PathVariable Integer orderId,
+            @javax.validation.Valid @org.springframework.web.bind.annotation.RequestBody
+            org.birdbro.lumen.core.report.dto.PartitionMergeRequest request) {
+        return reportPartitionService.merge(orderId, request.getRepId(),
+                request.getAbsorbedRepIds());
+    }
+
+    // ------------------------------------------------- repId paths (report-partition 4.4)
+
+    /** DRAFT ROW: the per-row autosave for the ACTIVE tab's row. */
+    @PreAuthorize("hasAuthority('us:report:draft')")
+    @PutMapping("/{orderId}/draft/{repId}")
+    public ReportDraftResult draftRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId,
+            @RequestBody ReportContent content) {
+        return usReportLifecycleService.saveDraft(orderId, repId, content);
+    }
+
+    /** CRITICAL VALUE ROW: the per-row report (the event lives on the ACTIVE tab's row). */
+    @PreAuthorize("hasAuthority('us:report:draft')")
+    @PostMapping("/{orderId}/critical-value/{repId}")
+    public ReportInstanceView reportCriticalValueRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId,
+            @org.springframework.web.bind.annotation.RequestBody ReportCriticalValueRequest request) {
+        return usReportCriticalValueService.report(orderId, repId, request);
+    }
+
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @PostMapping("/{orderId}/critical-value/{repId}/confirm")
+    public ReportInstanceView confirmCriticalValueRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId) {
+        return usReportCriticalValueService.confirm(orderId, repId);
+    }
+
+    @PreAuthorize("hasAuthority('us:report:draft')")
+    @PostMapping("/{orderId}/critical-value/{repId}/cancel")
+    public ReportInstanceView cancelCriticalValueRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId) {
+        return usReportCriticalValueService.cancel(orderId, repId);
+    }
+
+    /** RECORD DOCTOR ROW: the picker acts on the ACTIVE tab's row. */
+    @PreAuthorize("hasAuthority('us:report:draft')")
+    @PutMapping("/{orderId}/record-doctor/{repId}")
+    public ReportInstanceView updateRecordDoctorRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId,
+            @Valid @RequestBody UpdateRecordDoctorRequest request) {
+        return usReportLifecycleService.updateRecordDoctor(orderId, repId,
+                request.getRecordBy());
+    }
+
+    /** SUBMIT ROW: signs ONE row; the order completes at the last unsigned row. */
+    @PreAuthorize("hasAuthority('us:report:submit')")
+    @PostMapping("/{orderId}/submit/{repId}")
+    public ReportInstanceView submitRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId) {
+        return usReportLifecycleService.submit(orderId, repId);
+    }
+
+    /** IMAGE ROW: the paste/unpin/reorder family scoped to the ACTIVE tab's row. */
+    @PreAuthorize("hasAuthority('us:report:paste')")
+    @PostMapping("/{orderId}/images/{repId}")
+    public ReportInstanceView pasteRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId,
+            @Valid @RequestBody ReportImagePasteRequest request) {
+        return usReportImageService.paste(orderId, repId,
+                request == null ? null : request.getCaptureFileId(),
+                request == null ? null : request.getLesionTag());
+    }
+
+    @PreAuthorize("hasAuthority('us:report:paste')")
+    @org.springframework.web.bind.annotation.DeleteMapping("/{orderId}/images/{repId}/{imageId}")
+    public ReportInstanceView unpinRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId, @PathVariable Integer imageId) {
+        return usReportImageService.unpin(orderId, repId, imageId);
+    }
+
+    @PreAuthorize("hasAuthority('us:report:order')")
+    @PutMapping("/{orderId}/images/{repId}/order")
+    public ReportInstanceView reorderRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId,
+            @org.springframework.web.bind.annotation.RequestBody java.util.List<Integer> imageIds) {
+        return usReportImageService.reorder(orderId, repId, imageIds);
+    }
+
+    /** PRINT VIEW ROW: the per-row print preview for the ACTIVE tab's signed row. */
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping("/{orderId}/print-view/{repId}")
+    public ReportPrintView printViewRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId) {
+        return usReportPrintService.printView(orderId, repId);
+    }
+
+    /** PRINT ROW: the compound 完成-and-print for the ACTIVE tab's row. */
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @PostMapping("/{orderId}/print/{repId}")
+    public ReportPrintView printRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId) {
+        return usReportPrintService.print(orderId, repId);
+    }
+
+    /** PDF ROW: the row's latest version state (by STATUS repId). */
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping("/{orderId}/pdf-archive/latest/{repId}")
+    public org.birdbro.lumen.core.report.dto.ReportPdfVersionLatest latestPdfVersionRow(
+            @PathVariable Integer orderId, @PathVariable Integer repId) {
+        return usReportPdfArchiveService.latestVersionRow(repId);
+    }
+
+    @PreAuthorize("hasAuthority('us:report:enter')")
+    @GetMapping("/{orderId}/print-log/latest/{repId}")
+    public org.birdbro.lumen.core.report.dto.ReportPdfVersionLatest latestLogRow(
+            @PathVariable Integer orderId, @PathVariable Integer repId) {
+        return usReportPdfArchiveService.latestVersionRow(repId);
     }
 
     /**

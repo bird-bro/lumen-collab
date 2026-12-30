@@ -114,7 +114,8 @@ final class EndoReportFixtures {
                 "INSERT INTO exam_execution (order_id, start_time) VALUES (?, ?::timestamp)",
                 orderId, presetStart);
         jdbcTemplate.update(
-                "INSERT INTO exam_report (order_id, status) VALUES (?, 'DRAFTING')", orderId);
+                "INSERT INTO exam_report (order_id, status, item_ids) VALUES (?, 'DRAFTING', "
+                + "(SELECT COALESCE(jsonb_path_query_array(o.exam_items, '$[*].itemId'), '[]'::jsonb) FROM exam_order o WHERE o.id = ?))", orderId, orderId);
         registerOrder(orderId);
         return orderId;
     }

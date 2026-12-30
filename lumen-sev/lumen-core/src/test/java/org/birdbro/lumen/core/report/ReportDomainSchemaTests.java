@@ -21,7 +21,11 @@ class ReportDomainSchemaTests extends KernelIntegrationTestBase {
     private static final List<String> DOCUMENT_COLUMNS = List.of(
             "order_id", "content", "status", "lock_owner_uid", "lock_at",
             "signed_by", "signed_at", "rep_temp_id", "record_by",
-            "sketch_url", "scope_device_id", "scope_device_text");
+            "sketch_url", "scope_device_id", "scope_device_text",
+            // V9 (report-partition-sev) appends the coverage partition, V10 the
+            // status-row link - the ALTER-appends-last reality, identical across
+            // kernel + department ledgers
+            "item_ids", "report_id");
     private static final List<String> CAPTURE_COLUMNS = List.of(
             "order_id", "url", "mime", "file_name", "upload_id");
     private static final List<String> CRITICAL_COLUMNS = List.of(

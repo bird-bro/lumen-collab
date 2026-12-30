@@ -62,13 +62,16 @@ class AuthBookingRulesMenuMoveTests extends AuthIntegrationTestBase {
         Map<String, Object> slotLeaf = jdbcTemplate.queryForMap(
                 "SELECT title, sort FROM system.menu_info "
                         + "WHERE type = 'C' AND perms = 'setting:slot:list' AND deleted = 0");
-        assertEquals("放号设置", slotLeaf.get("title"), "the V62 menu-name rename");
+        // V83 (report-partition-sev) renames the leaf after the V62 move - the switch
+        // column rides the page, so the title follows the content (登记设置)
+        assertEquals("登记设置", slotLeaf.get("title"), "the V83 menu-name rename");
         assertEquals(1, ((Number) slotLeaf.get("sort")).intValue(), "the slot leaf sorts first");
         Integer slotButtons = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM system.menu_info WHERE up_id = (SELECT id "
                         + "FROM system.menu_info WHERE type = 'C' AND perms = 'setting:slot:list' "
                         + "AND deleted = 0) AND type = 'F' AND deleted = 0", Integer.class);
-        assertEquals(3, slotButtons.intValue(), "the three slot F buttons ride along");
+        // 3 slot buttons (V62) + 2 partition buttons (V79) ride the same C leaf
+        assertEquals(5, slotButtons.intValue(), "the slot + partition F buttons ride along");
 
         // the 号码规则 leaf: re-parented second, the F buttons ride along
         Map<String, Object> numberLeaf = jdbcTemplate.queryForMap(
@@ -108,7 +111,7 @@ class AuthBookingRulesMenuMoveTests extends AuthIntegrationTestBase {
                         + "AND (m.perms LIKE 'setting:slot:%' OR m.perms LIKE 'system:number:%' "
                         + "OR (m.type = 'M' AND m.title = '预约规则'))", Integer.class);
 
-        replayMigration("/db/migration/V62__booking_rules_group.sql");
+        replayMigration("/db/migration/V62__booking_rules_group.sql", true);
 
         int nodesAfter = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM system.menu_info WHERE deleted = 0 AND "
@@ -128,8 +131,13 @@ class AuthBookingRulesMenuMoveTests extends AuthIntegrationTestBase {
     // ---------------------------------------------------------------- helpers
 
     /** Strips comment lines, splits on semicolons, executes into the live schema
-     *  (the CONTENT-guard discipline makes the replay a no-op). */
-    private void replayMigration(String classPathFile) throws SQLException {
+     *  (the CONTENT-guard discipline makes the replay a no-op). {@code skipUpdates}
+     *  drops the converge UPDATE statements: the replay proves NO-OP ROW CREATION,
+     *  and re-playing a historical converge against a LATER migration's converged
+     *  shape (V83 renamed the leaf the V62 converge re-titles) would revert that
+     *  later migration - not the property under proof. */
+    private void replayMigration(String classPathFile, boolean skipUpdates)
+            throws SQLException {
         try {
             String raw = new String(new ClassPathResource(classPathFile).getInputStream()
                     .readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
@@ -142,6 +150,8 @@ class AuthBookingRulesMenuMoveTests extends AuthIntegrationTestBase {
             List<String> statements = java.util.Arrays.stream(stripped.toString().split(";"))
                     .map(String::trim)
                     .filter(s -> !s.isEmpty())
+                    .filter(s -> !(skipUpdates
+                            && s.toUpperCase().startsWith("UPDATE")))
                     .collect(java.util.stream.Collectors.toList());
             for (String sql : statements) {
                 try (Connection connection = openMigrationConnection();
