@@ -1,17 +1,20 @@
 import { AutoComplete, Col, Form, Input, Modal, Row, Segmented } from 'antd'
 import { useEffect } from 'react'
+import type { DictItem } from '@/api/types'
 import type { PathologyView, PathologyBackfillBody } from '@/api/endo-reports'
+import { HP_RESULT_DICT_ID, SCREEN_RESULT_DICT_ID } from '@/utils/dict-items'
+import { useDictItems } from '@/hooks/use-dict-items'
 
 export type PathologyDialogMode = 'edit' | 'backfill'
 
-type ThreeState = 'NEGATIVE' | 'POSITIVE' | 'NOT_CHECKED' | null
+type ThreeState = string | null
 
 interface PathologyFormValues {
   hbsag: ThreeState
   hcvAb: ThreeState
   hivAb: ThreeState
   tpAb: ThreeState
-  hp: 'NEGATIVE' | 'POSITIVE' | 'NOT_TESTED' | null
+  hp: ThreeState
   biopsySite?: string | null
   pathologyNo?: string | null
   pathoFinding?: string | null
@@ -26,8 +29,6 @@ export function PathologyDialog({
   mode,
   pathology,
   biopsyOptions = [],
-  screenOptions = [],
-  hpOptions = [],
   saving,
   onClose,
   onSave,
@@ -37,14 +38,19 @@ export function PathologyDialog({
   pathology: PathologyView | null
   /** Body-map tag names are the configured biopsy-site vocabulary. */
   biopsyOptions?: string[]
-  /** Dict-resolved tri-state options (V78 catalogs through the enum bridges —
-   * label authority only; empty fetch renders no options). */
-  screenOptions?: { value: string; label: string }[]
-  hpOptions?: { value: string; label: string }[]
   saving?: boolean
   onClose: () => void
   onSave: (values: Record<string, unknown>) => void
 }) {
+  const dictItems = useDictItems([HP_RESULT_DICT_ID, SCREEN_RESULT_DICT_ID])
+  // Seeded result rows use `value` as the machine token and `tag` as the label;
+  // a null `value` is not selectable because it has no token to save.
+  const resultOptions = (items: DictItem[]) => items.flatMap((item) => (
+    item.value ? [{ value: item.value, label: item.tag?.trim() || item.value }] : []
+  ))
+  const screenOptions = resultOptions(dictItems[SCREEN_RESULT_DICT_ID])
+  const hpOptions = resultOptions(dictItems[HP_RESULT_DICT_ID])
+
   const [form] = Form.useForm<PathologyFormValues>()
   useEffect(() => {
     if (!open) return

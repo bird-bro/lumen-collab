@@ -37,7 +37,7 @@ import { QueueOrderCard } from '@/pages/us/shared/QueueOrderCard'
 import { AutoRefreshSwitch, QuickSearchInput, RAIL_MAX_WIDTH_DEFAULT, RAIL_MIN_WIDTH } from '@/pages/us/shared/QueueRail'
 import { hueChipColors } from '@/pages/us/shared/chip-colors'
 import { useAuthStore } from '@/stores/auth'
-import { GENDER_DICT_ID, PATHOLOGY_HP_BRIDGE, PATHOLOGY_HP_DICT_ID, PATHOLOGY_SCREEN_BRIDGE, PATHOLOGY_SCREEN_DICT_ID, dictEnumOptions, resolveDictLabel } from '@/utils/dict-items'
+import { GENDER_DICT_ID, resolveDictLabel } from '@/utils/dict-items'
 import { useDictItems } from '@/hooks/use-dict-items'
 import * as captureRetryDb from '@/utils/capture-retry-db'
 import type { PendingVideoUpload } from '@/utils/capture-retry-db'
@@ -536,7 +536,7 @@ export default function UsReportPage() {
     return () => ro.disconnect()
   }, [tailCollapsed])
 
-  const dicts = useDictItems([GENDER_DICT_ID, PATHOLOGY_SCREEN_DICT_ID, PATHOLOGY_HP_DICT_ID])
+  const dicts = useDictItems([GENDER_DICT_ID])
   const genderItems = dicts[GENDER_DICT_ID]
 
   const chipIndex = workbench.statusResolver.chipIndex(statusLabels)
@@ -1112,9 +1112,6 @@ export default function UsReportPage() {
   const pathologyButtonEnabled = editable
     ? !!specialContent?.pathology?.canEdit()
     : signed && !!specialContent?.pathology?.canBackfill()
-  const pathologyScreenOptions = dictEnumOptions(dicts[PATHOLOGY_SCREEN_DICT_ID] ?? [], PATHOLOGY_SCREEN_BRIDGE)
-  const pathologyHpOptions = dictEnumOptions(dicts[PATHOLOGY_HP_DICT_ID] ?? [], PATHOLOGY_HP_BRIDGE)
-
   const applyScopeDevice = async (deviceId: number | null) => {
     if (!editable || scopeDeviceBusyRef.current || !usReportApi.setScopeDevice) return
     const prior = scopeDeviceValueRef.current
@@ -2128,8 +2125,6 @@ export default function UsReportPage() {
             mode={pathologyMode}
             pathology={pathology}
             biopsyOptions={bodyMap?.tags.map((tag) => tag.tagName) ?? []}
-            screenOptions={pathologyScreenOptions}
-            hpOptions={pathologyHpOptions}
             saving={pathologySaving}
             onClose={() => setPathologyOpen(false)}
             onSave={(values) => void savePathologyRecord(values)}

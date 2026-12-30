@@ -322,7 +322,7 @@ export interface BodyMapConfig {
 export type LesionTagItem = {
   id: number
   tagName: string
-  tagColor: 'BLUE' | 'GREEN' | 'AMBER'
+  tagColor: string
   coordX: number
   coordY: number
   sortNo: number

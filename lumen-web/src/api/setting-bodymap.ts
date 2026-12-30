@@ -4,7 +4,7 @@
  */
 import { apiMultipartRequest, apiRequest } from './client';
 
-export type LesionTagColor = 'BLUE' | 'GREEN' | 'AMBER';
+export type LesionTagColor = string;
 
 export interface LesionTagItem {
   id: number;

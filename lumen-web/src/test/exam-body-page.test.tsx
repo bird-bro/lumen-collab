@@ -1,9 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import ExamBodyPage from '@/pages/setting/exam-body'
 import * as bodyApi from '@/api/exam-body'
+import * as settingBodyMapApi from '@/api/setting-bodymap'
+import type { BodyMapItem, LesionTagItem } from '@/api/setting-bodymap'
 import { ApiError } from '@/api/client'
 import type { BodyTreeNode } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
@@ -20,8 +22,10 @@ import { themeConfig } from '@/theme'
  * Api seam mocked (ruling 2026-11-05).
  */
 vi.mock('@/api/exam-body')
+vi.mock('@/api/setting-bodymap')
 vi.mock('@/utils/dict-items', () => ({
   MODALITY_DICT_ID: 1024,
+  TAG_COLOR_DICT_ID: 1038,
   dictItemsById: vi.fn(),
   resolveDictLabel: (items: { code: number; value: string }[], code: number) =>
     items.find((item) => item.code === code)?.value ?? String(code),
@@ -36,6 +40,15 @@ const MODALITY_DICT = [
   { code: 2, value: 'MR' },
 ]
 
+const TAG_COLOR_DICT = [
+  { code: 103801, value: 'BLUE', tag: '蓝' },
+  { code: 103802, value: 'GREEN', tag: '绿' },
+  { code: 103803, value: 'AMBER', tag: '琥珀' },
+  { code: 103804, value: 'CYAN', tag: '青' },
+  { code: 103805, value: 'PURPLE', tag: '紫' },
+  { code: 103806, value: 'GOLD', tag: '金' },
+]
+
 // The whole-modality forest - 胸部 is an ordinary top-level part node now.
 const FOREST: BodyTreeNode[] = [
   {
@@ -47,6 +60,15 @@ const FOREST: BodyTreeNode[] = [
   // second root - the prune-to-match filter must drop it on a 肺 keyword
   { id: 11, modality: 'CT', upId: null, name: '腹', code: 'WB', sort: 3, enable: 1, remark: null, children: [] },
 ]
+
+const CHEST_TAG: LesionTagItem = {
+  id: 201, bodyId: 9, tagName: '肺门', tagColor: 'GREEN',
+  coordX: 42.5, coordY: 31.2, sortNo: 1,
+}
+const CHEST_MAP: BodyMapItem = {
+  id: 101, bodyId: 9, bodyName: '胸部', imageUrl: '/profile/chest.png',
+  updateTime: '2026-12-30 10:00', tags: [CHEST_TAG],
+}
 
 function renderPage() {
   return render(
@@ -60,15 +82,270 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(dictUtils.dictItemsById).mockImplementation(async (catalId: number) => {
     if (catalId === dictUtils.MODALITY_DICT_ID) return MODALITY_DICT
+    if (catalId === dictUtils.TAG_COLOR_DICT_ID) return TAG_COLOR_DICT
     return []
   })
   useAuthStore.getState().setSession({
-    perms: ['setting:body:list', 'setting:body:create', 'setting:body:update', 'setting:body:delete'],
+    perms: [
+      'setting:body:list', 'setting:body:create', 'setting:body:update', 'setting:body:delete',
+      'setting:bodymap:list', 'setting:bodymap:create', 'setting:bodymap:update', 'setting:bodymap:delete',
+    ],
   })
   vi.mocked(bodyApi.listExamBodies).mockResolvedValue(FOREST)
+  vi.mocked(settingBodyMapApi.listBodyMaps).mockResolvedValue([CHEST_MAP])
+  vi.mocked(settingBodyMapApi.upsertBodyMap).mockResolvedValue(true)
+  vi.mocked(settingBodyMapApi.removeBodyMap).mockResolvedValue(true)
+  vi.mocked(settingBodyMapApi.createLesionTag).mockResolvedValue(CHEST_TAG)
+  vi.mocked(settingBodyMapApi.updateLesionTag).mockResolvedValue(CHEST_TAG)
+  vi.mocked(settingBodyMapApi.deleteLesionTag).mockResolvedValue(true)
   vi.mocked(bodyApi.createExamBody).mockResolvedValue(11)
   vi.mocked(bodyApi.updateExamBody).mockResolvedValue(true)
   vi.mocked(bodyApi.deleteExamBody).mockResolvedValue(true)
+})
+
+describe('exam body page - body map modal', () => {
+  const modalByTitle = (title: string | RegExp | HTMLElement) =>
+    (title instanceof HTMLElement ? title : screen.getByText(title)).closest('.ant-modal') as HTMLElement
+  // Entry rides the EDIT drawer (user ruling 2026-12-30): 编辑 row action →
+  // drawer's 示意图配置 → the 720 modal. A created body has no id to map yet.
+  const openMapModal = async (user: ReturnType<typeof userEvent.setup>, rowName: string) => {
+    const row = screen.getByText(rowName).closest('tr') as HTMLElement
+    await user.click(within(row).getByRole('button', { name: '编辑' }))
+    const bodyDrawer = screen.getByText('编辑部位').closest('.ant-drawer') as HTMLElement
+    await user.click(within(bodyDrawer).getByRole('button', { name: '示意图配置' }))
+    return modalByTitle(screen.getByText(/^部位示意图$/, { selector: '.ant-modal-title' }))
+  }
+  const tagModal = () =>
+    screen.getByText(/^(新增|编辑)标签$/, { selector: '.ant-modal-title' }).closest('.ant-modal') as HTMLElement
+  const mockPickerRect = (picker: HTMLElement) => {
+    vi.spyOn(picker, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, toJSON: () => ({}),
+    } as DOMRect)
+  }
+
+  it('opens the modal from the edit drawer and renders genuine empty faces', async () => {
+    const user = userEvent.setup()
+    vi.mocked(settingBodyMapApi.listBodyMaps).mockResolvedValue([])
+    renderPage()
+    await screen.findByText('腹')
+
+    const modal = await openMapModal(user, '腹')
+    expect(settingBodyMapApi.listBodyMaps).toHaveBeenCalledWith('CT')
+    expect(within(modal).getByText('暂无底图')).toBeInTheDocument()
+    expect(within(modal).getByText('暂无标签')).toBeInTheDocument()
+    expect(within(modal).getByRole('button', { name: '上传底图' })).toBeInTheDocument()
+  })
+
+  it('uploads an empty body base map and refreshes the configured map', async () => {
+    const user = userEvent.setup()
+    const abdomenMap: BodyMapItem = {
+      id: 102, bodyId: 11, bodyName: '腹', imageUrl: '/profile/abdomen.png',
+      updateTime: '2026-12-30 11:00', tags: [],
+    }
+    let mapLoad = 0
+    vi.mocked(settingBodyMapApi.listBodyMaps).mockImplementation(async () => {
+      mapLoad += 1
+      return mapLoad === 1 ? [] : [abdomenMap]
+    })
+    renderPage()
+    await screen.findByText('腹')
+
+    const modal = await openMapModal(user, '腹')
+    const input = modal.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File(['base'], 'abdomen.png', { type: 'image/png' })
+    fireEvent.change(input, { target: { files: [file] } })
+
+    await waitFor(() => {
+      expect(settingBodyMapApi.upsertBodyMap).toHaveBeenCalledWith(11, file)
+    })
+    await waitFor(() => {
+      expect(within(modal).getByAltText('腹')).toBeInTheDocument()
+    })
+  })
+
+  it('removes only the base map, drops the timestamp echo and keeps the tags listed', async () => {
+    const user = userEvent.setup()
+    let mapLoad = 0
+    vi.mocked(settingBodyMapApi.listBodyMaps).mockImplementation(async () => {
+      mapLoad += 1
+      return mapLoad === 1
+        ? [CHEST_MAP]
+        : [{ ...CHEST_MAP, imageUrl: null }]
+    })
+    renderPage()
+    await screen.findByText('肺')
+
+    const modal = await openMapModal(user, '胸部')
+    await waitFor(() => {
+      expect(within(modal).getByAltText('胸部')).toBeInTheDocument()
+    })
+    expect(within(modal).queryByText(CHEST_MAP.updateTime ?? '')).toBeNull()
+
+    await user.click(within(modal).getByRole('button', { name: '移除底图' }))
+    await user.click(document.querySelector('.ant-popconfirm .ant-btn-primary') as HTMLElement)
+    await waitFor(() => {
+      expect(settingBodyMapApi.removeBodyMap).toHaveBeenCalledWith(9)
+    })
+    await waitFor(() => {
+      expect(within(modal).getByText('暂无底图')).toBeInTheDocument()
+    })
+    expect(within(modal).getByText('肺门')).toBeInTheDocument()
+  })
+
+  it('renders the tag-color dictionary as ordered offset-ring swatches with no red', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('肺')
+
+    const modal = await openMapModal(user, '胸部')
+    await within(modal).findByAltText('胸部')
+    await user.click(within(modal).getByRole('button', { name: /新增标签/ }))
+    const tagForm = tagModal()
+    await within(tagForm).findByLabelText('标签名称')
+
+    const swatches = Array.from(tagForm.querySelectorAll('button[aria-pressed]')) as HTMLElement[]
+    expect(swatches.map((swatch) => swatch.getAttribute('aria-label'))).toEqual([
+      '蓝', '绿', '琥珀', '青', '紫', '金',
+    ])
+    expect(within(tagForm).queryByRole('button', { name: '红' })).toBeNull()
+    expect(swatches[0].getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('creates a tag with a new dictionary color', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('肺')
+
+    const modal = await openMapModal(user, '胸部')
+    await within(modal).findByAltText('胸部')
+    await user.click(within(modal).getByRole('button', { name: /新增标签/ }))
+    const tagForm = tagModal()
+
+    await user.type(within(tagForm).getByLabelText('标签名称'), '肺尖')
+    await user.click(within(tagForm).getByRole('button', { name: '青' }))
+    const picker = within(tagForm).getByTestId('tag-coordinate-picker') as HTMLElement
+    mockPickerRect(picker)
+    fireEvent.click(picker, { clientX: 100, clientY: 50 })
+    await user.type(within(tagForm).getByLabelText('排序'), '{backspace}3')
+    await user.click(within(tagForm).getByRole('button', { name: /^保\s*存$/ }))
+
+    await waitFor(() => {
+      expect(settingBodyMapApi.createLesionTag).toHaveBeenCalledWith(expect.objectContaining({
+        bodyId: 9, tagName: '肺尖', tagColor: 'CYAN', coordX: 50, coordY: 25, sortNo: 3,
+      }))
+    })
+  })
+
+  it('degrades the palette to one neutral face when the dictionary fails', async () => {
+    const user = userEvent.setup()
+    vi.mocked(dictUtils.dictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === dictUtils.MODALITY_DICT_ID) return MODALITY_DICT
+      return []
+    })
+    renderPage()
+    await screen.findByText('肺')
+
+    const modal = await openMapModal(user, '胸部')
+    await within(modal).findByAltText('胸部')
+    await user.click(within(modal).getByRole('button', { name: /新增标签/ }))
+    const tagForm = tagModal()
+    await within(tagForm).findByLabelText('标签名称')
+
+    const swatches = Array.from(tagForm.querySelectorAll('button[aria-pressed]')) as HTMLElement[]
+    expect(swatches).toHaveLength(1)
+    expect(swatches[0].getAttribute('aria-label')).toBe('中性')
+    expect(within(tagForm).queryByRole('button', { name: '蓝' })).toBeNull()
+  })
+
+  it('creates a tag through the tag modal with a click-picked percentage coordinate', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('肺')
+
+    const modal = await openMapModal(user, '胸部')
+    await within(modal).findByAltText('胸部')
+    await user.click(within(modal).getByRole('button', { name: /新增标签/ }))
+    const tagForm = tagModal()
+    // the editor modal keeps its own picker; the tag modal carries its own
+    expect(within(modal).getByTestId('coordinate-picker')).toBeInTheDocument()
+    expect(within(tagForm).getByTestId('tag-coordinate-picker')).toBeInTheDocument()
+
+    await user.type(within(tagForm).getByLabelText('标签名称'), '肺尖')
+    await user.click(within(tagForm).getByRole('button', { name: '蓝' }))
+    const picker = within(tagForm).getByTestId('tag-coordinate-picker') as HTMLElement
+    mockPickerRect(picker)
+    fireEvent.click(picker, { clientX: 100, clientY: 50 })
+    await user.type(within(tagForm).getByLabelText('排序'), '{backspace}3')
+    // antd auto-inserts a space between two CJK button glyphs -> 保 存
+    await user.click(within(tagForm).getByRole('button', { name: /^保\s*存$/ }))
+
+    await waitFor(() => {
+      expect(settingBodyMapApi.createLesionTag).toHaveBeenCalledWith(expect.objectContaining({
+        bodyId: 9, tagName: '肺尖', tagColor: 'BLUE', coordX: 50, coordY: 25, sortNo: 3,
+      }))
+    })
+    expect(within(tagForm).queryByRole('button', { name: '红' })).toBeNull()
+  })
+
+  it('edits an existing tag through the tag modal', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('肺')
+
+    const modal = await openMapModal(user, '胸部')
+    await user.click(await within(modal).findByRole('button', { name: '编辑' }))
+    const tagForm = tagModal()
+    const nameInput = await within(tagForm).findByLabelText('标签名称')
+    expect((nameInput as HTMLInputElement).value).toBe('肺门')
+
+    await user.clear(nameInput)
+    await user.type(nameInput, '肺门改')
+    const picker = within(tagForm).getByTestId('tag-coordinate-picker') as HTMLElement
+    mockPickerRect(picker)
+    fireEvent.click(picker, { clientX: 50, clientY: 100 })
+    await user.click(within(tagForm).getByRole('button', { name: '琥珀' }))
+    await user.click(within(tagForm).getByRole('button', { name: /^保\s*存$/ }))
+
+    await waitFor(() => {
+      expect(settingBodyMapApi.updateLesionTag).toHaveBeenCalledWith(201, expect.objectContaining({
+        bodyId: 9, tagName: '肺门改', tagColor: 'AMBER', coordX: 25, coordY: 50, sortNo: 1,
+      }))
+    })
+  })
+
+  it('repositions a selected tag by clicking the base map', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('肺')
+
+    const modal = await openMapModal(user, '胸部')
+    await within(modal).findByAltText('胸部')
+    const tagRow = within(modal).getByText('肺门').closest('tr') as HTMLElement
+    await user.click(within(tagRow).getByText('肺门'))
+    const picker = within(modal).getByTestId('coordinate-picker') as HTMLElement
+    mockPickerRect(picker)
+    fireEvent.click(picker, { clientX: 60, clientY: 40 })
+
+    await waitFor(() => {
+      expect(settingBodyMapApi.updateLesionTag).toHaveBeenCalledWith(201, expect.objectContaining({
+        bodyId: 9, tagName: '肺门', tagColor: 'GREEN', coordX: 30, coordY: 20, sortNo: 1,
+      }))
+    })
+  })
+
+  it('deletes a tag from the modal after confirmation', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('肺')
+
+    const modal = await openMapModal(user, '胸部')
+    await user.click(await within(modal).findByRole('button', { name: '删除' }))
+    await user.click(document.querySelector('.ant-popconfirm .ant-btn-primary') as HTMLElement)
+
+    await waitFor(() => {
+      expect(settingBodyMapApi.deleteLesionTag).toHaveBeenCalledWith(201)
+    })
+  })
 })
 
 describe('exam body page - tree editor', () => {

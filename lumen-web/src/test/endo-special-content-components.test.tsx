@@ -1,12 +1,17 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as dictsApi from '@/api/dicts'
+import type { DictItem } from '@/api/types'
 import { ImagePanel } from '@/components/station/report/ImagePanel'
 import { PathologyDialog } from '@/components/station/report/pathology-dialog'
 import { ScopeDevicePicker } from '@/components/station/report/scope-device-picker'
 import { SketchPanel } from '@/components/station/report/sketch-panel'
 import type { CaptureFileItem, ReportImageItem } from '@/components/station/report/report-contracts'
+import { invalidateDictItemsCache } from '@/utils/dict-items'
 import { themeConfig } from '@/theme'
+
+vi.mock('@/api/dicts')
 
 const captures: CaptureFileItem[] = [
   { id: 201, url: '/profile/c201.png', mime: 'image/png', fileName: 'c201.png' },
@@ -26,10 +31,28 @@ const bodyMap = {
   tags: [...tags],
 }
 
+const HP_RESULT_DICT: DictItem[] = [
+  { code: 103701, value: 'NEGATIVE', tag: '阴' },
+  { code: 103702, value: 'POSITIVE', tag: '阳' },
+  { code: 103703, value: 'NOT_TESTED', tag: '未测' },
+]
+const SCREEN_RESULT_DICT: DictItem[] = [
+  { code: 103601, value: 'NEGATIVE', tag: '阴' },
+  { code: 103602, value: 'POSITIVE', tag: '阳' },
+  { code: 103603, value: 'NOT_CHECKED', tag: '未查' },
+]
+const PATHOLOGY_DICT_MAP = { '1037': HP_RESULT_DICT, '1036': SCREEN_RESULT_DICT }
+const NEW_VALUE_DICT_MAP = {
+  '1037': [...HP_RESULT_DICT, { code: 103704, value: 'WEAK_POSITIVE', tag: '弱阳' }, { code: 103705, value: 'NO_TAG' }],
+  '1036': [...SCREEN_RESULT_DICT, { code: 103604, value: 'TRACE', tag: '痕量' }],
+}
+
 const renderUi = (ui: React.ReactElement) => render(<ConfigProvider theme={themeConfig}>{ui}</ConfigProvider>)
 
 beforeEach(() => {
   vi.clearAllMocks()
+  invalidateDictItemsCache()
+  vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue(PATHOLOGY_DICT_MAP)
 })
 
 describe('stage-D shared special-content faces', () => {
@@ -105,23 +128,12 @@ describe('stage-D shared special-content faces', () => {
         open
         mode="edit"
         pathology={{ hbsag: 'POSITIVE', hp: 'NEGATIVE', biopsySite: '胃窦' }}
-        screenOptions={[
-          { value: 'NEGATIVE', label: '阴性' },
-          { value: 'POSITIVE', label: '阳性' },
-          { value: 'NOT_CHECKED', label: '未查' },
-        ]}
-        hpOptions={[
-          { value: 'NEGATIVE', label: '阴性' },
-          { value: 'POSITIVE', label: '阳性' },
-          { value: 'NOT_TESTED', label: '未做' },
-        ]}
         onClose={() => undefined}
         onSave={onSave}
       />,
     )
     expect(screen.getByText('乙肝表面抗原（HBsAg）')).toBeInTheDocument()
-    const screens = screen.getAllByText('未查')
-    expect(screens.length).toBeGreaterThanOrEqual(4)
+    await screen.findAllByText('未查')
     
     rerender(
       <ConfigProvider theme={themeConfig}>
@@ -129,16 +141,6 @@ describe('stage-D shared special-content faces', () => {
           open
           mode="backfill"
           pathology={{ hbsag: 'POSITIVE', hp: 'NEGATIVE', biopsySite: '胃窦' }}
-          screenOptions={[
-            { value: 'NEGATIVE', label: '阴性' },
-            { value: 'POSITIVE', label: '阳性' },
-            { value: 'NOT_CHECKED', label: '未查' },
-          ]}
-          hpOptions={[
-            { value: 'NEGATIVE', label: '阴性' },
-            { value: 'POSITIVE', label: '阳性' },
-            { value: 'NOT_TESTED', label: '未做' },
-          ]}
           onClose={() => undefined}
           onSave={onSave}
         />
@@ -160,6 +162,64 @@ describe('stage-D shared special-content faces', () => {
       pathoFinding: '黏膜慢性炎',
       pathoImpression: '慢性胃炎',
     })))
+  })
+
+  it('renders HP and screen options from the two result dictionaries', async () => {
+    renderUi(
+      <PathologyDialog
+        open
+        mode="edit"
+        pathology={null}
+        onClose={() => undefined}
+        onSave={vi.fn()}
+      />,
+    )
+    await screen.findByText('未测')
+    expect(screen.getAllByText('阴')).toHaveLength(5)
+    expect(screen.getAllByText('阳')).toHaveLength(5)
+    expect(screen.getAllByText('未查')).toHaveLength(4)
+    expect(screen.getAllByText('未测')).toHaveLength(1)
+  })
+
+  it('renders a new dict value and saves it as the stored token', async () => {
+    vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue(NEW_VALUE_DICT_MAP)
+    const onSave = vi.fn()
+    renderUi(
+      <PathologyDialog
+        open
+        mode="edit"
+        pathology={null}
+        onClose={() => undefined}
+        onSave={onSave}
+      />,
+    )
+    await screen.findByText('弱阳')
+    expect(screen.getByText('NO_TAG')).toBeInTheDocument()
+    expect(screen.getAllByText('痕量')).toHaveLength(4)
+    fireEvent.click(screen.getByText('弱阳'))
+    fireEvent.click(screen.getAllByText('痕量')[0])
+    fireEvent.click(document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement)
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      hp: 'WEAK_POSITIVE',
+      hbsag: 'TRACE',
+    })))
+  })
+
+  it('degrades both result vocabularies to empty sets when the dict fails', async () => {
+    vi.mocked(dictsApi.fetchDictItemsMap).mockRejectedValue(new Error('dict wire down'))
+    renderUi(
+      <PathologyDialog
+        open
+        mode="edit"
+        pathology={null}
+        onClose={() => undefined}
+        onSave={vi.fn()}
+      />,
+    )
+    await waitFor(() => expect(dictsApi.fetchDictItemsMap).toHaveBeenCalled())
+    await waitFor(() => expect(screen.queryByText('未测')).not.toBeInTheDocument())
+    expect(screen.queryByText('阴')).not.toBeInTheDocument()
+    expect(screen.queryByText('未查')).not.toBeInTheDocument()
   })
 
   it('formats scope-device options and clears to null', async () => {

@@ -53,7 +53,7 @@ export interface ReportOverRangeFlag {
   overRange: boolean;
 }
 
-export type LesionTagColor = 'BLUE' | 'GREEN' | 'AMBER';
+export type LesionTagColor = string;
 
 /** The frontend-composed tag snapshot persisted with the pasted image. */
 export interface LesionTagSnapshot {

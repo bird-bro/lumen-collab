@@ -41,7 +41,6 @@ const CONSOLE_ROUTE_BY_COMPONENT: Record<string, string> = {
   // 预约设置 (us-registration-redesign 拍板 06-A - component key verbatim from the V51 seed).
   'setting/exam-slot/index': '/setting/exam-slots',
   // 部位示意图配置 (endo-special-content-web; component key mirrors the stage-D seed).
-  'setting/body-map/index': '/setting/body-maps',
   // 患者配置 (patient-domain task 5.1 - component key verbatim from the V2 seed).
   'system/number-rule/index': '/system/number-rules',
   // 患者档案 (patient-archive-correction-sev V60 seed - component key verbatim from

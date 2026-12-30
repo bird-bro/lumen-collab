@@ -33,6 +33,21 @@ export const NUMBER_STAMP_FORMAT_DICT_ID = 1029;
 export const MODALITY_DICT_ID = 1024;
 
 /**
+ * The 标记颜色 catalog id - the tag-color-dict-driven seed (catalogue code
+ * `tagColor`). ID-ANCHORED per the dict-lookup-by-id ruling 2026-11-19; dict
+ * `value` is the stored tag-color token and `tag` carries its display label.
+ */
+export const TAG_COLOR_DICT_ID = 1038;
+
+/**
+ * The endo pathology result catalog ids - the existing V78 catalogues (the
+ * 2026-12-30 ruling retired the planned 1039/1040 seed). The migration moves
+ * each stored machine token into dict `value` and its display label into `tag`.
+ */
+export const HP_RESULT_DICT_ID = 1037;
+export const SCREEN_RESULT_DICT_ID = 1036;
+
+/**
  * The 「性别」 catalog id - the V6 dict seed (stable rcp ca_id anchor). The stored
  * token is the dict detail's numeric `code` (data-spec ruling: gender 100401 男);
  * consumers render labels through `resolveDictLabel` with the raw-code fallback.

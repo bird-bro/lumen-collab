@@ -1611,25 +1611,6 @@ preserved for history.*
 - **THEN** the left tree renders the node's display name as muted secondary text
   beside the folder name; unbound rows show the name only
 
-### Requirement: Body Map Configuration Page
-
-The console SHALL render the 部位示意图配置 page (menu component `setting/body-map/index`,
-route `/setting/body-maps`, `setting:bodymap:*` gating per the button-level permission
-rule) against the real `/api/v1/setting/body-maps|lesion-tags` endpoints. The page SHALL
-present the exam body tree as the left selection context (the console tree grammar) and,
-for the selected body: the base-map preview with upload/replace and a 移除底图 action
-(soft-delete — tags stay configured, the sketch stops rendering) following the
-org-logo upload control pattern, and the lesion-tag list editor. The implementation SHALL
-be preceded by a `frontend-design` UI prototype confirmed by the user (new-page rule;
-static demo data, never through `src/api/`) — the confirmed prototype is
-`docs/prototypes/endo-body-map.html`.
-
-#### Scenario: Tree selection drives the editor
-
-- **WHEN** a body node is selected in the left tree
-- **THEN** the right side shows that body's base-map preview (upload/replace when
-  permitted) and its live lesion tags — empty faces render as genuine empty states
-
 ### Requirement: Lesion Tag Editor with Coordinate Picking
 
 The tag editor SHALL create/edit tags with: name, color from the three-token palette
@@ -1650,3 +1631,38 @@ errors.
 
 - **WHEN** the color picker opens for a tag
 - **THEN** exactly the 蓝/绿/琥珀 three options render — no red option exists
+
+### Requirement: Body Map Editor on the Exam Body Page
+
+The 检查部位 page's 编辑部位 drawer SHALL carry a 示意图配置 entry — visible ONLY when
+editing an EXISTING body (a body being created has no id to hang a base map on) —
+opening a 720-wide Modal (the pathology-dialog family) that edits that body's base map
+and lesion tags against the real `/api/v1/setting/body-maps|lesion-tags` endpoints. The
+Modal SHALL present a two-pane layout: the base-map pane with upload/replace and a
+移除底图 action as OVERLAY controls on the image itself (no header band, no timestamp
+echo; soft-delete — tags stay configured, the sketch stops rendering), and the
+lesion-tag pane with the tag list (selected-row chrome) and an INLINE tag form (name,
+BLUE/GREEN/AMBER palette, sort) — no second-level drawer. Coordinate placement follows
+the EIS interaction: with the inline form open a base-map click stages the pending
+coordinate; with a plain selected row a base-map click repositions that tag immediately
+(the save body is the full tag row — coordX/coordY stay @NotNull). Empty faces render
+as genuine empty states. The standalone 部位示意图配置 page, its route
+`/setting/body-maps` and its menu-paths mapping SHALL retire.
+
+#### Scenario: The edit drawer's 示意图配置 entry opens the per-body modal
+
+- **WHEN** the operator picks 示意图配置 in the 编辑部位 drawer of an existing body
+- **THEN** the modal opens for that body showing its base-map preview (upload/replace
+  when permitted) and its live lesion tags — empty faces render as genuine empty states
+
+#### Scenario: Selecting a tag row and clicking the base map repositions it
+
+- **WHEN** a tag row is selected in the modal and the base map is clicked
+- **THEN** the tag's coordinates update to the click point's percentages and save
+  immediately (no form round-trip)
+
+#### Scenario: Base map removal keeps tags
+
+- **WHEN** 移除底图 is confirmed in the modal
+- **THEN** the base-map row soft-deletes, the tags stay listed, and the report sketch
+  stops rendering for that body (no-base-image-no-render ruling)
