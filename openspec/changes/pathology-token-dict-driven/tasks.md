@@ -7,8 +7,8 @@
 
 ## 2. web — dialog options from dictionaries
 
-- [ ] 2.1 RED FIRST: pathology dialog test scenarios — HP and screen option sets render from the dict fixtures (the converted token values across two catalogues with `tag` labels), a new dict value renders and saves, dict-failure degrades to empty option sets. Verify: new scenarios red.
-- [ ] 2.2 Implement: `HP_RESULT_DICT_ID=1037`/`SCREEN_RESULT_DICT_ID=1036` anchors in `src/utils/dict-items.ts`, `ThreeState` widens to `string`, the dialog option sets render `useDictItems` rows (labels from `tag`, fallback to value). Verify: 2.1 green, affected suites green, `pnpm build` passes.
+- [x] 2.1 RED FIRST: pathology dialog test scenarios — HP and screen option sets render from the dict fixtures (the converted token values across two catalogues with `tag` labels), a new dict value renders and saves, dict-failure degrades to empty option sets. Verify: new scenarios red.
+- [x] 2.2 Implement: `HP_RESULT_DICT_ID=1037`/`SCREEN_RESULT_DICT_ID=1036` anchors in `src/utils/dict-items.ts`, `ThreeState` widens to `string`, the dialog option sets render `useDictItems` rows (labels from `tag`, fallback to value). Verify: 2.1 green, affected suites green, `pnpm build` passes.
 
 ## 3. Integration verification
 

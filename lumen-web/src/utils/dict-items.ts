@@ -40,6 +40,14 @@ export const MODALITY_DICT_ID = 1024;
 export const TAG_COLOR_DICT_ID = 1038;
 
 /**
+ * The endo pathology result catalog ids - the existing V78 catalogues (the
+ * 2026-12-30 ruling retired the planned 1039/1040 seed). The migration moves
+ * each stored machine token into dict `value` and its display label into `tag`.
+ */
+export const HP_RESULT_DICT_ID = 1037;
+export const SCREEN_RESULT_DICT_ID = 1036;
+
+/**
  * The 「性别」 catalog id - the V6 dict seed (stable rcp ca_id anchor). The stored
  * token is the dict detail's numeric `code` (data-spec ruling: gender 100401 男);
  * consumers render labels through `resolveDictLabel` with the raw-code fallback.
