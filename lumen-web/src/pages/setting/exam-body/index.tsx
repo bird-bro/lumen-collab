@@ -1,7 +1,7 @@
-import { Button, Drawer, Form, Input, InputNumber, Popconfirm, Select, Tag, message, theme, TreeSelect } from 'antd'
+import { Button, Drawer, Empty, Form, Input, InputNumber, Modal, Popconfirm, Select, Tag, Upload, message, theme, TreeSelect } from 'antd'
 import { CaretRightOutlined } from '@ant-design/icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Key } from 'react'
+import type { Key, MouseEvent as ReactMouseEvent } from 'react'
 import {
   createExamBody,
   deleteExamBody,
@@ -10,8 +10,18 @@ import {
 } from '@/api/exam-body'
 import { ApiError } from '@/api/client'
 import type { BodyTreeNode, ExamBody } from '@/api/types'
+import {
+  createLesionTag,
+  deleteLesionTag,
+  listBodyMaps,
+  removeBodyMap,
+  updateLesionTag,
+  upsertBodyMap,
+} from '@/api/setting-bodymap'
+import type { BodyMapItem, LesionTagItem } from '@/api/setting-bodymap'
 import { MODALITY_DICT_ID } from '@/utils/dict-items'
 import { useDictItems } from '@/hooks/use-dict-items'
+import { tagColor } from '@/components/station/report/lesion-tag-picker'
 import { usePerm } from '@/utils/perm'
 import {
   ConsoleAction,
@@ -56,10 +66,28 @@ interface BodyFormValues {
   remark?: string
 }
 
+interface TagFormValues {
+  tagName: string
+  tagColor: LesionTagItem['tagColor']
+  sortNo: number
+}
+
+const PALETTE: LesionTagItem['tagColor'][] = ['BLUE', 'GREEN', 'AMBER']
+const PALETTE_LABELS: Record<LesionTagItem['tagColor'], string> = {
+  BLUE: '蓝',
+  GREEN: '绿',
+  AMBER: '琥珀',
+}
+
 interface ParentOption {
   title: string
   value: number
   children?: ParentOption[]
+}
+
+interface MapBody {
+  id: number
+  name: string
 }
 
 export default function ExamBodyPage() {
@@ -71,7 +99,18 @@ export default function ExamBodyPage() {
   const [modality, setModality] = useState<string>('')
 
   const [bodies, setBodies] = useState<BodyTreeNode[]>([])
+  const [bodyMaps, setBodyMaps] = useState<BodyMapItem[]>([])
   const [loading, setLoading] = useState(false)
+  const [mapBody, setMapBody] = useState<MapBody | null>(null)
+  const [mapModalOpen, setMapModalOpen] = useState(false)
+  const [tagFormOpen, setTagFormOpen] = useState(false)
+  const [editingTag, setEditingTag] = useState<LesionTagItem | null>(null)
+  const [pendingCoord, setPendingCoord] = useState<{ x: number; y: number } | null>(null)
+  const [activeTagId, setActiveTagId] = useState<number | null>(null)
+  const [savingTag, setSavingTag] = useState(false)
+  const [uploadingMap, setUploadingMap] = useState(false)
+  const [removingMap, setRemovingMap] = useState(false)
+  const [tagForm] = Form.useForm<TagFormValues>()
   const [bodyDrawerOpen, setBodyDrawerOpen] = useState(false)
   const [editingBody, setEditingBody] = useState<ExamBody | null>(null)
   const [bodySaving, setBodySaving] = useState(false)
@@ -86,14 +125,19 @@ export default function ExamBodyPage() {
     async (target: string) => {
       setLoading(true)
       try {
-        setBodies(await listExamBodies(target))
+        const [tree, maps] = await Promise.all([
+          listExamBodies(target),
+          hasPerm('setting:bodymap:list') ? listBodyMaps(target) : Promise.resolve([]),
+        ])
+        setBodies(tree)
+        setBodyMaps(maps)
       } catch (error) {
         messageApi.error(error instanceof ApiError ? error.msg : '部位列表加载失败')
       } finally {
         setLoading(false)
       }
     },
-    [messageApi],
+    [hasPerm, messageApi],
   )
 
   // the 检查类型 vocabulary rides the session batch; the default filter selects
@@ -185,6 +229,13 @@ export default function ExamBodyPage() {
     return rows
   }, [bodyTreeRows, expandedKeys])
 
+  // ===================== body map editor =====================
+
+  const mapByBody = useMemo(() => new Map(bodyMaps.map((row) => [row.bodyId, row])), [bodyMaps])
+  const selectedMap = mapBody ? mapByBody.get(mapBody.id) ?? null : null
+  const selectedTags = selectedMap?.tags ?? []
+  const editingBodyMap = editingBody ? mapByBody.get(editingBody.id) ?? null : null
+
   // ===================== body CRUD =====================
 
   const openBodyAdd = (parent: { id: number } | null) => {
@@ -261,6 +312,167 @@ export default function ExamBodyPage() {
       messageApi.error(error instanceof ApiError ? error.msg : '删除失败')
     }
   }
+
+  // EIS-parity placement (user ruling 2026-12-30): with the inline tag form
+  // open the click stages the coordinate for the pending save; with a plain
+  // selected row the click repositions that tag immediately - the save body is
+  // the FULL tag row because LesionTagSaveRequest pins coordX/coordY @NotNull.
+  const pickCoordinate = (event: ReactMouseEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const x = Math.min(Math.max(((event.clientX - rect.left) / rect.width) * 100, 0), 100)
+    const y = Math.min(Math.max(((event.clientY - rect.top) / rect.height) * 100, 0), 100)
+    const point = { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) }
+    if (tagFormOpen) {
+      setPendingCoord(point)
+      return
+    }
+    const activeTag = activeTagId != null
+      ? selectedTags.find((row) => row.id === activeTagId) ?? null
+      : null
+    if (!activeTag) {
+      messageApi.info('先在右侧选中一个标签，再点击底图取点')
+      return
+    }
+    void repositionTag(activeTag, point)
+  }
+
+  const repositionTag = async (tag: LesionTagItem, point: { x: number; y: number }) => {
+    if (!mapBody) return
+    try {
+      await updateLesionTag(tag.id, {
+        bodyId: mapBody.id,
+        tagName: tag.tagName,
+        tagColor: tag.tagColor,
+        coordX: point.x,
+        coordY: point.y,
+        sortNo: tag.sortNo,
+      })
+      messageApi.success('点位已更新')
+      await loadBodies(modality)
+    } catch (error) {
+      messageApi.error(error instanceof ApiError ? error.msg : '点位更新失败')
+    }
+  }
+
+  const openTagForm = (tag: LesionTagItem | null) => {
+    setEditingTag(tag)
+    tagForm.resetFields()
+    tagForm.setFieldsValue({
+      tagName: tag?.tagName ?? '',
+      tagColor: tag?.tagColor ?? 'BLUE',
+      sortNo: tag?.sortNo ?? selectedTags.length + 1,
+    })
+    setPendingCoord(tag ? { x: Number(tag.coordX), y: Number(tag.coordY) } : null)
+    setTagFormOpen(true)
+  }
+
+  const saveTag = async () => {
+    if (!mapBody || !selectedMap) return
+    if (!pendingCoord) {
+      messageApi.error('底图点位不能为空：点击底图取点')
+      return
+    }
+    try {
+      const values = await tagForm.validateFields()
+      setSavingTag(true)
+      const body = {
+        bodyId: mapBody.id,
+        tagName: values.tagName.trim(),
+        tagColor: values.tagColor,
+        coordX: pendingCoord.x,
+        coordY: pendingCoord.y,
+        sortNo: values.sortNo,
+      }
+      if (editingTag) await updateLesionTag(editingTag.id, body)
+      else await createLesionTag(body)
+      messageApi.success('保存成功')
+      setTagFormOpen(false)
+      setPendingCoord(null)
+      await loadBodies(modality)
+    } catch (error) {
+      if (error instanceof ApiError) {
+        const isName = error.msg.includes('标签名')
+        tagForm.setFields([{ name: isName ? 'tagName' : 'tagColor', errors: [error.msg] }])
+      } else if (error && typeof error === 'object' && 'errorFields' in error) {
+        return
+      } else {
+        messageApi.error('保存失败')
+      }
+    } finally {
+      setSavingTag(false)
+    }
+  }
+
+  const removeTag = async (tag: LesionTagItem) => {
+    try {
+      await deleteLesionTag(tag.id)
+      messageApi.success('删除成功')
+      await loadBodies(modality)
+    } catch (error) {
+      messageApi.error(error instanceof ApiError ? error.msg : '删除失败')
+    }
+  }
+
+  const uploadBaseMap = async (file: File) => {
+    if (!mapBody) return
+    setUploadingMap(true)
+    try {
+      await upsertBodyMap(mapBody.id, file)
+      messageApi.success('底图已上传')
+      await loadBodies(modality)
+    } catch (error) {
+      messageApi.error(error instanceof ApiError ? error.msg : '底图上传失败')
+    } finally {
+      setUploadingMap(false)
+    }
+  }
+
+  const removeBaseMap = async () => {
+    if (!mapBody || !selectedMap) return
+    setRemovingMap(true)
+    try {
+      await removeBodyMap(mapBody.id)
+      messageApi.success('底图已移除')
+      await loadBodies(modality)
+    } catch (error) {
+      messageApi.error(error instanceof ApiError ? error.msg : '底图移除失败')
+    } finally {
+      setRemovingMap(false)
+    }
+  }
+
+  const tagColumns: ConsoleStationColumn<LesionTagItem>[] = [
+    {
+      key: 'color',
+      title: '颜色',
+      width: 64,
+      align: 'center',
+      render: (row) => (
+        <span
+          aria-label={PALETTE_LABELS[row.tagColor]}
+          style={{
+            width: 12,
+            height: 12,
+            borderRadius: '50%',
+            display: 'inline-block',
+            background: row.tagColor === 'BLUE'
+              ? token.colorPrimary
+              : row.tagColor === 'GREEN'
+                ? token.colorSuccess
+                : token.colorWarning,
+          }}
+        />
+      ),
+    },
+    { key: 'tagName', title: '标签名称', render: (row) => row.tagName },
+    {
+      key: 'coord',
+      title: '点位坐标（x%, y%）',
+      align: 'center',
+      render: (row) => `${Number(row.coordX).toFixed(2)}, ${Number(row.coordY).toFixed(2)}`,
+    },
+    { key: 'sortNo', title: '排序', width: 72, align: 'center', render: (row) => row.sortNo },
+  ]
 
   // The 上级部位 tree data: the whole forest minus the edited node's own
   // subtree (skipping the node drops its descendants with it).
@@ -381,7 +593,7 @@ export default function ExamBodyPage() {
           dataSource={visibleBodyRows}
           onRefresh={() => void loadBodies(modality)}
           actions={{
-            width: 170,
+            width: 220,
             render: (node) => (
               <>
                 {hasPerm('setting:body:create') && (
@@ -407,6 +619,269 @@ export default function ExamBodyPage() {
           }}
         />
       </ConsolePanel>
+
+      {/* tail-group modal chrome (pathology-dialog family): 6px content padding
+          and a re-gridded header/close/body — the default 20/24 padding reads
+          too airy for a working dialog (user ruling 2026-12-30). */}
+      <style>{`
+        .setting-bodymap-modal .ant-modal-content {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          grid-template-areas:
+            "header close"
+            "body body"
+            "footer footer";
+          align-items: center;
+          padding: 6px;
+        }
+        .setting-bodymap-modal .ant-modal-header {
+          grid-area: header;
+          min-width: 0;
+          display: flex;
+          align-items: center;
+          margin-bottom: 0;
+          padding: 4px 0 4px 8px;
+          background: transparent;
+          border-bottom: none;
+        }
+        .setting-bodymap-modal .ant-modal-title {
+          flex: 1 1 auto;
+          min-width: 0;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+          font-size: 16px;
+          line-height: 1.25;
+        }
+        .setting-bodymap-modal .ant-modal-close {
+          grid-area: close;
+          position: static;
+          width: 28px;
+          height: 28px;
+          margin: 4px 6px 4px 8px;
+        }
+        .setting-bodymap-modal .ant-modal-body {
+          grid-area: body;
+          min-width: 0;
+          padding: 8px 10px 10px;
+        }
+      `}</style>
+      <Modal
+        title={`部位示意图 — ${mapBody?.name ?? ''}`}
+        className="setting-bodymap-modal"
+        width={960}
+        open={mapModalOpen}
+        onCancel={() => setMapModalOpen(false)}
+        footer={null}
+        destroyOnClose
+        zIndex={1100}
+      >
+        <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
+          <div style={{ width: 360, flex: 'none' }}>
+          {selectedMap?.imageUrl ? (
+              <div
+                data-testid="coordinate-picker"
+                onClick={pickCoordinate}
+                style={{
+                  position: 'relative',
+                  border: `1px solid ${token.colorBorderSecondary}`,
+                  borderRadius: token.borderRadiusLG,
+                  padding: 10,
+                  cursor: 'crosshair',
+                }}
+              >
+                <img
+                  src={selectedMap.imageUrl}
+                  alt={selectedMap.bodyName}
+                  style={{ width: '100%', display: 'block', pointerEvents: 'none' }}
+                />
+                {selectedTags.map((tag) => (
+                  <span
+                    key={tag.id}
+                    aria-label={`标签点位 ${tag.tagName}`}
+                    style={{
+                      position: 'absolute',
+                      left: `${Number(tag.coordX)}%`,
+                      top: `${Number(tag.coordY)}%`,
+                      transform: 'translate(-50%, -50%)',
+                      width: 14,
+                      height: 14,
+                      borderRadius: '50%',
+                      background: tag.tagColor === 'BLUE'
+                        ? token.colorPrimary
+                        : tag.tagColor === 'GREEN'
+                          ? token.colorSuccess
+                          : token.colorWarning,
+                      border: activeTagId === tag.id
+                        ? `2px solid ${token.colorText}`
+                        : `2px solid ${token.colorBgContainer}`,
+                    }}
+                  />
+                ))}
+                {pendingCoord && (
+                  <span
+                    aria-label={`待存点位 ${pendingCoord.x.toFixed(2)}, ${pendingCoord.y.toFixed(2)}`}
+                    style={{
+                      position: 'absolute',
+                      left: `${pendingCoord.x}%`,
+                      top: `${pendingCoord.y}%`,
+                      transform: 'translate(-50%, -50%)',
+                      width: 14,
+                      height: 14,
+                      borderRadius: '50%',
+                      background: token.colorPrimary,
+                      border: `2px solid ${token.colorBgContainer}`,
+                      opacity: 0.85,
+                    }}
+                  />
+                )}
+              </div>
+            ) : (
+              <div
+                style={{
+                  border: `1px dashed ${token.colorBorder}`,
+                  borderRadius: token.borderRadiusLG,
+                  padding: 24,
+                  textAlign: 'center',
+                }}
+              >
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无底图" />
+                {hasPerm('setting:bodymap:update') && (
+                  <Upload
+                    accept=".png,.jpg,.jpeg,.webp"
+                    showUploadList={false}
+                    beforeUpload={(file) => {
+                      void uploadBaseMap(file)
+                      return false
+                    }}
+                  >
+                    <Button type="primary" size="small" loading={uploadingMap}>上传底图</Button>
+                  </Upload>
+                )}
+              </div>
+            )}
+            {selectedMap?.imageUrl && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+                {selectedMap && hasPerm('setting:bodymap:delete') && (
+                  <Popconfirm title="确定移除底图？" onConfirm={() => void removeBaseMap()}>
+                    <Button size="small" danger loading={removingMap}>移除底图</Button>
+                  </Popconfirm>
+                )}
+                {hasPerm('setting:bodymap:update') && (
+                  <Upload
+                    accept=".png,.jpg,.jpeg,.webp"
+                    showUploadList={false}
+                    beforeUpload={(file) => {
+                      void uploadBaseMap(file)
+                      return false
+                    }}
+                  >
+                    <Button size="small" loading={uploadingMap}>更换底图</Button>
+                  </Upload>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: token.marginSM }}>
+            <strong>病灶标签</strong>
+            <span style={{ marginLeft: 'auto' }}>
+              <Button
+                type="primary"
+                size="small"
+                disabled={!selectedMap?.imageUrl || !hasPerm('setting:bodymap:create')}
+                onClick={() => openTagForm(null)}
+              >
+                新增标签
+              </Button>
+            </span>
+          </div>
+          {tagFormOpen && (
+            <Form
+              form={tagForm}
+              layout="vertical"
+              style={{
+                border: `1px solid ${token.colorBorderSecondary}`,
+                borderRadius: token.borderRadiusLG,
+                padding: 12,
+                marginBottom: token.marginSM,
+              }}
+            >
+              <Form.Item name="tagName" label="标签名称" rules={[{ required: true, message: '标签名称不能为空' }]} style={{ marginBottom: 12 }}>
+                <Input maxLength={64} placeholder="如 胃体" />
+              </Form.Item>
+              <Form.Item name="tagColor" label="颜色" rules={[{ required: true, message: '颜色不能为空' }]} style={{ marginBottom: 12 }}>
+                {/* EIS-parity swatches (config/tag/index.vue): the color IS the
+                    control, selection = an offset ring in the swatch's own hue -
+                    never a filled button that masks the color (user ruling). */}
+                <div style={{ display: 'flex', gap: 10 }}>
+                  {PALETTE.map((color) => (
+                    <Form.Item key={color} noStyle shouldUpdate>
+                      {({ getFieldValue }) => (
+                        <button
+                          type="button"
+                          aria-label={PALETTE_LABELS[color]}
+                          aria-pressed={getFieldValue('tagColor') === color}
+                          onClick={() => tagForm.setFieldValue('tagColor', color)}
+                          style={{
+                            width: 20,
+                            height: 20,
+                            borderRadius: '50%',
+                            padding: 0,
+                            border: 'none',
+                            cursor: 'pointer',
+                            background: tagColor(token, color),
+                            boxShadow: getFieldValue('tagColor') === color
+                              ? `0 0 0 2px ${token.colorBgContainer}, 0 0 0 4px ${tagColor(token, color)}`
+                              : `0 0 0 1px ${token.colorBorderSecondary}`,
+                          }}
+                        />
+                      )}
+                    </Form.Item>
+                  ))}
+                </div>
+              </Form.Item>
+              <Form.Item name="sortNo" label="排序" style={{ marginBottom: 12 }}>
+                <InputNumber min={0} style={{ width: 120 }} />
+              </Form.Item>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <Button size="small" onClick={() => setTagFormOpen(false)}>取消</Button>
+                <Button type="primary" size="small" loading={savingTag} onClick={() => void saveTag()}>保存</Button>
+              </div>
+              {!pendingCoord && (
+                <div style={{ marginTop: 8, fontSize: token.fontSizeSM, color: token.colorWarning }}>
+                  尚未取点：点击左侧底图选取坐标
+                </div>
+              )}
+            </Form>
+          )}
+          <ConsoleStationTable<LesionTagItem>
+            rowKey={(row) => row.id}
+            columns={tagColumns}
+            dataSource={selectedTags}
+            emptyText="暂无标签"
+            selectedRowKey={activeTagId}
+            onRow={(row) => ({ onClick: () => setActiveTagId(row.id) })}
+            actions={{
+              width: 90,
+              render: (row) => (
+                <span style={{ display: 'inline-flex', gap: 4 }}>
+                  {hasPerm('setting:bodymap:update') && (
+                    <ConsoleAction label="编辑" onClick={() => openTagForm(row)} />
+                  )}
+                  {hasPerm('setting:bodymap:delete') && (
+                    <Popconfirm title={`确定删除标签“${row.tagName}”？`} onConfirm={() => void removeTag(row)}>
+                      <ConsoleAction label="删除" icon="remove" danger onClick={() => undefined} />
+                    </Popconfirm>
+                  )}
+                </span>
+              ),
+            }}
+          />
+          </div>
+        </div>
+      </Modal>
 
       {/* 部位抽屉 */}
       <Drawer
@@ -474,6 +949,64 @@ export default function ExamBodyPage() {
             <Input.TextArea rows={4} maxLength={255} style={{ minHeight: 32 }} />
           </Form.Item>
         </Form>
+        {/* 示意图 entry rides the EDIT drawer only (user ruling 2026-12-30) - a
+            body being CREATED has no id to hang a base map on yet. */}
+        {/* 示意图 entry rides the EDIT drawer only (user ruling 2026-12-30) - a
+            body being CREATED has no id to hang a base map on yet. The thumbnail
+            IS the entry (user ruling: a bare button reads wrong; the preview
+            opens the modal, the unconfigured face states the action). */}
+        {editingBody && hasPerm('setting:bodymap:list') && (
+          <div
+            style={{
+              marginTop: token.marginSM,
+              paddingTop: token.marginSM,
+              borderTop: `1px solid ${token.colorBorderSecondary}`,
+            }}
+          >
+            <div style={{ marginBottom: 8, fontSize: token.fontSizeSM, color: token.colorTextSecondary }}>
+              部位示意图
+            </div>
+            <button
+              type="button"
+              aria-label="示意图配置"
+              onClick={() => {
+                setMapBody({ id: editingBody.id, name: editingBody.name })
+                setMapModalOpen(true)
+              }}
+              style={{
+                display: 'block',
+                width: '100%',
+                padding: 0,
+                border: `1px solid ${editingBodyMap?.imageUrl ? token.colorBorderSecondary : token.colorBorder}`,
+                borderRadius: token.borderRadiusLG,
+                background: token.colorBgContainer,
+                cursor: 'pointer',
+                overflow: 'hidden',
+              }}
+            >
+              {editingBodyMap?.imageUrl ? (
+                <img
+                  src={editingBodyMap.imageUrl}
+                  alt={`部位示意图 ${editingBody.name}`}
+                  style={{ display: 'block', width: '100%', maxHeight: 140, objectFit: 'contain' }}
+                />
+              ) : (
+                <span
+                  style={{
+                    display: 'flex',
+                    height: 64,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: token.colorTextTertiary,
+                    fontSize: token.fontSizeSM,
+                  }}
+                >
+                  未配置 · 点击设置
+                </span>
+              )}
+            </button>
+          </div>
+        )}
       </Drawer>
     </ConsolePage>
   )
