@@ -3,12 +3,12 @@ package org.birdbro.lumen.endo.report.service.impl;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import java.util.Set;
 
 import cn.hutool.core.util.StrUtil;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -31,6 +31,7 @@ import org.birdbro.lumen.endo.report.dto.PathologyBackfillRequest;
 import org.birdbro.lumen.endo.report.dto.PathologyFace;
 import org.birdbro.lumen.endo.report.dto.PathologySaveRequest;
 import org.birdbro.lumen.endo.report.entity.ExamReportPathology;
+import org.birdbro.lumen.endo.report.mapper.DictResultMapper;
 import org.birdbro.lumen.endo.report.mapper.ExamReportPathologyMapper;
 import org.birdbro.lumen.endo.report.service.PathologyService;
 
@@ -44,24 +45,33 @@ import org.birdbro.lumen.endo.report.service.PathologyService;
 @Service
 public class PathologyServiceImpl implements PathologyService {
 
-    private static final Set<String> HP_TOKENS =
-            Set.of("NEGATIVE", "POSITIVE", "NOT_TESTED");
-    private static final Set<String> SCREEN_TOKENS =
-            Set.of("NEGATIVE", "POSITIVE", "NOT_CHECKED");
+    private static final int HP_RESULT_DICT_ID = 1037;
+    private static final int SCREEN_RESULT_DICT_ID = 1036;
 
     private final ReportInstanceMapper reportInstanceMapper;
     private final ExamReportPathologyMapper pathologyMapper;
     private final OrderOperationLogMapper operationLogMapper;
     private final ReportPdfArchiveService pdfArchiveService;
+    private final DictResultMapper dictResultMapper;
 
     public PathologyServiceImpl(ReportInstanceMapper reportInstanceMapper,
             ExamReportPathologyMapper pathologyMapper,
             OrderOperationLogMapper operationLogMapper,
             ReportPdfArchiveService pdfArchiveService) {
+        this(reportInstanceMapper, pathologyMapper, operationLogMapper, pdfArchiveService, null);
+    }
+
+    @Autowired
+    public PathologyServiceImpl(ReportInstanceMapper reportInstanceMapper,
+            ExamReportPathologyMapper pathologyMapper,
+            OrderOperationLogMapper operationLogMapper,
+            ReportPdfArchiveService pdfArchiveService,
+            DictResultMapper dictResultMapper) {
         this.reportInstanceMapper = reportInstanceMapper;
         this.pathologyMapper = pathologyMapper;
         this.operationLogMapper = operationLogMapper;
         this.pdfArchiveService = pdfArchiveService;
+        this.dictResultMapper = dictResultMapper;
     }
 
     @Override
@@ -168,17 +178,17 @@ public class PathologyServiceImpl implements PathologyService {
     }
 
     private void validateTokens(PathologySaveRequest request) {
-        validateToken("HP", request.getHp(), HP_TOKENS);
-        validateToken("乙肝表面抗原", request.getHbsag(), SCREEN_TOKENS);
-        validateToken("丙肝抗体", request.getHcvAb(), SCREEN_TOKENS);
-        validateToken("艾滋抗体", request.getHivAb(), SCREEN_TOKENS);
-        validateToken("梅毒抗体", request.getTpAb(), SCREEN_TOKENS);
+        validateToken("HP", "幽门螺杆菌定性", request.getHp(), HP_RESULT_DICT_ID);
+        validateToken("乙肝表面抗原", "感染筛查定性", request.getHbsag(), SCREEN_RESULT_DICT_ID);
+        validateToken("丙肝抗体", "感染筛查定性", request.getHcvAb(), SCREEN_RESULT_DICT_ID);
+        validateToken("艾滋抗体", "感染筛查定性", request.getHivAb(), SCREEN_RESULT_DICT_ID);
+        validateToken("梅毒抗体", "感染筛查定性", request.getTpAb(), SCREEN_RESULT_DICT_ID);
     }
 
-    private void validateToken(String label, String token, Set<String> allowed) {
-        if (token != null && !allowed.contains(token)) {
+    private void validateToken(String label, String dictionaryName, String token, int caId) {
+        if (token != null && dictResultMapper.countLiveDictValue(caId, token) == 0) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    label + "仅支持 " + String.join("/", allowed));
+                    label + "取值必须来自结果字典（" + dictionaryName + "）");
         }
     }
 
