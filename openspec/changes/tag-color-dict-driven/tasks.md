@@ -2,8 +2,8 @@
 
 ## 1. sev — dictionary seed + live validation
 
-- [ ] 1.1 RED FIRST: update the pinned seed/schema tests for the new `tagColor` catalogue (deterministic ids, six detail rows, no red, re-run no-op) and the `requirePalette` refusal cases (new dict value accepted, unknown refused with the dictionary-naming message). Verify: affected test classes run red.
-- [ ] 1.2 Add the seed migration (`public.dict_catal` code `tagColor` + six `dict_detail` rows — BLUE/蓝, GREEN/绿, AMBER/琥珀, CYAN/青, PURPLE/紫, GOLD/金 — deterministic ids, ON CONFLICT guards, `public.` qualification, setval tails) and switch `requirePalette` to live dict membership. Verify: migration applies on the local test DB and re-runs as a row-count no-op; affected `lumen-system` classes green.
+- [x] 1.1 RED FIRST: update the pinned seed/schema tests for the new `tagColor` catalogue (deterministic ids, six detail rows, no red, re-run no-op) and the `requirePalette` refusal cases (new dict value accepted, unknown refused with the dictionary-naming message). Verify: affected test classes run red.
+- [x] 1.2 Add the seed migration (`public.dict_catal` code `tagColor` + six `dict_detail` rows — BLUE/蓝, GREEN/绿, AMBER/琥珀, CYAN/青, PURPLE/紫, GOLD/金 — deterministic ids, ON CONFLICT guards, `public.` qualification, setval tails) and switch `requirePalette` to live dict membership. Verify: migration applies on the local test DB and re-runs as a row-count no-op; affected `lumen-system` classes green.
 
 ## 2. web — dictionary-driven swatches
 
