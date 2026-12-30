@@ -1,17 +1,30 @@
 import { theme } from 'antd'
 import type { LesionTagItem } from './report-contracts'
 
-const COLOR_TOKENS: Record<LesionTagItem['tagColor'], 'colorPrimary' | 'colorSuccess' | 'colorWarning'> = {
+type TagColorToken =
+  | 'colorPrimary'
+  | 'colorSuccess'
+  | 'colorWarning'
+  | 'cyan6'
+  | 'purple6'
+  | 'gold6'
+  | 'colorTextTertiary'
+
+const COLOR_TOKENS: Record<string, TagColorToken> = {
   BLUE: 'colorPrimary',
   GREEN: 'colorSuccess',
   AMBER: 'colorWarning',
+  CYAN: 'cyan6',
+  PURPLE: 'purple6',
+  GOLD: 'gold6',
 }
 
-export function tagColor(token: ReturnType<typeof theme.useToken>['token'], color: LesionTagItem['tagColor']): string {
-  return token[COLOR_TOKENS[color]]
+/** Unmapped dict values stay visible without inventing a color. */
+export function tagColor(token: ReturnType<typeof theme.useToken>['token'], color: string): string {
+  return token[COLOR_TOKENS[color] ?? 'colorTextTertiary']
 }
 
-export function TagDot({ token, color }: { token: ReturnType<typeof theme.useToken>['token']; color: LesionTagItem['tagColor'] }) {
+export function TagDot({ token, color }: { token: ReturnType<typeof theme.useToken>['token']; color: string }) {
   return (
     <span
       aria-hidden

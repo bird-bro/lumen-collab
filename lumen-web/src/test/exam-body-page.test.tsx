@@ -25,6 +25,7 @@ vi.mock('@/api/exam-body')
 vi.mock('@/api/setting-bodymap')
 vi.mock('@/utils/dict-items', () => ({
   MODALITY_DICT_ID: 1024,
+  TAG_COLOR_DICT_ID: 1038,
   dictItemsById: vi.fn(),
   resolveDictLabel: (items: { code: number; value: string }[], code: number) =>
     items.find((item) => item.code === code)?.value ?? String(code),
@@ -37,6 +38,15 @@ import * as dictUtils from '@/utils/dict-items'
 const MODALITY_DICT = [
   { code: 1, value: 'CT' },
   { code: 2, value: 'MR' },
+]
+
+const TAG_COLOR_DICT = [
+  { code: 103801, value: 'BLUE', tag: '蓝' },
+  { code: 103802, value: 'GREEN', tag: '绿' },
+  { code: 103803, value: 'AMBER', tag: '琥珀' },
+  { code: 103804, value: 'CYAN', tag: '青' },
+  { code: 103805, value: 'PURPLE', tag: '紫' },
+  { code: 103806, value: 'GOLD', tag: '金' },
 ]
 
 // The whole-modality forest - 胸部 is an ordinary top-level part node now.
@@ -72,6 +82,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(dictUtils.dictItemsById).mockImplementation(async (catalId: number) => {
     if (catalId === dictUtils.MODALITY_DICT_ID) return MODALITY_DICT
+    if (catalId === dictUtils.TAG_COLOR_DICT_ID) return TAG_COLOR_DICT
     return []
   })
   useAuthStore.getState().setSession({
@@ -177,6 +188,68 @@ describe('exam body page - body map modal', () => {
       expect(within(modal).getByText('暂无底图')).toBeInTheDocument()
     })
     expect(within(modal).getByText('肺门')).toBeInTheDocument()
+  })
+
+  it('renders the tag-color dictionary as ordered offset-ring swatches with no red', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('肺')
+
+    const modal = await openMapModal(user, '胸部')
+    await within(modal).findByAltText('胸部')
+    await user.click(within(modal).getByRole('button', { name: /新增标签/ }))
+    await within(modal).findByLabelText('标签名称')
+
+    const swatches = Array.from(modal.querySelectorAll('button[aria-pressed]')) as HTMLElement[]
+    expect(swatches.map((swatch) => swatch.getAttribute('aria-label'))).toEqual([
+      '蓝', '绿', '琥珀', '青', '紫', '金',
+    ])
+    expect(within(modal).queryByRole('button', { name: '红' })).toBeNull()
+    expect(swatches[0].getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('creates a tag with a new dictionary color', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('肺')
+
+    const modal = await openMapModal(user, '胸部')
+    await within(modal).findByAltText('胸部')
+    await user.click(within(modal).getByRole('button', { name: /新增标签/ }))
+
+    await user.type(within(modal).getByLabelText('标签名称'), '肺尖')
+    await user.click(within(modal).getByRole('button', { name: '青' }))
+    const picker = within(modal).getByTestId('coordinate-picker') as HTMLElement
+    mockPickerRect(picker)
+    fireEvent.click(picker, { clientX: 100, clientY: 50 })
+    await user.type(within(modal).getByLabelText('排序'), '{backspace}3')
+    await user.click(within(modal).getByRole('button', { name: /^保\s*存$/ }))
+
+    await waitFor(() => {
+      expect(settingBodyMapApi.createLesionTag).toHaveBeenCalledWith(expect.objectContaining({
+        bodyId: 9, tagName: '肺尖', tagColor: 'CYAN', coordX: 50, coordY: 25, sortNo: 3,
+      }))
+    })
+  })
+
+  it('degrades the palette to one neutral face when the dictionary fails', async () => {
+    const user = userEvent.setup()
+    vi.mocked(dictUtils.dictItemsById).mockImplementation(async (catalId: number) => {
+      if (catalId === dictUtils.MODALITY_DICT_ID) return MODALITY_DICT
+      return []
+    })
+    renderPage()
+    await screen.findByText('肺')
+
+    const modal = await openMapModal(user, '胸部')
+    await within(modal).findByAltText('胸部')
+    await user.click(within(modal).getByRole('button', { name: /新增标签/ }))
+    await within(modal).findByLabelText('标签名称')
+
+    const swatches = Array.from(modal.querySelectorAll('button[aria-pressed]')) as HTMLElement[]
+    expect(swatches).toHaveLength(1)
+    expect(swatches[0].getAttribute('aria-label')).toBe('中性')
+    expect(within(modal).queryByRole('button', { name: '蓝' })).toBeNull()
   })
 
   it('creates a tag through the inline form with a click-picked percentage coordinate', async () => {
