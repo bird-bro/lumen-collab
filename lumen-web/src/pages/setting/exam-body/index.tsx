@@ -1,5 +1,5 @@
 import { Button, Drawer, Empty, Form, Input, InputNumber, Modal, Popconfirm, Select, Tag, Upload, message, theme, TreeSelect } from 'antd'
-import { CaretRightOutlined } from '@ant-design/icons'
+import { CaretRightOutlined, PlusOutlined } from '@ant-design/icons'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Key, MouseEvent as ReactMouseEvent } from 'react'
 import {
@@ -462,10 +462,10 @@ export default function ExamBodyPage() {
         />
       ),
     },
-    { key: 'tagName', title: '标签名称', render: (row) => row.tagName },
+    { key: 'tagName', title: '标签', render: (row) => row.tagName },
     {
       key: 'coord',
-      title: '点位坐标（x%, y%）',
+      title: '坐标',
       align: 'center',
       render: (row) => `${Number(row.coordX).toFixed(2)}, ${Number(row.coordY).toFixed(2)}`,
     },
@@ -661,6 +661,7 @@ export default function ExamBodyPage() {
         .setting-bodymap-modal .ant-modal-body {
           grid-area: body;
           min-width: 0;
+          height: 480px;
           padding: 8px 10px 10px;
         }
       `}</style>
@@ -674,8 +675,8 @@ export default function ExamBodyPage() {
         destroyOnClose
         zIndex={1100}
       >
-        <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start' }}>
-          <div style={{ width: 360, flex: 'none' }}>
+        <div style={{ display: 'flex', gap: 20, alignItems: 'stretch', height: '100%' }}>
+          <div style={{ width: 360, flex: 'none', overflowY: 'auto' }}>
           {selectedMap?.imageUrl ? (
               <div
                 data-testid="coordinate-picker"
@@ -777,20 +778,7 @@ export default function ExamBodyPage() {
             )}
           </div>
 
-          <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: token.marginSM }}>
-            <strong>病灶标签</strong>
-            <span style={{ marginLeft: 'auto' }}>
-              <Button
-                type="primary"
-                size="small"
-                disabled={!selectedMap?.imageUrl || !hasPerm('setting:bodymap:create')}
-                onClick={() => openTagForm(null)}
-              >
-                新增标签
-              </Button>
-            </span>
-          </div>
+          <div style={{ flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
           {tagFormOpen && (
             <Form
               form={tagForm}
@@ -879,6 +867,16 @@ export default function ExamBodyPage() {
               ),
             }}
           />
+          <Button
+            type="dashed"
+            block
+            icon={<PlusOutlined />}
+            style={{ marginTop: 10 }}
+            disabled={!selectedMap?.imageUrl || !hasPerm('setting:bodymap:create')}
+            onClick={() => openTagForm(null)}
+          >
+            新增标签
+          </Button>
           </div>
         </div>
       </Modal>
