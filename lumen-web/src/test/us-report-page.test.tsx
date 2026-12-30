@@ -314,15 +314,17 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(within(drawer).getByLabelText('自动刷新')).toBeInTheDocument()
     // the low-freq tail collapses into the 更多操作 dropdown (the EIS ≤1440
     // idiom): the four-tile group is gone, the shell verbs stay inline
-    expect(screen.queryByRole('button', { name: '危急值' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '危急上报' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '更多操作' }))
     // the menuitem accessible name carries the icon's aria-label — regex idiom
     const menuItems = await screen.findAllByRole('menuitem')
     const labels = menuItems.map((item) => item.textContent)
-    const criticalIndex = labels.findIndex((label) => label?.includes('危急值'))
-    expect(labels.indexOf('申请单')).toBeLessThan(criticalIndex)
-    expect(criticalIndex).toBeLessThan(labels.indexOf('改信息'))
-    expect(labels.indexOf('改信息')).toBeLessThan(labels.indexOf('存模板'))
+    const criticalIndex = labels.findIndex((label) => label?.includes('危急上报'))
+    expect(labels.indexOf('申请信息')).toBeLessThan(criticalIndex)
+    expect(criticalIndex).toBeLessThan(labels.indexOf('患者信息'))
+    // the save-as-template entry left the bench (and the 更多 tail) for the
+    // template panel header
+    expect(labels).not.toContain('另存模板')
     // re-docking on resize closes the drawer and restores the inline rail
     Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true })
     window.dispatchEvent(new Event('resize'))
@@ -395,7 +397,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await screen.findByText('心腔')
     // the entry is a bench-top tile (2026-12-11: the strip's floating ✎ retires) —
     // a labeled button in the action bar, never a strip-corner icon
-    const editBtn = screen.getByRole('button', { name: '修改信息' })
+    const editBtn = screen.getByRole('button', { name: '患者信息' })
     expect(editBtn.closest('.bench-top')).not.toBeNull()
     expect(editBtn.closest('.pstrip')).toBeNull()
     await userEvent.click(editBtn)
@@ -1008,7 +1010,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 
-  it('pastes a staging file on double-click and unpins it back to the pool', async () => {
+  it('pastes a staging file on click and unpins it back to the pool', async () => {
     render(
       <ConfigProvider theme={themeConfig}>
         <UsReportPage />
@@ -1017,7 +1019,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await screen.findByText('心腔')
     await waitFor(() => expect(document.querySelectorAll('[data-capture-id]')).toHaveLength(2))
     const tiles = document.querySelectorAll('[data-capture-id]')
-    await userEvent.dblClick(tiles[0] as HTMLElement)
+    await userEvent.click(tiles[0] as HTMLElement)
     await waitFor(() => expect(usReportApi.pasteImage).toHaveBeenCalledWith(33, 201))
     // the unpin action on the pasted image returns it to the pool — the
     // affordance is HOVER-revealed (the prototype's .pimg .unpin grammar), so
@@ -1037,20 +1039,25 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await screen.findByText('心腔')
     await waitFor(() => expect(document.querySelectorAll('[data-capture-id]')).toHaveLength(2))
     let tiles = document.querySelectorAll('[data-capture-id]')
-    await userEvent.dblClick(tiles[0] as HTMLElement)
+    await userEvent.click(tiles[0] as HTMLElement)
     await waitFor(() => expect(usReportApi.pasteImage).toHaveBeenCalledWith(33, 201))
     // the pasted tile gains the green checked badge (unpasted tiles stay bare)
     const checked = await screen.findByLabelText('已贴入报告 c201.png')
     expect(checked).toHaveAttribute('aria-checked', 'true')
     // the pool still shows BOTH staging files (pasted ones never disappear)
     expect(document.querySelectorAll('[data-capture-id]')).toHaveLength(2)
-    // a double-click on the pasted tile re-fires nothing (one paste call total)
+    // a double-click on the pasted tile opens the browser — no re-paste fires
+    // (one paste call total); the toolbar shows the paste state + the unpaste
+    // verb (user ruling 2026-12-30)
     const calls = vi.mocked(usReportApi.pasteImage).mock.calls.length
-    fireEvent.dblClick(screen.getByLabelText('已贴入报告 c201.png').closest('[data-capture-id]') as HTMLElement)
+    await userEvent.dblClick(screen.getByLabelText('已贴入报告 c201.png').closest('[data-capture-id]') as HTMLElement)
     expect(vi.mocked(usReportApi.pasteImage).mock.calls.length).toBe(calls)
-    // the bare second tile still pastes on double-click
+    const unpaste = await screen.findByLabelText('取消贴图 c201.png')
+    await userEvent.click(unpaste)
+    await waitFor(() => expect(usReportApi.unpinImage).toHaveBeenCalledWith(33, 301))
+    // the bare second tile still pastes on single click
     tiles = document.querySelectorAll('[data-capture-id]')
-    await userEvent.dblClick(tiles[1] as HTMLElement)
+    await userEvent.click(tiles[1] as HTMLElement)
     await waitFor(() => expect(usReportApi.pasteImage).toHaveBeenCalledWith(33, 202))
   })
 
@@ -1077,8 +1084,10 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     await screen.findByText('心腔')
     await waitFor(() => expect(document.querySelectorAll('[data-capture-id]')).toHaveLength(2))
     const poolTiles = document.querySelectorAll('[data-capture-id]')
-    await userEvent.dblClick(poolTiles[0] as HTMLElement)
-    await userEvent.dblClick(poolTiles[1] as HTMLElement)
+    await userEvent.click(poolTiles[0] as HTMLElement)
+    await waitFor(() => expect(usReportApi.pasteImage).toHaveBeenCalledWith(33, 201))
+    await userEvent.click(poolTiles[1] as HTMLElement)
+    await waitFor(() => expect(usReportApi.pasteImage).toHaveBeenCalledWith(33, 202))
     const pinned = await screen.findAllByRole('img')
     expect(pinned.length).toBeGreaterThanOrEqual(2)
     // the HTML5 dnd pair (dragstart → drop) drives the batch reorder
@@ -1138,7 +1147,11 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     await screen.findByText('心腔')
     vi.mocked(usReportTemplateApi.savePersonalReportTemplate).mockImplementation(async () => 801)
-    await userEvent.click(screen.getByRole('button', { name: '存为模板' }))
+    // the entry rides the 模板与影像 side panel's search row (report-save-template-to-panel) —
+    // the bench and the 报告侧栏 icon rail carry no save-as-template affordance
+    expect(screen.queryByRole('button', { name: '另存模板' })).not.toBeInTheDocument()
+    const tplAside = screen.getByRole('complementary', { name: '模板与影像' })
+    await userEvent.click(within(tplAside).getByRole('button', { name: '另存为模板' }))
     const dialog = await screen.findByRole('dialog', { name: '存为模板' })
     await waitFor(() => expect(usReportTemplateApi.listPersonalReportTemplates).toHaveBeenCalled())
     await userEvent.type(within(dialog).getByLabelText('模板名称'), '我的腹部常规')
@@ -1182,7 +1195,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    await userEvent.click(screen.getByRole('button', { name: '存为模板' }))
+    await userEvent.click(within(screen.getByRole('complementary', { name: '模板与影像' })).getByRole('button', { name: '另存为模板' }))
     const dialog = await screen.findByRole('dialog', { name: '存为模板' })
     await userEvent.type(within(dialog).getByLabelText('模板名称'), '我的腹部常规')
     await userEvent.click(within(dialog).getByRole('button', { name: /^保\s*存$/ }))
@@ -1548,7 +1561,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    const tile = screen.getByRole('button', { name: /^危急值/ })
+    const tile = screen.getByRole('button', { name: /^危急上报/ })
     expect(tile.getAttribute('data-critical-status')).toBe('NONE')
     expect(tile.className).not.toContain('crit on')
     await userEvent.click(tile)
@@ -1607,7 +1620,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    const tile = screen.getByRole('button', { name: /^危急值/ })
+    const tile = screen.getByRole('button', { name: /^危急上报/ })
     expect(tile.getAttribute('data-critical-status')).toBe('REPORTED')
     await userEvent.click(tile)
     expect(await screen.findByLabelText('危急值描述')).toHaveValue('可疑睾丸扭转')
@@ -1656,7 +1669,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    const tile = screen.getByRole('button', { name: /^危急值/ })
+    const tile = screen.getByRole('button', { name: /^危急上报/ })
     await userEvent.click(tile)
     expect(await screen.findByLabelText('危急值描述')).toBeDisabled()
     expect(screen.queryByRole('button', { name: /^上\s*报$/ })).not.toBeInTheDocument()
@@ -1705,7 +1718,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    const tile = screen.getByRole('button', { name: /^危急值/ })
+    const tile = screen.getByRole('button', { name: /^危急上报/ })
     expect(tile.getAttribute('data-critical-status')).toBe('CANCELLED')
     expect(tile.className).not.toContain('crit on')
     await userEvent.click(tile)
@@ -2131,7 +2144,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    const tiles = ['退出', '危急值', '打印', '保存草稿', '完成报告', '放弃']
+    const tiles = ['退出', '危急上报', '打印', '保存草稿', '完成报告', '放弃']
     for (const label of tiles) {
       // the button TEXT matches exactly (the aria-label carries the full
       // verb like 退出诊断; the rail chips never carry these bare texts)
@@ -2173,7 +2186,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     await screen.findByText('心腔')
     await screen.findByText('心血管内科')
-    fireEvent.click(screen.getByRole('button', { name: '申请单' }))
+    fireEvent.click(screen.getByRole('button', { name: '申请信息' }))
     await screen.findByText('US检查申请单')
     const applyNoCell = await screen.findByText('AP26000001')
     const dialog = applyNoCell.closest('.ant-modal') as HTMLElement

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ImagePanel } from '@/components/station/report/ImagePanel'
-import { PathologyDrawer } from '@/components/station/report/pathology-drawer'
+import { PathologyDialog } from '@/components/station/report/pathology-dialog'
 import { ScopeDevicePicker } from '@/components/station/report/scope-device-picker'
 import { SketchPanel } from '@/components/station/report/sketch-panel'
 import type { CaptureFileItem, ReportImageItem } from '@/components/station/report/report-contracts'
@@ -44,7 +44,12 @@ describe('stage-D shared special-content faces', () => {
         tagPicker={{ tags: [...tags], onPick }}
       />,
     )
-    await userEventDblClick(captures[0].id)
+    const tile = await waitFor(() => {
+      const el = document.querySelector('[data-capture-id="201"]')
+      expect(el).not.toBeNull()
+      return el as HTMLElement
+    })
+    fireEvent.click(tile.querySelector('[aria-label="选择标签 c201.png"]') as HTMLElement)
     await waitFor(() => expect(screen.getByText('病灶标签')).toBeInTheDocument())
     expect(screen.getByRole('option', { name: '胃窦' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: '不标记' })).toBeInTheDocument()
@@ -63,7 +68,7 @@ describe('stage-D shared special-content faces', () => {
         onPaste={onPaste}
       />,
     )
-    await userEventDblClick(201)
+    fireEvent.click(document.querySelector('[data-capture-id="201"]') as HTMLElement)
     expect(screen.queryByText('病灶标签')).not.toBeInTheDocument()
     await waitFor(() => expect(onPaste).toHaveBeenCalledWith(201))
     expect(onPick).not.toHaveBeenCalled()
@@ -96,12 +101,20 @@ describe('stage-D shared special-content faces', () => {
   it('keeps diagnosis-window fields editable and locks them after sign-off', async () => {
     const onSave = vi.fn()
     const { rerender } = renderUi(
-      <PathologyDrawer
+      <PathologyDialog
         open
         mode="edit"
-        patientName="张三"
-        accessionNo="EN26000001"
         pathology={{ hbsag: 'POSITIVE', hp: 'NEGATIVE', biopsySite: '胃窦' }}
+        screenOptions={[
+          { value: 'NEGATIVE', label: '阴性' },
+          { value: 'POSITIVE', label: '阳性' },
+          { value: 'NOT_CHECKED', label: '未查' },
+        ]}
+        hpOptions={[
+          { value: 'NEGATIVE', label: '阴性' },
+          { value: 'POSITIVE', label: '阳性' },
+          { value: 'NOT_TESTED', label: '未做' },
+        ]}
         onClose={() => undefined}
         onSave={onSave}
       />,
@@ -112,16 +125,26 @@ describe('stage-D shared special-content faces', () => {
     
     rerender(
       <ConfigProvider theme={themeConfig}>
-        <PathologyDrawer
+        <PathologyDialog
           open
           mode="backfill"
           pathology={{ hbsag: 'POSITIVE', hp: 'NEGATIVE', biopsySite: '胃窦' }}
+          screenOptions={[
+            { value: 'NEGATIVE', label: '阴性' },
+            { value: 'POSITIVE', label: '阳性' },
+            { value: 'NOT_CHECKED', label: '未查' },
+          ]}
+          hpOptions={[
+            { value: 'NEGATIVE', label: '阴性' },
+            { value: 'POSITIVE', label: '阳性' },
+            { value: 'NOT_TESTED', label: '未做' },
+          ]}
           onClose={() => undefined}
           onSave={onSave}
         />
       </ConfigProvider>,
     )
-    await waitFor(() => expect(document.querySelectorAll('.ant-drawer-body .ant-segmented-disabled').length).toBeGreaterThanOrEqual(5))
+    await waitFor(() => expect(document.querySelectorAll('.ant-modal-body .ant-segmented-disabled').length).toBeGreaterThanOrEqual(5))
     const pathologyNo = screen.getByLabelText('病理号') as HTMLInputElement
     const pathoFinding = screen.getByLabelText('病理所见') as HTMLTextAreaElement
     const pathoImpression = screen.getByLabelText('病理诊断') as HTMLTextAreaElement
@@ -131,7 +154,7 @@ describe('stage-D shared special-content faces', () => {
     fireEvent.change(pathologyNo, { target: { value: 'P2603-0114' } })
     fireEvent.change(pathoFinding, { target: { value: '黏膜慢性炎' } })
     fireEvent.change(pathoImpression, { target: { value: '慢性胃炎' } })
-    fireEvent.click(document.querySelector('.ant-drawer-footer .ant-btn-primary') as HTMLElement)
+    fireEvent.click(document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement)
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
       pathologyNo: 'P2603-0114',
       pathoFinding: '黏膜慢性炎',
@@ -155,10 +178,3 @@ describe('stage-D shared special-content faces', () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(null))
   })
 })
-
-async function userEventDblClick(id: number) {
-  const tile = document.querySelector(`[data-capture-id="${id}"]`)
-  expect(tile).not.toBeNull()
-  fireEvent.doubleClick(tile as HTMLElement)
-}
-

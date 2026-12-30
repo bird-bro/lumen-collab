@@ -1,4 +1,4 @@
-import { AlertOutlined, CameraOutlined, CheckOutlined, CloseOutlined, EditOutlined, ExperimentOutlined, EyeOutlined, FileTextOutlined, FormOutlined, LeftOutlined, LockOutlined, MenuUnfoldOutlined, MoreOutlined, PrinterOutlined, RightOutlined, SaveOutlined, StarOutlined } from '@ant-design/icons'
+import { AlertOutlined, CameraOutlined, CheckOutlined, CloseOutlined, EditOutlined, ExperimentOutlined, EyeOutlined, FileTextOutlined, FormOutlined, LeftOutlined, LockOutlined, MenuUnfoldOutlined, MoreOutlined, PrinterOutlined, RightOutlined, SaveOutlined } from '@ant-design/icons'
 import { Button, DatePicker, Drawer, Dropdown, Form, Image, Input, InputNumber, message, Modal, Popover, Select, theme, Tooltip, TreeSelect } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { rangePresets } from '@/utils/date-presets'
@@ -28,7 +28,7 @@ import type {
 } from './report-contracts'
 import type { PathologyView } from '@/api/endo-reports'
 import { LesionTagPickerContent } from './lesion-tag-picker'
-import { PathologyDrawer } from './pathology-drawer'
+import { PathologyDialog } from './pathology-dialog'
 import { ScopeDevicePicker } from './scope-device-picker'
 import { SketchPanel, buildSketchDots } from './sketch-panel'
 import { uploadSketchSnapshot } from './sketch-snapshot'
@@ -37,7 +37,7 @@ import { QueueOrderCard } from '@/pages/us/shared/QueueOrderCard'
 import { AutoRefreshSwitch, QuickSearchInput, RAIL_MAX_WIDTH_DEFAULT, RAIL_MIN_WIDTH } from '@/pages/us/shared/QueueRail'
 import { hueChipColors } from '@/pages/us/shared/chip-colors'
 import { useAuthStore } from '@/stores/auth'
-import { GENDER_DICT_ID, resolveDictLabel } from '@/utils/dict-items'
+import { GENDER_DICT_ID, PATHOLOGY_HP_BRIDGE, PATHOLOGY_HP_DICT_ID, PATHOLOGY_SCREEN_BRIDGE, PATHOLOGY_SCREEN_DICT_ID, dictEnumOptions, resolveDictLabel } from '@/utils/dict-items'
 import { useDictItems } from '@/hooks/use-dict-items'
 import * as captureRetryDb from '@/utils/capture-retry-db'
 import type { PendingVideoUpload } from '@/utils/capture-retry-db'
@@ -98,7 +98,7 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp { padding: 0px; height: 100vh; min-height: 0; box-sizing: border-box; position: relative;
     background: ${v.pageBg}; }
   .usrp * { box-sizing: border-box; }
-  .usrp .workbench { display: flex; gap: 4px; align-items: stretch; height: 100%; min-height: 0; }
+  .usrp .workbench { display: flex; gap: 2px; align-items: stretch; height: 100%; min-height: 0; }
   .usrp .wb-card { background: ${v.card}; border: 1px solid ${v.line}; border-radius: ${v.radius};
     box-shadow: ${v.shadow}; overflow: hidden; display: flex; flex-direction: column; }
 
@@ -139,6 +139,10 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .tile.crit { color: ${v.ink2}; }
   .usrp .tile.crit:hover { background: ${v.dangerWeak}; color: ${v.danger}; }
   .usrp .tile.crit.on, .usrp .tile.crit.on:hover { color: ${WHITE}; background: ${v.danger}; }
+  /* the pathology tile (user ruling 2026-12-30): gray ink while the record is
+     empty (still clickable — off's dead cursor would lie), the family action
+     blue once any pathology field is filled */
+  .usrp .tile.path { color: ${v.ink2}; }
   .usrp .autosave { margin-left: auto; display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
     font-size: 13px; color: ${v.green}; background: ${v.greenWeak};
     border: 1px solid ${v.greenWeak}; border-radius: 999px; padding: 4px; }
@@ -532,7 +536,7 @@ export default function UsReportPage() {
     return () => ro.disconnect()
   }, [tailCollapsed])
 
-  const dicts = useDictItems([GENDER_DICT_ID])
+  const dicts = useDictItems([GENDER_DICT_ID, PATHOLOGY_SCREEN_DICT_ID, PATHOLOGY_HP_DICT_ID])
   const genderItems = dicts[GENDER_DICT_ID]
 
   const chipIndex = workbench.statusResolver.chipIndex(statusLabels)
@@ -1108,6 +1112,8 @@ export default function UsReportPage() {
   const pathologyButtonEnabled = editable
     ? !!specialContent?.pathology?.canEdit()
     : signed && !!specialContent?.pathology?.canBackfill()
+  const pathologyScreenOptions = dictEnumOptions(dicts[PATHOLOGY_SCREEN_DICT_ID] ?? [], PATHOLOGY_SCREEN_BRIDGE)
+  const pathologyHpOptions = dictEnumOptions(dicts[PATHOLOGY_HP_DICT_ID] ?? [], PATHOLOGY_HP_BRIDGE)
 
   const applyScopeDevice = async (deviceId: number | null) => {
     if (!editable || scopeDeviceBusyRef.current || !usReportApi.setScopeDevice) return
@@ -1629,21 +1635,23 @@ export default function UsReportPage() {
             </div>
             {!tailCollapsed ? (
               <div className="tilegrp" data-tail-grp>
-                <button className="tile" aria-label="申请单" onClick={() => setApplyOpen(true)}>
-                  <FileTextOutlined />申请单
+                <button className="tile" aria-label="申请信息" onClick={() => setApplyOpen(true)}>
+                  <FileTextOutlined />申请信息
                 </button>
                 <button
                   className={criticalOn ? 'tile crit on' : 'tile crit'}
                   data-critical-status={criticalValue?.status ?? 'NONE'}
-                  aria-label="危急值"
+                  aria-label="危急上报"
                   title={criticalTitle}
                   onClick={() => setCriticalOpen(true)}
                 >
-                  <AlertOutlined />危急值
+                  <AlertOutlined />危急上报
                 </button>
                 {specialContent?.pathology && (
                   <button
-                    className={pathologyButtonEnabled ? 'tile' : 'tile off'}
+                    className={pathologyButtonEnabled
+                      ? (pathologyHasData ? 'tile' : 'tile path')
+                      : 'tile off'}
                     aria-label={pathologyMode === 'edit' ? '病理信息' : '病理回填'}
                     disabled={!pathologyButtonEnabled}
                     onClick={() => setPathologyOpen(true)}
@@ -1653,20 +1661,12 @@ export default function UsReportPage() {
                 )}
                 <button
                   className={editable ? 'tile' : 'tile off'}
-                  aria-label="修改信息"
+                  aria-label="患者信息"
                   disabled={!editable}
-                  title="修改信息（改后写回登记单）"
+                  title="患者信息（改后写回登记单）"
                   onClick={openInfoEdit}
                 >
-                  <EditOutlined />改信息
-                </button>
-                <button
-                  className={editable ? 'tile' : 'tile off'}
-                  aria-label="存为模板"
-                  disabled={!editable}
-                  onClick={openSaveTemplate}
-                >
-                  <StarOutlined />存模板
+                  <EditOutlined />患者信息
                 </button>
               </div>
             ) : (
@@ -1677,22 +1677,20 @@ export default function UsReportPage() {
                 <Dropdown
                   menu={{
                     items: [
-                      { key: 'apply', icon: <FileTextOutlined />, label: '申请单' },
-                      { key: 'crit', icon: <AlertOutlined />, label: <span style={criticalOn ? { color: token.colorError, fontWeight: 500 } : undefined}>危急值</span> },
+                      { key: 'apply', icon: <FileTextOutlined />, label: '申请信息' },
+                      { key: 'crit', icon: <AlertOutlined />, label: <span style={criticalOn ? { color: token.colorError, fontWeight: 500 } : undefined}>危急上报</span> },
                       ...(specialContent?.pathology ? [{
                         key: 'pathology',
                         icon: <ExperimentOutlined />,
                         label: pathologyMode === 'edit' ? '病理信息' : '病理回填',
                         disabled: !pathologyButtonEnabled,
                       }] : []),
-                      { key: 'edit', icon: <EditOutlined />, label: '改信息', disabled: !editable },
-                      { key: 'tpl', icon: <StarOutlined />, label: '存模板', disabled: !editable },
+                      { key: 'edit', icon: <EditOutlined />, label: '患者信息', disabled: !editable },
                     ],
                     onClick: ({ key }) => {
                       if (key === 'crit') setCriticalOpen(true)
                       if (key === 'pathology') setPathologyOpen(true)
                       if (key === 'apply') setApplyOpen(true)
-                      if (key === 'tpl') openSaveTemplate()
                       if (key === 'edit') openInfoEdit()
                     },
                   }}
@@ -2024,6 +2022,7 @@ export default function UsReportPage() {
               refreshKey={templateRefreshKey}
               anchorKeys={templateAnchorKeys}
               readOnly={!editable}
+              onSaveAsTemplate={openSaveTemplate}
               onApply={(next) => setContent(next)}
               onAppend={(next) => setContent((prev) => prev
                 ? {
@@ -2043,6 +2042,12 @@ export default function UsReportPage() {
               pastedIds={pastedCaptureIds}
               readOnly={!editable}
               onPaste={pasteImage}
+              onUnpaste={(captureFileId) => {
+                // the browser's 取消贴图 (user ruling 2026-12-30): the staging
+                // file rides at most one pasted image — unpin by that image
+                const image = reportImages.find((item) => item.captureFileId === captureFileId)
+                if (image) unpinImage(image)
+              }}
               onDelete={deletePoolFile}
               onVideoOpen={minimizeCaptureForVideo}
               onVideoClose={restoreCaptureAfterVideo}
@@ -2118,13 +2123,13 @@ export default function UsReportPage() {
         )}
 
         {specialContent?.pathology && (
-          <PathologyDrawer
+          <PathologyDialog
             open={pathologyOpen}
             mode={pathologyMode}
-            patientName={currentRow?.patientSnapshot?.name ?? null}
-            accessionNo={currentRow?.accessionNo ?? null}
             pathology={pathology}
             biopsyOptions={bodyMap?.tags.map((tag) => tag.tagName) ?? []}
+            screenOptions={pathologyScreenOptions}
+            hpOptions={pathologyHpOptions}
             saving={pathologySaving}
             onClose={() => setPathologyOpen(false)}
             onSave={(values) => void savePathologyRecord(values)}
@@ -2136,7 +2141,8 @@ export default function UsReportPage() {
         <style>{`
           .us-apply-modal .ant-modal-header,
           .us-save-template-modal .ant-modal-header,
-          .us-edit-info-modal .ant-modal-header {
+          .us-edit-info-modal .ant-modal-header,
+          .us-pathology-modal .ant-modal-header {
             min-width: 0;
             display: flex;
             align-items: center;
@@ -2147,7 +2153,8 @@ export default function UsReportPage() {
           }
           .us-apply-modal .ant-modal-title,
           .us-save-template-modal .ant-modal-title,
-          .us-edit-info-modal .ant-modal-title {
+          .us-edit-info-modal .ant-modal-title,
+          .us-pathology-modal .ant-modal-title {
             flex: 1 1 auto;
             min-width: 0;
             display: flex;
@@ -2162,15 +2169,25 @@ export default function UsReportPage() {
           }
           .us-apply-modal .ant-modal-close,
           .us-save-template-modal .ant-modal-close,
-          .us-edit-info-modal .ant-modal-close {
+          .us-edit-info-modal .ant-modal-close,
+          .us-pathology-modal .ant-modal-close {
             position: static;
             width: 28px;
             height: 28px;
             margin: 4px 6px 4px 8px;
           }
+          /* the header/body divider (user ruling 2026-12-30): the family bodies
+             carry the hairline the 申请单 body already has */
+          .us-save-template-modal .ant-modal-body,
+          .us-edit-info-modal .ant-modal-body,
+          .us-critical-value-modal .ant-modal-body,
+          .us-pathology-modal .ant-modal-body {
+            border-top: 1px solid ${token.colorBorderSecondary};
+          }
         `}</style>
         <style>{`
-          .us-save-template-modal .ant-modal-content {
+          .us-save-template-modal .ant-modal-content,
+          .us-pathology-modal .ant-modal-content {
             display: grid;
             grid-template-columns: minmax(0, 1fr) auto;
             grid-template-areas:
@@ -2180,7 +2197,8 @@ export default function UsReportPage() {
             align-items: center;
             padding: 6px;
           }
-          .us-save-template-modal .ant-modal-header {
+          .us-save-template-modal .ant-modal-header,
+          .us-pathology-modal .ant-modal-header {
             grid-area: header;
             min-width: 0;
             display: flex;
@@ -2190,7 +2208,8 @@ export default function UsReportPage() {
             background: transparent;
             border-bottom: none;
           }
-          .us-save-template-modal .ant-modal-title {
+          .us-save-template-modal .ant-modal-title,
+          .us-pathology-modal .ant-modal-title {
             flex: 1 1 auto;
             min-width: 0;
             overflow: hidden;
@@ -2199,19 +2218,22 @@ export default function UsReportPage() {
             font-size: 16px;
             line-height: 1.25;
           }
-          .us-save-template-modal .ant-modal-close {
+          .us-save-template-modal .ant-modal-close,
+          .us-pathology-modal .ant-modal-close {
             grid-area: close;
             position: static;
             width: 28px;
             height: 28px;
             margin: 4px 6px 4px 8px;
           }
-          .us-save-template-modal .ant-modal-body {
+          .us-save-template-modal .ant-modal-body,
+          .us-pathology-modal .ant-modal-body {
             grid-area: body;
             min-width: 0;
             padding: 8px 6px 6px;
           }
-          .us-save-template-modal .ant-modal-footer {
+          .us-save-template-modal .ant-modal-footer,
+          .us-pathology-modal .ant-modal-footer {
             grid-area: footer;
             margin-top: 0;
             padding: 0 6px 6px;

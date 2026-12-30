@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-30
+goal: Move the save-as-template entry from the bench tail tiles into the
+  template panel header (segmented-row right end)

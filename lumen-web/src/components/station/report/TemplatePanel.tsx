@@ -1,6 +1,6 @@
-import { FileOutlined, FolderOutlined, FileTextOutlined, SearchOutlined } from '@ant-design/icons'
+import { FileOutlined, FolderOutlined, FileTextOutlined, SearchOutlined, StarOutlined } from '@ant-design/icons'
 import { TemplateAppendIcon, TemplateReplaceIcon } from '@/components/ops-icons'
-import { Empty, Input, Segmented, Tree, theme } from 'antd'
+import { Button, Empty, Input, Segmented, Tooltip, Tree, theme } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import { useEffect, useMemo, useState } from 'react'
 import { useReportWorkbench } from './report-runtime'
@@ -32,6 +32,9 @@ export interface TemplatePanelProps {
   /** the signed-report view (2026-12-08): the verbs hide — a signed document takes
    * no template writes until the explicit 修改报告 re-open. */
   readOnly?: boolean
+  /** the save-as-template opener: the search-row's right-end star opens the
+   * page-owned save modal; rendered only when provided. */
+  onSaveAsTemplate?: () => void
 }
 
 export function TemplatePanel({
@@ -42,6 +45,7 @@ export function TemplatePanel({
   refreshKey = 0,
   readOnly,
   anchorKeys,
+  onSaveAsTemplate,
 }: TemplatePanelProps) {
   const workbench = useReportWorkbench()
   const templateApi = workbench.api.template
@@ -187,16 +191,32 @@ export function TemplatePanel({
           { label: '个人', value: 'personal' },
         ]}
       />
-      <Input
-        aria-label="模板搜索"
-        allowClear
-        size="small"
-        placeholder="搜索模板名"
-        prefix={<SearchOutlined style={{ color: token.colorTextTertiary, fontSize: 12 }} />}
-        value={keyword}
-        onChange={(event) => setKeyword(event.target.value)}
-      />
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+        <Input
+          aria-label="模板搜索"
+          allowClear
+          size="small"
+          placeholder="搜索模板名"
+          prefix={<SearchOutlined style={{ color: token.colorTextTertiary, fontSize: 12 }} />}
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+          style={{ flex: 1, minWidth: 0 }}
+        />
+        {onSaveAsTemplate && (
+          <Tooltip title="另存为模板">
+            <Button
+              type="text"
+              size="small"
+              aria-label="另存为模板"
+              icon={<StarOutlined />}
+              disabled={readOnly}
+              onClick={onSaveAsTemplate}
+              style={{ flex: 'none' }}
+            />
+          </Tooltip>
+        )}
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 2px' }}>
         {/* the tree rows stay ONE line (user ruling 2026-12-07): with showIcon
             rc-tree renders the node icon INSIDE the content-wrapper as an
             inline-block, and a block-level title would always start on the

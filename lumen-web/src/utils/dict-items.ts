@@ -402,3 +402,46 @@ export function reportStatusChipIndex(
   }
   return index;
 }
+
+/**
+ * The endo pathology dialog's tri-state screening catalog ids (V78 seeds; user
+ * ruling 2026-12-30 — the options ride dict data EIS-style). LABEL-ONLY
+ * vocabulary per the V55/1031 stance: the stored token stays the backend enum
+ * name; the bridge below is the code contract. 1036 serves the four infection
+ * screens (one shared vocabulary), 1037 serves HP (未做 ≠ the screens' 未查).
+ */
+export const PATHOLOGY_SCREEN_DICT_ID = 1036;
+export const PATHOLOGY_HP_DICT_ID = 1037;
+
+/** enum token → dict detail code (catalId*100 + seq, the V55 anchor family). */
+export const PATHOLOGY_SCREEN_BRIDGE: Record<string, number> = {
+  NEGATIVE: 103601,
+  POSITIVE: 103602,
+  NOT_CHECKED: 103603,
+};
+export const PATHOLOGY_HP_BRIDGE: Record<string, number> = {
+  NEGATIVE: 103701,
+  POSITIVE: 103702,
+  NOT_TESTED: 103703,
+};
+
+/**
+ * The dict-driven form options (the form-vocabularies' empty-options degrade —
+ * a failed/empty fetch renders NO options, no fallback floor): the enabled
+ * items IN WIRE (sort) ORDER, each mapped to its enum token through the
+ * code bridge; items whose code no bridge token claims are skipped.
+ */
+export function dictEnumOptions(
+  items: DictItem[],
+  bridge: Record<string, number>,
+): { value: string; label: string }[] {
+  const codeToToken = new Map<number, string>(
+    Object.entries(bridge).map(([token, code]) => [code, token]),
+  );
+  const options: { value: string; label: string }[] = [];
+  for (const item of items) {
+    const token = item.code != null ? codeToToken.get(item.code) : undefined;
+    if (token) options.push({ value: token, label: item.value ?? token });
+  }
+  return options;
+}
