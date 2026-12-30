@@ -32,8 +32,8 @@ export interface TemplatePanelProps {
   /** the signed-report view (2026-12-08): the verbs hide — a signed document takes
    * no template writes until the explicit 修改报告 re-open. */
   readOnly?: boolean
-  /** the save-as-template opener (report-save-template-to-panel): the header star
-   * opens the page-owned save modal; rendered only when provided. */
+  /** the save-as-template opener: the search-row's right-end star opens the
+   * page-owned save modal; rendered only when provided. */
   onSaveAsTemplate?: () => void
 }
 
@@ -182,16 +182,25 @@ export function TemplatePanel({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, height: '100%', minHeight: 0 }}>
+      <Segmented
+        block
+        value={scope}
+        onChange={(value) => onScopeChange(value as TemplateScope)}
+        options={[
+          { label: '公共', value: 'public' },
+          { label: '个人', value: 'personal' },
+        ]}
+      />
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-        <Segmented
-          block
-          style={{ flex: 1 }}
-          value={scope}
-          onChange={(value) => onScopeChange(value as TemplateScope)}
-          options={[
-            { label: '公共', value: 'public' },
-            { label: '个人', value: 'personal' },
-          ]}
+        <Input
+          aria-label="模板搜索"
+          allowClear
+          size="small"
+          placeholder="搜索模板名"
+          prefix={<SearchOutlined style={{ color: token.colorTextTertiary, fontSize: 12 }} />}
+          value={keyword}
+          onChange={(event) => setKeyword(event.target.value)}
+          style={{ flex: 1, minWidth: 0 }}
         />
         {onSaveAsTemplate && (
           <Tooltip title="另存为模板">
@@ -202,19 +211,11 @@ export function TemplatePanel({
               icon={<StarOutlined />}
               disabled={readOnly}
               onClick={onSaveAsTemplate}
+              style={{ flex: 'none' }}
             />
           </Tooltip>
         )}
       </div>
-      <Input
-        aria-label="模板搜索"
-        allowClear
-        size="small"
-        placeholder="搜索模板名"
-        prefix={<SearchOutlined style={{ color: token.colorTextTertiary, fontSize: 12 }} />}
-        value={keyword}
-        onChange={(event) => setKeyword(event.target.value)}
-      />
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 2px' }}>
         {/* the tree rows stay ONE line (user ruling 2026-12-07): with showIcon
             rc-tree renders the node icon INSIDE the content-wrapper as an

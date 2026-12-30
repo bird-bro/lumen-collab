@@ -1147,10 +1147,11 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
     )
     await screen.findByText('心腔')
     vi.mocked(usReportTemplateApi.savePersonalReportTemplate).mockImplementation(async () => 801)
-    // the entry rides the template panel header (report-save-template-to-panel) —
-    // the bench carries no save-as-template affordance in either viewport mode
+    // the entry rides the 模板与影像 side panel's search row (report-save-template-to-panel) —
+    // the bench and the 报告侧栏 icon rail carry no save-as-template affordance
     expect(screen.queryByRole('button', { name: '另存模板' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: '另存为模板' }))
+    const tplAside = screen.getByRole('complementary', { name: '模板与影像' })
+    await userEvent.click(within(tplAside).getByRole('button', { name: '另存为模板' }))
     const dialog = await screen.findByRole('dialog', { name: '存为模板' })
     await waitFor(() => expect(usReportTemplateApi.listPersonalReportTemplates).toHaveBeenCalled())
     await userEvent.type(within(dialog).getByLabelText('模板名称'), '我的腹部常规')
@@ -1194,7 +1195,7 @@ describe('US report workbench (spec: web-us-station § Diagnosis Page Shell)', (
       </ConfigProvider>,
     )
     await screen.findByText('心腔')
-    await userEvent.click(screen.getByRole('button', { name: '另存为模板' }))
+    await userEvent.click(within(screen.getByRole('complementary', { name: '模板与影像' })).getByRole('button', { name: '另存为模板' }))
     const dialog = await screen.findByRole('dialog', { name: '存为模板' })
     await userEvent.type(within(dialog).getByLabelText('模板名称'), '我的腹部常规')
     await userEvent.click(within(dialog).getByRole('button', { name: /^保\s*存$/ }))
