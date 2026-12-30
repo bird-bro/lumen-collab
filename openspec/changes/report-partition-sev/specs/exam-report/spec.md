@@ -67,7 +67,7 @@ signs, prints and archives. Abandon and unsigned states archive nothing.
   released, SUBMIT operation log) then the print flip to PRINTED, the print log gains
   its row, and the after-commit pipeline archives PDF version 1
 
-#### Scenario: Entering the report page acquires the order lock and starts the exam
+#### Scenario: Entering the report page acquires the lock and starts the exam
 
 - **WHEN** `POST /api/v1/us/reports/{orderId}/enter` is called for an order whose
   token is REGISTERED or IN_EXAM and whose report rows do not yet exist as content
@@ -83,14 +83,14 @@ signs, prints and archives. Abandon and unsigned states archive nothing.
   response carries the bundle: written rows return their saved content, unsigned rows
   return skeletons
 
-#### Scenario: A second enter on a locked order is refused with owner identity
+#### Scenario: A second enter on a locked report is refused with owner identity
 
 - **WHEN** operator B calls enter for an order whose order lock is held by operator A
   (since A's enter)
 - **THEN** the response is a lock-conflict error carrying A's identity and the lock
   acquisition moment, and the order token is unchanged
 
-#### Scenario: Draft autosave persists one row's content and returns over-range flags
+#### Scenario: Draft autosave persists content and returns over-range flags
 
 - **WHEN** the lock owner PUTs the full content jsonb to
   `/api/v1/us/reports/{orderId}/draft` for one repId while the order is IN_DIAGNOSIS
@@ -98,7 +98,7 @@ signs, prints and archives. Abandon and unsigned states archive nothing.
   response carries per-measure over-range flags computed server-side from the
   template normals (rule #10: flags only, never a submit blocker)
 
-#### Scenario: Submit signs one row; the order completes on the last row
+#### Scenario: Submit signs the report and completes the order
 
 - **WHEN** the lock owner calls submit for one repId of an IN_DIAGNOSIS order
 - **THEN** that row becomes signed (报告医师 = submitting operator, 诊断时间 = submit
@@ -106,7 +106,7 @@ signs, prints and archives. Abandon and unsigned states archive nothing.
   and flips to COMPLETED when this is the last unsigned row
 - **AND** a non-owner submit is refused with the lock-conflict error
 
-#### Scenario: Abandon releases the order lock while nothing is signed
+#### Scenario: Abandon releases the lock back to the queue
 
 - **WHEN** the lock owner calls abandon on an IN_DIAGNOSIS order with NO 已出 row
 - **THEN** the order lock is released and the order token returns to its pre-enter
