@@ -76,42 +76,34 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
     private final ReportContentValidator reportContentValidator;
     private final ObjectMapper objectMapper;
 
-    /**
-     * The order operation-log writer (user ruling 2026-12-08: the full-lifecycle
-     * log - 登记/进报告/草稿/签署/放弃 all leave rows). Additive DI (the house
-     * never-modify rule): the create-path constructor stays byte-identical, so this
-     * dependency rides an {@code @Autowired} field (the documented LogController
-     * precedent), and the name-resolution client rides beside it.
-     */
-    @org.springframework.beans.factory.annotation.Autowired
-    private OrderOperationLogMapper orderOperationLogMapper;
+    /** The order operation-log writer (user ruling 2026-12-08: the full-lifecycle
+     *  log - 登记/进报告/草稿/签署/放弃 all leave rows). */
+    private final OrderOperationLogMapper orderOperationLogMapper;
+    private final org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
+    /** The PDF-version writer: the version row inserts INSIDE the sign transaction;
+     *  the archive pipeline runs AFTER COMMIT and never rolls the sign back. */
+    private final org.birdbro.lumen.core.report.mapper.ReportPdfVersionMapper reportPdfVersionMapper;
 
-    /**
-     * The PDF-version writer + the after-commit archive queue target
-     * (report-pdf-at-complete, task 2.2, design D2). Field-injected ADDITIVE-DI form
-     * (the documented LogController precedent): the version row inserts INSIDE the
-     * sign transaction; the archive pipeline runs AFTER COMMIT and never rolls the
-     * sign back.
-     */
-    @org.springframework.beans.factory.annotation.Autowired
-    private org.birdbro.lumen.core.report.mapper.ReportPdfVersionMapper reportPdfVersionMapper;
+    /** The after-commit archive queue target - {@code @Lazy} breaks the ctor cycle
+     *  lifecycle &rarr; pdf-archive &rarr; print &rarr; lifecycle. */
+    private final org.birdbro.lumen.core.report.service.ReportPdfArchiveService pdfArchiveService;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    private org.birdbro.lumen.core.report.service.ReportPdfArchiveService pdfArchiveService;
-
-    /** The live critical-value projection source (us-report-critical-value-sev). */
-    @org.springframework.beans.factory.annotation.Autowired
-    private org.birdbro.lumen.core.report.mapper.ReportCriticalValueMapper criticalValueMapper;
+    /** The live critical-value projection source. */
+    private final org.birdbro.lumen.core.report.mapper.ReportCriticalValueMapper criticalValueMapper;
 
     public ReportLifecycleServiceImpl(ReportInstanceMapper reportInstanceMapper,
             ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper,
             ExamOrderMapper examOrderMapper, ExamExecutionMapper examExecutionMapper,
             ExamOrderStateMachineService examOrderStateMachineService,
             ReportContentValidator reportContentValidator,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            OrderOperationLogMapper orderOperationLogMapper,
+            org.birdbro.lumen.feign.system.SystemUserApi systemUserApi,
+            org.birdbro.lumen.core.report.mapper.ReportPdfVersionMapper reportPdfVersionMapper,
+            @org.springframework.context.annotation.Lazy
+            org.birdbro.lumen.core.report.service.ReportPdfArchiveService pdfArchiveService,
+            org.birdbro.lumen.core.report.mapper.ReportCriticalValueMapper criticalValueMapper) {
         this.reportInstanceMapper = reportInstanceMapper;
         this.reportImageMapper = reportImageMapper;
         this.captureFileMapper = captureFileMapper;
@@ -120,6 +112,11 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
         this.examOrderStateMachineService = examOrderStateMachineService;
         this.reportContentValidator = reportContentValidator;
         this.objectMapper = objectMapper;
+        this.orderOperationLogMapper = orderOperationLogMapper;
+        this.systemUserApi = systemUserApi;
+        this.reportPdfVersionMapper = reportPdfVersionMapper;
+        this.pdfArchiveService = pdfArchiveService;
+        this.criticalValueMapper = criticalValueMapper;
     }
 
     @Override

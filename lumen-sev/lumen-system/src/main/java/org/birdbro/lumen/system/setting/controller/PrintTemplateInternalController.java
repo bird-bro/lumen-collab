@@ -7,7 +7,6 @@ import org.birdbro.lumen.system.setting.entity.PrintTemplate;
 import org.birdbro.lumen.system.setting.service.PrintTemplateResolveService;
 import org.birdbro.lumen.system.setting.service.PrintTemplateService;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -39,11 +38,14 @@ import io.swagger.annotations.ApiOperation;
 @RequestMapping("/api/v1/setting/print-templates/internal")
 public class PrintTemplateInternalController {
 
-    @Autowired
-    private PrintTemplateResolveService printTemplateResolveService;
+    private final PrintTemplateResolveService printTemplateResolveService;
+    private final PrintTemplateService printTemplateService;
 
-    @Autowired
-    private PrintTemplateService printTemplateService;
+    public PrintTemplateInternalController(PrintTemplateResolveService printTemplateResolveService,
+            PrintTemplateService printTemplateService) {
+        this.printTemplateResolveService = printTemplateResolveService;
+        this.printTemplateService = printTemplateService;
+    }
 
     @ApiOperation("打印模板解析（内部服务专用，X-Internal-Key 门控；按检查类型解析，通用未绑定模板兜底）")
     @GetMapping("/resolve")

@@ -11,7 +11,6 @@ import org.birdbro.lumen.system.manage.dto.LoginResponse;
 import org.birdbro.lumen.system.manage.dto.MeResponse;
 import org.birdbro.lumen.system.manage.service.AuthService;
 import org.birdbro.lumen.system.manage.service.support.PasswordCipherHelper;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -39,18 +38,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final PasswordCipherHelper passwordCipherHelper;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, PasswordCipherHelper passwordCipherHelper) {
         this.authService = authService;
+        this.passwordCipherHelper = passwordCipherHelper;
     }
-
-    /**
-     * Additive DI (never-modify rule; documented precedent {@code LogController}): the
-     * existing constructor stays byte-identical, the password-crypto helper joins as a
-     * field (password-transport-encryption-api task 2.3).
-     */
-    @Autowired
-    private PasswordCipherHelper passwordCipherHelper;
 
     /**
      * Issues the JWT for valid credentials (envelope carries token + profile + menus +

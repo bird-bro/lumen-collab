@@ -9,7 +9,6 @@ import org.birdbro.lumen.system.setting.dto.RepTempInternalNode;
 import org.birdbro.lumen.system.setting.dto.RepTempInternalPersonalCreateRequest;
 import org.birdbro.lumen.system.setting.service.RepTempService;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,8 +42,11 @@ import io.swagger.annotations.ApiOperation;
 @RequestMapping("/api/v1/setting/internal/rep-temps")
 public class InternalRepTempController {
 
-    @Autowired
-    private RepTempService repTempService;
+    private final RepTempService repTempService;
+
+    public InternalRepTempController(RepTempService repTempService) {
+        this.repTempService = repTempService;
+    }
 
     @ApiOperation("模板树（内部服务专用，X-Internal-Key 门控；公共行嵌套 + 叶子节计数）")
     @GetMapping("/tree")

@@ -34,7 +34,6 @@ import org.birdbro.lumen.core.report.service.ReportLifecycleService;
 import org.birdbro.lumen.core.report.service.ReportPdfArchiveService;
 import org.birdbro.lumen.core.report.service.ReportPrintService;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -70,57 +69,25 @@ import org.springframework.web.bind.annotation.RestController;
 public class UsReportController {
 
     private final ReportLifecycleService usReportLifecycleService;
+    private final ReportImageService usReportImageService;
+    private final ReportHistoryService usReportHistoryService;
+    private final ReportCompareService usReportCompareService;
+    private final ReportPrintService usReportPrintService;
+    private final ReportPdfArchiveService usReportPdfArchiveService;
+    private final ReportCriticalValueService usReportCriticalValueService;
 
-    /**
-     * The capture-pool/image surface service (us-report-workflow-sev batch 3) - the
-     * ADDITIVE-DI field form (the LogController precedent): the batch-2 constructor
-     * stays byte-identical.
-     */
-    @Autowired
-    private ReportImageService usReportImageService;
-
-    /**
-     * The cross-order history-compare read service (us-report-workflow-sev batch 4,
-     * tasks 4.2-4.4) - the ADDITIVE-DI field form (the LogController precedent): the
-     * batch-2 constructor stays byte-identical.
-     */
-    @Autowired
-    private ReportHistoryService usReportHistoryService;
-
-    /**
-     * The multi-report compare read service (us-multi-report-compare-sev) - the
-     * ADDITIVE-DI field form: the existing constructor and history contract stay
-     * byte-identical.
-     */
-    @Autowired
-    private ReportCompareService usReportCompareService;
-
-    /**
-     * The print surface service (report-print-template batch 3, tasks 3.2/3.3) - the
-     * ADDITIVE-DI field form (the LogController precedent): the batch-2 constructor
-     * stays byte-identical.
-     */
-    @Autowired
-    private ReportPrintService usReportPrintService;
-
-    /**
-     * The PDF-version archive surface service (report-pdf-at-complete, task 3.2) -
-     * the ADDITIVE-DI field form (the LogController precedent): the constructor stays
-     * byte-identical.
-     */
-    @Autowired
-    private ReportPdfArchiveService usReportPdfArchiveService;
-
-    /**
-     * The critical-value closed loop (us-report-critical-value-sev) - the ADDITIVE-DI
-     * field form (the LogController precedent): the lifecycle constructor stays
-     * byte-identical.
-     */
-    @Autowired
-    private ReportCriticalValueService usReportCriticalValueService;
-
-    public UsReportController(ReportLifecycleService usReportLifecycleService) {
+    public UsReportController(ReportLifecycleService usReportLifecycleService,
+            ReportImageService usReportImageService, ReportHistoryService usReportHistoryService,
+            ReportCompareService usReportCompareService, ReportPrintService usReportPrintService,
+            ReportPdfArchiveService usReportPdfArchiveService,
+            ReportCriticalValueService usReportCriticalValueService) {
         this.usReportLifecycleService = usReportLifecycleService;
+        this.usReportImageService = usReportImageService;
+        this.usReportHistoryService = usReportHistoryService;
+        this.usReportCompareService = usReportCompareService;
+        this.usReportPrintService = usReportPrintService;
+        this.usReportPdfArchiveService = usReportPdfArchiveService;
+        this.usReportCriticalValueService = usReportCriticalValueService;
     }
 
     /**

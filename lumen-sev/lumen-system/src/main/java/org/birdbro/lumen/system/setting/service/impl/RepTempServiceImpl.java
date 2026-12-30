@@ -39,7 +39,6 @@ import org.birdbro.lumen.system.setting.mapper.RepTempMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamItemMapper;
 import org.birdbro.lumen.system.setting.service.ExamBodyService;
 import org.birdbro.lumen.system.setting.service.RepTempService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -81,18 +80,17 @@ public class RepTempServiceImpl implements RepTempService {
             "typeHandler=" + RepTempContentJsonbTypeHandler.class.getName();
 
     private final RepTempMapper repTempMapper;
+    /** Body lookup for the anchor guard + the bodyName echo + the modality guard. */
+    private final ExamBodyService examBodyService;
+    /** Item lookup for the expand-keys anchor set. */
+    private final ExamItemMapper examItemMapper;
 
-    public RepTempServiceImpl(RepTempMapper repTempMapper) {
+    public RepTempServiceImpl(RepTempMapper repTempMapper, ExamBodyService examBodyService,
+            ExamItemMapper examItemMapper) {
         this.repTempMapper = repTempMapper;
+        this.examBodyService = examBodyService;
+        this.examItemMapper = examItemMapper;
     }
-
-    /** Body lookup for the anchor guard + the bodyName echo + the modality guard (dep retired by body-tree-unify). */
-    @Autowired
-    private ExamBodyService examBodyService;
-
-    /** Item lookup for the expand-keys anchor set (dep retired by body-tree-unify). */
-    @Autowired
-    private ExamItemMapper examItemMapper;
 
     @Override
     public List<Map<String, Object>> getTree(String modality, Integer type) {

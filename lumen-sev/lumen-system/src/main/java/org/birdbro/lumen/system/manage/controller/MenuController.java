@@ -11,7 +11,6 @@ import org.birdbro.lumen.system.manage.dto.CreateMenuRequest;
 import org.birdbro.lumen.system.manage.dto.UpdateMenuRequest;
 import org.birdbro.lumen.system.manage.service.MenuService;
 import org.birdbro.lumen.system.manage.service.support.MenuTreeService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,19 +46,11 @@ import org.springframework.security.access.prepost.PreAuthorize;
 public class MenuController {
 
     private final MenuTreeService menuTreeService;
+    private final MenuService menuService;
 
-    /**
-     * The management family's service (role-list-api renamed MenuManageService to
-     * MenuService; the field type swap is that sanctioned re-point), still joined by
-     * ADDITIVE DI (an {@code @Autowired} field - the documented LogController
-     * precedent, lumen-sev CLAUDE.md 2026-11-05) so this constructor stays
-     * byte-identical under the never-modify rule.
-     */
-    @Autowired
-    private MenuService menuService;
-
-    public MenuController(MenuTreeService menuTreeService) {
+    public MenuController(MenuTreeService menuTreeService, MenuService menuService) {
         this.menuTreeService = menuTreeService;
+        this.menuService = menuService;
     }
 
     /** The full assembled menu tree (directories / menus / buttons). */

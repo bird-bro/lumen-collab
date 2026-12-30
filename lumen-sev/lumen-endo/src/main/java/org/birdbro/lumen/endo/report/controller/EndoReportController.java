@@ -45,7 +45,6 @@ import org.birdbro.lumen.endo.report.dto.PathologySaveRequest;
 import org.birdbro.lumen.endo.report.service.PathologyService;
 import org.birdbro.lumen.feign.system.SystemDeviceApi;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -83,75 +82,33 @@ import org.springframework.web.bind.annotation.RestController;
 public class EndoReportController {
 
     private final ReportLifecycleService usReportLifecycleService;
+    private final ReportImageService usReportImageService;
+    private final ReportHistoryService usReportHistoryService;
+    private final ReportCompareService usReportCompareService;
+    private final ReportPrintService usReportPrintService;
+    private final ReportSpecialContentService reportSpecialContentService;
+    private final PathologyService pathologyService;
+    private final SystemDeviceApi systemDeviceApi;
+    private final ReportPdfArchiveService usReportPdfArchiveService;
+    private final ReportCriticalValueService usReportCriticalValueService;
 
-    /**
-     * The capture-pool/image surface service (us-report-workflow-sev batch 3) - the
-     * ADDITIVE-DI field form (the LogController precedent): the batch-2 constructor
-     * stays byte-identical.
-     */
-    @Autowired
-    private ReportImageService usReportImageService;
-
-    /**
-     * The cross-order history-compare read service (us-report-workflow-sev batch 4,
-     * tasks 4.2-4.4) - the ADDITIVE-DI field form (the LogController precedent): the
-     * batch-2 constructor stays byte-identical.
-     */
-    @Autowired
-    private ReportHistoryService usReportHistoryService;
-
-    /**
-     * The multi-report compare read service (us-multi-report-compare-sev) - the
-     * ADDITIVE-DI field form: the existing constructor and history contract stay
-     * byte-identical.
-     */
-    @Autowired
-    private ReportCompareService usReportCompareService;
-
-    /**
-     * The print surface service (report-print-template batch 3, tasks 3.2/3.3) - the
-     * ADDITIVE-DI field form (the LogController precedent): the batch-2 constructor
-     * stays byte-identical.
-     */
-    @Autowired
-    private ReportPrintService usReportPrintService;
-
-    /**
-     * The stage-D sketch/scope kernel seam - ADDITIVE-DI field form.
-     */
-    @Autowired
-    private ReportSpecialContentService reportSpecialContentService;
-
-    /**
-     * The stage-D pathology extension service - ADDITIVE-DI field form.
-     */
-    @Autowired
-    private PathologyService pathologyService;
-
-    /**
-     * The stage-D 镜号 options seam - ADDITIVE-DI field form.
-     */
-    @Autowired
-    private SystemDeviceApi systemDeviceApi;
-
-    /**
-     * The PDF-version archive surface service (report-pdf-at-complete, task 3.2) -
-     * the ADDITIVE-DI field form (the LogController precedent): the constructor stays
-     * byte-identical.
-     */
-    @Autowired
-    private ReportPdfArchiveService usReportPdfArchiveService;
-
-    /**
-     * The critical-value closed loop (us-report-critical-value-sev) - the ADDITIVE-DI
-     * field form (the LogController precedent): the lifecycle constructor stays
-     * byte-identical.
-     */
-    @Autowired
-    private ReportCriticalValueService usReportCriticalValueService;
-
-    public EndoReportController(ReportLifecycleService usReportLifecycleService) {
+    public EndoReportController(ReportLifecycleService usReportLifecycleService,
+            ReportImageService usReportImageService, ReportHistoryService usReportHistoryService,
+            ReportCompareService usReportCompareService, ReportPrintService usReportPrintService,
+            ReportSpecialContentService reportSpecialContentService,
+            PathologyService pathologyService, SystemDeviceApi systemDeviceApi,
+            ReportPdfArchiveService usReportPdfArchiveService,
+            ReportCriticalValueService usReportCriticalValueService) {
         this.usReportLifecycleService = usReportLifecycleService;
+        this.usReportImageService = usReportImageService;
+        this.usReportHistoryService = usReportHistoryService;
+        this.usReportCompareService = usReportCompareService;
+        this.usReportPrintService = usReportPrintService;
+        this.reportSpecialContentService = reportSpecialContentService;
+        this.pathologyService = pathologyService;
+        this.systemDeviceApi = systemDeviceApi;
+        this.usReportPdfArchiveService = usReportPdfArchiveService;
+        this.usReportCriticalValueService = usReportCriticalValueService;
     }
 
     /**

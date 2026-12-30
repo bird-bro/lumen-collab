@@ -5,7 +5,6 @@ import java.util.List;
 import org.birdbro.lumen.system.manage.dto.UserInternalSummary;
 import org.birdbro.lumen.system.manage.service.UserInfoService;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -32,8 +31,11 @@ import io.swagger.annotations.ApiOperation;
 @RequestMapping("/api/v1/system/internal/users")
 public class InternalUserController {
 
-    @Autowired
-    private UserInfoService userInfoService;
+    private final UserInfoService userInfoService;
+
+    public InternalUserController(UserInfoService userInfoService) {
+        this.userInfoService = userInfoService;
+    }
 
     @ApiOperation("用户姓名批量解析（内部服务专用，X-Internal-Key 门控；缺失/已删 uid 省略）")
     @GetMapping("/list")

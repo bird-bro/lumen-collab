@@ -5,7 +5,6 @@ import java.util.List;
 import org.birdbro.lumen.system.setting.dto.ExamItemInternalSummary;
 import org.birdbro.lumen.system.setting.service.ExamItemService;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -32,8 +31,11 @@ import io.swagger.annotations.ApiOperation;
 @RequestMapping("/api/v1/setting/internal/exam-items")
 public class InternalExamItemController {
 
-    @Autowired
-    private ExamItemService examItemService;
+    private final ExamItemService examItemService;
+
+    public InternalExamItemController(ExamItemService examItemService) {
+        this.examItemService = examItemService;
+    }
 
     @ApiOperation("检查项目批量解析（内部服务专用，X-Internal-Key 门控；缺失/已删 id 省略）")
     @GetMapping("/list")

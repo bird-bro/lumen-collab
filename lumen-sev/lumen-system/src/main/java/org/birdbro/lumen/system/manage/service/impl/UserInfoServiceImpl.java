@@ -28,7 +28,6 @@ import org.birdbro.lumen.system.manage.mapper.UserRoleMapper;
 import org.birdbro.lumen.system.manage.service.UserInfoService;
 import org.birdbro.lumen.system.manage.service.support.LoginLockoutService;
 import org.birdbro.lumen.system.manage.service.support.PasswordCipherHelper;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,39 +59,22 @@ public class UserInfoServiceImpl implements UserInfoService {
     private final RoleInfoMapper roleInfoMapper;
     private final UserRoleMapper userRoleMapper;
     private final BCryptPasswordEncoder passwordEncoder;
+    private final PasswordCipherHelper passwordCipherHelper;
+    private final LoginLockoutService loginLockoutService;
+    private final OrgDepMapper orgDepMapper;
 
     public UserInfoServiceImpl(UserInfoMapper userInfoMapper, RoleInfoMapper roleInfoMapper,
-            UserRoleMapper userRoleMapper, BCryptPasswordEncoder passwordEncoder) {
+            UserRoleMapper userRoleMapper, BCryptPasswordEncoder passwordEncoder,
+            PasswordCipherHelper passwordCipherHelper, LoginLockoutService loginLockoutService,
+            OrgDepMapper orgDepMapper) {
         this.userInfoMapper = userInfoMapper;
         this.roleInfoMapper = roleInfoMapper;
         this.userRoleMapper = userRoleMapper;
         this.passwordEncoder = passwordEncoder;
+        this.passwordCipherHelper = passwordCipherHelper;
+        this.loginLockoutService = loginLockoutService;
+        this.orgDepMapper = orgDepMapper;
     }
-
-    /**
-     * Additive DI (never-modify rule; documented precedent {@code LogController}): the
-     * existing constructor stays byte-identical, the password-cipher helper joins as a
-     * field (password-transport-encryption-api task 2.4) - create and admin-reset decrypt
-     * their SM2 ciphertext fields before the untouched BCrypt encode.
-     */
-    @Autowired
-    private PasswordCipherHelper passwordCipherHelper;
-
-    /**
-     * Additive DI (never-modify rule; documented precedent {@code LogController}): the
-     * lockout-state clearer joins as a field (login-lockout task 2.3) - the admin reset
-     * doubles as the emergency unlock channel.
-     */
-    @Autowired
-    private LoginLockoutService loginLockoutService;
-
-    /**
-     * Additive DI (never-modify rule; documented precedent {@code LogController}): the
-     * department mapper joins as a field (user-edit-delete-profile-api task 2.1) - the
-     * batch depName resolution plus the update path's service-level department check.
-     */
-    @Autowired
-    private OrgDepMapper orgDepMapper;
 
     @Override
     @Transactional

@@ -8,7 +8,6 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -83,23 +82,17 @@ public class ReportPrintServiceImpl implements ReportPrintService {
 
     /** The operation-log writer (the full-lifecycle ruling, 2026-12-08): PRINT joins
      *  the register/enter/draft/submit family on the order timeline. */
-    @Autowired
-    private OrderOperationLogMapper orderOperationLogMapper;
+    private final OrderOperationLogMapper orderOperationLogMapper;
 
-    /** The critical-value event reader (us-report-critical-value-sev) - ADDITIVE-DI
-     *  field form: the print constructor stays byte-identical. */
-    @Autowired
-    private ReportCriticalValueMapper criticalValueMapper;
+    /** The critical-value event reader. */
+    private final ReportCriticalValueMapper criticalValueMapper;
 
     /**
-     * The compound-print sign arm (report-pdf-at-complete, design D3). Field-injected
-     * ADDITIVE-DI form: the lifecycle submit joins THIS transaction (sign + version
-     * row + release + SUBMIT op log) before the print flip - the constructor stays
-     * byte-identical (the documented LogController precedent). One direction only:
-     * the lifecycle never injects the print service.
+     * The compound-print sign arm: the lifecycle submit joins THIS transaction (sign
+     * + version row + release + SUBMIT op log) before the print flip. One direction
+     * only: the lifecycle never injects the print service.
      */
-    @Autowired
-    private ReportLifecycleService reportLifecycleService;
+    private final ReportLifecycleService reportLifecycleService;
 
     public ReportPrintServiceImpl(ReportInstanceMapper reportInstanceMapper,
             ReportPrintLogMapper reportPrintLogMapper, ExamOrderMapper examOrderMapper,
@@ -107,7 +100,11 @@ public class ReportPrintServiceImpl implements ReportPrintService {
             ReportContentValidator reportContentValidator,
             SettingPrintTemplateApi settingPrintTemplateApi, SystemUserApi systemUserApi,
             SystemRoomApi systemRoomApi, ReportImageMapper reportImageMapper,
-            CaptureFileMapper captureFileMapper, ObjectProvider<ReportApplyDeptResolver> applyDeptResolverProvider) {
+            CaptureFileMapper captureFileMapper,
+            ObjectProvider<ReportApplyDeptResolver> applyDeptResolverProvider,
+            OrderOperationLogMapper orderOperationLogMapper,
+            ReportCriticalValueMapper criticalValueMapper,
+            ReportLifecycleService reportLifecycleService) {
         this.reportInstanceMapper = reportInstanceMapper;
         this.reportPrintLogMapper = reportPrintLogMapper;
         this.examOrderMapper = examOrderMapper;
@@ -119,6 +116,9 @@ public class ReportPrintServiceImpl implements ReportPrintService {
         this.reportImageMapper = reportImageMapper;
         this.captureFileMapper = captureFileMapper;
         this.applyDeptResolver = applyDeptResolverProvider.getIfAvailable();
+        this.orderOperationLogMapper = orderOperationLogMapper;
+        this.criticalValueMapper = criticalValueMapper;
+        this.reportLifecycleService = reportLifecycleService;
     }
 
     @Override

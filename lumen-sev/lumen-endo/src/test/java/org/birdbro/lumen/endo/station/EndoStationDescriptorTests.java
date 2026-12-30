@@ -44,7 +44,7 @@ class EndoStationDescriptorTests {
         SystemRoomApi systemRoomApi = mock(SystemRoomApi.class);
         List<RoomSummaryDto> rooms =
                 new org.birdbro.lumen.core.station.service.impl.StationRoomServiceImpl(
-                        properties, systemRoomApi).listStationRooms();
+                        properties, systemRoomApi, null).listStationRooms();
         assertTrue(rooms.isEmpty());
         verifyNoInteractions(systemRoomApi);
     }
@@ -59,7 +59,8 @@ class EndoStationDescriptorTests {
         request.setRoomId(832);
         assertThrows(BusinessException.class,
                 () -> new RegistrationOrderServiceImpl(null, null, null, null, null,
-                        null, null, null, systemRoomApi, properties, null)
+                        null, null, null, systemRoomApi, properties, null,
+                        null, null, null, null, null)
                         .create(request),
                 "creation is refused while the department binding is absent");
     }
