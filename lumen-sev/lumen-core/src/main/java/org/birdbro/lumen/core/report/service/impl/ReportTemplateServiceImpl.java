@@ -12,7 +12,6 @@ import org.slf4j.LoggerFactory;
 import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import org.birdbro.common.core.R;
@@ -70,17 +69,14 @@ public class ReportTemplateServiceImpl implements ReportTemplateService {
             LoggerFactory.getLogger(ReportTemplateServiceImpl.class);
 
     private final SettingRepTempApi settingRepTempApi;
+    /** The lifecycle service's order-read seam - the expand-keys anchor source. */
+    private final ExamOrderMapper examOrderMapper;
 
-    public ReportTemplateServiceImpl(SettingRepTempApi settingRepTempApi) {
+    public ReportTemplateServiceImpl(SettingRepTempApi settingRepTempApi,
+            ExamOrderMapper examOrderMapper) {
         this.settingRepTempApi = settingRepTempApi;
+        this.examOrderMapper = examOrderMapper;
     }
-
-    /**
-     * Additive DI (the constructor stays byte-identical - the never-modify rule): the
-     * lifecycle service's order-read seam, the expand-keys anchor source.
-     */
-    @Autowired
-    private ExamOrderMapper examOrderMapper;
 
     @Override
     public List<ReportTemplateNode> listTemplates(String modality) {

@@ -15,7 +15,6 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -71,32 +70,33 @@ public class ReportPdfArchiveServiceImpl implements ReportPdfArchiveService {
     @Value("${upload.home}")
     private String uploadHome;
 
-    @Autowired
-    private ReportPrintService usReportPrintService;
-
-    @Autowired
-    private SettingPrintTemplateApi settingPrintTemplateApi;
-
-    @Autowired
-    private RenderClient renderClient;
-
-    @Autowired
-    private ReportPdfVersionMapper reportPdfVersionMapper;
-
-    @Autowired
-    private ReportInstanceMapper reportInstanceMapper;
-
-    @Autowired
-    private CaptureFileMapper captureFileMapper;
-
-    @Autowired
-    private ObjectMapper objectMapper;
+    private final ReportPrintService usReportPrintService;
+    private final SettingPrintTemplateApi settingPrintTemplateApi;
+    private final RenderClient renderClient;
+    private final ReportPdfVersionMapper reportPdfVersionMapper;
+    private final ReportInstanceMapper reportInstanceMapper;
+    private final CaptureFileMapper captureFileMapper;
+    private final ObjectMapper objectMapper;
 
     /** The dedicated archive worker ({@code PdfArchiveExecutorConfig}) - the async
      *  face keeps the sign/compound-print response off the render chain. */
-    @Autowired
-    @Qualifier("pdfArchiveExecutor")
-    private Executor pdfArchiveExecutor;
+    private final Executor pdfArchiveExecutor;
+
+    public ReportPdfArchiveServiceImpl(ReportPrintService usReportPrintService,
+            SettingPrintTemplateApi settingPrintTemplateApi, RenderClient renderClient,
+            ReportPdfVersionMapper reportPdfVersionMapper,
+            ReportInstanceMapper reportInstanceMapper, CaptureFileMapper captureFileMapper,
+            ObjectMapper objectMapper,
+            @Qualifier("pdfArchiveExecutor") Executor pdfArchiveExecutor) {
+        this.usReportPrintService = usReportPrintService;
+        this.settingPrintTemplateApi = settingPrintTemplateApi;
+        this.renderClient = renderClient;
+        this.reportPdfVersionMapper = reportPdfVersionMapper;
+        this.reportInstanceMapper = reportInstanceMapper;
+        this.captureFileMapper = captureFileMapper;
+        this.objectMapper = objectMapper;
+        this.pdfArchiveExecutor = pdfArchiveExecutor;
+    }
 
     @Override
     public void archive(Integer orderId, Integer versionId) {

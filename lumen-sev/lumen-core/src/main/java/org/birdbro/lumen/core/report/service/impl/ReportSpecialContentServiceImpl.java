@@ -12,7 +12,6 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,17 +60,17 @@ public class ReportSpecialContentServiceImpl implements ReportSpecialContentServ
     @Value("${upload.capture}")
     private String uploadCapture;
 
-    @Autowired
-    private SystemUserApi systemUserApi;
-
-    @Autowired
-    private ReportCriticalValueMapper criticalValueMapper;
+    private final SystemUserApi systemUserApi;
+    private final ReportCriticalValueMapper criticalValueMapper;
 
     public ReportSpecialContentServiceImpl(ReportInstanceMapper reportInstanceMapper,
-            CaptureFileMapper captureFileMapper, SystemDeviceApi systemDeviceApi) {
+            CaptureFileMapper captureFileMapper, SystemDeviceApi systemDeviceApi,
+            SystemUserApi systemUserApi, ReportCriticalValueMapper criticalValueMapper) {
         this.reportInstanceMapper = reportInstanceMapper;
         this.captureFileMapper = captureFileMapper;
         this.systemDeviceApi = systemDeviceApi;
+        this.systemUserApi = systemUserApi;
+        this.criticalValueMapper = criticalValueMapper;
     }
 
     @Override

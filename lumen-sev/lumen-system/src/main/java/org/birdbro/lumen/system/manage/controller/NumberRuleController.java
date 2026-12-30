@@ -10,7 +10,6 @@ import org.birdbro.lumen.system.manage.dto.NumberRuleSaveRequest;
 import org.birdbro.lumen.system.manage.dto.SetNumberRuleActiveRequest;
 import org.birdbro.lumen.system.manage.entity.NumberRule;
 import org.birdbro.lumen.system.manage.service.NumberRuleService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -42,8 +41,11 @@ import javax.validation.Valid;
 @RequestMapping("/api/v1/system/number-rules")
 public class NumberRuleController {
 
-    @Autowired
-    private NumberRuleService numberRuleService;
+    private final NumberRuleService numberRuleService;
+
+    public NumberRuleController(NumberRuleService numberRuleService) {
+        this.numberRuleService = numberRuleService;
+    }
 
     @ApiOperation("分页查询号码规则目录")
     @GetMapping

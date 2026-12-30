@@ -6,7 +6,6 @@ import cn.hutool.core.util.StrUtil;
 import org.birdbro.lumen.feign.system.DepartmentInternalDto;
 import org.birdbro.lumen.feign.system.SystemDepartmentApi;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,7 +22,6 @@ public class StationDepartmentResolver {
 
     private final SystemDepartmentApi systemDepartmentApi;
 
-    @Autowired
     public StationDepartmentResolver(SystemDepartmentApi systemDepartmentApi) {
         this.systemDepartmentApi = systemDepartmentApi;
     }

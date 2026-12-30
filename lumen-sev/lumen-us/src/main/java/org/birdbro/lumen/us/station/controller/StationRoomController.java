@@ -5,7 +5,6 @@ import java.util.List;
 import org.birdbro.lumen.feign.system.RoomSummaryDto;
 import org.birdbro.lumen.core.station.service.StationRoomService;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -27,8 +26,11 @@ import io.swagger.annotations.ApiOperation;
 @RequestMapping("/api/v1/us")
 public class StationRoomController {
 
-    @Autowired
-    private StationRoomService stationRoomService;
+    private final StationRoomService stationRoomService;
+
+    public StationRoomController(StationRoomService stationRoomService) {
+        this.stationRoomService = stationRoomService;
+    }
 
     @ApiOperation("站内检查室目录（本站科室启用房间，id 升序；us:order:create 门控）")
     @PreAuthorize("hasAuthority('us:order:create')")

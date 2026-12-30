@@ -29,7 +29,6 @@ import org.birdbro.lumen.system.manage.service.AuthService;
 import org.birdbro.lumen.system.manage.service.support.MenuTreeService;
 import org.birdbro.lumen.system.manage.service.support.LoginLockoutService;
 import org.birdbro.lumen.system.manage.service.support.PasswordCipherHelper;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -65,11 +64,14 @@ public class AuthServiceImpl implements AuthService {
     private final MenuTreeService menuTreeService;
     private final TokenService tokenService;
     private final BCryptPasswordEncoder passwordEncoder;
+    private final PasswordCipherHelper passwordCipherHelper;
+    private final LoginLockoutService loginLockoutService;
 
     public AuthServiceImpl(UserInfoMapper userInfoMapper, RoleMenuMapper roleMenuMapper,
             MenuInfoMapper menuInfoMapper, RoleInfoMapper roleInfoMapper,
             MenuTreeService menuTreeService, TokenService tokenService,
-            BCryptPasswordEncoder passwordEncoder) {
+            BCryptPasswordEncoder passwordEncoder, PasswordCipherHelper passwordCipherHelper,
+            LoginLockoutService loginLockoutService) {
         this.userInfoMapper = userInfoMapper;
         this.roleMenuMapper = roleMenuMapper;
         this.menuInfoMapper = menuInfoMapper;
@@ -77,25 +79,9 @@ public class AuthServiceImpl implements AuthService {
         this.menuTreeService = menuTreeService;
         this.tokenService = tokenService;
         this.passwordEncoder = passwordEncoder;
+        this.passwordCipherHelper = passwordCipherHelper;
+        this.loginLockoutService = loginLockoutService;
     }
-
-    /**
-     * Additive DI (never-modify rule; documented precedent {@code LogController}): the
-     * existing constructor stays byte-identical, the password-cipher helper joins as a
-     * field (password-transport-encryption-api task 2.4) - its {@code decrypt} turns the
-     * request's SM2 ciphertext into the raw value the existing BCrypt line consumes.
-     */
-    @Autowired
-    private PasswordCipherHelper passwordCipherHelper;
-
-    /**
-     * Additive DI (never-modify rule; documented precedent {@code LogController}): the
-     * per-account brute-force lockout gate joins as a field (login-lockout task 2.2) —
-     * the copied A0211 error code is thrown HERE, the Redis key model lives in the
-     * support service.
-     */
-    @Autowired
-    private LoginLockoutService loginLockoutService;
 
     @Override
     public LoginResponse login(String username, String rawPassword) {

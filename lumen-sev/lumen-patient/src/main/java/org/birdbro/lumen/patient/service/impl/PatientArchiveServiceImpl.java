@@ -13,7 +13,6 @@ import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.stereotype.Service;
@@ -94,29 +93,25 @@ public class PatientArchiveServiceImpl implements PatientArchiveService {
     private final PatientEventOutboxService patientEventOutboxService;
     private final PatientPinyinHelper patientPinyinHelper;
 
+    /** The identity-race re-read of {@link #resolveOrRegister} needs a FRESH transaction
+     *  OUTSIDE the aborted one. */
+    private final PlatformTransactionManager transactionManager;
+
     public PatientArchiveServiceImpl(PatientMasterMapper patientMasterMapper,
             PatientIdentifierMapper patientIdentifierMapper,
             PatientMergeLogMapper patientMergeLogMapper,
             PatientNumberService patientNumberService,
             PatientEventOutboxService patientEventOutboxService,
-            PatientPinyinHelper patientPinyinHelper) {
+            PatientPinyinHelper patientPinyinHelper,
+            PlatformTransactionManager transactionManager) {
         this.patientMasterMapper = patientMasterMapper;
         this.patientIdentifierMapper = patientIdentifierMapper;
         this.patientMergeLogMapper = patientMergeLogMapper;
         this.patientNumberService = patientNumberService;
         this.patientEventOutboxService = patientEventOutboxService;
         this.patientPinyinHelper = patientPinyinHelper;
+        this.transactionManager = transactionManager;
     }
-
-    /**
-     * The context transaction manager (us-station-registration-sev task 2.2): the
-     * identity-race re-read of {@link #resolveOrRegister} needs a FRESH transaction
-     * OUTSIDE the aborted one - the ADDITIVE-DI field precedent (the never-modify
-     * rule: the existing constructor stays byte-identical, documented
-     * {@code LogController} shape).
-     */
-    @Autowired
-    private PlatformTransactionManager transactionManager;
 
     @Override
     @Transactional

@@ -3,7 +3,6 @@ package org.birdbro.lumen.system.manage.controller;
 import org.birdbro.lumen.system.manage.dto.department.DepartmentInternalDetail;
 import org.birdbro.lumen.system.manage.service.OrgDepService;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,8 +21,11 @@ import io.swagger.annotations.ApiOperation;
 @RequestMapping("/api/v1/system/internal/org-deps")
 public class InternalDepartmentController {
 
-    @Autowired
-    private OrgDepService orgDepService;
+    private final OrgDepService orgDepService;
+
+    public InternalDepartmentController(OrgDepService orgDepService) {
+        this.orgDepService = orgDepService;
+    }
 
     @ApiOperation("按科室编码读取当前启用科室（内部服务专用，X-Internal-Key 门控）")
     @GetMapping("/by-code/{code}")

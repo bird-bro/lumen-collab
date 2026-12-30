@@ -57,27 +57,24 @@ public class ReportImageServiceImpl implements ReportImageService {
     private final ReportImageMapper reportImageMapper;
     private final CaptureFileMapper captureFileMapper;
 
-    /**
-     * The order operation-log writer (user ruling 2026-12-08: the full-lifecycle
-     * log). Additive DI (the house never-modify rule) - the documented
-     * LogController precedent.
-     */
-    @org.springframework.beans.factory.annotation.Autowired
-    private org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper orderOperationLogMapper;
-
+    /** The order operation-log writer (user ruling 2026-12-08: the full-lifecycle log). */
+    private final org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper orderOperationLogMapper;
     /** The doctor display-name resolver for image-response instance views. */
-    @org.springframework.beans.factory.annotation.Autowired
-    private org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
-
-    /** The live critical-value projection source (us-report-critical-value-sev). */
-    @org.springframework.beans.factory.annotation.Autowired
-    private org.birdbro.lumen.core.report.mapper.ReportCriticalValueMapper criticalValueMapper;
+    private final org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
+    /** The live critical-value projection source. */
+    private final org.birdbro.lumen.core.report.mapper.ReportCriticalValueMapper criticalValueMapper;
 
     public ReportImageServiceImpl(ReportInstanceMapper reportInstanceMapper,
-            ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper) {
+            ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper,
+            org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper orderOperationLogMapper,
+            org.birdbro.lumen.feign.system.SystemUserApi systemUserApi,
+            org.birdbro.lumen.core.report.mapper.ReportCriticalValueMapper criticalValueMapper) {
         this.reportInstanceMapper = reportInstanceMapper;
         this.reportImageMapper = reportImageMapper;
         this.captureFileMapper = captureFileMapper;
+        this.orderOperationLogMapper = orderOperationLogMapper;
+        this.systemUserApi = systemUserApi;
+        this.criticalValueMapper = criticalValueMapper;
     }
 
     @Override

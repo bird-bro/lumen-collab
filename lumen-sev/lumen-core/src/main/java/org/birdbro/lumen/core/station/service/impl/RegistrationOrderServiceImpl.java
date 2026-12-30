@@ -65,7 +65,6 @@ import org.birdbro.lumen.core.station.StationRegistrationDescriptor;
 import org.birdbro.lumen.core.station.StationRegistrationExtPort;
 import org.birdbro.lumen.core.station.service.RegistrationOrderService;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -115,22 +114,16 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
     private final ExamOrderMapper examOrderMapper;
     private final PreRegistrationPolicy preRegistrationPolicy;
 
-    /**
-     * The order operation-log writer (user ruling 2026-12-08: 登记/登记单修改/取消
-     * all leave rows on the order's full-lifecycle log). Additive DI (the house
-     * never-modify rule) - the documented LogController precedent.
-     */
-    @org.springframework.beans.factory.annotation.Autowired
-    private org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper orderOperationLogMapper;
+    /** The order operation-log writer (user ruling 2026-12-08: 登记/登记单修改/取消
+     *  all leave rows on the order's full-lifecycle log). */
+    private final org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper orderOperationLogMapper;
     private final ExamSlotCapacityService examSlotCapacityService;
     private final ExamSlotConfigMapper examSlotConfigMapper;
     private final TransactionTemplate transactionTemplate;
     private final SystemRoomApi systemRoomApi;
     private final StationRegistrationDescriptor descriptor;
 
-    /** Field injection preserves the create-path constructor contract (additive-first). */
-    @Autowired
-    private StationDepartmentResolver departmentResolver;
+    private final StationDepartmentResolver departmentResolver;
 
     /**
      * The department extension seam (workstation-station-kernel-sev design D3): the
@@ -154,7 +147,12 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
             PlatformTransactionManager transactionManager,
             SystemRoomApi systemRoomApi,
             StationRegistrationDescriptor descriptor,
-            ObjectProvider<StationRegistrationExtPort> extPort) {
+            ObjectProvider<StationRegistrationExtPort> extPort,
+            StationDepartmentResolver departmentResolver,
+            ExamOrderAmendmentService examOrderAmendmentService,
+            org.birdbro.lumen.feign.system.SystemUserApi systemUserApi,
+            org.birdbro.lumen.feign.system.SettingExamItemApi settingExamItemApi,
+            org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper orderOperationLogMapper) {
         this.patientRegistryPortAdapter = patientRegistryPortAdapter;
         this.examOrderRegistrationService = examOrderRegistrationService;
         this.examOrderStateMachineService = examOrderStateMachineService;
@@ -166,34 +164,21 @@ public class RegistrationOrderServiceImpl implements RegistrationOrderService {
         this.systemRoomApi = systemRoomApi;
         this.descriptor = descriptor;
         this.extPort = extPort;
+        this.departmentResolver = departmentResolver;
+        this.examOrderAmendmentService = examOrderAmendmentService;
+        this.systemUserApi = systemUserApi;
+        this.settingExamItemApi = settingExamItemApi;
+        this.orderOperationLogMapper = orderOperationLogMapper;
     }
 
-    /**
-     * The kernel amendment entry (us-order-edit-sev batch 1) - the amendment host's
-     * ONE write entry. Additive DI (the house never-modify rule): the create-path
-     * constructor stays byte-identical, so the batch-2 dependency rides an
-     * {@code @Autowired} field (the documented {@code LogController} precedent).
-     */
-    @Autowired
-    private ExamOrderAmendmentService examOrderAmendmentService;
+    /** The kernel amendment entry - the amendment host's ONE write entry. */
+    private final ExamOrderAmendmentService examOrderAmendmentService;
 
-    /**
-     * The user-directory internal client (us-order-registrar-column): the 检查医生
-     * column's data source. Additive DI (the house never-modify rule): the create-path
-     * constructor stays byte-identical, so this dependency rides an
-     * {@code @Autowired} field (the documented {@code LogController} precedent).
-     */
-    @Autowired
-    private org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
+    /** The user-directory internal client: the 检查医生 column's data source. */
+    private final org.birdbro.lumen.feign.system.SystemUserApi systemUserApi;
 
-    /**
-     * The setting exam-item catalog internal client (us-order-type-body-projection): the
-     * 检查类型/检查部位 columns' data source. Additive DI (the house never-modify rule): the
-     * create-path constructor stays byte-identical, so this dependency rides an
-     * {@code @Autowired} field (the documented {@code LogController} precedent).
-     */
-    @Autowired
-    private org.birdbro.lumen.feign.system.SettingExamItemApi settingExamItemApi;
+    /** The setting exam-item catalog internal client: the 检查类型/检查部位 columns' source. */
+    private final org.birdbro.lumen.feign.system.SettingExamItemApi settingExamItemApi;
 
     @Override
     public PatientLookupResult resolveLookup(PatientResolveOrRegisterRequest query) {

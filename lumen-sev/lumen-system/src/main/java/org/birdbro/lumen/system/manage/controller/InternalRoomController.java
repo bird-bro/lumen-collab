@@ -6,7 +6,6 @@ import org.birdbro.lumen.system.manage.dto.deviceroom.RoomInternalDetail;
 import org.birdbro.lumen.system.manage.dto.deviceroom.RoomInternalSummary;
 import org.birdbro.lumen.system.manage.service.OrgRoomService;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,8 +32,11 @@ import io.swagger.annotations.ApiOperation;
 @RequestMapping("/api/v1/system/internal/org-rooms")
 public class InternalRoomController {
 
-    @Autowired
-    private OrgRoomService orgRoomService;
+    private final OrgRoomService orgRoomService;
+
+    public InternalRoomController(OrgRoomService orgRoomService) {
+        this.orgRoomService = orgRoomService;
+    }
 
     @ApiOperation("科室启用检查室列表（内部服务专用，X-Internal-Key 门控；id 升序）")
     @GetMapping("/list")

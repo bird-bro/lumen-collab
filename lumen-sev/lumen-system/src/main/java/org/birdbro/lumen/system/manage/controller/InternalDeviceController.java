@@ -6,7 +6,6 @@ import org.birdbro.lumen.system.manage.dto.deviceroom.DeviceInternalDetail;
 import org.birdbro.lumen.system.manage.entity.OrgDevice;
 import org.birdbro.lumen.system.manage.service.OrgDeviceService;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,8 +23,11 @@ import io.swagger.annotations.ApiOperation;
 @RequestMapping("/api/v1/system/internal/org-devices")
 public class InternalDeviceController {
 
-    @Autowired
-    private OrgDeviceService orgDeviceService;
+    private final OrgDeviceService orgDeviceService;
+
+    public InternalDeviceController(OrgDeviceService orgDeviceService) {
+        this.orgDeviceService = orgDeviceService;
+    }
 
     @ApiOperation("ENDO 设备选项（内部服务专用，X-Internal-Key 门控；id 升序）")
     @GetMapping("/list")

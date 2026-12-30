@@ -21,7 +21,6 @@ import org.birdbro.lumen.system.setting.mapper.ExamBodyMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamItemMapper;
 import org.birdbro.lumen.system.setting.service.BodyMapConfigService;
 import org.birdbro.lumen.system.setting.service.ExamBodyService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,16 +37,16 @@ public class ExamBodyServiceImpl implements ExamBodyService {
     private final ExamBodyMapper examBodyMapper;
     private final ExamItemMapper examItemMapper;
     private final DictModalityMapper dictModalityMapper;
-
-    /** The additive stage-D config cascade (body-delete dependents die together). */
-    @Autowired
-    private BodyMapConfigService bodyMapConfigService;
+    /** The stage-D config cascade (body-delete dependents die together). */
+    private final BodyMapConfigService bodyMapConfigService;
 
     public ExamBodyServiceImpl(ExamBodyMapper examBodyMapper,
-            ExamItemMapper examItemMapper, DictModalityMapper dictModalityMapper) {
+            ExamItemMapper examItemMapper, DictModalityMapper dictModalityMapper,
+            BodyMapConfigService bodyMapConfigService) {
         this.examBodyMapper = examBodyMapper;
         this.examItemMapper = examItemMapper;
         this.dictModalityMapper = dictModalityMapper;
+        this.bodyMapConfigService = bodyMapConfigService;
     }
 
     @Override

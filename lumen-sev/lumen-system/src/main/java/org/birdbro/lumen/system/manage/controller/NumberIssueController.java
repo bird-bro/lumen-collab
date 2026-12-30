@@ -6,7 +6,6 @@ import io.swagger.annotations.ApiOperation;
 import org.birdbro.lumen.system.manage.dto.NumberIssueRequest;
 import org.birdbro.lumen.system.manage.dto.NumberIssueResponse;
 import org.birdbro.lumen.system.manage.service.NumberIssuerService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,8 +28,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/system/number-rules")
 public class NumberIssueController {
 
-    @Autowired
-    private NumberIssuerService numberIssuerService;
+    private final NumberIssuerService numberIssuerService;
+
+    public NumberIssueController(NumberIssuerService numberIssuerService) {
+        this.numberIssuerService = numberIssuerService;
+    }
 
     @ApiOperation("发放一个号码（内部服务专用，X-Internal-Key 门控；modality 可选，缺省走全局池）")
     @PostMapping("/issue")

@@ -11,7 +11,6 @@ import org.birdbro.lumen.core.station.service.StationRoomService;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -31,16 +30,13 @@ public class StationRoomServiceImpl implements StationRoomService {
 
     private final StationRegistrationDescriptor descriptor;
     private final SystemRoomApi systemRoomApi;
+    private final StationDepartmentResolver departmentResolver;
 
-    /** Field injection preserves the additive constructor contract for existing tests. */
-    @Autowired
-    private StationDepartmentResolver departmentResolver;
-
-    @Autowired
     public StationRoomServiceImpl(StationRegistrationDescriptor descriptor,
-            SystemRoomApi systemRoomApi) {
+            SystemRoomApi systemRoomApi, StationDepartmentResolver departmentResolver) {
         this.descriptor = descriptor;
         this.systemRoomApi = systemRoomApi;
+        this.departmentResolver = departmentResolver;
     }
 
     @Override
