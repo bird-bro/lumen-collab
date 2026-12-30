@@ -31,6 +31,13 @@ class EndoKernelDdlIdentityTests {
                 fileName + " must be copied verbatim from lumen-core");
     }
 
+    @org.junit.jupiter.api.Test
+    void stageDLedgerCopyIsByteIdenticalToTheCanonicalSource() throws IOException {
+        assertArrayEquals(read("/db/kernel/V8__report_special_content_anchors.sql"),
+                read("/db/migration/V11__report_special_content_anchors.sql"),
+                "endo V11 must copy the canonical kernel V8 verbatim");
+    }
+
     private static byte[] read(String location) throws IOException {
         try (InputStream stream = new ClassPathResource(location).getInputStream()) {
             return stream.readAllBytes();

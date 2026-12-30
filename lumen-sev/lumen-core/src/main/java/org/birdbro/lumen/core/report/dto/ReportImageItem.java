@@ -29,4 +29,7 @@ public class ReportImageItem {
 
     /** The print-layout sequence (1..N, numberNo-ascending list order). */
     private Integer numberNo;
+
+    /** The per-image tag snapshot (null = 不标记). */
+    private ReportLesionTagSnapshot lesionTag;
 }

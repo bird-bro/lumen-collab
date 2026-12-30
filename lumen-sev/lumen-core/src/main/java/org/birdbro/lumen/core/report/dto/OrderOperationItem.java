@@ -27,7 +27,7 @@ public class OrderOperationItem {
     /** The log row id (the stable ordering anchor on equal timestamps). */
     private Integer id;
 
-    /** The action token (REGISTER/AMEND/CANCEL/ENTER/REOPEN/SAVE_DRAFT/SUBMIT/ABANDON/PASTE/UNPIN/REORDER/CAPTURE/DELETE_CAPTURE). */
+    /** The action token (REGISTER/AMEND/CANCEL/ENTER/REOPEN/SAVE_DRAFT/SUBMIT/ABANDON/PASTE/UNPIN/REORDER/CAPTURE/DELETE_CAPTURE/PATHOLOGY_BACKFILL). */
     private String action;
 
     /** The free-form detail (the recall's previous status, the capture file name, ...). */

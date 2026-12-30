@@ -175,6 +175,14 @@ reordering (`PUT …/images/order`) SHALL persist the submitted numberNo sequenc
 formal image set, print layout, or PDF archive. Formal images live in the department-neutral
 `exam_report_image` table (physical name department-neutral since endo-report-station-sev).
 
+A paste request MAY carry a lesion-tag snapshot (tag name, color token, and dot coordinates);
+the snapshot SHALL persist on the image row at paste time — an archival copy, never a live
+join to the setting-side tag config, so later config edits/deletes cannot mutate pasted
+reports. A paste without a tag (「不标记」) leaves the snapshot columns null. Re-selecting a
+tag on a pasted image (`PUT …/images/{id}/tag`) SHALL overwrite the snapshot in one update
+under the draft-save envelope (IN_DIAGNOSIS + lock owner); the tag columns ride null for
+every US-station image (additive columns, US behavior unchanged).
+
 #### Scenario: Pasting is idempotent per staging file
 
 - **WHEN** the same staging file is pasted twice for one report
@@ -196,6 +204,19 @@ formal image set, print layout, or PDF archive. Formal images live in the depart
 
 - **WHEN** a video capture is submitted to the paste endpoint
 - **THEN** the request is refused and no `exam_report_image` row is created
+
+#### Scenario: Paste persists the lesion-tag snapshot
+
+- **WHEN** an image is pasted carrying a tag snapshot (name/color/coordinates)
+- **THEN** the image row stores the snapshot as given, and later edits to the setting-side
+  tag config do not alter it
+
+#### Scenario: Tag re-select overwrites the snapshot under the lock envelope
+
+- **WHEN** the lock owner re-selects a tag (or clears to 不标记) on a pasted image while
+  the report is IN_DIAGNOSIS
+- **THEN** the snapshot columns update (or null out) in one transaction; a non-owner or a
+  signed report is refused with the draft-save error contract
 
 ### Requirement: Cross-Order History Read
 
@@ -311,7 +332,11 @@ keeps print history only: its archive status and url columns are dormant for new
 (left null; not dropped). The instance SHALL record the applied writing-template id
 (repTempId, additive column) whenever a template is applied on the writing surface —
 the input of the print-template resolution chain; reports written without an applied
-template leave it null and print resolution falls to the default template.
+template leave it null and print resolution falls to the default template. The print
+view SHALL fill the sketch slot (the 部位标识图 seam reserved since stage C) from the
+instance's stored sketch snapshot URL when present, and leave it null otherwise
+(没有数据不要显示 — an endo report without a base-map sketch rides null; US reports
+always do).
 
 #### Scenario: First print flips a signed report to PRINTED
 
@@ -347,6 +372,13 @@ template leave it null and print resolution falls to the default template.
 - **THEN** the response carries the resolved template config and the full report print
   data (patient strip fields, content, over-range flags, images in sequence, signing
   fields), no log row is created, and the status is unchanged
+
+#### Scenario: Print view fills the sketch slot only when a snapshot exists
+
+- **WHEN** the print view is built for a report whose instance carries a sketch snapshot
+  URL, and for one whose instance does not
+- **THEN** the first print data carries the sketch (url as stored) and the second leaves
+  the sketch null — no placeholder, no fabricated image
 
 #### Scenario: Print log carries the archive reference
 
@@ -388,6 +420,11 @@ substitutes an older archived version's url (the download entry treats the absen
 as no current PDF; user ruling 2026-12-10). The read requires the report perms
 family and carries no side effects.
 
+A post-sign pathology backfill (endo域, see `endo-pathology`) SHALL append a version
+row the same way, with trigger source PATHOLOGY_BACKFILL — one row per successful
+backfill, same insert-and-settle discipline as the sign-time chain (the ruling: the
+archived PDF follows the page content, 回填后自动出新版本).
+
 #### Scenario: Re-completion appends a new version and keeps history
 
 - **WHEN** a signed report is recalled via 修改报告, edited, and completed again
@@ -428,6 +465,12 @@ family and carries no side effects.
 - **WHEN** a report's version rows are listed by version
 - **THEN** versions are consecutive from 1 with one row per sign event, each carrying
   its trigger source, operator and generated time
+
+#### Scenario: Backfill appends a PATHOLOGY_BACKFILL version
+
+- **WHEN** a post-sign pathology backfill succeeds on a signed report
+- **THEN** one version row with trigger PATHOLOGY_BACKFILL is appended after commit and
+  settled by the same pipeline — earlier rows untouched
 
 ### Requirement: Record Doctor Selection and Identity
 

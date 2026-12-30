@@ -54,6 +54,10 @@ ENDO-specific content.
 - **D — ENDO-specific content**: body-image/tag configuration, image/tag rendering, pathology and
   infection extension/backfill, endoscope identity, print layout, and the 1033 bridge adjustments
   they require. Settings-side configuration may proceed in parallel with B/C.
+  Scope note (2026-12-29, per prototype v2 range-card): the endo print paper layout
+  (sketch slot / pathology section / signature area) belongs to the separate print proposal —
+  stage D only fills the print-view data seams; the 1033 bridge adjustments landed with stage C
+  (`V74__endo_report_status_one_level.sql`).
 - Deferred: two-level review, drink-call/queue, anesthesia assessment, bowel preparation, and
   informed consent.
 
@@ -102,8 +106,8 @@ ENDO-specific content.
 | B | frontend | `endo-station-web` | archived (2026-12-29) | PASS (7/7) |
 | C | backend | `endo-report-station-sev` | archived (2026-12-29) | PASS (7/7) |
 | C | frontend | `endo-report-station-web` | archived (2026-12-29) | PASS (8/8) |
-| D | backend | `endo-special-content-sev` | planned | - |
-| D | frontend | `endo-special-content-web` | planned | - |
+| D | backend | `endo-special-content-sev` | archived (2026-12-29) | PASS (45/45) |
+| D | frontend | `endo-special-content-web` | archived (2026-12-29) | PASS (14/14) |
 
 Names for stages B-D may be finalized by their proposals, but every cross-stack stage must be
 registered here before implementation.

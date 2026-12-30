@@ -19,8 +19,11 @@ import org.birdbro.lumen.system.setting.entity.ExamItem;
 import org.birdbro.lumen.system.setting.mapper.DictModalityMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamBodyMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamItemMapper;
+import org.birdbro.lumen.system.setting.service.BodyMapConfigService;
 import org.birdbro.lumen.system.setting.service.ExamBodyService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * {@link ExamBodyService} implementation - the body is unchanged from the former
@@ -35,6 +38,10 @@ public class ExamBodyServiceImpl implements ExamBodyService {
     private final ExamBodyMapper examBodyMapper;
     private final ExamItemMapper examItemMapper;
     private final DictModalityMapper dictModalityMapper;
+
+    /** The additive stage-D config cascade (body-delete dependents die together). */
+    @Autowired
+    private BodyMapConfigService bodyMapConfigService;
 
     public ExamBodyServiceImpl(ExamBodyMapper examBodyMapper,
             ExamItemMapper examItemMapper, DictModalityMapper dictModalityMapper) {
@@ -109,6 +116,7 @@ public class ExamBodyServiceImpl implements ExamBodyService {
     }
 
     @Override
+    @Transactional
     public Boolean delete(Integer id) {
         ExamBody current = examBodyMapper.selectById(id);
         if (current == null) {
@@ -127,6 +135,7 @@ public class ExamBodyServiceImpl implements ExamBodyService {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "该部位仍被 " + itemCount + " 个检查项目引用，请先调整项目后再删除");
         }
+        bodyMapConfigService.deleteByBodyId(id);
         examBodyMapper.deleteById(id);
         return Boolean.TRUE;
     }

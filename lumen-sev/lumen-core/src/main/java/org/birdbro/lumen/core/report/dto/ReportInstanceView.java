@@ -68,6 +68,15 @@ public class ReportInstanceView {
      *  free-written - the print resolution falls to the default template). */
     private Integer repTempId;
 
+    /** The composited body-map snapshot url (null = no sketch). */
+    private String sketchUrl;
+
+    /** The selected 镜号 device id. */
+    private Integer scopeDeviceId;
+
+    /** The 镜号 display snapshot. */
+    private String scopeDeviceText;
+
     /** The pasted-image list, numberNo ascending (the print layout's sequence). */
     private List<ReportImageItem> images;
 

@@ -3,6 +3,14 @@
  * The wire shapes mirror the kernel report view; department route modules adapt
  * their typed clients to these interfaces.
  */
+import type {
+  LesionTagSnapshot,
+  PathologyBackfillBody,
+  PathologyView,
+} from '@/api/endo-reports'
+
+export type { LesionTagSnapshot }
+
 export type ReportOrderStatus =
   | 'REGISTERED'
   | 'IN_EXAM'
@@ -100,6 +108,7 @@ export interface ReportImageItem {
   captureFileId: number
   url: string
   numberNo: number
+  lesionTag?: LesionTagSnapshot | null
 }
 
 export interface CaptureFileItem {
@@ -137,6 +146,9 @@ export interface ReportInstanceView {
   images: ReportImageItem[]
   captures: CaptureFileItem[]
   criticalValue?: ReportCriticalValueView | null
+  sketchUrl?: string | null
+  scopeDeviceId?: number | null
+  scopeDeviceText?: string | null
 }
 
 export interface ReportDraftResult {
@@ -287,6 +299,40 @@ export interface SavePersonalReportTemplateBody {
   sections?: PersonalTemplateSection[] | null
 }
 
+export interface ReportSpecialContentExtension {
+  /** One config fetch per report; returns the selected body's map or null. */
+  loadBodyMap(orderId: number, examBody: string | null): Promise<BodyMapConfig | null>
+  /** The ENDO-type device feed for the 镜号 picker. */
+  loadScopeDevices(orderId: number): Promise<ScopeDeviceOption[]>
+  /** Button-level gating; functions stay outside the reactive perm hook. */
+  pathology?: {
+    canEdit(): boolean
+    canBackfill(): boolean
+  }
+}
+
+export interface BodyMapConfig {
+  bodyId: number
+  bodyName: string
+  imageUrl: string
+  updateTime?: string | null
+  tags: LesionTagItem[]
+}
+
+export type LesionTagItem = {
+  id: number
+  tagName: string
+  tagColor: 'BLUE' | 'GREEN' | 'AMBER'
+  coordX: number
+  coordY: number
+  sortNo: number
+}
+
+export interface ScopeDeviceOption {
+  id: number
+  label: string
+}
+
 export interface ReportCaptureApi {
   uploadCapture(orderId: number, file: File, uploadId?: string): Promise<CaptureFileItem>
   listCaptures(orderId: number): Promise<CaptureFileItem[]>
@@ -304,7 +350,13 @@ export interface ReportApi {
   cancelCriticalValue(orderId: number): Promise<ReportInstanceView>
   submitReport(orderId: number): Promise<ReportInstanceView>
   abandonReport(orderId: number): Promise<ReportInstanceView>
-  pasteImage(orderId: number, captureFileId: number): Promise<ReportInstanceView>
+  pasteImage(orderId: number, captureFileId: number, lesionTag?: LesionTagSnapshot | null): Promise<ReportInstanceView>
+  updateImageTag?(orderId: number, imageId: number, lesionTag: LesionTagSnapshot | null): Promise<ReportInstanceView>
+  saveSketchSnapshot?(orderId: number, file: File): Promise<{ url: string }>
+  setScopeDevice?(orderId: number, deviceId: number | null): Promise<{ scopeDeviceId: number | null; scopeDeviceText: string | null }>
+  readPathology?(orderId: number): Promise<PathologyView>
+  savePathology?(orderId: number, body: PathologyView): Promise<PathologyView>
+  backfillPathology?(orderId: number, body: PathologyBackfillBody): Promise<PathologyView>
   unpinImage(orderId: number, imageId: number): Promise<ReportInstanceView>
   reorderImages(orderId: number, imageIds: number[]): Promise<ReportInstanceView>
   listReportHistory(query: { patUid?: number; name?: string; bookingStart?: string; bookingEnd?: string }): Promise<ReportHistoryItem[]>
@@ -386,7 +438,9 @@ export interface ReportWorkbenchConfig {
   bodyHeadings: { finding: string; impression: string }
   worklistRoute: string
   reportRoute: (orderId: number) => string
-  extension: ReportWorkbenchExtension
+  extension: ReportWorkbenchExtension & {
+    specialContent?: ReportSpecialContentExtension
+  }
   api: {
     report: ReportApi
     capture: ReportCaptureApi

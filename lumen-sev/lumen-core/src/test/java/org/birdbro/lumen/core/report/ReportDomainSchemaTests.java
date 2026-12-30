@@ -20,14 +20,16 @@ class ReportDomainSchemaTests extends KernelIntegrationTestBase {
 
     private static final List<String> DOCUMENT_COLUMNS = List.of(
             "order_id", "content", "status", "lock_owner_uid", "lock_at",
-            "signed_by", "signed_at", "rep_temp_id", "record_by");
+            "signed_by", "signed_at", "rep_temp_id", "record_by",
+            "sketch_url", "scope_device_id", "scope_device_text");
     private static final List<String> CAPTURE_COLUMNS = List.of(
             "order_id", "url", "mime", "file_name", "upload_id");
     private static final List<String> CRITICAL_COLUMNS = List.of(
             "order_id", "report_id", "critical_text", "status", "reported_by",
             "reported_at", "confirmed_by", "confirmed_at", "cancelled_by", "cancelled_at");
     private static final List<String> IMAGE_COLUMNS = List.of(
-            "report_id", "capture_file_id", "url", "number_no");
+            "report_id", "capture_file_id", "url", "number_no",
+            "lesion_tag_name", "lesion_tag_color", "lesion_coord_x", "lesion_coord_y");
     private static final List<String> PDF_COLUMNS = List.of(
             "report_id", "version", "pdf_url", "archive_status", "trigger_source",
             "generated_by", "generated_time");
@@ -62,7 +64,8 @@ class ReportDomainSchemaTests extends KernelIntegrationTestBase {
                 audit, CAPTURE_COLUMNS.subList(4, CAPTURE_COLUMNS.size()));
         assertShape("exam_report_critical_value", CRITICAL_COLUMNS.subList(0, 8),
                 audit, CRITICAL_COLUMNS.subList(8, CRITICAL_COLUMNS.size()));
-        assertShape("exam_report_image", IMAGE_COLUMNS, audit, List.of());
+        assertShape("exam_report_image", IMAGE_COLUMNS.subList(0, 4), audit,
+                IMAGE_COLUMNS.subList(4, IMAGE_COLUMNS.size()));
         assertShape("exam_report_pdf_version", PDF_COLUMNS, audit, List.of());
         assertShape("exam_report_print_log", PRINT_COLUMNS, audit, List.of());
     }
@@ -85,8 +88,8 @@ class ReportDomainSchemaTests extends KernelIntegrationTestBase {
     void flywayRecordsKernelV7() {
         Integer rows = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM " + KernelTestServerBootstrap.CORE_SCHEMA
-                        + ".flyway_schema_history WHERE version = '7'", Integer.class);
-        assertEquals(1, rows, "the kernel ledger records canonical V7");
+                        + ".flyway_schema_history WHERE version IN ('7', '8')", Integer.class);
+        assertEquals(2, rows, "the kernel ledger records canonical V7 + V8");
     }
 
     @Test

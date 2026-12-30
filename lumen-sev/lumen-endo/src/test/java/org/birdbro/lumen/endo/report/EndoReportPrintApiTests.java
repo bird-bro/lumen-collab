@@ -189,6 +189,40 @@ class EndoReportPrintApiTests extends EndoApiTestBase {
     }
 
     @Test
+    void multiItemOrderResolvesOnePrintTemplateChain() throws Exception {
+        long marker = stamp();
+        int orderId = seedSignedReport(marker, APPLIED_TEMPLATE_ID);
+        jdbcTemplate.update("UPDATE exam_order SET exam_items = ?::jsonb WHERE id = ?",
+                "[{\"itemId\":1024,\"itemName\":\"ENDRPT项目\",\"modality\":\"ENDO\"},"
+                        + "{\"itemId\":1025,\"itemName\":\"ENDRPT项目二\",\"modality\":\"ENDO\"}]",
+                orderId);
+        org.mockito.Mockito.when(settingPrintTemplateApi.resolveInternal("ENDO"))
+                .thenReturn(R.ofSuccess(
+                        org.birdbro.lumen.feign.system.PrintTemplateResolved.builder()
+                                .id(995).name("内镜多项目模板").title("内镜检查报告单")
+                                .enable(1)
+                                .config(java.util.Map.of("version", 1))
+                                .build()));
+        // the sign-time PDF archive already resolved once; this closure pins the
+        // operator-facing print view itself, not the post-sign archive chain
+        org.mockito.Mockito.clearInvocations(settingPrintTemplateApi);
+
+        JsonNode view = parse(exchangeJson(HttpMethod.GET,
+                REPORTS_URL + "/" + orderId + "/print-view", null, printToken()));
+        assertEquals("200", view.path("code").asText(),
+                "the multi-item print view succeeds: " + view);
+        assertEquals(995, view.path("data").path("template").path("id").asInt(-1),
+                "the one report chain resolves the selected template");
+        assertEquals(APPLIED_TEMPLATE_ID, view.path("data").path("repTempId").asInt(-1),
+                "the report's applied-template id remains the print anchor");
+        assertTrue(view.path("data").path("report").path("patientStrip")
+                .path("examitem").asText().contains("ENDRPT项目二"),
+                "both items ride one report print face");
+        org.mockito.Mockito.verify(settingPrintTemplateApi,
+                org.mockito.Mockito.times(1)).resolveInternal("ENDO");
+    }
+
+    @Test
     void printViewServesMissingInstanceRefusalAndEveryReportState() throws Exception {
         long marker = stamp();
         int orderId = EndoReportFixtures.seedOrder(jdbcTemplate, "REGISTERED", null, marker);

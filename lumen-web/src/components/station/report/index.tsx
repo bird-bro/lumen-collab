@@ -1,5 +1,5 @@
-import { AlertOutlined, CameraOutlined, CheckOutlined, CloseOutlined, EditOutlined, EyeOutlined, FileTextOutlined, FormOutlined, LeftOutlined, LockOutlined, MenuUnfoldOutlined, MoreOutlined, PrinterOutlined, RightOutlined, SaveOutlined, StarOutlined } from '@ant-design/icons'
-import { Button, DatePicker, Drawer, Dropdown, Form, Image, Input, InputNumber, message, Modal, Select, theme, Tooltip, TreeSelect } from 'antd'
+import { AlertOutlined, CameraOutlined, CheckOutlined, CloseOutlined, EditOutlined, ExperimentOutlined, EyeOutlined, FileTextOutlined, FormOutlined, LeftOutlined, LockOutlined, MenuUnfoldOutlined, MoreOutlined, PrinterOutlined, RightOutlined, SaveOutlined, StarOutlined } from '@ant-design/icons'
+import { Button, DatePicker, Drawer, Dropdown, Form, Image, Input, InputNumber, message, Modal, Popover, Select, theme, Tooltip, TreeSelect } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { rangePresets } from '@/utils/date-presets'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -8,9 +8,12 @@ import { ApiError } from '@/api/client'
 import { getUserPref, putUserPref } from '@/api/user-pref'
 import { useReportWorkbench } from './report-runtime'
 import type {
+  BodyMapConfig,
   CaptureFileItem,
   CompareWritePair,
   CompareWriteSource,
+  LesionTagItem,
+  LesionTagSnapshot,
   RecordDoctorOption,
   ReportImageItem,
   ReportInstanceView,
@@ -21,7 +24,14 @@ import type {
   ReportTemplateNode,
   ReportStatusLabel,
   SavePersonalReportTemplateBody,
+  ScopeDeviceOption,
 } from './report-contracts'
+import type { PathologyView } from '@/api/endo-reports'
+import { LesionTagPickerContent } from './lesion-tag-picker'
+import { PathologyDrawer } from './pathology-drawer'
+import { ScopeDevicePicker } from './scope-device-picker'
+import { SketchPanel, buildSketchDots } from './sketch-panel'
+import { uploadSketchSnapshot } from './sketch-snapshot'
 import { ApplyOrderModal } from '@/pages/us/shared/ApplyOrderModal'
 import { QueueOrderCard } from '@/pages/us/shared/QueueOrderCard'
 import { AutoRefreshSwitch, QuickSearchInput, RAIL_MAX_WIDTH_DEFAULT, RAIL_MIN_WIDTH } from '@/pages/us/shared/QueueRail'
@@ -302,6 +312,22 @@ function pageCss(token: ReturnType<typeof theme.useToken>['token']): string {
   .usrp .m-num.over { border-color: ${v.danger} !important; }
   .usrp .m-num.over input { color: ${v.danger} !important; }
 
+  /* stage-D dx-row, tags, sketch, pathology and clinical marks */
+  .usrp .dx-row { display: flex; gap: 12px; align-items: stretch; }
+  .usrp .dx-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .usrp .dx-main .op-box { flex: 1; }
+  .usrp .dx-sketch { flex: none; width: 300px; display: flex; flex-direction: column; }
+  .usrp .sk-fig { position: relative; background: ${v.card}; border: 1px solid ${v.line}; border-radius: 8px; padding: 8px 8px 6px; }
+  .usrp .sk-legend { margin-top: 6px; line-height: 1.9; font-size: 12px; }
+  .usrp .sk-legend .lg-item { display: inline-flex; align-items: center; gap: 5px; margin-right: 12px; }
+  .usrp .sk-legend .lg-dot { width: 13px; height: 13px; border-radius: 50%; color: ${WHITE}; font-size: 8px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-family: monospace; }
+  .usrp .pimg .tagchip, .usrp .ithumb .tagchip { position: absolute; left: 4px; top: 4px; height: 16px; padding: 0 6px; border: none; border-radius: 4px; font-size: 10px; line-height: 16px; color: ${WHITE}; font-weight: 600; cursor: pointer; }
+  .usrp .patho-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 12.5px; }
+  .usrp .patho-line .k { color: ${v.ink3}; font-size: 12px; margin-right: 3px; }
+  .usrp .patho-chip { padding: 1px 8px; border-radius: 999px; background: ${v.orangeWeak}; color: ${v.orange}; font-size: 11px; }
+  .usrp .patho-prose { margin-top: 8px; }
+  .usrp .infection-positive { display: inline-flex; margin-right: 8px; padding: 1px 8px; border-radius: 999px; background: ${v.dangerWeak}; color: ${v.danger}; font-size: 12px; }
+
   /* ── narrow-viewport tile shrink (the EIS ≤1740 header idiom: the button
      box narrows first, the 16px label holds; the 4-char tiles floor at 68) ── */
   @media screen and (max-width: 1740px) {
@@ -355,6 +381,7 @@ export interface ReportEnterState {
 
 export default function UsReportPage() {
   const workbench = useReportWorkbench()
+  const specialContent = workbench.extension.specialContent
   const usOrdersApi = workbench.api.order
   const usReportApi = workbench.api.report
   const captureApi = workbench.api.capture
@@ -397,6 +424,14 @@ export default function UsReportPage() {
   const [captureOpen, setCaptureOpen] = useState(false)
   const captureAutoOpenedRef = useRef<number | null>(null)
   const captureRestoreAfterVideoRef = useRef(false)
+  const [bodyMap, setBodyMap] = useState<BodyMapConfig | null>(null)
+  const [scopeDevices, setScopeDevices] = useState<ScopeDeviceOption[]>([])
+  const [scopeDeviceValue, setScopeDeviceValue] = useState<number | null>(null)
+  const [scopeDeviceBusy, setScopeDeviceBusy] = useState(false)
+  const [pathology, setPathology] = useState<PathologyView | null>(null)
+  const [pathologyOpen, setPathologyOpen] = useState(false)
+  const [pathologySaving, setPathologySaving] = useState(false)
+  const [tagPickerImageId, setTagPickerImageId] = useState<number | null>(null)
   const [criticalOpen, setCriticalOpen] = useState(false)
   const [applyOpen, setApplyOpen] = useState(false)
   const [templateScope, setTemplateScope] = useState<TemplateScope>('public')
@@ -413,6 +448,9 @@ export default function UsReportPage() {
   const pendingSave = useRef<Promise<unknown> | null>(null)
   const contentRef = useRef(content)
   contentRef.current = content
+  const scopeDeviceValueRef = useRef<number | null>(null)
+  scopeDeviceValueRef.current = scopeDeviceValue
+  const scopeDeviceBusyRef = useRef(false)
 
   const [statusLabels, setStatusLabels] = useState<ReportStatusLabel[]>(
     workbench.statusResolver.fallbackLabels(),
@@ -513,14 +551,34 @@ export default function UsReportPage() {
     }
   }, [])
 
+  /** Materializes the picker's registered-device carry before content writes
+   * (backend stores one nullable choice and cannot distinguish never-set). */
+  const persistScopeDeviceChoice = async () => {
+    if (!specialContent || !editable || scopeDeviceBusyRef.current || !usReportApi.setScopeDevice) return
+    if (instance?.scopeDeviceId === scopeDeviceValueRef.current) return
+    scopeDeviceBusyRef.current = true
+    setScopeDeviceBusy(true)
+    try {
+      const result = await usReportApi.setScopeDevice(orderIdNum, scopeDeviceValueRef.current)
+      setInstance((prev) => prev
+        ? { ...prev, scopeDeviceId: result.scopeDeviceId, scopeDeviceText: result.scopeDeviceText }
+        : prev)
+    } finally {
+      scopeDeviceBusyRef.current = false
+      setScopeDeviceBusy(false)
+    }
+  }
+
   const scheduleAutosave = (next: ReportInstanceView['content']) => {
     if (dirtyTimer.current) clearTimeout(dirtyTimer.current)
     // the read-only gate (2026-12-08): a signed report takes no draft writes
     if (!editable) return
     dirtyTimer.current = setTimeout(() => {
       if (!next || !Number.isFinite(orderIdNum)) return
-      const save = usReportApi
-        .saveDraft(orderIdNum, next)
+      const draftRequest = () => usReportApi.saveDraft(orderIdNum, next)
+      const save = (specialContent
+        ? persistScopeDeviceChoice().then(draftRequest)
+        : draftRequest())
         .then((result) => {
           setOverRangeFlags(result.overRangeFlags ?? [])
           setSavedAt(new Date())
@@ -548,14 +606,17 @@ export default function UsReportPage() {
       // no in-flight save -> the PUT fires NOW (the verb gate reads it
       // synchronously); one in flight -> the flush chains after it so the
       // version-carrying PUTs never race
-      const run = () =>
-        usReportApi
-          .saveDraft(orderIdNum, content)
+      const run = () => {
+        const draftRequest = () => usReportApi.saveDraft(orderIdNum, content)
+        return (specialContent
+          ? persistScopeDeviceChoice().then(draftRequest)
+          : draftRequest())
           .then((result) => {
             setOverRangeFlags(result.overRangeFlags ?? [])
             setSavedAt(new Date())
           })
           .catch(() => undefined)
+        }
       const prior = pendingSave.current
       const save = prior
         ? prior.catch(() => undefined).then(run)
@@ -566,7 +627,13 @@ export default function UsReportPage() {
       pendingSave.current = save
       return save
     }
-    return pendingSave.current ?? Promise.resolve()
+    if (!specialContent) return pendingSave.current ?? Promise.resolve()
+    if (pendingSave.current) {
+      return pendingSave.current
+        .catch(() => undefined)
+        .then(() => persistScopeDeviceChoice())
+    }
+    return persistScopeDeviceChoice()
   }
   useEffect(() => () => {
     if (dirtyTimer.current) clearTimeout(dirtyTimer.current)
@@ -605,6 +672,23 @@ export default function UsReportPage() {
       alive = false
     }
   }, [orderIdNum])
+
+  useEffect(() => {
+    let alive = true
+    if (!specialContent) {
+      setBodyMap(null)
+      setScopeDevices([])
+      setPathology(null)
+      return undefined
+    }
+    specialContent.loadScopeDevices(orderIdNum)
+      .then((devices) => { if (alive) setScopeDevices(devices) })
+      .catch(() => { if (alive) setScopeDevices([]) })
+    Promise.resolve(usReportApi.readPathology?.(orderIdNum))
+      .then((record) => { if (alive) setPathology(record ?? null) })
+      .catch(() => { if (alive) setPathology(null) })
+    return () => { alive = false }
+  }, [orderIdNum, specialContent])
 
   // the entry default (EIS idiom): an in-diagnosis report opens capture ONCE;
   // signed reports stay read-only without a camera window in the way.
@@ -717,9 +801,12 @@ export default function UsReportPage() {
     pendingUrlRef.current = []
   }, [])
 
-  const pasteImage = (captureFileId: number) => {
-    void usReportApi
-      .pasteImage(orderIdNum, captureFileId)
+  const pasteImage = (captureFileId: number, lesionTag?: LesionTagItem | LesionTagSnapshot | null) => {
+    // The two-arg US call stays argument-exact for the unchanged no-extension branch.
+    const request = lesionTag === undefined
+      ? usReportApi.pasteImage(orderIdNum, captureFileId)
+      : usReportApi.pasteImage(orderIdNum, captureFileId, lesionTag)
+    void request
       .then((view) => {
         // the pool keeps EVERY staging file visible (2026-12-08 ruling: pasted
         // tiles flip to the checked state; re-paste is blocked client-side and
@@ -729,6 +816,14 @@ export default function UsReportPage() {
         setReportImages(view.images ?? [])
       })
       .catch(() => undefined)
+  }
+
+  const updateImageTag = (imageId: number, tag: LesionTagItem | null) => {
+    if (!usReportApi.updateImageTag) return
+    void usReportApi
+      .updateImageTag(orderIdNum, imageId, tag)
+      .then((view) => setReportImages(view.images ?? []))
+      .catch((error) => messageApi.error(error instanceof ApiError ? error.msg : '标签修改失败'))
   }
 
   const unpinImage = (image: ReportImageItem) => {
@@ -965,6 +1060,21 @@ export default function UsReportPage() {
   // the strip's fact source: the fetched queue row when present, else the
   // carried row (the strip never waits for the rail query — user ruling 2026-12-07)
   const currentRow = stripOverride ?? rows.find((row) => row.orderId === orderIdNum) ?? carryRow
+
+  useEffect(() => {
+    let alive = true
+    if (!specialContent) return undefined
+    specialContent.loadBodyMap(orderIdNum, currentRow?.examBody ?? null)
+      .then((config) => { if (alive) setBodyMap(config) })
+      .catch(() => { if (alive) setBodyMap(null) })
+    return () => { alive = false }
+  }, [orderIdNum, currentRow?.examBody, specialContent])
+
+  useEffect(() => {
+    if (!instance) return
+    setScopeDeviceValue(instance.scopeDeviceId ?? currentRow?.deviceId ?? null)
+  }, [instance, currentRow?.deviceId])
+
   // the read-only gate (2026-12-08: a signed report is a VIEW — the editing surface
   // unlocks only in IN_DIAGNOSIS; the 修改报告 tile owns the explicit recall)
   const editable = instance?.status === 'IN_DIAGNOSIS'
@@ -980,6 +1090,76 @@ export default function UsReportPage() {
       : criticalValue?.status === 'CANCELLED'
         ? `危急值已撤销：${criticalValue?.criticalText ?? ''}`
         : '危急值'
+
+  const positiveInfections = [
+    ['hbsag', '乙肝表面抗原'] as const,
+    ['hcvAb', '丙肝抗体'] as const,
+    ['hivAb', '艾滋抗体'] as const,
+    ['tpAb', '梅毒抗体'] as const,
+  ].filter(([field]) => pathology?.[field] === 'POSITIVE')
+  const pathologyHasData = !!pathology && Object.values(pathology).some((value) => value !== null && value !== undefined && value !== '')
+  const pathologyHasResult = !!(pathology?.pathologyNo || pathology?.pathoFinding || pathology?.pathoImpression)
+  const pathologyChip = pathologyHasResult
+    ? '已回填'
+    : pathology?.biopsySite
+      ? '结果待回填'
+      : null
+  const pathologyMode: 'edit' | 'backfill' = editable ? 'edit' : 'backfill'
+  const pathologyButtonEnabled = editable
+    ? !!specialContent?.pathology?.canEdit()
+    : signed && !!specialContent?.pathology?.canBackfill()
+
+  const applyScopeDevice = async (deviceId: number | null) => {
+    if (!editable || scopeDeviceBusyRef.current || !usReportApi.setScopeDevice) return
+    const prior = scopeDeviceValueRef.current
+    setScopeDeviceValue(deviceId)
+    scopeDeviceValueRef.current = deviceId
+    scopeDeviceBusyRef.current = true
+    setScopeDeviceBusy(true)
+    try {
+      const result = await usReportApi.setScopeDevice(orderIdNum, deviceId)
+      setInstance((prev) => prev
+        ? { ...prev, scopeDeviceId: result.scopeDeviceId, scopeDeviceText: result.scopeDeviceText }
+        : prev)
+    } catch (error) {
+      setScopeDeviceValue(prior)
+      scopeDeviceValueRef.current = prior
+      messageApi.error(error instanceof ApiError ? error.msg : '镜号保存失败')
+    } finally {
+      scopeDeviceBusyRef.current = false
+      setScopeDeviceBusy(false)
+    }
+  }
+
+  const savePathologyRecord = async (values: Record<string, unknown>) => {
+    if (editable) {
+      if (!usReportApi.savePathology) return
+      setPathologySaving(true)
+      try {
+        setPathology(await usReportApi.savePathology(orderIdNum, values as unknown as PathologyView))
+        setPathologyOpen(false)
+      } catch (error) {
+        messageApi.error(error instanceof ApiError ? error.msg : '病理信息保存失败')
+      } finally {
+        setPathologySaving(false)
+      }
+      return
+    }
+    if (!usReportApi.backfillPathology) return
+    setPathologySaving(true)
+    try {
+      setPathology(await usReportApi.backfillPathology(orderIdNum, {
+        pathologyNo: (values.pathologyNo as string | null) ?? null,
+        pathoFinding: (values.pathoFinding as string | null) ?? null,
+        pathoImpression: (values.pathoImpression as string | null) ?? null,
+      }))
+      setPathologyOpen(false)
+    } catch (error) {
+      messageApi.error(error instanceof ApiError ? error.msg : '病理回填失败')
+    } finally {
+      setPathologySaving(false)
+    }
+  }
 
   // the compare drawer's current-column snapshot source; signed identity is backend
   // truth, while the picker only uses the session profile as the unsigned default
@@ -1001,6 +1181,77 @@ export default function UsReportPage() {
     }
     return options
   })()
+
+  const prepareSketchSnapshot = async () => {
+    if (!specialContent || !bodyMap || !usReportApi.saveSketchSnapshot) return
+    try {
+      const result = await uploadSketchSnapshot(
+        orderIdNum,
+        bodyMap.imageUrl,
+        buildSketchDots(reportImages, bodyMap.tags),
+        (id, file) => usReportApi.saveSketchSnapshot!(id, file),
+      )
+      setInstance((prev) => (prev ? { ...prev, sketchUrl: result.url } : prev))
+    } catch (error) {
+      messageApi.error(error instanceof ApiError ? error.msg : '示意图快照生成失败')
+      throw error
+    }
+  }
+
+  const saveDraftNow = async () => {
+    if (!content || !Number.isFinite(orderIdNum)) return
+    if (dirtyTimer.current) {
+      clearTimeout(dirtyTimer.current)
+      dirtyTimer.current = null
+    }
+    try {
+      const result = await persistScopeDeviceChoice()
+        .then(() => usReportApi.saveDraft(orderIdNum, content))
+      setOverRangeFlags(result.overRangeFlags ?? [])
+      setSavedAt(new Date())
+    } catch (error) {
+      if (error instanceof ApiError) messageApi.error(error.msg)
+      else messageApi.error('保存失败')
+    }
+  }
+
+  const submitWithSketch = async () => {
+    try {
+      await flushAutosave()
+      await prepareSketchSnapshot()
+      const view = await usReportApi.submitReport(orderIdNum)
+      setInstance(view)
+      setContent(view.content)
+      messageApi.success('报告完成')
+      setRows((prev) => prev.map((row) => row.orderId === orderIdNum
+        ? { ...row, status: view.status } : row))
+    } catch (error) {
+      if (error instanceof ApiError) messageApi.error(error.msg)
+      // composition errors already have their visible gate; API refusals surface above
+    }
+  }
+
+  const printWithSketch = async () => {
+    if (directPrintBusy.current) return
+    directPrintBusy.current = true
+    try {
+      await flushAutosave()
+      if (!content?.findingsText?.trim()) {
+        messageApi.warning(`${bodyHeadings.finding}为空，请先书写所见`)
+        return
+      }
+      await prepareSketchSnapshot()
+      await runDirectPrint(orderIdNum, (status) => {
+        setInstance((prev) => (prev ? { ...prev, status: status as ReportStatus } : prev))
+        setRows((prev) => prev.map((row) => row.orderId === orderIdNum
+          ? { ...row, status: status as ReportOrderStatus } : row))
+      }, workbench.api.report)
+    } catch (error) {
+      messageApi.error(error instanceof ApiError ? error.msg : '打印失败')
+    } finally {
+      directPrintBusy.current = false
+    }
+  }
 
   const applyRecordDoctor = async (uid: number) => {
     if (!editable || recordDoctorBusy || !Number.isFinite(orderIdNum)) return
@@ -1306,10 +1557,8 @@ export default function UsReportPage() {
                 className={editable ? 'tile' : 'tile off'}
                 aria-label="保存草稿"
                 disabled={!editable}
-                onClick={() => content && usReportApi.saveDraft(orderIdNum, content).then((result) => {
-                setOverRangeFlags(result.overRangeFlags ?? [])
-                setSavedAt(new Date())
-              }).catch(() => undefined)}>
+                onClick={() => void saveDraftNow()}
+              >
                 <SaveOutlined />保存
               </button>
               {instance && (
@@ -1345,19 +1594,7 @@ export default function UsReportPage() {
                 className={instance?.status === 'IN_DIAGNOSIS' ? 'tile' : 'tile off'}
                 aria-label="完成报告"
                 disabled={instance?.status !== 'IN_DIAGNOSIS'}
-                onClick={() => {
-                  flushAutosave().finally(() => {
-                    usReportApi.submitReport(orderIdNum).then((view) => {
-                      setInstance(view)
-                      setContent(view.content)
-                      messageApi.success('报告完成')
-                      // the rail card + paper strip ride `rows` (currentRow) - the
-                      // sign patches them too or the chip waits for a refresh
-                      setRows((prev) => prev.map((row) => row.orderId === orderIdNum
-                        ? { ...row, status: view.status } : row))
-                    }).catch(() => undefined)
-                  })
-                }}
+                onClick={() => { void submitWithSketch() }}
               >
                 <CheckOutlined />完成
               </button>
@@ -1372,29 +1609,7 @@ export default function UsReportPage() {
                 className={signed || editable ? 'tile' : 'tile off'}
                 aria-label="打印"
                 disabled={!signed && !editable}
-                onClick={() => {
-                  if (directPrintBusy.current) return
-                  directPrintBusy.current = true
-                  // the flush rides BEFORE the gate (report-verbs-flush-autosave):
-                  // the direct-print chain reads the STORED draft — a pending
-                  // autosave must land first or the compound sign prints stale
-                  flushAutosave().finally(() => {
-                    // the empty-findings gate (2026-12-10 ruling): the click signs +
-                    // prints - a blank 所见 prompts and changes NOTHING
-                    if (!content?.findingsText?.trim()) {
-                      messageApi.warning(`${bodyHeadings.finding}为空，请先书写所见`)
-                      directPrintBusy.current = false
-                      return
-                    }
-                    runDirectPrint(orderIdNum, (status) => {
-                      setInstance((prev) => (prev ? { ...prev, status: status as ReportStatus } : prev))
-                      setRows((prev) => prev.map((row) => row.orderId === orderIdNum
-                        ? { ...row, status: status as ReportOrderStatus } : row))
-                    }, workbench.api.report).catch((error) => {
-                      messageApi.error(error instanceof ApiError ? error.msg : '打印失败')
-                    }).finally(() => { directPrintBusy.current = false })
-                  })
-                }}
+                onClick={() => { void printWithSketch() }}
               >
                 <PrinterOutlined />打印
               </button>
@@ -1426,6 +1641,16 @@ export default function UsReportPage() {
                 >
                   <AlertOutlined />危急值
                 </button>
+                {specialContent?.pathology && (
+                  <button
+                    className={pathologyButtonEnabled ? 'tile' : 'tile off'}
+                    aria-label={pathologyMode === 'edit' ? '病理信息' : '病理回填'}
+                    disabled={!pathologyButtonEnabled}
+                    onClick={() => setPathologyOpen(true)}
+                  >
+                    <ExperimentOutlined />{pathologyMode === 'edit' ? '病理信息' : '病理回填'}
+                  </button>
+                )}
                 <button
                   className={editable ? 'tile' : 'tile off'}
                   aria-label="修改信息"
@@ -1454,11 +1679,18 @@ export default function UsReportPage() {
                     items: [
                       { key: 'apply', icon: <FileTextOutlined />, label: '申请单' },
                       { key: 'crit', icon: <AlertOutlined />, label: <span style={criticalOn ? { color: token.colorError, fontWeight: 500 } : undefined}>危急值</span> },
+                      ...(specialContent?.pathology ? [{
+                        key: 'pathology',
+                        icon: <ExperimentOutlined />,
+                        label: pathologyMode === 'edit' ? '病理信息' : '病理回填',
+                        disabled: !pathologyButtonEnabled,
+                      }] : []),
                       { key: 'edit', icon: <EditOutlined />, label: '改信息', disabled: !editable },
                       { key: 'tpl', icon: <StarOutlined />, label: '存模板', disabled: !editable },
                     ],
                     onClick: ({ key }) => {
                       if (key === 'crit') setCriticalOpen(true)
+                      if (key === 'pathology') setPathologyOpen(true)
                       if (key === 'apply') setApplyOpen(true)
                       if (key === 'tpl') openSaveTemplate()
                       if (key === 'edit') openInfoEdit()
@@ -1518,6 +1750,18 @@ export default function UsReportPage() {
                         <div className="pstrip-row">
                           <span className="pf"><span className="k">检查项目</span><span className="v">{currentRow.examItems.map((item) => item.itemName).join('、')}</span></span>
                         </div>
+                        {positiveInfections.length > 0 && (
+                          <div className="pstrip-row" aria-label="感染筛查阳性">
+                            <span className="pf">
+                              <span className="k">感染筛查</span>
+                              <span className="v">
+                                {positiveInfections.map(([field, label]) => (
+                                  <span key={field} className="infection-positive">{label} 阳性</span>
+                                ))}
+                              </span>
+                            </span>
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
@@ -1539,6 +1783,38 @@ export default function UsReportPage() {
                         onClick={() => setStripPreview({ open: true, index })}
                       >
                         <img src={image.url} alt={`贴图 ${image.numberNo}`} />
+                        {image.lesionTag && (
+                          <Popover
+                            open={tagPickerImageId === image.id}
+                            placement="rightTop"
+                            trigger={[]}
+                            content={bodyMap ? (
+                              <LesionTagPickerContent
+                                token={token}
+                                tags={bodyMap.tags}
+                                onPick={(tag) => {
+                                  updateImageTag(image.id, tag)
+                                  setTagPickerImageId(null)
+                                }}
+                              />
+                            ) : null}
+                          >
+                            <button
+                              type="button"
+                              className="tagchip"
+                              aria-label={`改选 ${image.lesionTag.tagName}`}
+                              style={{
+                                background: image.lesionTag.tagColor === 'BLUE' ? token.colorPrimary : image.lesionTag.tagColor === 'GREEN' ? token.colorSuccess : token.colorWarning,
+                              }}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                setTagPickerImageId(image.id)
+                              }}
+                            >
+                              {image.lesionTag.tagName}
+                            </button>
+                          </Popover>
+                        )}
                         <span className="no">{image.numberNo}</span>
                         {editable && (
                           <button
@@ -1614,24 +1890,68 @@ export default function UsReportPage() {
                     />
                   </div>
 
-                  {/* block: 影像学意见 */}
-                  <div className="sec-cap">{bodyHeadings.impression}{fontStepper}</div>
-                  <div className="op-box">
-                    <Input.TextArea
-                      aria-label={bodyHeadings.impression}
-                      readOnly={!editable}
-                      autoSize={{ minRows: 7 }}
-                      style={{ width: '100%', minHeight: 220, border: 'none', background: 'transparent', fontSize: editorFontSize, lineHeight: 1.9, outline: 'none', color: token.colorText, fontFamily: 'inherit' }}
-                      value={content.impression}
-                      onChange={(e) => setContent((prev) => {
-                        if (!prev) return prev
-                        const next = { ...prev, impression: e.target.value }
-                        scheduleAutosave(next)
-                        return next
-                      })}
-                    />
-                  </div>
+                  {/* stage D puts the sketch beside the diagnosis; no configured
+                      base map keeps the shared full-width impression row. */}
+                  {bodyMap ? (
+                    <div className="dx-row">
+                      <div className="dx-main">
+                        <div className="sec-cap">{bodyHeadings.impression}{fontStepper}</div>
+                        <div className="op-box">
+                          <Input.TextArea
+                            aria-label={bodyHeadings.impression}
+                            readOnly={!editable}
+                            autoSize={{ minRows: 7 }}
+                            style={{ width: '100%', minHeight: 220, border: 'none', background: 'transparent', fontSize: editorFontSize, lineHeight: 1.9, outline: 'none', color: token.colorText, fontFamily: 'inherit' }}
+                            value={content.impression}
+                            onChange={(e) => setContent((prev) => {
+                              if (!prev) return prev
+                              const next = { ...prev, impression: e.target.value }
+                              scheduleAutosave(next)
+                              return next
+                            })}
+                          />
+                        </div>
+                      </div>
+                      <SketchPanel baseUrl={bodyMap.imageUrl} images={reportImages} tags={bodyMap.tags} />
+                    </div>
+                  ) : (
+                    <>
+                      <div className="sec-cap">{bodyHeadings.impression}{fontStepper}</div>
+                      <div className="op-box">
+                        <Input.TextArea
+                          aria-label={bodyHeadings.impression}
+                          readOnly={!editable}
+                          autoSize={{ minRows: 7 }}
+                          style={{ width: '100%', minHeight: 220, border: 'none', background: 'transparent', fontSize: editorFontSize, lineHeight: 1.9, outline: 'none', color: token.colorText, fontFamily: 'inherit' }}
+                          value={content.impression}
+                          onChange={(e) => setContent((prev) => {
+                            if (!prev) return prev
+                            const next = { ...prev, impression: e.target.value }
+                            scheduleAutosave(next)
+                            return next
+                          })}
+                        />
+                      </div>
+                    </>
+                  )}
 
+                  {pathologyHasData && pathology && (
+                    <div className="sec-cap">病理</div>
+                  )}
+                  {pathologyHasData && pathology && (
+                    <div className="patho-line">
+                      {pathology.biopsySite && <span><span className="k">活检部位</span>{pathology.biopsySite}</span>}
+                      {pathology.pathologyNo && <span><span className="k">病理号</span>{pathology.pathologyNo}</span>}
+                      {pathology.hp && <span><span className="k">HP</span>{pathology.hp === 'NEGATIVE' ? '阴性' : pathology.hp === 'POSITIVE' ? '阳性' : '未做'}</span>}
+                      {pathologyChip && <span className="patho-chip">{pathologyChip}</span>}
+                    </div>
+                  )}
+                  {pathologyHasResult && pathology && (
+                    <div className="patho-prose">
+                      {pathology.pathoFinding && <div className="op-box" style={{ minHeight: 52 }}><span className="k" style={{ display: 'block' }}>病理所见</span>{pathology.pathoFinding}</div>}
+                      {pathology.pathoImpression && <div className="op-box" style={{ minHeight: 52, marginTop: 8 }}><span className="k" style={{ display: 'block' }}>病理诊断</span>{pathology.pathoImpression}</div>}
+                    </div>
+                  )}
                   {/* the signature strip */}
                   <div className="sign-strip">
                     <span className="sig-slot">
@@ -1653,6 +1973,25 @@ export default function UsReportPage() {
                         onChange={(uid: number) => { void applyRecordDoctor(uid) }}
                       />
                     </span>
+                    {specialContent && (
+                      <span className="sig-slot">
+                        <span className="k">镜号</span>
+                        <ScopeDevicePicker
+                          devices={scopeDeviceValue != null && !scopeDevices.some((device) => device.id === scopeDeviceValue)
+                            ? [
+                                ...scopeDevices,
+                                {
+                                  id: scopeDeviceValue,
+                                  label: instance?.scopeDeviceText || currentRow?.deviceName || '',
+                                },
+                              ]
+                            : scopeDevices}
+                          value={scopeDeviceValue}
+                          disabled={!editable || scopeDeviceBusy}
+                          onChange={(deviceId) => void applyScopeDevice(deviceId)}
+                        />
+                      </span>
+                    )}
                     <span className="sig-slot">
                       <span className="k">诊断医生</span>
                       <span className="echo-txt">{signed ? (instance?.signedByName || '—') : (profile?.name || '当前医生')}</span>
@@ -1661,6 +2000,12 @@ export default function UsReportPage() {
                       <span className="k">诊断时间</span>
                       <span className="echo-txt">{signed ? (instance?.signedAt || '—') : '未签署'}</span>
                     </span>
+                    {pathology?.backfillBy && pathology?.backfillAt && (
+                      <span className="sig-slot">
+                        <span className="k">病理回填</span>
+                        <span className="echo-txt">{pathology.backfillBy} · {pathology.backfillAt}</span>
+                      </span>
+                    )}
                   </div>
                 </>
               ) : (
@@ -1708,6 +2053,8 @@ export default function UsReportPage() {
               }))}
               onRetryPending={retryPendingVideo}
               retryingPendingIds={retryingPendingIds}
+              tagPicker={bodyMap && specialContent ? { tags: bodyMap.tags, onPick: (captureFileId, tag) => pasteImage(captureFileId, tag ? { tagName: tag.tagName, tagColor: tag.tagColor, coordX: tag.coordX, coordY: tag.coordY } : null) } : undefined}
+              tagsByCaptureId={bodyMap ? Object.fromEntries(reportImages.map((image) => [String(image.captureFileId), image.lesionTag ?? null])) as Record<number, LesionTagSnapshot | null> : undefined}
               tabBarExtra={(
                 <Button
                   type={captureMinimized ? 'default' : 'primary'}
@@ -1768,6 +2115,20 @@ export default function UsReportPage() {
           >
             {railBody}
           </Drawer>
+        )}
+
+        {specialContent?.pathology && (
+          <PathologyDrawer
+            open={pathologyOpen}
+            mode={pathologyMode}
+            patientName={currentRow?.patientSnapshot?.name ?? null}
+            accessionNo={currentRow?.accessionNo ?? null}
+            pathology={pathology}
+            biopsyOptions={bodyMap?.tags.map((tag) => tag.tagName) ?? []}
+            saving={pathologySaving}
+            onClose={() => setPathologyOpen(false)}
+            onSave={(values) => void savePathologyRecord(values)}
+          />
         )}
 
         {/* One header face for the workbench fact-sheet/edit/save dialogs:

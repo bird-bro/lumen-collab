@@ -53,11 +53,44 @@ export interface ReportOverRangeFlag {
   overRange: boolean;
 }
 
+export type LesionTagColor = 'BLUE' | 'GREEN' | 'AMBER';
+
+/** The frontend-composed tag snapshot persisted with the pasted image. */
+export interface LesionTagSnapshot {
+  tagName: string;
+  tagColor: LesionTagColor;
+  coordX: number;
+  coordY: number;
+}
+
 export interface ReportImageItem {
   id: number;
   captureFileId: number;
   url: string;
   numberNo: number;
+  /** The pasted-time snapshot; null = 不标记. */
+  lesionTag?: LesionTagSnapshot | null;
+}
+
+export interface PathologyView {
+  pathologyNo?: string | null;
+  biopsySite?: string | null;
+  pathoFinding?: string | null;
+  pathoImpression?: string | null;
+  hp?: 'NEGATIVE' | 'POSITIVE' | 'NOT_TESTED' | null;
+  hbsag?: 'NEGATIVE' | 'POSITIVE' | 'NOT_CHECKED' | null;
+  hcvAb?: 'NEGATIVE' | 'POSITIVE' | 'NOT_CHECKED' | null;
+  hivAb?: 'NEGATIVE' | 'POSITIVE' | 'NOT_CHECKED' | null;
+  tpAb?: 'NEGATIVE' | 'POSITIVE' | 'NOT_CHECKED' | null;
+  backfillBy?: string | null;
+  backfillAt?: string | null;
+}
+
+export interface PathologySaveBody extends PathologyView {}
+export interface PathologyBackfillBody {
+  pathologyNo?: string | null;
+  pathoFinding?: string | null;
+  pathoImpression?: string | null;
 }
 
 export interface ReportInstanceView {
@@ -81,6 +114,12 @@ export interface ReportInstanceView {
   captures: CaptureFileItem[];
   /** The live closed-loop critical-value event (null = none reported). */
   criticalValue?: ReportCriticalValueView | null;
+  /** The frontend-composed sketch archived at 完成/打印 (null = no base map). */
+  sketchUrl?: string | null;
+  /** 镜号 selection; explicit null = cleared. */
+  scopeDeviceId?: number | null;
+  /** 镜号 display snapshot in 「设备名（型号）」 form. */
+  scopeDeviceText?: string | null;
 }
 
 /** The live critical-value event's HTTP face (backend `ReportCriticalValueView`). */
@@ -229,17 +268,35 @@ export function abandonReport(orderId: number): Promise<ReportInstanceView> {
 }
 
 export interface ReportImagePasteBody {
-  captureFileId: number
+  captureFileId: number;
+  /** Omitted = 不标记. */
+  lesionTag?: LesionTagSnapshot | null;
 }
 
 /** Pastes a staging file into the report (idempotent per staging file —
  * the server's pair unique index + the FOR UPDATE row lock make repeated
  * double-clicks one row). Returns the whole instance view (the image list
  * renumbers hole-free server-side). */
-export function pasteImage(orderId: number, captureFileId: number): Promise<ReportInstanceView> {
+export function pasteImage(
+  orderId: number,
+  captureFileId: number,
+  lesionTag?: LesionTagSnapshot | null,
+): Promise<ReportInstanceView> {
   return apiRequest<ReportInstanceView>(`/endo/reports/${orderId}/images`, {
     method: 'POST',
-    body: { captureFileId },
+    body: { captureFileId, lesionTag },
+  })
+}
+
+/** Re-selects (or clears) one pasted image's lesion-tag snapshot. */
+export function updateImageTag(
+  orderId: number,
+  imageId: number,
+  lesionTag: LesionTagSnapshot | null,
+): Promise<ReportInstanceView> {
+  return apiRequest<ReportInstanceView>(`/endo/reports/${orderId}/images/${imageId}/tag`, {
+    method: 'PUT',
+    body: { lesionTag },
   })
 }
 
@@ -416,6 +473,70 @@ export function pdfArchiveLatest(orderId: number): Promise<ReportPdfVersionLates
   return apiRequest<ReportPdfVersionLatest | null>(`/endo/reports/${orderId}/pdf-archive/latest`, { method: 'GET' });
 }
 
+
+/* Stage-D special-content writes. */
+
+/** Saves the frontend-composed sketch snapshot and stores its URL on the report. */
+export function saveSketchSnapshot(orderId: number, file: File): Promise<{ url: string }> {
+  return apiUpload<{ url: string }>(`/endo/reports/${orderId}/sketch-snapshot`, file);
+}
+
+export interface ScopeDeviceResult {
+  scopeDeviceId: number | null;
+  scopeDeviceText: string | null;
+}
+
+/** One picker feed row from the report-owned ENDO device options read. */
+export interface ScopeDeviceOptionItem {
+  id: number;
+  name: string;
+  model: string | null;
+}
+
+/** The picker feed is report-owned and endo-perm-gated (no system device ride-along). */
+export function listScopeDeviceOptions(orderId: number): Promise<ScopeDeviceOptionItem[]> {
+  return apiRequest<ScopeDeviceOptionItem[]>(`/endo/reports/${orderId}/scope-device/options`, {
+    method: 'GET',
+  });
+}
+
+/** Sets or clears this report's 镜号; the registered order device is untouched. */
+export function setScopeDevice(
+  orderId: number,
+  deviceId: number | null,
+): Promise<ScopeDeviceResult> {
+  return apiRequest<ScopeDeviceResult>(`/endo/reports/${orderId}/scope-device`, {
+    method: 'PUT',
+    body: { deviceId },
+  });
+}
+
+/** Reads the report's pathology/infection extension face (all fields nullable). */
+export function readPathology(orderId: number): Promise<PathologyView> {
+  return apiRequest<PathologyView>(`/endo/reports/${orderId}/pathology`, { method: 'GET' });
+}
+
+/** Saves the full pathology face during 诊断中. */
+export function savePathology(
+  orderId: number,
+  body: PathologySaveBody,
+): Promise<PathologyView> {
+  return apiRequest<PathologyView>(`/endo/reports/${orderId}/pathology`, {
+    method: 'PUT',
+    body,
+  });
+}
+
+/** Post-sign backfill: the result section only. */
+export function backfillPathology(
+  orderId: number,
+  body: PathologyBackfillBody,
+): Promise<PathologyView> {
+  return apiRequest<PathologyView>(`/endo/reports/${orderId}/pathology/backfill`, {
+    method: 'PUT',
+    body,
+  });
+}
 
 /* Capture staging pool. */
 export interface CaptureFileItem {

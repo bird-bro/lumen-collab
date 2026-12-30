@@ -48,4 +48,16 @@ public class ReportImage extends EntityBase {
 
     /** The print-layout sequence (1..N, the drag-reorder write-back). */
     private Integer numberNo;
+
+    /** The pasted-time lesion-tag name snapshot (null = 不标记). */
+    private String lesionTagName;
+
+    /** The pasted-time lesion-tag color token snapshot. */
+    private String lesionTagColor;
+
+    /** The dot x percent (0-100, snapshot). */
+    private java.math.BigDecimal lesionCoordX;
+
+    /** The dot y percent (0-100, snapshot). */
+    private java.math.BigDecimal lesionCoordY;
 }

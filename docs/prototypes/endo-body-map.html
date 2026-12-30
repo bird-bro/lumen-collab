@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>检查设置 · 部位示意图配置 — LumenCollab</title>
+<style>
+  /* ============ tokens：与 exam-setting.html / lumen-web AntD5 token 对齐（青绿主色，红仅临床告警） ============ */
+  :root {
+    --primary: #0b7a6e;
+    --primary-hover: #0e8f81;
+    --primary-light: #e6f4f2;
+    --primary-border: #b8ddd8;
+    --green: #3f9d63;
+    --green-light: #e7f4ec;
+    --amber: #c78a2e;
+    --amber-light: #f9f1e2;
+    --danger: #d46b5f;           /* 弱化红：仅操作语义，色板中不存在 */
+    --text: #262b33;
+    --text-2: #5b6472;
+    --text-3: #98a1ad;
+    --line: #e5e9ee;
+    --bg: #f3f5f7;
+    --card: #ffffff;
+    --radius: 6px;
+    --shadow-drawer: -8px 0 32px rgba(20, 40, 38, .10);
+    --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --mono: "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }
+  button { font-family: inherit; cursor: pointer; }
+
+  /* ============ 原型外壳（与 exam-setting.html 同构） ============ */
+  .proto-bar { display: flex; align-items: center; gap: 12px; padding: 10px 24px; background: #14201d; color: #cfe3df; }
+  .proto-bar .brand { font-weight: 600; letter-spacing: .5px; }
+  .proto-bar .badge { font-size: 12px; padding: 1px 8px; border: 1px solid #3d5a54; border-radius: 999px; color: #8fbcb4; }
+  .proto-bar .crumb { margin-left: auto; font-size: 12px; color: #6f8b86; }
+
+  .console-header {
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px 24px 12px; background: var(--card); border-bottom: 1px solid var(--line);
+  }
+  .console-header h1 { font-size: 17px; font-weight: 600; color: var(--text); }
+  .console-header h1::before {
+    content: ""; display: inline-block; width: 3px; height: 14px;
+    background: var(--primary); margin-right: 8px; border-radius: 2px;
+  }
+  .console-header .sub { font-size: 13px; color: var(--text-3); }
+
+  .page { padding: 16px 24px 32px; max-width: 1440px; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+  .split { display: grid; grid-template-columns: 340px 1fr; gap: 12px; align-items: start; }
+
+  /* ============ 左：部位树 ============ */
+  .group-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .group-head .t { font-size: 13px; font-weight: 600; color: var(--text-2); }
+  .tree-filter { padding: 10px 12px 6px; }
+  .tree { padding: 8px; min-height: 320px; }
+  .tree-node { user-select: none; }
+  .tree-label { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+  .tree-label:hover { background: #f0f7f6; }
+  .tree-label.on { background: var(--primary-light); color: var(--primary); font-weight: 600; }
+  .tree-kids { margin-left: 18px; border-left: 1px dashed var(--line); padding-left: 8px; }
+  .caret { width: 14px; text-align: center; color: var(--text-3); font-size: 10px; transition: transform .15s; display: inline-block; }
+  .caret.open { transform: rotate(90deg); }
+  .folder-ico::before { content: "▰"; color: #d9a94e; font-size: 12px; }
+  .leaf-ico::before { content: "▤"; color: var(--primary); font-size: 12px; }
+  .tree-label .cfg { margin-left: auto; font-size: 11px; color: var(--text-3); }
+  .tree-label .cfg.has { color: var(--primary); }
+
+  /* ============ 右：底图 + 标签 ============ */
+  .panel + .panel { margin-top: 12px; }
+  .panel-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .panel-head .t { font-size: 14px; font-weight: 600; }
+  .panel-head .hint { font-size: 12px; color: var(--text-3); }
+  .panel-head .ops { margin-left: auto; display: flex; gap: 8px; }
+  .panel-body { padding: 16px; }
+
+  .bmap { display: grid; grid-template-columns: 420px 1fr; gap: 20px; align-items: start; }
+  .bmap-fig {
+    border: 1px solid var(--line); border-radius: 8px; background: #fbfcfe;
+    padding: 10px; position: relative;
+  }
+  .bmap-fig svg { width: 100%; display: block; }
+  .bmap-meta { font-size: 12.5px; color: var(--text-2); line-height: 2; }
+  .bmap-meta b { color: var(--text); font-weight: 600; }
+  .bmap-meta .num { font-family: var(--mono); color: var(--text-3); }
+
+  .btn {
+    height: 32px; padding: 0 14px; border-radius: var(--radius); font-size: 13px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text-2);
+    transition: all .15s; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { color: var(--primary); border-color: var(--primary-border); }
+  .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: #fff; }
+  .btn-link { border: none; background: none; padding: 0 4px; color: var(--primary); height: auto; font-size: 13px; }
+  .btn-link.danger { color: var(--danger); }
+  .btn-link:hover { opacity: .8; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 10px 12px; color: var(--text-2); font-weight: 500; background: #fafbfc; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 11px 12px; border-bottom: 1px solid #f0f3f5; }
+  tbody tr:hover { background: #f6faf9; }
+  td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--text-2); }
+  .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: -2px; }
+  .dot.t-blue { background: var(--primary); }
+  .dot.t-green { background: var(--green); }
+  .dot.t-amber { background: var(--amber); }
+
+  .empty { text-align: center; color: var(--text-3); padding: 36px 0; font-size: 13px; }
+  .empty .big { font-size: 26px; margin-bottom: 8px; opacity: .5; }
+
+  /* ============ 抽屉（540 · label 上置平铺单列 · hint 钉底 · footer 取消/保存） ============ */
+  .mask { display: none; position: fixed; inset: 0; background: rgba(15, 25, 23, .35); z-index: 40; }
+  .mask.show { display: block; animation: fade .2s ease; }
+  @keyframes fade { from { opacity: 0; } }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 540px;
+    background: var(--card); z-index: 41; box-shadow: var(--shadow-drawer);
+    transform: translateX(100%); transition: transform .25s ease;
+    display: flex; flex-direction: column;
+  }
+  .drawer.show { transform: none; }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 600; }
+  .drawer-body { flex: 1; overflow: auto; padding: 20px; }
+  .form-item { margin-bottom: 16px; }
+  .form-item > label { display: block; font-size: 13px; color: var(--text-2); margin-bottom: 6px; }
+  .form-item > label .req { color: var(--danger); margin-right: 2px; }
+  .form-item .input, .form-item .select { width: 100%; height: 32px; border: 1px solid var(--line); border-radius: var(--radius); padding: 0 10px; font-size: 13px; outline: none; background: var(--card); }
+  .form-item .input:focus, .form-item .select:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(11,122,110,.08); }
+  .palette { display: flex; gap: 10px; }
+  .swatch {
+    display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px;
+    border: 1px solid var(--line); border-radius: var(--radius); background: var(--card);
+    font-size: 13px; color: var(--text-2);
+  }
+  .swatch.on { border-color: var(--primary); background: var(--primary-light); color: var(--primary); font-weight: 600; }
+  .pick-zone {
+    border: 1px solid var(--line); border-radius: 8px; background: #fbfcfe;
+    padding: 10px; position: relative; cursor: crosshair;
+  }
+  .pick-zone svg { width: 100%; display: block; pointer-events: none; }
+  .pick-zone .pick-dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transform: translate(-50%,-50%); }
+  .coord-readout { margin-top: 8px; font-size: 12.5px; color: var(--text-2); font-family: var(--mono); }
+  .drawer-hint {
+    margin: 0 20px 12px; padding: 10px 14px; border-radius: 8px; flex: none;
+    background: var(--primary-light); color: var(--primary); font-size: 12px; line-height: 1.8;
+  }
+  .drawer-foot { padding: 12px 20px; border-top: 1px solid var(--line); text-align: right; background: #fbfcfe; }
+  .drawer-foot .btn { margin-left: 8px; }
+
+  .proto-note { margin: 14px 0 0; font-size: 12px; color: var(--text-3); line-height: 1.9; }
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <span class="brand">LumenCollab · 管理控制台</span>
+  <span class="badge">PROTOTYPE · 静态演示数据（不接 src/api/）</span>
+  <span class="crumb">检查设置 / 部位示意图配置</span>
+</div>
+
+<div class="console-header">
+  <h1>部位示意图配置</h1>
+  <span class="sub">按检查部位配置底图与病灶标签（色板 蓝/绿/琥珀 · 点位由标签配置，报告页不做自由打点）</span>
+</div>
+
+<div class="page">
+  <div class="split">
+
+    <!-- ═══ 左：部位树 ═══ -->
+    <div class="card">
+      <div class="group-head"><span class="t">检查部位</span></div>
+      <div class="tree-filter">
+        <select class="select" style="width:100%">
+          <option>ENDO</option><option>US</option><option>CT</option><option>DR</option><option>MR</option>
+        </select>
+      </div>
+      <div class="tree">
+        <div class="tree-node">
+          <div class="tree-label"><span class="caret open">▶</span><span class="folder-ico"></span><span>上消化道</span></div>
+          <div class="tree-kids">
+            <div class="tree-node">
+              <div class="tree-label"><span class="caret"></span><span class="leaf-ico"></span><span>食管</span><span class="cfg">示意图 ✓</span></div>
+            </div>
+            <div class="tree-node">
+              <div class="tree-label on"><span class="caret"></span><span class="leaf-ico"></span><span>胃</span><span class="cfg has">示意图 ✓ · 标签 3</span></div>
+            </div>
+            <div class="tree-node">
+              <div class="tree-label"><span class="caret"></span><span class="leaf-ico"></span><span>十二指肠</span><span class="cfg">未配置</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="tree-node">
+          <div class="tree-label"><span class="caret open">▶</span><span class="folder-ico"></span><span>下消化道</span></div>
+          <div class="tree-kids">
+            <div class="tree-node">
+              <div class="tree-label"><span class="caret"></span><span class="leaf-ico"></span><span>结肠</span><span class="cfg">示意图 ✓ · 标签 0</span></div>
+            </div>
+            <div class="tree-node">
+              <div class="tree-label"><span class="caret"></span><span class="leaf-ico"></span><span>直肠</span><span class="cfg">未配置</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ 右：底图 + 标签 ═══ -->
+    <div>
+      <div class="panel card">
+        <div class="panel-head">
+          <span class="t">底图</span>
+          <span class="hint">部位「胃」（ENDO）</span>
+          <span class="ops">
+            <button class="btn" style="height:28px">更换底图</button>
+            <button class="btn-link danger" style="height:28px">移除底图</button>
+          </span>
+        </div>
+        <div class="panel-body">
+          <div class="bmap">
+            <div class="bmap-fig">
+              <!-- 底图 mock：胃 线稿（与报告页部位示意图同源线稿，无点位） -->
+              <svg viewBox="0 0 220 190">
+                <path d="M98 6 v36" stroke="#5b6b85" stroke-width="2" fill="none"/>
+                <path d="M120 6 v34" stroke="#5b6b85" stroke-width="2" fill="none"/>
+                <path d="M98 44 C70 50 54 76 62 106 C70 136 102 158 138 150 C170 143 182 114 168 92 C160 80 146 72 132 70 L120 40" fill="#fbfcfe" stroke="#5b6b85" stroke-width="2" stroke-linejoin="round"/>
+                <path d="M76 96 q14 10 30 8 M72 116 q16 12 36 8 M98 44 C104 34 122 32 132 40" stroke="#94a3b8" stroke-width="1" fill="none" opacity=".55"/>
+                <path d="M168 92 C184 88 194 96 196 110 C198 126 190 142 176 150" fill="none" stroke="#5b6b85" stroke-width="2"/>
+                <text x="8" y="182" font-size="9" fill="#98a1ad">base map · stomach.png</text>
+              </svg>
+            </div>
+            <div class="bmap-meta">
+              <div><b>图像</b>　stomach.png</div>
+              <div><b>格式</b>　PNG / JPG，建议 ≥ 800px 宽</div>
+              <div><b>更新时间</b>　<span class="num">2026-12-24 15:02</span></div>
+              <div><b>消费方</b>　内镜报告「部位示意图」按登记单检查部位取本配置；其他科室可复用（列表按检查类型过滤）</div>
+              <div style="margin-top:10px"><button class="btn btn-primary" style="height:28px">上传底图</button><span class="hint" style="margin-left:10px">替换为即时生效（单部位仅一张底图）</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel card">
+        <div class="panel-head">
+          <span class="t">病灶标签</span>
+          <span class="hint">标签自带颜色与底图点位；贴图时选标签即继承</span>
+          <span class="ops"><button class="btn btn-primary" style="height:28px" onclick="openDrawer()">＋ 新增标签</button></span>
+        </div>
+        <table>
+          <thead><tr><th>颜色</th><th>标签名称</th><th>点位坐标（x%, y%）</th><th>排序</th><th style="width:110px">操作</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><span class="dot t-blue"></span></td><td>食管下段</td><td class="num">49.5, 13.7</td><td class="num">1</td>
+              <td class="ops"><button class="btn-link" onclick="openDrawer()">编辑</button><button class="btn-link danger">删除</button></td>
+            </tr>
+            <tr>
+              <td><span class="dot t-green"></span></td><td>胃窦</td><td class="num">64.5, 62.1</td><td class="num">2</td>
+              <td class="ops"><button class="btn-link" onclick="openDrawer()">编辑</button><button class="btn-link danger">删除</button></td>
+            </tr>
+            <tr>
+              <td><span class="dot t-amber"></span></td><td>胃角</td><td class="num">40.0, 63.2</td><td class="num">3</td>
+              <td class="ops"><button class="btn-link" onclick="openDrawer()">编辑</button><button class="btn-link danger">删除</button></td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="proto-note">标签删除为软删；被历史报告引用的是粘贴时的快照，不受配置变更影响（endo-special-content-sev D3）。</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ 标签抽屉（新增/编辑同构）═══ -->
+<div class="mask" id="mask" onclick="closeDrawer()"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-head"><span>新增标签 — 部位「胃」</span><button class="btn-link" onclick="closeDrawer()">✕</button></div>
+  <div class="drawer-body">
+    <div class="form-item"><label><span class="req">*</span>标签名称</label><input class="input" placeholder="如 胃体"></div>
+    <div class="form-item">
+      <label><span class="req">*</span>颜色</label>
+      <div class="palette">
+        <button class="swatch on" onclick="pick(this,'t-blue')"><span class="dot t-blue"></span>蓝</button>
+        <button class="swatch" onclick="pick(this,'t-green')"><span class="dot t-green"></span>绿</button>
+        <button class="swatch" onclick="pick(this,'t-amber')"><span class="dot t-amber"></span>琥珀</button>
+      </div>
+    </div>
+    <div class="form-item">
+      <label><span class="req">*</span>底图点位（点击底图取点）</label>
+      <div class="pick-zone" id="pickzone" onclick="setCoord(event)">
+        <svg viewBox="0 0 220 190">
+          <path d="M98 6 v36" stroke="#5b6b85" stroke-width="2" fill="none"/>
+          <path d="M120 6 v34" stroke="#5b6b85" stroke-width="2" fill="none"/>
+          <path d="M98 44 C70 50 54 76 62 106 C70 136 102 158 138 150 C170 143 182 114 168 92 C160 80 146 72 132 70 L120 40" fill="#fbfcfe" stroke="#5b6b85" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M76 96 q14 10 30 8 M72 116 q16 12 36 8 M98 44 C104 34 122 32 132 40" stroke="#94a3b8" stroke-width="1" fill="none" opacity=".55"/>
+          <path d="M168 92 C184 88 194 96 196 110 C198 126 190 142 176 150" fill="none" stroke="#5b6b85" stroke-width="2"/>
+        </svg>
+        <span class="pick-dot t-blue" id="pickdot" style="left:49.5%;top:13.7%"></span>
+      </div>
+      <div class="coord-readout" id="coordreadout">coord_x 49.50% · coord_y 13.70%（点击可重取）</div>
+    </div>
+    <div class="form-item"><label>排序</label><input class="input" type="number" value="4" style="width:120px"></div>
+  </div>
+  <div class="drawer-hint">同一部位内标签名称不可重复；颜色仅 蓝/绿/琥珀（红保留给临床警示：急诊/危急值/感染阳性）。</div>
+  <div class="drawer-foot"><button class="btn" onclick="closeDrawer()">取消</button><button class="btn btn-primary">保存</button></div>
+</div>
+
+<script>
+  function openDrawer(){ document.getElementById('mask').classList.add('show'); document.getElementById('drawer').classList.add('show'); }
+  function closeDrawer(){ document.getElementById('mask').classList.remove('show'); document.getElementById('drawer').classList.remove('show'); }
+  function pick(btn, cls){
+    document.querySelectorAll('.swatch').forEach(function(b){ b.classList.remove('on'); });
+    btn.classList.add('on');
+    var dot = document.getElementById('pickdot');
+    dot.className = 'pick-dot ' + cls;
+  }
+  function setCoord(ev){
+    var zone = document.getElementById('pickzone');
+    var r = zone.getBoundingClientRect();
+    var x = Math.min(Math.max((ev.clientX - r.left) / r.width * 100, 0), 100);
+    var y = Math.min(Math.max((ev.clientY - r.top) / r.height * 100, 0), 100);
+    var dot = document.getElementById('pickdot');
+    dot.style.left = x + '%'; dot.style.top = y + '%';
+    document.getElementById('coordreadout').textContent =
+      'coord_x ' + x.toFixed(2) + '% · coord_y ' + y.toFixed(2) + '%（点击可重取）';
+  }
+</script>
+</body>
+</html>

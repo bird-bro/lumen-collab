@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import cn.hutool.core.collection.CollUtil;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +28,8 @@ import org.birdbro.lumen.core.report.mapper.ReportImageMapper;
 import org.birdbro.lumen.core.report.mapper.ReportInstanceMapper;
 
 import org.birdbro.lumen.core.report.dto.ReportInstanceView;
+import org.birdbro.lumen.core.report.dto.ReportImagePasteRequest;
+import org.birdbro.lumen.core.report.dto.ReportLesionTagSnapshot;
 import org.birdbro.lumen.core.report.service.ReportImageService;
 import org.birdbro.lumen.core.report.service.support.ReportImageNumbering;
 import org.birdbro.lumen.core.report.service.support.ReportRefusals;
@@ -80,6 +83,20 @@ public class ReportImageServiceImpl implements ReportImageService {
     @Override
     @Transactional
     public ReportInstanceView paste(Integer orderId, Integer captureFileId) {
+        return paste(orderId, captureFileId, null);
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView paste(Integer orderId, ReportImagePasteRequest request) {
+        return paste(orderId, request == null ? null : request.getCaptureFileId(),
+                request == null ? null : request.getLesionTag());
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView paste(Integer orderId, Integer captureFileId,
+            ReportLesionTagSnapshot tag) {
         Integer operatorUid = SecurityUtils.getUserId();
         // the serialization row lock FIRST (the batch-2 discipline: facts read after
         // the grab) - the owner+stage guard re-reads AFTER it, so a paste in flight
@@ -113,6 +130,10 @@ public class ReportImageServiceImpl implements ReportImageService {
                     .captureFileId(captureFileId)
                     .url(capture.getUrl())
                     .numberNo(numberNo)
+                    .lesionTagName(tag == null ? null : tag.getTagName())
+                    .lesionTagColor(tag == null ? null : tag.getTagColor())
+                    .lesionCoordX(tag == null ? null : tag.getCoordX())
+                    .lesionCoordY(tag == null ? null : tag.getCoordY())
                     .build();
             reportImageMapper.insert(image);
             pasteDetail = "贴入第 " + numberNo + " 张报告图";
@@ -138,6 +159,27 @@ public class ReportImageServiceImpl implements ReportImageService {
         ReportImageNumbering.renumberCompacted(reportImageMapper, instance.getId());
         logOperation(orderId, instance.getId(), "UNPIN",
                 "移除原第 " + image.getNumberNo() + " 张报告图");
+        return viewOf(instance);
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView updateTag(Integer orderId, Integer imageId,
+            ReportLesionTagSnapshot tag) {
+        Integer operatorUid = SecurityUtils.getUserId();
+        reportInstanceMapper.selectOrderIdForUpdate(orderId);
+        ReportInstance instance = requireOwnerInDiagnosis(orderId, operatorUid, "改选标签");
+        ReportImage image = reportImageMapper.selectById(imageId);
+        if (image == null || !instance.getId().equals(image.getReportId())) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "贴图不存在: " + imageId);
+        }
+        reportImageMapper.update(null, new LambdaUpdateWrapper<ReportImage>()
+                .eq(ReportImage::getId, imageId)
+                .set(ReportImage::getLesionTagName, tag == null ? null : tag.getTagName())
+                .set(ReportImage::getLesionTagColor, tag == null ? null : tag.getTagColor())
+                .set(ReportImage::getLesionCoordX, tag == null ? null : tag.getCoordX())
+                .set(ReportImage::getLesionCoordY, tag == null ? null : tag.getCoordY()));
         return viewOf(instance);
     }
 
