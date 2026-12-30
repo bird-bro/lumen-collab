@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import org.birdbro.lumen.system.manage.dto.CreateOrgDepRequest;
 import org.birdbro.lumen.system.manage.dto.OrgDepPageQuery;
 import org.birdbro.lumen.system.manage.dto.UpdateOrgDepRequest;
+import org.birdbro.lumen.system.manage.dto.department.DepartmentInternalDetail;
 import org.birdbro.lumen.system.manage.entity.OrgDep;
 
 /**
@@ -70,4 +71,15 @@ public interface OrgDepService {
      * @return the deterministic department page
      */
     IPage<OrgDep> page(OrgDepPageQuery query);
+
+    /**
+     * INTERNAL machine read (department-code-binding): resolves one immutable,
+     * enabled department code to its current database identity. Zero or ambiguous
+     * enabled live matches answer null, so the consumer fails closed instead of
+     * guessing a campus.
+     *
+     * @param code the stable department code
+     * @return the slim internal department row, or null when not uniquely resolvable
+     */
+    DepartmentInternalDetail getInternalByCode(String code);
 }

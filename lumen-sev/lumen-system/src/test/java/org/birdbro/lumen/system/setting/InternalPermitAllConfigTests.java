@@ -27,6 +27,7 @@ class InternalPermitAllConfigTests extends SettingIntegrationTestBase {
     @Test
     void usMachineReadFamiliesStayPermitAll() {
         List<String> paths = properties.getPermitAll();
+        assertTrue(paths.contains("/api/v1/system/internal/org-deps/by-code/*"));
         assertTrue(paths.contains("/api/v1/setting/internal/exam-items/list"));
         assertTrue(paths.contains("/api/v1/setting/internal/rep-temps/tree"));
         assertTrue(paths.contains("/api/v1/setting/internal/rep-temps/*/content"));

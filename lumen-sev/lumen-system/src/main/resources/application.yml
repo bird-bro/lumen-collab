@@ -77,6 +77,11 @@ security:
     # the console /org-rooms endpoints stay JWT + system:room:* gated).
     - /api/v1/system/internal/org-rooms/list
     - /api/v1/system/internal/org-rooms/*
+    # The INTERNAL department-by-code read (department-code-binding): the US/ENDO
+    # stations resolve their stable department code to the current department id -
+    # exempt from user-token auth, guarded by the X-Internal-Key interceptor (the
+    # org-rooms family precedent; console org-deps endpoints stay JWT + perm gated).
+    - /api/v1/system/internal/org-deps/by-code/*
     # The INTERNAL device read (endo-special-content-sev): the report 镜号
     # validation read is machine-facing and guarded by the internal-key interceptor.
     - /api/v1/system/internal/org-devices/*

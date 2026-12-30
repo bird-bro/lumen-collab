@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.List;
 
 import org.birdbro.lumen.feign.system.RoomSummaryDto;
+import org.birdbro.lumen.core.station.StationDepartmentResolver;
 import org.birdbro.lumen.core.station.StationRegistrationDescriptor;
 import org.birdbro.lumen.feign.system.SystemRoomApi;
 import org.birdbro.lumen.core.station.service.StationRoomService;
@@ -31,6 +32,10 @@ public class StationRoomServiceImpl implements StationRoomService {
     private final StationRegistrationDescriptor descriptor;
     private final SystemRoomApi systemRoomApi;
 
+    /** Field injection preserves the additive constructor contract for existing tests. */
+    @Autowired
+    private StationDepartmentResolver departmentResolver;
+
     @Autowired
     public StationRoomServiceImpl(StationRegistrationDescriptor descriptor,
             SystemRoomApi systemRoomApi) {
@@ -40,7 +45,7 @@ public class StationRoomServiceImpl implements StationRoomService {
 
     @Override
     public List<RoomSummaryDto> listStationRooms() {
-        Long depId = descriptor.getDepartmentId();
+        Long depId = resolveDepartmentId();
         if (depId == null) {
             // the unbound station: no department = no rooms (fail closed, the config
             // error is loud in the log - the desk sees the empty Select + message)
@@ -50,5 +55,13 @@ public class StationRoomServiceImpl implements StationRoomService {
         }
         List<RoomSummaryDto> rooms = systemRoomApi.listInternal(depId.intValue()).getData();
         return rooms == null ? Collections.emptyList() : rooms;
+    }
+
+    /** Code-first resolution; a null resolver preserves the old ID-only unit-contract. */
+    private Long resolveDepartmentId() {
+        if (departmentResolver != null) {
+            return departmentResolver.resolve(descriptor).orElse(null);
+        }
+        return descriptor.getDepartmentId();
     }
 }

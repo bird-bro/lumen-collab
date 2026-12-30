@@ -1041,7 +1041,7 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
       })
       fireEvent.change(screen.getByLabelText('解析键值'), { target: { value: 'ID-BD-3' } })
       fireEvent.click(screen.getByRole('button', { name: '解析查询' }))
-      await screen.findByText(/已匹配档案/)
+      await screen.findByText(/已关联患者/)
       expect(birthInput().value).toBe('1990-05-20')
       expect(ageField('年龄-岁').value).toBe(String(diffYmd(dayjs('1990-05-20'), dayjs())[0]))
       // adults (>=14) collapse to the 岁 alone
@@ -1062,7 +1062,7 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
       })
       fireEvent.change(screen.getByLabelText('解析键值'), { target: { value: 'ID-BD-2' } })
       fireEvent.click(screen.getByRole('button', { name: '解析查询' }))
-      await screen.findByText(/已匹配档案/)
+      await screen.findByText(/已关联患者/)
       expect(birthInput().value).toBe('')
       expect(ageField('年龄-天').value).toBe('')
     })
@@ -1130,7 +1130,7 @@ describe('compact workbench behaviors (us-registration-redesign batch 2)', () =>
       })
       fireEvent.change(screen.getByLabelText('解析键值'), { target: { value: 'ID-BD-1' } })
       fireEvent.click(screen.getByRole('button', { name: '解析查询' }))
-      await screen.findByText(/已匹配档案/)
+      await screen.findByText(/已关联患者/)
       expect(birthInput().value).toBe('1991-03-10')
       expect(ageField('年龄-岁').value).toBe(String(diffYmd(dayjs('1991-03-10'), dayjs())[0]))
       expect(ageField('年龄-月').value).toBe('')
@@ -2763,17 +2763,14 @@ describe('护士改单 · edit state entry (us-order-edit-web task 1.3)', () => 
     const drawerBanner = within(drawerBody).getByLabelText('编辑横条')
     expect(within(drawerBanner).getByText('已登记')).toBeInTheDocument()
     expect(within(drawerBanner).getByLabelText('急')).toBeInTheDocument()
-    // the archive-correction entry RETURNS (patient-archive-correction-web,
-    // superseding the 2026-11-30 retirement — the archive page now exists): it
-    // rides patient:archive:update, so the us:order-only session hides it; the
-    // identity fields stay read-only either way (ruling 4)
+    // the archive-correction entry is retired (user ruling 2026-12-29): even with
+    // archive permission the registration drawer stays focused on exam facts and
+    // identity stays read-only
     expect(within(drawerBody).queryByLabelText('档案纠错')).not.toBeInTheDocument()
     useAuthStore.getState().setSession({
       perms: [...FULL_PERMS, 'patient:archive:update'],
     })
-    const link = await within(drawerBody).findByLabelText('档案纠错')
-    fireEvent.click(link)
-    expect(navigateFn).toHaveBeenCalledWith('/system/patients?patUid=101')
+    expect(within(drawerBody).queryByLabelText('档案纠错')).not.toBeInTheDocument()
     // the mode NEVER flips: the datenav (compact marker) stays hidden and the
     // wide query zone keeps living behind the drawer
     expect(screen.queryByLabelText('日期导航')).not.toBeInTheDocument()
@@ -3033,6 +3030,19 @@ describe('护士改单 · edit foot + submit path (us-order-edit-web tasks 2.4/3
     expect(screen.getByRole('button', { name: '保存修改' })).toBeInTheDocument()
     // the registration stamp rides the edit banner now (the foot is buttons only)
     expect(screen.getByText(/2026-11-27 08:12/)).toBeInTheDocument()
+  })
+
+  it('a walk-in edit does not present its fixed exam anchor as 预约时间', async () => {
+    vi.mocked(usOrdersApi.pageOrders).mockResolvedValue(pageFixture([{
+      ...editRow,
+      registrationType: 'WALK_IN' as const,
+      bookingTime: '2026-11-27 08:12:00',
+    }]))
+    await enterEdit()
+    // the trigger stays available for 补约, but no stored walk-in anchor prefills
+    expect(screen.getByRole('button', { name: '选择预约时段' })).toBeInTheDocument()
+    expect(screen.queryByText(/周\S+ 11-27/)).not.toBeInTheDocument()
+    expect(screen.queryByText('08:12')).not.toBeInTheDocument()
   })
 
   it('保存修改 posts the identity-less amendment and exits with a refresh', async () => {

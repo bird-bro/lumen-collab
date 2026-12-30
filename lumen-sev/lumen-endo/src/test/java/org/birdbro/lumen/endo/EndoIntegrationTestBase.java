@@ -107,6 +107,8 @@ public abstract class EndoIntegrationTestBase {
      */
     @org.springframework.boot.test.mock.mockito.MockBean
     protected org.birdbro.lumen.feign.system.SystemRoomApi systemRoomApi;
+    @org.springframework.boot.test.mock.mockito.MockBean
+    protected org.birdbro.lumen.feign.system.SystemDepartmentApi systemDepartmentApi;
 
     /** The user-directory internal client (endo-order-registrar-column): the registrar
      * name read joins the ONE-context seam family - every suite shares the mock. */
