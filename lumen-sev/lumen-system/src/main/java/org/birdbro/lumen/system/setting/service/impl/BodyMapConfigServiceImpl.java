@@ -30,7 +30,6 @@ import org.birdbro.lumen.system.setting.mapper.ExamBodyLesionTagMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamBodyMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamBodyMapMapper;
 import org.birdbro.lumen.system.setting.service.BodyMapConfigService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,8 +51,7 @@ public class BodyMapConfigServiceImpl implements BodyMapConfigService {
     private final ExamBodyMapMapper examBodyMapMapper;
     private final ExamBodyLesionTagMapper examBodyLesionTagMapper;
 
-    @Autowired
-    private DictTagColorMapper dictTagColorMapper;
+    private final DictTagColorMapper dictTagColorMapper;
 
     @Value("${upload.home}")
     private String uploadHome;
@@ -63,10 +61,12 @@ public class BodyMapConfigServiceImpl implements BodyMapConfigService {
 
     public BodyMapConfigServiceImpl(ExamBodyMapper examBodyMapper,
             ExamBodyMapMapper examBodyMapMapper,
-            ExamBodyLesionTagMapper examBodyLesionTagMapper) {
+            ExamBodyLesionTagMapper examBodyLesionTagMapper,
+            DictTagColorMapper dictTagColorMapper) {
         this.examBodyMapper = examBodyMapper;
         this.examBodyMapMapper = examBodyMapMapper;
         this.examBodyLesionTagMapper = examBodyLesionTagMapper;
+        this.dictTagColorMapper = dictTagColorMapper;
     }
 
     @Override

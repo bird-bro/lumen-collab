@@ -13,7 +13,6 @@ import org.birdbro.lumen.system.setting.entity.ReportPartitionStrategy;
 import org.birdbro.lumen.system.setting.mapper.ReportPartitionStrategyMapper;
 import org.birdbro.lumen.system.setting.service.ReportPartitionStrategyService;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -31,8 +30,11 @@ public class ReportPartitionStrategyServiceImpl implements ReportPartitionStrate
     /** The two strategy tokens (the CHECK-constrained set; only MERGE rows persist). */
     private static final Set<String> STRATEGY_TOKENS = Set.of("MERGE_ALL", "SPLIT_ALL");
 
-    @Autowired
-    private ReportPartitionStrategyMapper mapper;
+    private final ReportPartitionStrategyMapper mapper;
+
+    public ReportPartitionStrategyServiceImpl(ReportPartitionStrategyMapper mapper) {
+        this.mapper = mapper;
+    }
 
     @Override
     public List<ReportPartitionStrategy> listAll() {

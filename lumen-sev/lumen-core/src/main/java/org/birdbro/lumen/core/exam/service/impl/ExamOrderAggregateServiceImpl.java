@@ -24,7 +24,6 @@ import org.birdbro.lumen.core.exam.mapper.ExamExecutionMapper;
 import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
 import org.birdbro.lumen.core.exam.mapper.ExamReportMapper;
 import org.birdbro.lumen.core.exam.service.ExamOrderAggregateService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,16 +56,15 @@ public class ExamOrderAggregateServiceImpl implements ExamOrderAggregateService 
     private final ExamExecutionMapper examExecutionMapper;
     private final ExamReportMapper examReportMapper;
 
-    /** Additive DI (the documented LogController precedent): the constructor stays
-     *  byte-identical for the existing call sites; the partition port rides a field. */
-    @Autowired
-    private ReportPartitionStrategyPort partitionStrategyPort;
+    private final ReportPartitionStrategyPort partitionStrategyPort;
 
     public ExamOrderAggregateServiceImpl(ExamOrderMapper examOrderMapper,
-            ExamExecutionMapper examExecutionMapper, ExamReportMapper examReportMapper) {
+            ExamExecutionMapper examExecutionMapper, ExamReportMapper examReportMapper,
+            ReportPartitionStrategyPort partitionStrategyPort) {
         this.examOrderMapper = examOrderMapper;
         this.examExecutionMapper = examExecutionMapper;
         this.examReportMapper = examReportMapper;
+        this.partitionStrategyPort = partitionStrategyPort;
     }
 
     @Override

@@ -6,7 +6,6 @@ import io.swagger.annotations.ApiOperation;
 
 import org.birdbro.lumen.system.setting.service.ReportPartitionStrategyService;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,8 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/setting/internal/partition-strategies")
 public class InternalPartitionStrategyController {
 
-    @Autowired
-    private ReportPartitionStrategyService service;
+    private final ReportPartitionStrategyService service;
+
+    public InternalPartitionStrategyController(ReportPartitionStrategyService service) {
+        this.service = service;
+    }
 
     @ApiOperation("报告划分策略映射（内部服务专用，X-Internal-Key 门控；无行模态即拆分缺省）")
     @GetMapping

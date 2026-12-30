@@ -25,7 +25,6 @@ import org.birdbro.lumen.core.report.mapper.ReportInstanceMapper;
 import org.birdbro.lumen.core.report.service.ReportLifecycleService;
 import org.birdbro.lumen.core.report.service.ReportPartitionService;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,17 +40,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ReportPartitionServiceImpl implements ReportPartitionService {
 
-    @Autowired
-    private ExamReportMapper examReportMapper;
+    private final ExamReportMapper examReportMapper;
+    private final ExamOrderMapper examOrderMapper;
+    private final ReportInstanceMapper reportInstanceMapper;
+    private final ReportLifecycleService lifecycleService;
 
-    @Autowired
-    private ExamOrderMapper examOrderMapper;
-
-    @Autowired
-    private ReportInstanceMapper reportInstanceMapper;
-
-    @Autowired
-    private ReportLifecycleService lifecycleService;
+    public ReportPartitionServiceImpl(ExamReportMapper examReportMapper,
+            ExamOrderMapper examOrderMapper, ReportInstanceMapper reportInstanceMapper,
+            ReportLifecycleService lifecycleService) {
+        this.examReportMapper = examReportMapper;
+        this.examOrderMapper = examOrderMapper;
+        this.reportInstanceMapper = reportInstanceMapper;
+        this.lifecycleService = lifecycleService;
+    }
 
     @Override
     @Transactional
