@@ -34,9 +34,9 @@ Overall: **PASS** (refreshed after the 2026-12-30 UI rework — group 4 in tasks
 | Scenario | Status | Evidence |
 |:--|:--|:--|
 | (web) The standalone page retires | IMPLEMENTED | `rg body-map` over router.tsx / menu-paths.ts / pages/setting = zero hits; fresh SM2 login dispatch: no standalone menu node, `setting:bodymap:*` perms all present |
-| (web) The edit drawer's 示意图配置 entry opens the per-body modal | IMPLEMENTED | exam-body/index.tsx:960-994 (the entry IS the base-map thumbnail — configured body renders the preview image, unconfigured a 未配置 · 点击设置 face; aria-label keeps the affordance), :671 (860 Modal, left-right panes 360+flex), :678 (two-pane flex); exam-body-page.test.tsx:96-107 (openMapModal helper + empty-faces case) |
-| (web) Selecting a tag row and clicking the base map repositions it | IMPLEMENTED | exam-body/index.tsx:318-335 (dual-mode placement: form-open stages pending coordinate, plain selected row repositions), :337-353 (repositionTag full-row save); exam-body-page.test.tsx:236-253 |
-| (web) Base map removal keeps tags | IMPLEMENTED | exam-body/index.tsx:634-644 (overlay 移除底图 on the image, no header band/timestamp) + removeBaseMap reload; exam-body-page.test.tsx:146-175 (timestamp echo asserted absent, tags stay) |
+| (web) The edit drawer's 示意图配置 entry opens the per-body modal | IMPLEMENTED | exam-body/index.tsx symbol level — the thumbnail entry (`editingBodyMap`, unconfigured = 未配置 · 点击设置 face), the 960 Modal (`setting-bodymap-modal`, tail-group 6px chrome), left-right panes 360+flex; exam-body-page.test.tsx openMapModal helper + empty-faces case |
+| (web) Selecting a tag row and clicking the base map repositions it | IMPLEMENTED | exam-body/index.tsx `pickCoordinate` (form-open stages pending coordinate, plain selected row repositions) + `repositionTag` full-row save; exam-body-page.test.tsx repositions-a-selected-tag case |
+| (web) Base map removal keeps tags | IMPLEMENTED | exam-body/index.tsx `removeBaseMap` + the actions row BELOW the image (off the picture surface, user ruling); exam-body-page.test.tsx removes-only-the-base-map case (timestamp echo asserted absent, tags stay) |
 | (sev) Seed applies fresh + re-runs as no-op | IMPLEMENTED | V79__body_map_menu_merge.sql:4-55; BodyMapConfigSchemaTests.java:58, 65-110; live-DB SELECT: 4 F rows `up_id=60`, C row gone |
 | (sev) Perm grant path survives the merge | IMPLEMENTED | BodyMapController.java:34-93 (@PreAuthorize unchanged); live DB grants=1×4; fresh dispatch perm check |
 
