@@ -88,11 +88,15 @@ dispose:
 # WebMvcConfig completes the /profile/** file: locations from upload.home
 # (adaptation #7), and the anonymous GET /profile/** read-back serves the bytes.
 # upload.capture is the URL-path prefix persisted as the stored value (the disk tree
-# mirrors the URL tree). Safe defaults only; prefer an ABSOLUTE upload.home in the
-# gitignored application-dev.yml (user decision 2026-11-06 - a relative value anchors
-# at the launcher's CWD and breaks the read-back with a silent 404).
+# mirrors the URL tree). SHARED-ROOT RULE (user ruling 2026-12-30): EVERY department
+# host stores AND serves from the ONE shared root - a per-host ./upload 404s the
+# other host's captures (the bytes proxy targets a single department entry). Dev
+# pins an ABSOLUTE upload.home in the gitignored application-dev.yml (user decision
+# 2026-11-06 - a relative value anchors at the launcher's CWD); production sets
+# UPLOAD_HOME on the NAS-mounted path so every service container and the nginx
+# static alias share one volume.
 upload:
-  home: ./upload
+  home: ${UPLOAD_HOME:./upload}
   capture: /profile/captures
 
 # PDF renderer sidecar (report-print-template design D2) - RUNTIME-OPTIONAL. The
