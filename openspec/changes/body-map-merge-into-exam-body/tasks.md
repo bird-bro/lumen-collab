@@ -8,9 +8,9 @@
 
 ## 2. web — merged editor on the 检查部位 page
 
-- [ ] 2.1 Write the failing component test first: `exam-body-page.test.tsx` gains scenarios — 示意图 action opens the drawer for the row's body (mocked `@/api/setting-bodymap` at the seam), base-map upload/remove flows, tag create/edit/delete inside the drawer. Verify: new scenarios red.
-- [ ] 2.2 Implement the merged editor in `src/pages/setting/exam-body/index.tsx`: 示意图 row action (gated `setting:bodymap:list`), 540 drawer carrying base-map upload/replace/移除底图 + tag table, second-level tag drawer (name/palette/click-pick/sort) migrated from the body-map page; parallel-fetch `listBodyMaps(modality)` beside `listExamBodies`. Verify: 2.1 scenarios green, `pnpm build` passes.
-- [ ] 2.3 Retire the standalone page: delete `src/pages/setting/body-map/`, the `/setting/body-maps` route in `src/router.tsx`, the `setting/body-map/index` mapping in `src/routes/menu-paths.ts`, and `src/test/body-map-page.test.tsx`. Verify: `rg "body-map" src/` returns no page/route hits (API client `setting-bodymap.ts` stays), `pnpm test` affected suites green, `pnpm build` passes.
+- [x] 2.1 Write the failing component test first: `exam-body-page.test.tsx` gains scenarios — 示意图 action opens the drawer for the row's body (mocked `@/api/setting-bodymap` at the seam), base-map upload/remove flows, tag create/edit/delete inside the drawer. Verify: new scenarios red.
+- [x] 2.2 Implement the merged editor in `src/pages/setting/exam-body/index.tsx`: 示意图 row action (gated `setting:bodymap:list`), 540 drawer carrying base-map upload/replace/移除底图 + tag table, second-level tag drawer (name/palette/click-pick/sort) migrated from the body-map page; parallel-fetch `listBodyMaps(modality)` beside `listExamBodies`. Verify: 2.1 scenarios green, `pnpm build` passes.
+- [x] 2.3 Retire the standalone page: delete `src/pages/setting/body-map/`, the `/setting/body-maps` route in `src/router.tsx`, the `setting/body-map/index` mapping in `src/routes/menu-paths.ts`, and `src/test/body-map-page.test.tsx`. Verify: `rg "body-map" src/` returns no page/route hits (API client `setting-bodymap.ts` stays), `pnpm test` affected suites green, `pnpm build` passes.
 
 ## 3. Integration verification
 
