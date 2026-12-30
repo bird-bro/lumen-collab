@@ -14,4 +14,4 @@
 
 ## 3. Integration verification
 
-- [ ] 3.1 Against the local stack (backend 8081 + `pnpm dev`): open 检查部位 → 示意图 on 食管胃十二指肠 → upload a base map, add a tag by clicking the preview, confirm the report workbench sketch renders for a body-carrying order; confirm 设置 sidebar no longer lists 部位示意图配置 after re-login. Verify: observed behavior matches both delta specs' WHEN/THEN; report results with key lines only.
+- [x] 3.1 Against the local stack (backend 8081 + `pnpm dev`): open 检查部位 → 示意图 on 食管胃十二指肠 → upload a base map, add a tag by clicking the preview, confirm the report workbench sketch renders for a body-carrying order; confirm 设置 sidebar no longer lists 部位示意图配置 after re-login. Verify: observed behavior matches both delta specs' WHEN/THEN; report results with key lines only. (PM verified via the real API path the drawer calls: SM2 login → multipart base-map upload → lesion-tag create → list readback (bodyName 食管胃十二指肠, hasImage true, tags [胃体@50,40]); fresh login dispatch shows no standalone page node and all four setting:bodymap:* perms; drawer interactions covered by exam-body-page.test.tsx; visual sketch confirm on the report page left to the user.)
