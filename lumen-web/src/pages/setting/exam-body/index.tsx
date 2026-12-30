@@ -21,6 +21,7 @@ import {
 import type { BodyMapItem, LesionTagItem } from '@/api/setting-bodymap'
 import { MODALITY_DICT_ID } from '@/utils/dict-items'
 import { useDictItems } from '@/hooks/use-dict-items'
+import { tagColor } from '@/components/station/report/lesion-tag-picker'
 import { usePerm } from '@/utils/perm'
 import {
   ConsoleAction,
@@ -668,7 +669,7 @@ export default function ExamBodyPage() {
       <Modal
         title={`部位示意图 — ${mapBody?.name ?? ''}`}
         className="setting-bodymap-modal"
-        width={860}
+        width={960}
         open={mapModalOpen}
         onCancel={() => setMapModalOpen(false)}
         footer={null}
@@ -694,25 +695,6 @@ export default function ExamBodyPage() {
                   alt={selectedMap.bodyName}
                   style={{ width: '100%', display: 'block', pointerEvents: 'none' }}
                 />
-                <span style={{ position: 'absolute', top: 16, right: 16, display: 'inline-flex', gap: 6 }}>
-                  {selectedMap && hasPerm('setting:bodymap:delete') && (
-                    <Popconfirm title="确定移除底图？" onConfirm={() => void removeBaseMap()}>
-                      <Button size="small" danger loading={removingMap}>移除底图</Button>
-                    </Popconfirm>
-                  )}
-                  {hasPerm('setting:bodymap:update') && (
-                    <Upload
-                      accept=".png,.jpg,.jpeg,.webp"
-                      showUploadList={false}
-                      beforeUpload={(file) => {
-                        void uploadBaseMap(file)
-                        return false
-                      }}
-                    >
-                      <Button size="small" loading={uploadingMap}>更换底图</Button>
-                    </Upload>
-                  )}
-                </span>
                 {selectedTags.map((tag) => (
                   <span
                     key={tag.id}
@@ -778,6 +760,27 @@ export default function ExamBodyPage() {
                 )}
               </div>
             )}
+            {selectedMap?.imageUrl && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+                {selectedMap && hasPerm('setting:bodymap:delete') && (
+                  <Popconfirm title="确定移除底图？" onConfirm={() => void removeBaseMap()}>
+                    <Button size="small" danger loading={removingMap}>移除底图</Button>
+                  </Popconfirm>
+                )}
+                {hasPerm('setting:bodymap:update') && (
+                  <Upload
+                    accept=".png,.jpg,.jpeg,.webp"
+                    showUploadList={false}
+                    beforeUpload={(file) => {
+                      void uploadBaseMap(file)
+                      return false
+                    }}
+                  >
+                    <Button size="small" loading={uploadingMap}>更换底图</Button>
+                  </Upload>
+                )}
+              </div>
+            )}
           </div>
 
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -809,31 +812,31 @@ export default function ExamBodyPage() {
                 <Input maxLength={64} placeholder="如 胃体" />
               </Form.Item>
               <Form.Item name="tagColor" label="颜色" rules={[{ required: true, message: '颜色不能为空' }]} style={{ marginBottom: 12 }}>
+                {/* EIS-parity swatches (config/tag/index.vue): the color IS the
+                    control, selection = an offset ring in the swatch's own hue -
+                    never a filled button that masks the color (user ruling). */}
                 <div style={{ display: 'flex', gap: 10 }}>
                   {PALETTE.map((color) => (
                     <Form.Item key={color} noStyle shouldUpdate>
                       {({ getFieldValue }) => (
-                        <Button
-                          type={getFieldValue('tagColor') === color ? 'primary' : 'default'}
+                        <button
+                          type="button"
+                          aria-label={PALETTE_LABELS[color]}
+                          aria-pressed={getFieldValue('tagColor') === color}
                           onClick={() => tagForm.setFieldValue('tagColor', color)}
-                        >
-                          <span
-                            aria-hidden
-                            style={{
-                              width: 10,
-                              height: 10,
-                              borderRadius: '50%',
-                              display: 'inline-block',
-                              marginRight: 6,
-                              background: color === 'BLUE'
-                                ? token.colorPrimary
-                                : color === 'GREEN'
-                                  ? token.colorSuccess
-                                  : token.colorWarning,
-                            }}
-                          />
-                          {PALETTE_LABELS[color]}
-                        </Button>
+                          style={{
+                            width: 20,
+                            height: 20,
+                            borderRadius: '50%',
+                            padding: 0,
+                            border: 'none',
+                            cursor: 'pointer',
+                            background: tagColor(token, color),
+                            boxShadow: getFieldValue('tagColor') === color
+                              ? `0 0 0 2px ${token.colorBgContainer}, 0 0 0 4px ${tagColor(token, color)}`
+                              : `0 0 0 1px ${token.colorBorderSecondary}`,
+                          }}
+                        />
                       )}
                     </Form.Item>
                   ))}
@@ -861,15 +864,15 @@ export default function ExamBodyPage() {
             selectedRowKey={activeTagId}
             onRow={(row) => ({ onClick: () => setActiveTagId(row.id) })}
             actions={{
-              width: 110,
+              width: 90,
               render: (row) => (
                 <span style={{ display: 'inline-flex', gap: 4 }}>
                   {hasPerm('setting:bodymap:update') && (
-                    <Button type="text" size="small" onClick={() => openTagForm(row)}>编辑</Button>
+                    <ConsoleAction label="编辑" onClick={() => openTagForm(row)} />
                   )}
                   {hasPerm('setting:bodymap:delete') && (
                     <Popconfirm title={`确定删除标签“${row.tagName}”？`} onConfirm={() => void removeTag(row)}>
-                      <Button type="text" size="small" danger>删除</Button>
+                      <ConsoleAction label="删除" icon="remove" danger onClick={() => undefined} />
                     </Popconfirm>
                   )}
                 </span>
