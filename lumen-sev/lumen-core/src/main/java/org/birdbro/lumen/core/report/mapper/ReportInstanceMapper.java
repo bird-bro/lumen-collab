@@ -334,6 +334,34 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
             @Param("repTempId") Integer repTempId);
 
     /**
+     * RECORD APPLIED TEMPLATE ROW (report-partition task 4): the per-row counterpart
+     * keyed by report_id - the active tab's applied template stamps ITS row only.
+     *
+     * @return 1 recorded, 0 refused
+     */
+    @Update("UPDATE exam_report_document SET rep_temp_id = #{repTempId},"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE report_id = #{reportId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int recordAppliedTemplateRow(@Param("reportId") Integer reportId,
+            @Param("operatorUid") Integer operatorUid,
+            @Param("repTempId") Integer repTempId);
+
+    /**
+     * RECORD DOCTOR ROW (report-partition task 4): the per-row counterpart keyed by
+     * report_id - the picker acts on the ACTIVE tab's row only.
+     *
+     * @return 1 selected, 0 refused
+     */
+    @Update("UPDATE exam_report_document SET record_by = #{recordBy},"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE report_id = #{reportId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int setRecordDoctorRowLocked(@Param("reportId") Integer reportId,
+            @Param("operatorUid") Integer operatorUid,
+            @Param("recordBy") Integer recordBy);
+
+    /**
      * PRINT MIRROR (report-print-template batch 3, task 3.3): flips the instance's
      * mirrored token to PRINTED alongside the order machine's COMPLETED &rarr; PRINTED
      * transition inside the print transaction (the instance mirrors the order token,

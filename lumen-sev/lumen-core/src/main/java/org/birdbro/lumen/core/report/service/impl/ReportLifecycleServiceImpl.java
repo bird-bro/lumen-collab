@@ -1,7 +1,8 @@
 package org.birdbro.lumen.core.report.service.impl;
 
-import java.util.Date;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Date;
 import java.util.Map;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -19,11 +20,14 @@ import org.birdbro.common.utils.SecurityUtils;
 
 import org.birdbro.lumen.core.exam.entity.ExamOrder;
 import org.birdbro.lumen.core.exam.entity.ExamOrderStatus;
+import org.birdbro.lumen.core.exam.entity.ExamReport;
+import org.birdbro.lumen.core.exam.entity.ExamReportStatus;
 import org.birdbro.lumen.core.exam.entity.ExamExecution;
 import org.birdbro.lumen.core.exam.entity.OperationFieldChange;
 import org.birdbro.lumen.core.exam.entity.OrderOperationLog;
 import org.birdbro.lumen.core.exam.mapper.ExamExecutionMapper;
 import org.birdbro.lumen.core.exam.mapper.ExamOrderMapper;
+import org.birdbro.lumen.core.exam.mapper.ExamReportMapper;
 import org.birdbro.lumen.core.exam.mapper.OrderOperationLogMapper;
 import org.birdbro.lumen.core.report.entity.ReportContent;
 import org.birdbro.lumen.core.report.entity.ReportInstance;
@@ -36,6 +40,7 @@ import org.birdbro.lumen.core.report.mapper.ReportInstanceMapper;
 import org.birdbro.lumen.core.report.service.ReportContentValidator;
 import org.birdbro.lumen.core.exam.service.ExamOrderStateMachineService;
 
+import org.birdbro.lumen.core.report.dto.ReportBundleView;
 import org.birdbro.lumen.core.report.dto.OrderOperationItem;
 import org.birdbro.lumen.core.report.dto.RecordDoctorOption;
 import org.birdbro.lumen.core.report.dto.ReportDraftResult;
@@ -106,6 +111,11 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
     @org.springframework.beans.factory.annotation.Autowired
     private org.birdbro.lumen.core.report.mapper.ReportCriticalValueMapper criticalValueMapper;
 
+    /** Additive DI (the documented LogController precedent): the partition reads the
+     *  kernel status rows for the aggregated completion + the abandon/snapshot guards. */
+    @org.springframework.beans.factory.annotation.Autowired
+    private ExamReportMapper examReportMapper;
+
     public ReportLifecycleServiceImpl(ReportInstanceMapper reportInstanceMapper,
             ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper,
             ExamOrderMapper examOrderMapper, ExamExecutionMapper examExecutionMapper,
@@ -124,7 +134,7 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
 
     @Override
     @Transactional
-    public ReportInstanceView enter(Integer orderId) {
+    public ReportBundleView enter(Integer orderId) {
         Integer operatorUid = currentUid();
         // the signed pre-read (user ruling 2026-12-08: entering a COMPLETED/PRINTED
         // report is a VIEW - the status never moves, the lock pair never grabs; the
@@ -136,14 +146,26 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
         }
         if (preRead.getStatus() == ExamOrderStatus.COMPLETED
                 || preRead.getStatus() == ExamOrderStatus.PRINTED) {
-            ReportInstance signed = readInstanceOrNull(orderId);
-            logOperation(orderId, signed == null ? null : signed.getId(), "ENTER", null);
-            return buildView(orderId);
+            logOperation(orderId, null, "ENTER", null);
+            return buildBundle(orderId);
         }
-        int acquired = reportInstanceMapper.acquireEnterLock(orderId, operatorUid,
-                serialize(emptySkeleton()));
-        if (acquired == 0) {
-            throw lockConflict(orderId, operatorUid, "进入报告");
+        // the per-row grab (report-partition task 4): the order-level enter acquires
+        // EVERY row's skeleton + lock - a foreign lock on ANY row refuses the enter
+        // (the whole-order work session, one operator)
+        for (ExamReport row : statusRows(orderId)) {
+            int acquired;
+            try {
+                acquired = reportInstanceMapper.acquireEnterLockRow(row.getId(), orderId,
+                        operatorUid, serialize(emptySkeleton()),
+                        objectMapper.writeValueAsString(row.getItemIds() == null
+                                ? java.util.Collections.emptyList() : row.getItemIds()));
+            } catch (JsonProcessingException e) {
+                throw new BusinessException(ExceptionEnum.ERROR_B0001,
+                        "报告划分序列化失败: " + e.getMessage(), e);
+            }
+            if (acquired == 0) {
+                throw lockConflict(orderId, operatorUid, "进入报告");
+            }
         }
         // the order fact reads AFTER the grab hardens (the grab is the enter
         // serialization point): the pre-grab state can be stale - a same-owner
@@ -162,14 +184,13 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
             stampExamStartIfAbsent(orderId);
         }
         // the operation log (user ruling 2026-12-08): every entry leaves a row
-        ReportInstance instance = readInstanceOrNull(orderId);
-        logOperation(orderId, instance == null ? null : instance.getId(), "ENTER", null);
-        return buildView(orderId);
+        logOperation(orderId, null, "ENTER", null);
+        return buildBundle(orderId);
     }
 
     @Override
     @Transactional
-    public ReportInstanceView reopen(Integer orderId) {
+    public ReportBundleView reopen(Integer orderId) {
         Integer operatorUid = currentUid();
         // the EXPLICIT signed recall (user ruling 2026-12-08: 已诊断/已打印可重开修改,
         // doctors fix typos - but the flip is a deliberate verb, never an enter side
@@ -195,18 +216,22 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "报告实例不存在或状态已变化: " + orderId);
         }
-        ReportInstance instance = readInstanceOrNull(orderId);
-        // detail is user-facing: the prior status reads in Chinese, never a raw enum token;
-        // snapshot preserves the pre-reopen content so re-sign SUBMIT computes the net edit diff
-        logOperation(orderId, instance == null ? null : instance.getId(), "REOPEN",
+        // detail is user-facing: the prior status reads in Chinese, never a raw enum token
+        logOperation(orderId, null, "REOPEN",
                 prevStatus == ExamOrderStatus.COMPLETED ? "已诊断" : "已打印",
-                null, instance == null ? null : instance.getContent());
-        return buildView(orderId);
+                null, null);
+        return buildBundle(orderId);
     }
 
     @Override
     @Transactional
     public ReportDraftResult saveDraft(Integer orderId, ReportContent content) {
+        return saveDraft(orderId, requireSingleRowId(orderId), content);
+    }
+
+    @Override
+    @Transactional
+    public ReportDraftResult saveDraft(Integer orderId, Integer repId, ReportContent content) {
         Integer operatorUid = currentUid();
         // the version pin FIRST - an unknown version refuses and persists nothing
         // (specs/exam-report "Unknown content version is rejected")
@@ -222,11 +247,11 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
         // document is never mutated, so the verbatim-persistence contract is
         // independent of the call order below.
         ReportContent stored = null;
-        ReportInstance prior = readInstanceOrNull(orderId);
+        ReportInstance prior = readInstanceRowOrNull(repId);
         if (prior != null) {
             stored = prior.getContent();
         }
-        int saved = reportInstanceMapper.saveDraftLocked(orderId, operatorUid,
+        int saved = reportInstanceMapper.saveDraftRowLocked(repId, operatorUid,
                 serialize(content));
         if (saved == 0) {
             throw lockConflict(orderId, operatorUid, "保存草稿");
@@ -237,14 +262,14 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
         // omission (a save without an applied template never touches the column),
         // re-applying overwrites with the latest id
         if (content.getRepTempId() != null) {
-            reportInstanceMapper.recordAppliedTemplate(orderId, operatorUid,
+            reportInstanceMapper.recordAppliedTemplateRow(repId, operatorUid,
                     content.getRepTempId());
         }
         List<OperationFieldChange> draftChanges = OperationDiffs.diffReportContent(stored, content);
-        logOperation(orderId, prior == null ? null : prior.getId(), "SAVE_DRAFT",
+        logOperation(orderId, repId, "SAVE_DRAFT",
                 OperationDiffs.summarizeChanges("修改内容", draftChanges),
                 draftChanges, null);
-        ReportInstanceView view = buildView(orderId);
+        ReportInstanceView view = buildRowView(repId);
         return ReportDraftResult.builder()
                 .report(view)
                 .overRangeFlags(reportContentValidator.computeOverRangeFlags(content,
@@ -255,23 +280,48 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
     @Override
     @Transactional
     public ReportInstanceView submit(Integer orderId) {
-        return submit(orderId, ReportPdfVersion.TRIGGER_SUBMIT);
+        return submit(orderId, requireSingleRowId(orderId), ReportPdfVersion.TRIGGER_SUBMIT);
     }
 
     @Override
     @Transactional
     public ReportInstanceView submit(Integer orderId, String triggerSource) {
+        return submit(orderId, requireSingleRowId(orderId), triggerSource);
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView submit(Integer orderId, Integer repId) {
+        return submit(orderId, repId, ReportPdfVersion.TRIGGER_SUBMIT);
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView submit(Integer orderId, Integer repId, String triggerSource) {
         Integer operatorUid = currentUid();
-        int signed = reportInstanceMapper.signOnSubmitWithRecordDoctor(orderId, operatorUid);
+        int signed = reportInstanceMapper.signOnSubmitRowWithRecordDoctor(repId, operatorUid);
         if (signed == 0) {
             throw lockConflict(orderId, operatorUid, "提交报告");
         }
-        examOrderStateMachineService.transition(orderId, ExamOrderStatus.COMPLETED, null);
-        // the lock release on the sign landing (user ruling 2026-12-08, the RCP-aligned
-        // status-keyed lock): a signed report is nobody's write surface - the pair
-        // must not block another doctor's enter (the recall edge re-opens freely)
-        reportInstanceMapper.releaseOnSubmit(orderId, operatorUid);
-        ReportInstance signedInstance = readInstanceOrNull(orderId);
+        // the kernel 已出 fact (report-partition task 4): the status row's ISSUED lands
+        // here - the cancel-refusal and snapshot-refresh guards read THIS status
+        examReportMapper.markIssued(repId);
+        // the aggregated 完成报告 edge (report-partition 2026-12-30): the ORDER flips
+        // COMPLETED only when the last unsigned row signs - the remaining tabs keep
+        // the order 诊断中
+        Integer unsigned = Math.toIntExact(examReportMapper.selectCount(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ExamReport>()
+                        .eq(ExamReport::getOrderId, orderId)
+                        .ne(ExamReport::getStatus, ExamReportStatus.ISSUED)
+                        .eq(ExamReport::getDeleted, 0)));
+        if (unsigned == 0) {
+            examOrderStateMachineService.transition(orderId, ExamOrderStatus.COMPLETED, null);
+        }
+        // the row's lock release on the sign landing (user ruling 2026-12-08, the
+        // RCP-aligned status-keyed lock): the OTHER rows keep the held lock while the
+        // operator works on
+        reportInstanceMapper.releaseOnSubmitRow(repId, operatorUid);
+        ReportInstance signedInstance = readInstanceRowOrNull(repId);
         ReportContent signedContent = signedInstance == null ? null : signedInstance.getContent();
         OrderOperationLog priorAnchor = orderOperationLogMapper.selectOne(
                 new LambdaQueryWrapper<OrderOperationLog>()
@@ -321,13 +371,25 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
                         });
             }
         }
-        return buildView(orderId);
+        return buildRowView(repId);
     }
 
     @Override
     @Transactional
-    public ReportInstanceView abandon(Integer orderId) {
+    public ReportBundleView abandon(Integer orderId) {
         Integer operatorUid = currentUid();
+        // the any-ISSUED abandon guard (report-partition 2026-12-30): a partially
+        // signed order is past the abandon boundary - the remaining rows complete
+        // through re-enter + submit
+        Integer issued = Math.toIntExact(examReportMapper.selectCount(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ExamReport>()
+                        .eq(ExamReport::getOrderId, orderId)
+                        .eq(ExamReport::getStatus, ExamReportStatus.ISSUED)
+                        .eq(ExamReport::getDeleted, 0)));
+        if (issued > 0) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "已有已出报告，放弃无效（请完成剩余报告）: " + orderId);
+        }
         int released = reportInstanceMapper.releaseOnAbandonClearingRecordDoctor(orderId, operatorUid);
         if (released == 0) {
             throw lockConflict(orderId, operatorUid, "放弃报告");
@@ -347,9 +409,8 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
         patch.setStatus(ExamOrderStatus.REGISTERED);
         // null-ignoring update touches ONLY the status (the machine's own shape)
         examOrderMapper.updateById(patch);
-        ReportInstance abandoned = readInstanceOrNull(orderId);
-        logOperation(orderId, abandoned == null ? null : abandoned.getId(), "ABANDON", null);
-        return buildView(orderId);
+        logOperation(orderId, null, "ABANDON", null);
+        return buildBundle(orderId);
     }
 
     // ------------------------------------------------------------------ internals
@@ -393,8 +454,15 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
     @Override
     @Transactional
     public ReportInstanceView updateRecordDoctor(Integer orderId, Integer recordBy) {
+        return updateRecordDoctor(orderId, requireSingleRowId(orderId), recordBy);
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView updateRecordDoctor(Integer orderId, Integer repId,
+            Integer recordBy) {
         Integer operatorUid = currentUid();
-        ReportInstance instance = readInstanceOrNull(orderId);
+        ReportInstance instance = readInstanceRowOrNull(repId);
         if (instance == null) {
             throw ReportRefusals.missingInstance(orderId);
         }
@@ -404,10 +472,10 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
             throw ReportRefusals.conflict(instance, operatorUid, "选择记录医生");
         }
         if (recordBy.equals(instance.getRecordBy())) {
-            return buildView(orderId);
+            return buildRowView(repId);
         }
         assertRecordDoctorEnabled(recordBy);
-        int selected = reportInstanceMapper.setRecordDoctorLocked(orderId, operatorUid,
+        int selected = reportInstanceMapper.setRecordDoctorRowLocked(repId, operatorUid,
                 recordBy);
         if (selected == 0) {
             throw lockConflict(orderId, operatorUid, "选择记录医生");
@@ -424,11 +492,11 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
                         .before(before)
                         .after(after)
                         .build());
-        logOperation(orderId, instance.getId(), "SET_RECORD_DOCTOR",
+        logOperation(orderId, repId, "SET_RECORD_DOCTOR",
                 "记录医生 " + (before == null ? "未选择" : before)
                         + " → " + (after == null ? String.valueOf(recordBy) : after),
                 changes, null);
-        return buildView(orderId);
+        return buildRowView(repId);
     }
 
     @Override
@@ -604,7 +672,13 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
 
     private BusinessException lockConflict(Integer orderId, Integer callerUid,
             String action) {
-        ReportInstance instance = readInstanceOrNull(orderId);
+        // the conflict face carries the FIRST live row (any row's owner identity is
+        // the order-level conflict shape under the partition)
+        ReportInstance instance = reportInstanceMapper.selectOne(
+                new LambdaQueryWrapper<ReportInstance>()
+                        .eq(ReportInstance::getOrderId, orderId)
+                        .orderByAsc(ReportInstance::getId)
+                        .last("LIMIT 1"));
         if (instance == null) {
             return ReportRefusals.missingInstance(orderId);
         }
@@ -640,25 +714,76 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
     @Override
     @Transactional(readOnly = true)
     public ReportInstanceView readInstance(Integer orderId) {
-        ReportInstance instance = readInstanceOrNull(orderId);
+        return readInstance(orderId, requireSingleRowId(orderId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReportInstanceView readInstance(Integer orderId, Integer repId) {
+        ReportInstance instance = readInstanceRowOrNull(repId);
         if (instance == null) {
             throw ReportRefusals.missingInstance(orderId);
         }
         return toView(instance);
     }
 
-    private ReportInstance readInstanceOrNull(Integer orderId) {
-        return reportInstanceMapper.selectOne(new LambdaQueryWrapper<ReportInstance>()
-                .eq(ReportInstance::getOrderId, orderId));
+    // ------------------------------------------------- partition helpers (task 4)
+
+    /** The order's live status rows, id ascending (the partition's stable tab order). */
+    private List<ExamReport> statusRows(Integer orderId) {
+        return examReportMapper.selectList(new LambdaQueryWrapper<ExamReport>()
+                .eq(ExamReport::getOrderId, orderId)
+                .eq(ExamReport::getDeleted, 0)
+                .orderByAsc(ExamReport::getId));
     }
 
-    private ReportInstanceView buildView(Integer orderId) {
-        ReportInstance instance = readInstanceOrNull(orderId);
+    /**
+     * The legacy single-row delegate anchor: the orderId-keyed forms address THE one
+     * report row - a multi-row order must carry the repId (A0400, never an implicit
+     * first-row guess).
+     */
+    private Integer requireSingleRowId(Integer orderId) {
+        List<ExamReport> rows = statusRows(orderId);
+        if (rows.size() > 1) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "多报告检查单必须携带 repId（报告划分后一单多报告）: " + orderId);
+        }
+        if (rows.isEmpty()) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "检查单无报告行: " + orderId);
+        }
+        return rows.get(0).getId();
+    }
+
+    /** The row's document (content + lock pair), or null when never entered. */
+    private ReportInstance readInstanceRowOrNull(Integer repId) {
+        return reportInstanceMapper.selectOne(new LambdaQueryWrapper<ReportInstance>()
+                .eq(ReportInstance::getReportId, repId));
+    }
+
+    /** The ROW view (content + paste list numberNo ascending + pool). */
+    private ReportInstanceView buildRowView(Integer repId) {
+        ReportInstance instance = readInstanceRowOrNull(repId);
         if (instance == null) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "报告实例不存在: order " + orderId);
+                    "报告实例不存在: report " + repId);
         }
         return toView(instance);
+    }
+
+    /** The BUNDLE view - one instance view per status row, id ascending. */
+    private ReportBundleView buildBundle(Integer orderId) {
+        List<ReportInstanceView> instances = new ArrayList<>();
+        for (ExamReport row : statusRows(orderId)) {
+            ReportInstance instance = readInstanceRowOrNull(row.getId());
+            if (instance != null) {
+                instances.add(toView(instance));
+            }
+        }
+        return ReportBundleView.builder()
+                .orderId(orderId)
+                .instances(instances)
+                .build();
     }
 
     /**

@@ -19,6 +19,7 @@ import org.birdbro.lumen.core.report.dto.ReportCompareCandidateQuery;
 import org.birdbro.lumen.core.report.dto.ReportHistoryDetail;
 import org.birdbro.lumen.core.report.dto.ReportHistoryItem;
 import org.birdbro.lumen.core.report.dto.ReportImagePasteRequest;
+import org.birdbro.lumen.core.report.dto.ReportBundleView;
 import org.birdbro.lumen.core.report.dto.ReportInstanceView;
 import org.birdbro.lumen.core.report.dto.ReportPdfVersionLatest;
 import org.birdbro.lumen.core.report.dto.ReportPrintLogView;
@@ -134,7 +135,7 @@ public class UsReportController {
     @ApiOperation("进入报告页（抢占锁，置诊断中，返回报告实例：content/贴图列表/临时池）")
     @PreAuthorize("hasAuthority('us:report:enter')")
     @PostMapping("/{orderId}/enter")
-    public ReportInstanceView enter(@PathVariable Integer orderId) {
+    public ReportBundleView enter(@PathVariable Integer orderId) {
         return usReportLifecycleService.enter(orderId);
     }
 
@@ -229,7 +230,7 @@ public class UsReportController {
     @ApiOperation("放弃报告（清锁回待诊断；报告实例与临时池、贴图均保留）")
     @PreAuthorize("hasAuthority('us:report:abandon')")
     @PostMapping("/{orderId}/abandon")
-    public ReportInstanceView abandon(@PathVariable Integer orderId) {
+    public ReportBundleView abandon(@PathVariable Integer orderId) {
         return usReportLifecycleService.abandon(orderId);
     }
 
@@ -268,7 +269,7 @@ public class UsReportController {
     @ApiOperation("修改报告（显式撤签重开：已诊断/已打印 → 诊断中，REOPEN 留痕）")
     @PreAuthorize("hasAuthority('us:report:enter')")
     @PostMapping("/{orderId}/reopen")
-    public ReportInstanceView reopen(@PathVariable Integer orderId) {
+    public ReportBundleView reopen(@PathVariable Integer orderId) {
         return usReportLifecycleService.reopen(orderId);
     }
 
