@@ -192,9 +192,10 @@ class UsReportCriticalValueApiTests extends UsApiTestBase {
         JsonNode reEntered = parse(exchangeJson(HttpMethod.POST,
                 REPORTS_URL + "/" + orderId + "/enter", null, operatorToken()));
         assertEquals("200", reEntered.path("code").asText(), "re-enter must succeed: " + reEntered);
-        assertEquals("REPORTED", reEntered.path("data").path("criticalValue")
+        JsonNode reEnteredInstance = reEntered.path("data").path("instances").path(0);
+        assertEquals("REPORTED", reEnteredInstance.path("criticalValue")
                 .path("status").asText(), "refresh/order-switch keeps the persisted event");
-        assertEquals("门静脉主干内径 16mm，提示危急值", reEntered.path("data")
+        assertEquals("门静脉主干内径 16mm，提示危急值", reEnteredInstance
                 .path("criticalValue").path("criticalText").asText());
     }
 
