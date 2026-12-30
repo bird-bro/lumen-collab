@@ -9,7 +9,7 @@ import {
   updateExamBody,
 } from '@/api/exam-body'
 import { ApiError } from '@/api/client'
-import type { BodyTreeNode, ExamBody } from '@/api/types'
+import type { BodyTreeNode, DictItem, ExamBody } from '@/api/types'
 import {
   createLesionTag,
   deleteLesionTag,
@@ -19,7 +19,7 @@ import {
   upsertBodyMap,
 } from '@/api/setting-bodymap'
 import type { BodyMapItem, LesionTagItem } from '@/api/setting-bodymap'
-import { MODALITY_DICT_ID } from '@/utils/dict-items'
+import { MODALITY_DICT_ID, TAG_COLOR_DICT_ID } from '@/utils/dict-items'
 import { useDictItems } from '@/hooks/use-dict-items'
 import { tagColor } from '@/components/station/report/lesion-tag-picker'
 import { usePerm } from '@/utils/perm'
@@ -72,12 +72,8 @@ interface TagFormValues {
   sortNo: number
 }
 
-const PALETTE: LesionTagItem['tagColor'][] = ['BLUE', 'GREEN', 'AMBER']
-const PALETTE_LABELS: Record<LesionTagItem['tagColor'], string> = {
-  BLUE: '蓝',
-  GREEN: '绿',
-  AMBER: '琥珀',
-}
+/** The palette failure face: the value is unset, so the swatch itself is neutral. */
+const TAG_NEUTRAL_ROW: DictItem = { code: null, value: null, tag: '中性' }
 
 interface ParentOption {
   title: string
@@ -95,7 +91,9 @@ export default function ExamBodyPage() {
   const { token } = theme.useToken()
   const [messageApi, contextHolder] = message.useMessage()
 
-  const modalityOpts = useDictItems([MODALITY_DICT_ID], messageApi)[MODALITY_DICT_ID]
+  const dictItems = useDictItems([MODALITY_DICT_ID, TAG_COLOR_DICT_ID], messageApi)
+  const modalityOpts = dictItems[MODALITY_DICT_ID]
+  const tagColors = dictItems[TAG_COLOR_DICT_ID]
   const [modality, setModality] = useState<string>('')
 
   const [bodies, setBodies] = useState<BodyTreeNode[]>([])
@@ -111,6 +109,10 @@ export default function ExamBodyPage() {
   const [uploadingMap, setUploadingMap] = useState(false)
   const [removingMap, setRemovingMap] = useState(false)
   const [tagForm] = Form.useForm<TagFormValues>()
+
+  // The seed stores the machine token in `value`; `tag` is its display label.
+  const tagColorLabel = (color: string): string =>
+    tagColors.find((row) => row.value === color)?.tag?.trim() || color || '中性'
   const [bodyDrawerOpen, setBodyDrawerOpen] = useState(false)
   const [editingBody, setEditingBody] = useState<ExamBody | null>(null)
   const [bodySaving, setBodySaving] = useState(false)
@@ -449,17 +451,13 @@ export default function ExamBodyPage() {
       align: 'center',
       render: (row) => (
         <span
-          aria-label={PALETTE_LABELS[row.tagColor]}
+          aria-label={tagColorLabel(row.tagColor)}
           style={{
             width: 12,
             height: 12,
             borderRadius: '50%',
             display: 'inline-block',
-            background: row.tagColor === 'BLUE'
-              ? token.colorPrimary
-              : row.tagColor === 'GREEN'
-                ? token.colorSuccess
-                : token.colorWarning,
+            background: tagColor(token, row.tagColor),
           }}
         />
       ),
@@ -707,11 +705,7 @@ export default function ExamBodyPage() {
                       width: 14,
                       height: 14,
                       borderRadius: '50%',
-                      background: tag.tagColor === 'BLUE'
-                        ? token.colorPrimary
-                        : tag.tagColor === 'GREEN'
-                          ? token.colorSuccess
-                          : token.colorWarning,
+                      background: tagColor(token, tag.tagColor),
                       border: activeTagId === tag.id
                         ? `2px solid ${token.colorText}`
                         : `2px solid ${token.colorBgContainer}`,
@@ -816,30 +810,36 @@ export default function ExamBodyPage() {
                     control, selection = an offset ring in the swatch's own hue -
                     never a filled button that masks the color (user ruling). */}
                 <div style={{ display: 'flex', gap: 10 }}>
-                  {PALETTE.map((color) => (
-                    <Form.Item key={color} noStyle shouldUpdate>
-                      {({ getFieldValue }) => (
-                        <button
-                          type="button"
-                          aria-label={PALETTE_LABELS[color]}
-                          aria-pressed={getFieldValue('tagColor') === color}
-                          onClick={() => tagForm.setFieldValue('tagColor', color)}
-                          style={{
-                            width: 20,
-                            height: 20,
-                            borderRadius: '50%',
-                            padding: 0,
-                            border: 'none',
-                            cursor: 'pointer',
-                            background: tagColor(token, color),
-                            boxShadow: getFieldValue('tagColor') === color
-                              ? `0 0 0 2px ${token.colorBgContainer}, 0 0 0 4px ${tagColor(token, color)}`
-                              : `0 0 0 1px ${token.colorBorderSecondary}`,
-                          }}
-                        />
-                      )}
-                    </Form.Item>
-                  ))}
+                  {(tagColors.filter((row) => !!row.value).length > 0
+                    ? tagColors.filter((row): row is DictItem & { value: string } => !!row.value)
+                    : [TAG_NEUTRAL_ROW]).map((row) => {
+                      const value = row.value ?? null
+                      const label = tagColorLabel(row.value ?? '')
+                      return (
+                        <Form.Item key={row.code ?? label} noStyle shouldUpdate>
+                          {({ getFieldValue }) => (
+                            <button
+                              type="button"
+                              aria-label={label}
+                              aria-pressed={value != null && getFieldValue('tagColor') === value}
+                              onClick={value ? () => tagForm.setFieldValue('tagColor', value) : undefined}
+                              style={{
+                                width: 20,
+                                height: 20,
+                                borderRadius: '50%',
+                                padding: 0,
+                                border: 'none',
+                                cursor: value ? 'pointer' : 'default',
+                                background: value ? tagColor(token, value) : token.colorTextTertiary,
+                                boxShadow: value != null && getFieldValue('tagColor') === value
+                                  ? `0 0 0 2px ${token.colorBgContainer}, 0 0 0 4px ${tagColor(token, value)}`
+                                  : `0 0 0 1px ${token.colorBorderSecondary}`,
+                              }}
+                            />
+                          )}
+                        </Form.Item>
+                      )
+                    })}
                 </div>
               </Form.Item>
               <Form.Item name="sortNo" label="排序" style={{ marginBottom: 12 }}>

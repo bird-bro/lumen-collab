@@ -7,8 +7,8 @@
 
 ## 2. web — dictionary-driven swatches
 
-- [ ] 2.1 RED FIRST: body-map page test gains scenarios — the swatch strip renders the dict palette (fixture: dict-items mock with the six values), a new dict value's swatch selects and saves, no red swatch, dict-failure neutral face. Verify: new scenarios red.
-- [ ] 2.2 Implement: `TAG_COLOR_DICT_ID` anchor in `src/utils/dict-items.ts`, `LesionTagColor` widens to `string`, `COLOR_TOKENS` gains CYAN/PURPLE/GOLD + neutral fallback, the modal palette strip renders from `useDictItems(TAG_COLOR_DICT_ID)` keeping the offset-ring swatch. Verify: 2.1 scenarios green, affected suites green, `pnpm build` passes.
+- [x] 2.1 RED FIRST: body-map page test gains scenarios — the swatch strip renders the dict palette (fixture: dict-items mock with the six values), a new dict value's swatch selects and saves, no red swatch, dict-failure neutral face. Verify: new scenarios red.
+- [x] 2.2 Implement: `TAG_COLOR_DICT_ID` anchor in `src/utils/dict-items.ts`, `LesionTagColor` widens to `string`, `COLOR_TOKENS` gains CYAN/PURPLE/GOLD + neutral fallback, the modal palette strip renders from `useDictItems(TAG_COLOR_DICT_ID)` keeping the offset-ring swatch. Verify: 2.1 scenarios green, affected suites green, `pnpm build` passes.
 
 ## 3. Integration verification
 
