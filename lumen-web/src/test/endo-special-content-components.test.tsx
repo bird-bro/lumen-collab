@@ -32,19 +32,19 @@ const bodyMap = {
 }
 
 const HP_RESULT_DICT: DictItem[] = [
-  { code: 1039001, value: 'NEGATIVE', tag: '阴性' },
-  { code: 1039002, value: 'POSITIVE', tag: '阳性' },
-  { code: 1039003, value: 'NOT_TESTED', tag: '未测' },
+  { code: 103701, value: 'NEGATIVE', tag: '阴' },
+  { code: 103702, value: 'POSITIVE', tag: '阳' },
+  { code: 103703, value: 'NOT_TESTED', tag: '未测' },
 ]
 const SCREEN_RESULT_DICT: DictItem[] = [
-  { code: 1040001, value: 'NEGATIVE', tag: '阴性' },
-  { code: 1040002, value: 'POSITIVE', tag: '阳性' },
-  { code: 1040003, value: 'NOT_CHECKED', tag: '未查' },
+  { code: 103601, value: 'NEGATIVE', tag: '阴' },
+  { code: 103602, value: 'POSITIVE', tag: '阳' },
+  { code: 103603, value: 'NOT_CHECKED', tag: '未查' },
 ]
-const PATHOLOGY_DICT_MAP = { '1039': HP_RESULT_DICT, '1040': SCREEN_RESULT_DICT }
+const PATHOLOGY_DICT_MAP = { '1037': HP_RESULT_DICT, '1036': SCREEN_RESULT_DICT }
 const NEW_VALUE_DICT_MAP = {
-  '1039': [...HP_RESULT_DICT, { code: 1039004, value: 'WEAK_POSITIVE', tag: '弱阳性' }, { code: 1039005, value: 'NO_TAG' }],
-  '1040': [...SCREEN_RESULT_DICT, { code: 1040004, value: 'TRACE', tag: '痕量' }],
+  '1037': [...HP_RESULT_DICT, { code: 103704, value: 'WEAK_POSITIVE', tag: '弱阳' }, { code: 103705, value: 'NO_TAG' }],
+  '1036': [...SCREEN_RESULT_DICT, { code: 103604, value: 'TRACE', tag: '痕量' }],
 }
 
 const renderUi = (ui: React.ReactElement) => render(<ConfigProvider theme={themeConfig}>{ui}</ConfigProvider>)
@@ -175,8 +175,8 @@ describe('stage-D shared special-content faces', () => {
       />,
     )
     await screen.findByText('未测')
-    expect(screen.getAllByText('阴性')).toHaveLength(5)
-    expect(screen.getAllByText('阳性')).toHaveLength(5)
+    expect(screen.getAllByText('阴')).toHaveLength(5)
+    expect(screen.getAllByText('阳')).toHaveLength(5)
     expect(screen.getAllByText('未查')).toHaveLength(4)
     expect(screen.getAllByText('未测')).toHaveLength(1)
   })
@@ -193,10 +193,10 @@ describe('stage-D shared special-content faces', () => {
         onSave={onSave}
       />,
     )
-    await screen.findByText('弱阳性')
+    await screen.findByText('弱阳')
     expect(screen.getByText('NO_TAG')).toBeInTheDocument()
     expect(screen.getAllByText('痕量')).toHaveLength(4)
-    fireEvent.click(screen.getByText('弱阳性'))
+    fireEvent.click(screen.getByText('弱阳'))
     fireEvent.click(screen.getAllByText('痕量')[0])
     fireEvent.click(document.querySelector('.ant-modal-footer .ant-btn-primary') as HTMLElement)
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
@@ -218,7 +218,7 @@ describe('stage-D shared special-content faces', () => {
     )
     await waitFor(() => expect(dictsApi.fetchDictItemsMap).toHaveBeenCalled())
     await waitFor(() => expect(screen.queryByText('未测')).not.toBeInTheDocument())
-    expect(screen.queryByText('阴性')).not.toBeInTheDocument()
+    expect(screen.queryByText('阴')).not.toBeInTheDocument()
     expect(screen.queryByText('未查')).not.toBeInTheDocument()
   })
 

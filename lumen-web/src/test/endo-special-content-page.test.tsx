@@ -147,19 +147,8 @@ beforeEach(() => {
   vi.mocked(endoOrdersApi.pageOrders).mockResolvedValue({ records: [orderRow], total: 1, size: 20, current: 1, pages: 1 } as never)
   vi.mocked(endoOrdersApi.statusCounts).mockResolvedValue({} as never)
   vi.mocked(endoOrdersApi.listStationRooms).mockResolvedValue([])
-  vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({
-    // the V78 screening vocabularies (the pathology dialog's Segmented options)
-    '1036': [
-      { code: 103601, value: '阴性' },
-      { code: 103602, value: '阳性' },
-      { code: 103603, value: '未查' },
-    ],
-    '1037': [
-      { code: 103701, value: '阴性' },
-      { code: 103702, value: '阳性' },
-      { code: 103703, value: '未做' },
-    ],
-  })
+  // The workbench face itself no longer consumes the dialog result catalogues.
+  vi.mocked(dictsApi.fetchDictItemsMap).mockResolvedValue({})
   vi.mocked(settingBodyMapApi.listBodyMaps).mockResolvedValue([bodyMap])
   vi.mocked(uploadSketchSnapshot).mockResolvedValue({ url: '/profile/sketch.png' })
 })
