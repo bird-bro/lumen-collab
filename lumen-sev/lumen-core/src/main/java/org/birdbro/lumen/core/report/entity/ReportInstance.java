@@ -63,6 +63,13 @@ public class ReportInstance extends EntityBase {
     private List<Integer> itemIds;
 
     /**
+     * The owning status row (exam_report.id, logical reference no FK - report-partition
+     * task 4): one document row per status row; the per-row lock and sign statements
+     * key on this link (the former order-based 1:1 retired with the partition).
+     */
+    private Integer reportId;
+
+    /**
      * The v1 content document (sections/measures/normals/values + findingsText +
      * impression) - the typed jsonb projection, verbatim persistence.
      */

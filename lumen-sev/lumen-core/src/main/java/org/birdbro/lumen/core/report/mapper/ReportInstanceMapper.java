@@ -211,6 +211,89 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
     int releaseOnAbandonClearingRecordDoctor(@Param("orderId") Integer orderId,
             @Param("operatorUid") Integer operatorUid);
 
+    // ------------------------------------------------------------------
+    // report-partition task 4 (2026-12-30): the per-ROW variants. The partition
+    // retired the order-based 1:1 (K >= 1 document rows per order, keyed by
+    // report_id), so every lifecycle write keys ITS OWN row - the orderId-keyed
+    // statements above stay untouched (the additive-first discipline; the abandon
+    // release intentionally remains ORDER-level: abandoning releases the whole
+    // order's held rows in one statement).
+
+    /**
+     * ENTER ROW: the per-report-row skeleton + lock grab (the
+     * {@link #acquireEnterLock(Integer, Integer, String)} counterpart keyed by
+     * {@code report_id}): INSERTs the row's skeleton document (content = the
+     * serialized empty skeleton, item_ids = the row's partition) when absent, or
+     * re-grabs the free/own lock on the stage-pinned live row. The unique
+     * {@code uk_exam_report_document_report} index is the conflict target.
+     *
+     * @param reportId    the owning status row (exam_report.id)
+     * @param orderId     the owning order id
+     * @param operatorUid the entering operator (the lock owner)
+     * @param contentJson the serialized skeleton content (insert branch only)
+     * @param itemIdsJson the serialized item_ids partition (insert branch only)
+     * @return 1 acquired (insert or re-grab), 0 lock conflict / signed row
+     */
+    @Update("INSERT INTO exam_report_document (order_id, report_id, content, status,"
+            + " lock_owner_uid, lock_at, item_ids, create_by)"
+            + " VALUES (#{orderId}, #{reportId}, #{contentJson}::jsonb, 'IN_DIAGNOSIS',"
+            + " #{operatorUid}, NOW(), #{itemIdsJson}::jsonb, #{operatorUid})"
+            + " ON CONFLICT (report_id) DO UPDATE"
+            + " SET lock_owner_uid = EXCLUDED.lock_owner_uid, lock_at = EXCLUDED.lock_at,"
+            + " status = 'IN_DIAGNOSIS', update_time = NOW()"
+            + " WHERE (exam_report_document.lock_owner_uid IS NULL"
+            + " OR exam_report_document.lock_owner_uid = EXCLUDED.lock_owner_uid)"
+            + " AND exam_report_document.status IN ('IN_DIAGNOSIS', 'REGISTERED')")
+    int acquireEnterLockRow(@Param("reportId") Integer reportId,
+            @Param("orderId") Integer orderId,
+            @Param("operatorUid") Integer operatorUid,
+            @Param("contentJson") String contentJson,
+            @Param("itemIdsJson") String itemIdsJson);
+
+    /**
+     * DRAFT ROW: the per-row autosave write (the {@link #saveDraftLocked} counterpart
+     * keyed by report_id, same owner+stage predicate shape).
+     *
+     * @return 1 saved, 0 refused (lock conflict or the row not in IN_DIAGNOSIS)
+     */
+    @Update("UPDATE exam_report_document SET content = #{contentJson}::jsonb, lock_at = NOW(),"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE report_id = #{reportId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int saveDraftRowLocked(@Param("reportId") Integer reportId,
+            @Param("operatorUid") Integer operatorUid,
+            @Param("contentJson") String contentJson);
+
+    /**
+     * SIGN ROW: the per-row sign stamp (the
+     * {@link #signOnSubmitWithRecordDoctor(Integer, Integer)} counterpart keyed by
+     * report_id) - signing ONE row of the order; the ORDER flips COMPLETED only when
+     * this was the last unsigned row (the caller's aggregation).
+     *
+     * @return 1 signed, 0 refused (lock conflict or the row not in IN_DIAGNOSIS)
+     */
+    @Update("UPDATE exam_report_document SET status = 'COMPLETED', signed_by = #{operatorUid},"
+            + " signed_at = NOW(), record_by = COALESCE(record_by, #{operatorUid}),"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE report_id = #{reportId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'IN_DIAGNOSIS' AND deleted = 0")
+    int signOnSubmitRowWithRecordDoctor(@Param("reportId") Integer reportId,
+            @Param("operatorUid") Integer operatorUid);
+
+    /**
+     * SIGN ROW RELEASE (the {@link #releaseOnSubmit} counterpart keyed by report_id):
+     * the signed ROW's lock pair clears - the OTHER rows of the order keep the held
+     * lock while the operator works on (the order-level release rides abandon only).
+     *
+     * @return 1 released, 0 nothing to release
+     */
+    @Update("UPDATE exam_report_document SET lock_owner_uid = NULL, lock_at = NULL,"
+            + " update_by = #{operatorUid}, update_time = NOW()"
+            + " WHERE report_id = #{reportId} AND lock_owner_uid = #{operatorUid}"
+            + " AND status = 'COMPLETED' AND deleted = 0")
+    int releaseOnSubmitRow(@Param("reportId") Integer reportId,
+            @Param("operatorUid") Integer operatorUid);
+
     /**
      * CAPTURE/IMAGE NUMBERING SERIALIZATION (us-report-workflow-sev batch 3): takes the
      * report ROW's database lock (FOR UPDATE) inside the caller's transaction, so the

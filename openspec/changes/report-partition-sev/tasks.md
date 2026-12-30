@@ -24,6 +24,18 @@
 
 ## 4. Lifecycle per repId
 
+> Implementation notes (in flight): exam_report_document.report_id added (kernel V10 +
+> us V83 + endo V15, uk_exam_report_document_report = the per-row conflict target);
+> ReportInstance.reportId entity field; mapper row variants added (acquireEnterLockRow
+> carries item_ids, saveDraftRowLocked, signOnSubmitRowWithRecordDoctor,
+> releaseOnSubmitRow) - the orderId-keyed statements stay untouched. NEXT: service
+> bundle enter (ReportBundleView dto), repId overloads (legacy orderId forms delegate
+> via requireSingleRowId -> A0400 on K>1), aggregated completion (submit counts
+> unsigned rows; 0 -> COMPLETED transition, else stay IN_DIAGNOSIS), abandon
+> any-ISSUED guard (refuse BEFORE release), reopen stays order-level (grabOnReopen
+> grabs all signed rows). abandon/releaseOnAbandonClearingRecordDoctor stays
+> ORDER-keyed (updates all held rows).
+
 - [ ] 4.1 Enter returns the instance bundle (per-row content or empty skeleton), order lock + IN_DIAGNOSIS semantics unchanged; re-enter on unlocked 诊断中 re-locks without re-stamping exam start (TDD per scenario)
 - [ ] 4.2 Draft/submit/print pathed by repId; submit signs one row and flips order COMPLETED only at the last unsigned row (TDD: multi-row order completes at last submit)
 - [ ] 4.3 Abandon: allowed only with NO 已出 row (refused with client error otherwise) (TDD both branches)
