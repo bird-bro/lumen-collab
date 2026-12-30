@@ -217,6 +217,16 @@ public interface ReportLifecycleService {
     ReportInstanceView readInstance(Integer orderId, Integer repId);
 
     /**
+     * READ BUNDLE (report-partition task 5): the order's full instance bundle with NO
+     * lock side effects - the split/merge responses and the workbench refresh ride
+     * this read (enter is the only verb that grabs).
+     *
+     * @param orderId the order id whose bundle is read
+     * @return the bundle (one view per status row, id ascending)
+     */
+    ReportBundleView readBundle(Integer orderId);
+
+    /**
      * The record-doctor picker source (us-report-record-doctor-sev task 2.3): the
      * enabled users eligible for the report workbench, read-only and independent of any
      * report lock. A directory outage answers the honest empty list, never fabricated

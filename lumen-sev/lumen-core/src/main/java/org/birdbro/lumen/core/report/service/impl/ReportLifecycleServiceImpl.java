@@ -727,6 +727,12 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
         return toView(instance);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public ReportBundleView readBundle(Integer orderId) {
+        return buildBundle(orderId);
+    }
+
     // ------------------------------------------------- partition helpers (task 4)
 
     /** The order's live status rows, id ascending (the partition's stable tab order). */
@@ -771,14 +777,26 @@ public class ReportLifecycleServiceImpl implements ReportLifecycleService {
         return toView(instance);
     }
 
-    /** The BUNDLE view - one instance view per status row, id ascending. */
+    /**
+     * The BUNDLE view - one instance view per status row, id ascending. A never-entered
+     * row (no document row yet) surfaces as a SYNTHESIZED skeleton view (read-only -
+     * the real document row lands on the enter grab; the split/merge responses and the
+     * workbench refresh need every tab present even before the first enter).
+     */
     private ReportBundleView buildBundle(Integer orderId) {
         List<ReportInstanceView> instances = new ArrayList<>();
         for (ExamReport row : statusRows(orderId)) {
             ReportInstance instance = readInstanceRowOrNull(row.getId());
-            if (instance != null) {
-                instances.add(toView(instance));
+            if (instance == null) {
+                instance = ReportInstance.builder()
+                        .orderId(orderId)
+                        .reportId(row.getId())
+                        .itemIds(row.getItemIds())
+                        .content(emptySkeleton())
+                        .status(ExamOrderStatus.REGISTERED.name())
+                        .build();
             }
+            instances.add(toView(instance));
         }
         return ReportBundleView.builder()
                 .orderId(orderId)

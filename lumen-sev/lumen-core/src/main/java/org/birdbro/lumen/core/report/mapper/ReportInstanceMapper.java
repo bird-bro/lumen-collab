@@ -295,6 +295,20 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
             @Param("operatorUid") Integer operatorUid);
 
     /**
+     * PARTITION MIRROR (report-partition task 5): the kept row's document row mirrors
+     * the adjusted partition (merge union / split first-item) - the document row may
+     * not exist yet (never entered), a 0-row answer is the normal no-document case.
+     *
+     * @param reportId    the owning status row (exam_report.id)
+     * @param itemIdsJson the serialized adjusted item_ids partition
+     * @return 1 mirrored, 0 no document row yet
+     */
+    @Update("UPDATE exam_report_document SET item_ids = #{itemIdsJson}::jsonb,"
+            + " update_time = NOW() WHERE report_id = #{reportId} AND deleted = 0")
+    int updateItemIds(@Param("reportId") Integer reportId,
+            @Param("itemIdsJson") String itemIdsJson);
+
+    /**
      * CAPTURE/IMAGE NUMBERING SERIALIZATION (us-report-workflow-sev batch 3): takes the
      * report ROW's database lock (FOR UPDATE) inside the caller's transaction, so the
      * number_no mutations (paste append, unpin renumber, drag reorder, and the

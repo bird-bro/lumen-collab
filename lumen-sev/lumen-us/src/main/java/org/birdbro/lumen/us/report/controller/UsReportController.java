@@ -72,6 +72,11 @@ public class UsReportController {
 
     private final ReportLifecycleService usReportLifecycleService;
 
+    /** Additive DI (the documented LogController precedent): the constructor stays
+     *  byte-identical; the partition verbs ride a field. */
+    @Autowired
+    private org.birdbro.lumen.core.report.service.ReportPartitionService reportPartitionService;
+
     /**
      * The capture-pool/image surface service (us-report-workflow-sev batch 3) - the
      * ADDITIVE-DI field form (the LogController precedent): the batch-2 constructor
@@ -271,6 +276,24 @@ public class UsReportController {
     @PostMapping("/{orderId}/reopen")
     public ReportBundleView reopen(@PathVariable Integer orderId) {
         return usReportLifecycleService.reopen(orderId);
+    }
+
+    // ------------------------------------------------- partition verbs (report-partition task 5)
+
+    /** SPLIT: expands the row into one row per item (pre-writing window only). */
+    @PostMapping("/{orderId}/split/{repId}")
+    public ReportBundleView split(@PathVariable Integer orderId,
+            @PathVariable Integer repId) {
+        return reportPartitionService.split(orderId, repId);
+    }
+
+    /** MERGE: folds the absorbed rows into the kept row (pre-writing window only). */
+    @PostMapping("/{orderId}/merge")
+    public ReportBundleView merge(@PathVariable Integer orderId,
+            @javax.validation.Valid @org.springframework.web.bind.annotation.RequestBody
+            org.birdbro.lumen.core.report.dto.PartitionMergeRequest request) {
+        return reportPartitionService.merge(orderId, request.getRepId(),
+                request.getAbsorbedRepIds());
     }
 
     /**
