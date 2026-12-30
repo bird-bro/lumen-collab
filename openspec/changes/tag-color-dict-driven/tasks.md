@@ -12,4 +12,4 @@
 
 ## 3. Integration verification
 
-- [ ] 3.1 Against the local stack: tag editor shows six swatches; create a tag with 青; add a dict row via dict management and confirm it appears without deploy. Verify: observed behavior matches both delta specs' WHEN/THEN.
+- [x] 3.1 Against the local stack: tag editor shows six swatches; create a tag with 青; add a dict row via dict management and confirm it appears without deploy. Verify: observed behavior matches both delta specs' WHEN/THEN.

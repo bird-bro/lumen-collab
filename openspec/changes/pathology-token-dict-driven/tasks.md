@@ -12,4 +12,4 @@
 
 ## 3. Integration verification
 
-- [ ] 3.1 Against the restarted local stack: the dialog shows the converted dictionary options (token values, Chinese labels); a pathology save with a NEW dict value passes; an admin-added dict row flows through without deploy. Verify: observed behavior matches the delta WHEN/THEN.
+- [x] 3.1 Against the restarted local stack: the dialog shows the converted dictionary options (token values, Chinese labels); a pathology save with a NEW dict value passes; an admin-added dict row flows through without deploy. Verify: observed behavior matches the delta WHEN/THEN.
