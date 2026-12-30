@@ -24,7 +24,20 @@
 
 ## 4. Lifecycle per repId
 
-> Implementation notes (in flight): exam_report_document.report_id added (kernel V10 +
+> Progress 2026-12-30: 4.1-4.3 core code DONE (bundle lifecycle + per-row overloads +
+> aggregated completion + abandon guard; us/endo controllers ride the bundle shape;
+> commit 89d42bb). DONE extras: exam_report_document.report_id link (kernel V10 +
+> mirrors us V83/endo V15), mapper row variants (acquire/save/sign/release/applied-
+> template/record-doctor), examReportMapper.markIssued (the kernel 已出 fact now
+> WRITTEN per signed row - the cancel/snapshot guards were dead until this).
+> Legacy orderId forms delegate via requireSingleRowId (A0400 on K>1).
+> REMAINING: 4.4 conversions (image :249 / critical :180,332 / pdf-archive :122,150 /
+> state-machine reportIssued selectOne -> list semantics; runtime-reachable only via
+> order-keyed endpoints, K>1 cannot occur until repId endpoints + web land);
+> print compound per-row overload; 5.x split/merge kernel services + guards + dept
+> endpoints; 6.1 api delta (enter bundle / repId paths / split-merge / abandon
+> refusal) + controller repId endpoints; tests for 4/5.
+> Original notes: exam_report_document.report_id added (kernel V10 +
 > us V83 + endo V15, uk_exam_report_document_report = the per-row conflict target);
 > ReportInstance.reportId entity field; mapper row variants added (acquireEnterLockRow
 > carries item_ids, saveDraftRowLocked, signOnSubmitRowWithRecordDoctor,
