@@ -108,6 +108,66 @@ class EndoPathologyApiTests extends EndoApiTestBase {
     }
 
     @Test
+    void newDictValueIsAcceptedForEachResultCatalogue() throws Exception {
+        long marker = stamp();
+        String hpToken = "HP_TEST_" + marker % 10000000;
+        String screenToken = "SCR_TEST_" + marker % 10000000;
+        try {
+            seedResultDictFixture(hpToken, screenToken);
+            int orderId = seedDiagnosingOrder(marker);
+            JsonNode saved = parse(putJson(REPORTS_URL + "/" + orderId + "/pathology",
+                    "{\"hp\":\"" + hpToken + "\",\"hbsag\":\""
+                            + screenToken + "\"}", operatorAToken()));
+            assertEquals("200", saved.path("code").asText(),
+                    "a live row from each dictionary passes: " + saved);
+            assertEquals(1, countPathologyRows(orderId), "the dict-backed save creates one row");
+            Integer rows = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM exam_report_pathology WHERE report_id = "
+                            + "(SELECT id FROM exam_report_document WHERE order_id = ?) "
+                            + "AND hp = ? AND hbsag = ?",
+                    Integer.class, orderId, hpToken, screenToken);
+            assertEquals(Integer.valueOf(1), rows.intValue(), "both dictionary values persist");
+        }
+        finally {
+            sweepResultDictFixture(hpToken, screenToken);
+        }
+    }
+
+    @Test
+    void unknownTokenRefusesAndNamesItsResultDictionary() throws Exception {
+        int hpOrderId = seedDiagnosingOrder(stamp());
+        JsonNode hpRefused = parse(putJson(REPORTS_URL + "/" + hpOrderId + "/pathology",
+                "{\"hp\":\"UNKNOWN\"}", operatorAToken()));
+        assertEquals("A0400", hpRefused.path("code").asText(), "HP outside 1037 refuses: "
+                + hpRefused);
+        assertTrue(hpRefused.path("msg").asText().contains("幽门螺杆菌定性"),
+                "the HP refusal names dictionary 1037: " + hpRefused);
+        assertEquals(0, countPathologyRows(hpOrderId), "a refused HP save writes no row");
+
+        int screenOrderId = seedDiagnosingOrder(stamp());
+        JsonNode screenRefused = parse(putJson(REPORTS_URL + "/" + screenOrderId + "/pathology",
+                "{\"hbsag\":\"UNKNOWN\"}", operatorAToken()));
+        assertEquals("A0400", screenRefused.path("code").asText(), "screens outside 1036 refuse: "
+                + screenRefused);
+        assertTrue(screenRefused.path("msg").asText().contains("感染筛查定性"),
+                "the screen refusal names dictionary 1036: " + screenRefused);
+        assertEquals(0, countPathologyRows(screenOrderId), "a refused screen save writes no row");
+    }
+
+    @Test
+    void legacyResultTokensRemainValid() throws Exception {
+        int orderId = seedDiagnosingOrder(stamp());
+        JsonNode saved = parse(putJson(REPORTS_URL + "/" + orderId + "/pathology",
+                "{\"hp\":\"NOT_TESTED\",\"hbsag\":\"NEGATIVE\","
+                        + "\"hcvAb\":\"POSITIVE\",\"hivAb\":\"NOT_CHECKED\","
+                        + "\"tpAb\":\"NEGATIVE\"}", operatorAToken()));
+        assertEquals("200", saved.path("code").asText(), "legacy tokens stay valid: " + saved);
+        assertEquals("NOT_TESTED", saved.path("data").path("hp").asText(), "HP legacy token persists");
+        assertEquals("NOT_CHECKED", saved.path("data").path("hivAb").asText(),
+                "screen legacy token persists");
+    }
+
+    @Test
     void backfillOnCompletedAppendsOneVersionAndStructuredOplog() throws Exception {
         int orderId = seedSignedOrder(stamp());
         assertEquals(1, countPdfVersions(orderId), "the sign owns version 1");
@@ -306,6 +366,20 @@ class EndoPathologyApiTests extends EndoApiTestBase {
         org.birdbro.common.core.pojo.user.UserLogin login =
                 new org.birdbro.common.core.pojo.user.UserLogin(uid.intValue(), sign, perms);
         return tokenService.createToken(login);
+    }
+
+    private void seedResultDictFixture(String hpToken, String screenToken) {
+        jdbcTemplate.update("INSERT INTO public.dict_detail "
+                + "(id, ca_id, code, value, sort, enable, deleted) "
+                + "VALUES (1037991, 1037, 103791, ?, 99, 1, 0)", hpToken);
+        jdbcTemplate.update("INSERT INTO public.dict_detail "
+                + "(id, ca_id, code, value, sort, enable, deleted) "
+                + "VALUES (1036991, 1036, 103691, ?, 99, 1, 0)", screenToken);
+    }
+
+    private void sweepResultDictFixture(String hpToken, String screenToken) {
+        jdbcTemplate.update("DELETE FROM public.dict_detail WHERE id IN (?, ?)",
+                1037991, 1036991);
     }
 
     private int seedDiagnosingOrder(long marker) throws Exception {

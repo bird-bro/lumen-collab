@@ -2,8 +2,8 @@
 
 ## 1. sev — result dictionary seed + live validation
 
-- [ ] 1.1 RED FIRST: pinned tests for the two result catalogues (1037 HP / 1036 screens converted to the 1038 grammar — token values + Chinese tag labels, ids/codes unchanged, re-run no-op; no 1039/1040 rows) and the `validateTokens` refusal cases (a new dict value accepted per catalogue, unknown refused with the dictionary-naming message, legacy values keep passing). Verify: affected test classes run red.
-- [ ] 1.2 Add the conversion migration (`V<next>__pathology_result_dict.sql`: catalogue 1036/1037 rows converted to token values + Chinese tag labels, ids/codes unchanged, IS DISTINCT FROM guards, `public.` qualification) and rewire `validateTokens` through a generic dict-membership mapper. Verify: migration applies on the local test DB and re-runs as a row-count no-op; affected `lumen-endo` classes green.
+- [x] 1.1 RED FIRST: pinned tests for the two result catalogues (1037 HP / 1036 screens converted to the 1038 grammar — token values + Chinese tag labels, ids/codes unchanged, re-run no-op; no 1039/1040 rows) and the `validateTokens` refusal cases (a new dict value accepted per catalogue, unknown refused with the dictionary-naming message, legacy values keep passing). Verify: affected test classes run red.
+- [x] 1.2 Add the conversion migration (`V<next>__pathology_result_dict.sql`: catalogue 1036/1037 rows converted to token values + Chinese tag labels, ids/codes unchanged, IS DISTINCT FROM guards, `public.` qualification) and rewire `validateTokens` through a generic dict-membership mapper. Verify: migration applies on the local test DB and re-runs as a row-count no-op; affected `lumen-endo` classes green.
 
 ## 2. web — dialog options from dictionaries
 
