@@ -104,8 +104,8 @@ beforeEach(() => {
 })
 
 describe('exam body page - body map modal', () => {
-  const modalByTitle = (title: string | RegExp) =>
-    screen.getByText(title).closest('.ant-modal') as HTMLElement
+  const modalByTitle = (title: string | RegExp | HTMLElement) =>
+    (title instanceof HTMLElement ? title : screen.getByText(title)).closest('.ant-modal') as HTMLElement
   // Entry rides the EDIT drawer (user ruling 2026-12-30): 编辑 row action →
   // drawer's 示意图配置 → the 720 modal. A created body has no id to map yet.
   const openMapModal = async (user: ReturnType<typeof userEvent.setup>, rowName: string) => {
@@ -113,8 +113,10 @@ describe('exam body page - body map modal', () => {
     await user.click(within(row).getByRole('button', { name: '编辑' }))
     const bodyDrawer = screen.getByText('编辑部位').closest('.ant-drawer') as HTMLElement
     await user.click(within(bodyDrawer).getByRole('button', { name: '示意图配置' }))
-    return modalByTitle(/部位示意图 — /)
+    return modalByTitle(screen.getByText(/^部位示意图$/, { selector: '.ant-modal-title' }))
   }
+  const tagModal = () =>
+    screen.getByText(/^(新增|编辑)标签$/, { selector: '.ant-modal-title' }).closest('.ant-modal') as HTMLElement
   const mockPickerRect = (picker: HTMLElement) => {
     vi.spyOn(picker, 'getBoundingClientRect').mockReturnValue({
       x: 0, y: 0, left: 0, top: 0, right: 200, bottom: 200, width: 200, height: 200, toJSON: () => ({}),
@@ -198,13 +200,14 @@ describe('exam body page - body map modal', () => {
     const modal = await openMapModal(user, '胸部')
     await within(modal).findByAltText('胸部')
     await user.click(within(modal).getByRole('button', { name: /新增标签/ }))
-    await within(modal).findByLabelText('标签名称')
+    const tagForm = tagModal()
+    await within(tagForm).findByLabelText('标签名称')
 
-    const swatches = Array.from(modal.querySelectorAll('button[aria-pressed]')) as HTMLElement[]
+    const swatches = Array.from(tagForm.querySelectorAll('button[aria-pressed]')) as HTMLElement[]
     expect(swatches.map((swatch) => swatch.getAttribute('aria-label'))).toEqual([
       '蓝', '绿', '琥珀', '青', '紫', '金',
     ])
-    expect(within(modal).queryByRole('button', { name: '红' })).toBeNull()
+    expect(within(tagForm).queryByRole('button', { name: '红' })).toBeNull()
     expect(swatches[0].getAttribute('aria-pressed')).toBe('true')
   })
 
@@ -216,14 +219,15 @@ describe('exam body page - body map modal', () => {
     const modal = await openMapModal(user, '胸部')
     await within(modal).findByAltText('胸部')
     await user.click(within(modal).getByRole('button', { name: /新增标签/ }))
+    const tagForm = tagModal()
 
-    await user.type(within(modal).getByLabelText('标签名称'), '肺尖')
-    await user.click(within(modal).getByRole('button', { name: '青' }))
-    const picker = within(modal).getByTestId('coordinate-picker') as HTMLElement
+    await user.type(within(tagForm).getByLabelText('标签名称'), '肺尖')
+    await user.click(within(tagForm).getByRole('button', { name: '青' }))
+    const picker = within(tagForm).getByTestId('tag-coordinate-picker') as HTMLElement
     mockPickerRect(picker)
     fireEvent.click(picker, { clientX: 100, clientY: 50 })
-    await user.type(within(modal).getByLabelText('排序'), '{backspace}3')
-    await user.click(within(modal).getByRole('button', { name: /^保\s*存$/ }))
+    await user.type(within(tagForm).getByLabelText('排序'), '{backspace}3')
+    await user.click(within(tagForm).getByRole('button', { name: /^保\s*存$/ }))
 
     await waitFor(() => {
       expect(settingBodyMapApi.createLesionTag).toHaveBeenCalledWith(expect.objectContaining({
@@ -244,15 +248,16 @@ describe('exam body page - body map modal', () => {
     const modal = await openMapModal(user, '胸部')
     await within(modal).findByAltText('胸部')
     await user.click(within(modal).getByRole('button', { name: /新增标签/ }))
-    await within(modal).findByLabelText('标签名称')
+    const tagForm = tagModal()
+    await within(tagForm).findByLabelText('标签名称')
 
-    const swatches = Array.from(modal.querySelectorAll('button[aria-pressed]')) as HTMLElement[]
+    const swatches = Array.from(tagForm.querySelectorAll('button[aria-pressed]')) as HTMLElement[]
     expect(swatches).toHaveLength(1)
     expect(swatches[0].getAttribute('aria-label')).toBe('中性')
-    expect(within(modal).queryByRole('button', { name: '蓝' })).toBeNull()
+    expect(within(tagForm).queryByRole('button', { name: '蓝' })).toBeNull()
   })
 
-  it('creates a tag through the inline form with a click-picked percentage coordinate', async () => {
+  it('creates a tag through the tag modal with a click-picked percentage coordinate', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('肺')
@@ -260,43 +265,46 @@ describe('exam body page - body map modal', () => {
     const modal = await openMapModal(user, '胸部')
     await within(modal).findByAltText('胸部')
     await user.click(within(modal).getByRole('button', { name: /新增标签/ }))
-    // the EIS-parity rework: no second drawer, the form lives in the same modal
-    expect(screen.queryByText(/新增标签 — 部位/)).toBeNull()
+    const tagForm = tagModal()
+    // the editor modal keeps its own picker; the tag modal carries its own
+    expect(within(modal).getByTestId('coordinate-picker')).toBeInTheDocument()
+    expect(within(tagForm).getByTestId('tag-coordinate-picker')).toBeInTheDocument()
 
-    await user.type(within(modal).getByLabelText('标签名称'), '肺尖')
-    await user.click(within(modal).getByRole('button', { name: '蓝' }))
-    const picker = within(modal).getByTestId('coordinate-picker') as HTMLElement
+    await user.type(within(tagForm).getByLabelText('标签名称'), '肺尖')
+    await user.click(within(tagForm).getByRole('button', { name: '蓝' }))
+    const picker = within(tagForm).getByTestId('tag-coordinate-picker') as HTMLElement
     mockPickerRect(picker)
     fireEvent.click(picker, { clientX: 100, clientY: 50 })
-    await user.type(within(modal).getByLabelText('排序'), '{backspace}3')
+    await user.type(within(tagForm).getByLabelText('排序'), '{backspace}3')
     // antd auto-inserts a space between two CJK button glyphs -> 保 存
-    await user.click(within(modal).getByRole('button', { name: /^保\s*存$/ }))
+    await user.click(within(tagForm).getByRole('button', { name: /^保\s*存$/ }))
 
     await waitFor(() => {
       expect(settingBodyMapApi.createLesionTag).toHaveBeenCalledWith(expect.objectContaining({
         bodyId: 9, tagName: '肺尖', tagColor: 'BLUE', coordX: 50, coordY: 25, sortNo: 3,
       }))
     })
-    expect(within(modal).queryByRole('button', { name: '红' })).toBeNull()
+    expect(within(tagForm).queryByRole('button', { name: '红' })).toBeNull()
   })
 
-  it('edits an existing tag through the inline form', async () => {
+  it('edits an existing tag through the tag modal', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('肺')
 
     const modal = await openMapModal(user, '胸部')
     await user.click(await within(modal).findByRole('button', { name: '编辑' }))
-    const nameInput = await within(modal).findByLabelText('标签名称')
+    const tagForm = tagModal()
+    const nameInput = await within(tagForm).findByLabelText('标签名称')
     expect((nameInput as HTMLInputElement).value).toBe('肺门')
 
     await user.clear(nameInput)
     await user.type(nameInput, '肺门改')
-    const picker = within(modal).getByTestId('coordinate-picker') as HTMLElement
+    const picker = within(tagForm).getByTestId('tag-coordinate-picker') as HTMLElement
     mockPickerRect(picker)
     fireEvent.click(picker, { clientX: 50, clientY: 100 })
-    await user.click(within(modal).getByRole('button', { name: '琥珀' }))
-    await user.click(within(modal).getByRole('button', { name: /^保\s*存$/ }))
+    await user.click(within(tagForm).getByRole('button', { name: '琥珀' }))
+    await user.click(within(tagForm).getByRole('button', { name: /^保\s*存$/ }))
 
     await waitFor(() => {
       expect(settingBodyMapApi.updateLesionTag).toHaveBeenCalledWith(201, expect.objectContaining({

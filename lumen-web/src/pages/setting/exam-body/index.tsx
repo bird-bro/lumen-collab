@@ -101,7 +101,7 @@ export default function ExamBodyPage() {
   const [loading, setLoading] = useState(false)
   const [mapBody, setMapBody] = useState<MapBody | null>(null)
   const [mapModalOpen, setMapModalOpen] = useState(false)
-  const [tagFormOpen, setTagFormOpen] = useState(false)
+  const [tagModalOpen, setTagModalOpen] = useState(false)
   const [editingTag, setEditingTag] = useState<LesionTagItem | null>(null)
   const [pendingCoord, setPendingCoord] = useState<{ x: number; y: number } | null>(null)
   const [activeTagId, setActiveTagId] = useState<number | null>(null)
@@ -324,7 +324,7 @@ export default function ExamBodyPage() {
     const x = Math.min(Math.max(((event.clientX - rect.left) / rect.width) * 100, 0), 100)
     const y = Math.min(Math.max(((event.clientY - rect.top) / rect.height) * 100, 0), 100)
     const point = { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) }
-    if (tagFormOpen) {
+    if (tagModalOpen) {
       setPendingCoord(point)
       return
     }
@@ -365,7 +365,7 @@ export default function ExamBodyPage() {
       sortNo: tag?.sortNo ?? selectedTags.length + 1,
     })
     setPendingCoord(tag ? { x: Number(tag.coordX), y: Number(tag.coordY) } : null)
-    setTagFormOpen(true)
+    setTagModalOpen(true)
   }
 
   const saveTag = async () => {
@@ -388,7 +388,7 @@ export default function ExamBodyPage() {
       if (editingTag) await updateLesionTag(editingTag.id, body)
       else await createLesionTag(body)
       messageApi.success('保存成功')
-      setTagFormOpen(false)
+      setTagModalOpen(false)
       setPendingCoord(null)
       await loadBodies(modality)
     } catch (error) {
@@ -666,7 +666,7 @@ export default function ExamBodyPage() {
         }
       `}</style>
       <Modal
-        title={`部位示意图 — ${mapBody?.name ?? ''}`}
+        title="部位示意图"
         className="setting-bodymap-modal"
         width={960}
         open={mapModalOpen}
@@ -713,23 +713,6 @@ export default function ExamBodyPage() {
                     }}
                   />
                 ))}
-                {pendingCoord && (
-                  <span
-                    aria-label={`待存点位 ${pendingCoord.x.toFixed(2)}, ${pendingCoord.y.toFixed(2)}`}
-                    style={{
-                      position: 'absolute',
-                      left: `${pendingCoord.x}%`,
-                      top: `${pendingCoord.y}%`,
-                      transform: 'translate(-50%, -50%)',
-                      width: 14,
-                      height: 14,
-                      borderRadius: '50%',
-                      background: token.colorPrimary,
-                      border: `2px solid ${token.colorBgContainer}`,
-                      opacity: 0.85,
-                    }}
-                  />
-                )}
               </div>
             ) : (
               <div
@@ -779,71 +762,6 @@ export default function ExamBodyPage() {
           </div>
 
           <div style={{ flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
-          {tagFormOpen && (
-            <Form
-              form={tagForm}
-              layout="vertical"
-              style={{
-                border: `1px solid ${token.colorBorderSecondary}`,
-                borderRadius: token.borderRadiusLG,
-                padding: 12,
-                marginBottom: token.marginSM,
-              }}
-            >
-              <Form.Item name="tagName" label="标签名称" rules={[{ required: true, message: '标签名称不能为空' }]} style={{ marginBottom: 12 }}>
-                <Input maxLength={64} placeholder="如 胃体" />
-              </Form.Item>
-              <Form.Item name="tagColor" label="颜色" rules={[{ required: true, message: '颜色不能为空' }]} style={{ marginBottom: 12 }}>
-                {/* EIS-parity swatches (config/tag/index.vue): the color IS the
-                    control, selection = an offset ring in the swatch's own hue -
-                    never a filled button that masks the color (user ruling). */}
-                <div style={{ display: 'flex', gap: 10 }}>
-                  {(tagColors.filter((row) => !!row.value).length > 0
-                    ? tagColors.filter((row): row is DictItem & { value: string } => !!row.value)
-                    : [TAG_NEUTRAL_ROW]).map((row) => {
-                      const value = row.value ?? null
-                      const label = tagColorLabel(row.value ?? '')
-                      return (
-                        <Form.Item key={row.code ?? label} noStyle shouldUpdate>
-                          {({ getFieldValue }) => (
-                            <button
-                              type="button"
-                              aria-label={label}
-                              aria-pressed={value != null && getFieldValue('tagColor') === value}
-                              onClick={value ? () => tagForm.setFieldValue('tagColor', value) : undefined}
-                              style={{
-                                width: 20,
-                                height: 20,
-                                borderRadius: '50%',
-                                padding: 0,
-                                border: 'none',
-                                cursor: value ? 'pointer' : 'default',
-                                background: value ? tagColor(token, value) : token.colorTextTertiary,
-                                boxShadow: value != null && getFieldValue('tagColor') === value
-                                  ? `0 0 0 2px ${token.colorBgContainer}, 0 0 0 4px ${tagColor(token, value)}`
-                                  : `0 0 0 1px ${token.colorBorderSecondary}`,
-                              }}
-                            />
-                          )}
-                        </Form.Item>
-                      )
-                    })}
-                </div>
-              </Form.Item>
-              <Form.Item name="sortNo" label="排序" style={{ marginBottom: 12 }}>
-                <InputNumber min={0} style={{ width: 120 }} />
-              </Form.Item>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <Button size="small" onClick={() => setTagFormOpen(false)}>取消</Button>
-                <Button type="primary" size="small" loading={savingTag} onClick={() => void saveTag()}>保存</Button>
-              </div>
-              {!pendingCoord && (
-                <div style={{ marginTop: 8, fontSize: token.fontSizeSM, color: token.colorWarning }}>
-                  尚未取点：点击左侧底图选取坐标
-                </div>
-              )}
-            </Form>
-          )}
           <ConsoleStationTable<LesionTagItem>
             rowKey={(row) => row.id}
             columns={tagColumns}
@@ -879,6 +797,116 @@ export default function ExamBodyPage() {
           </Button>
           </div>
         </div>
+      </Modal>
+
+      {/* tag add/edit rides its OWN centered modal (user ruling 2026-12-30): the
+          editor modal layout never shifts, and the form carries its own base-map
+          preview so coordinate picking stays self-contained. zIndex above the
+          editor modal (1100). */}
+      <Modal
+        title={editingTag ? '编辑标签' : '新增标签'}
+        width={520}
+        open={tagModalOpen}
+        onCancel={() => setTagModalOpen(false)}
+        destroyOnClose
+        zIndex={1200}
+        footer={
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <Button onClick={() => setTagModalOpen(false)}>取消</Button>
+            <Button type="primary" loading={savingTag} onClick={() => void saveTag()}>保存</Button>
+          </div>
+        }
+      >
+        <Form form={tagForm} layout="vertical">
+          <Form.Item name="tagName" label="标签名称" rules={[{ required: true, message: '标签名称不能为空' }]}>
+            <Input maxLength={64} placeholder="如 胃体" />
+          </Form.Item>
+          <Form.Item name="tagColor" label="颜色" rules={[{ required: true, message: '颜色不能为空' }]}>
+            {/* EIS-parity swatches (config/tag/index.vue): the color IS the
+                control, selection = an offset ring in the swatch's own hue -
+                never a filled button that masks the color (user ruling). */}
+            <div style={{ display: 'flex', gap: 10 }}>
+              {(tagColors.filter((row) => !!row.value).length > 0
+                ? tagColors.filter((row): row is DictItem & { value: string } => !!row.value)
+                : [TAG_NEUTRAL_ROW]).map((row) => {
+                  const value = row.value ?? null
+                  const label = tagColorLabel(row.value ?? '')
+                  return (
+                    <Form.Item key={row.code ?? label} noStyle shouldUpdate>
+                      {({ getFieldValue }) => (
+                        <button
+                          type="button"
+                          aria-label={label}
+                          aria-pressed={value != null && getFieldValue('tagColor') === value}
+                          onClick={value ? () => tagForm.setFieldValue('tagColor', value) : undefined}
+                          style={{
+                            width: 20,
+                            height: 20,
+                            borderRadius: '50%',
+                            padding: 0,
+                            border: 'none',
+                            cursor: value ? 'pointer' : 'default',
+                            background: value ? tagColor(token, value) : token.colorTextTertiary,
+                            boxShadow: value != null && getFieldValue('tagColor') === value
+                              ? `0 0 0 2px ${token.colorBgContainer}, 0 0 0 4px ${tagColor(token, value)}`
+                              : `0 0 0 1px ${token.colorBorderSecondary}`,
+                          }}
+                        />
+                      )}
+                    </Form.Item>
+                  )
+                })}
+            </div>
+          </Form.Item>
+          <Form.Item label="底图点位（点击底图取点）" required>
+            {selectedMap?.imageUrl ? (
+              <div
+                data-testid="tag-coordinate-picker"
+                onClick={pickCoordinate}
+                style={{
+                  position: 'relative',
+                  border: `1px solid ${token.colorBorderSecondary}`,
+                  borderRadius: token.borderRadiusLG,
+                  padding: 10,
+                  cursor: 'crosshair',
+                }}
+              >
+                <img
+                  src={selectedMap.imageUrl}
+                  alt={`底图 ${selectedMap.bodyName}`}
+                  style={{ width: '100%', display: 'block', pointerEvents: 'none' }}
+                />
+                {pendingCoord && (
+                  <span
+                    aria-label={`待存点位 ${pendingCoord.x.toFixed(2)}, ${pendingCoord.y.toFixed(2)}`}
+                    style={{
+                      position: 'absolute',
+                      left: `${pendingCoord.x}%`,
+                      top: `${pendingCoord.y}%`,
+                      transform: 'translate(-50%, -50%)',
+                      width: 14,
+                      height: 14,
+                      borderRadius: '50%',
+                      background: token.colorPrimary,
+                      border: `2px solid ${token.colorBgContainer}`,
+                      opacity: 0.85,
+                    }}
+                  />
+                )}
+              </div>
+            ) : (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="请先上传底图" />
+            )}
+            {!pendingCoord && (
+              <div style={{ marginTop: 8, fontSize: token.fontSizeSM, color: token.colorWarning }}>
+                尚未取点：点击上方底图选取坐标
+              </div>
+            )}
+          </Form.Item>
+          <Form.Item name="sortNo" label="排序">
+            <InputNumber min={0} style={{ width: 120 }} />
+          </Form.Item>
+        </Form>
       </Modal>
 
       {/* 部位抽屉 */}
