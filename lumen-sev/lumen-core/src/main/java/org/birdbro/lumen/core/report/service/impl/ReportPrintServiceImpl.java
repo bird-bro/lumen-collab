@@ -259,7 +259,8 @@ public class ReportPrintServiceImpl implements ReportPrintService {
         ReportPrintReport report = ReportPrintData.assemble(order, instance,
                 reportContentValidator, systemUserApi, systemRoomApi, reportImageMapper,
                 captureFileMapper, applyDept(order.getId()), printTime,
-                criticalValueMapper.selectLiveByOrderId(order.getId()));
+                criticalValueMapper == null || instance.getId() == null
+                        ? null : criticalValueMapper.selectLiveByReportId(instance.getId()));
         return ReportPrintView.builder()
                 .orderId(order.getId())
                 .reportId(instance.getId())
@@ -293,9 +294,7 @@ public class ReportPrintServiceImpl implements ReportPrintService {
                     "多报告检查单必须携带 repId（报告划分后一单多报告）: " + orderId);
         }
         if (ids.isEmpty()) {
-            throw new org.birdbro.common.exception.BusinessException(
-                    org.birdbro.common.enums.ExceptionEnum.ERROR_A0400,
-                    "检查单无报告行: " + orderId);
+            throw ReportRefusals.missingInstance(orderId);
         }
         return ids.get(0);
     }

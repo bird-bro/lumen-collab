@@ -436,7 +436,7 @@ class UsReportCaptureApiTests extends UsApiTestBase {
         JsonNode reEntered = parse(exchangeJson(HttpMethod.POST,
                 REPORTS_URL + "/" + orderId + "/enter", null, operatorAToken()));
         assertEquals("200", reEntered.path("code").asText(), "the re-enter succeeds");
-        JsonNode captures = reEntered.path("data").path("captures");
+        JsonNode captures = reEntered.path("data").path("instances").path(0).path("captures");
         assertEquals(1, captures.size(), "the re-entered instance surfaces the pool");
         assertEquals(captureId, captures.path(0).path("id").asInt(-1),
                 "the staged file is available for pasting");

@@ -134,8 +134,8 @@ public abstract class SettingIntegrationTestBase {
      * real one was dead; with validation anchored to 1024 the retired name must stay
      * absent (AuthDeviceRoomSeedTests guards exactly that).</p>
      */
-    @org.junit.jupiter.api.BeforeAll
-    static void ensureModalityVocabulary() {
+    @org.junit.jupiter.api.BeforeEach
+    void ensureModalityVocabulary() {
         String[] modalities = {"DR", "CT", "MR", "DSA", "US", "ENDO"};
         try (Connection connection = openTestServerConnection();
              Statement statement = connection.createStatement()) {

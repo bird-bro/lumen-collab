@@ -175,6 +175,7 @@ class EndoSchemaMigrationTests extends EndoIntegrationTestBase {
                 expected.add("scope_device_id");
                 expected.add("scope_device_text");
                 expected.add("item_ids");
+                expected.add("report_id");
             }
             if ("exam_report_image".equals(table)) {
                 expected.add("lesion_tag_name");

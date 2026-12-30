@@ -154,7 +154,22 @@ public class ReportPdfArchiveServiceImpl implements ReportPdfArchiveService {
     @Override
     @Transactional(readOnly = true)
     public ReportPdfVersionLatest latestVersion(Integer orderId) {
-        return latestVersionRow(singleDocumentRowId(orderId));
+        List<Integer> repIds = reportInstanceMapper.selectList(
+                        new LambdaQueryWrapper<ReportInstance>()
+                                .eq(ReportInstance::getOrderId, orderId)
+                                .eq(ReportInstance::getDeleted, 0)
+                                .orderByAsc(ReportInstance::getReportId))
+                .stream().map(ReportInstance::getReportId)
+                .collect(java.util.stream.Collectors.toList());
+        if (repIds.size() > 1) {
+            throw new org.birdbro.common.exception.BusinessException(
+                    org.birdbro.common.enums.ExceptionEnum.ERROR_A0400,
+                    "多报告检查单必须携带 repId（报告划分后一单多报告）: " + orderId);
+        }
+        if (repIds.isEmpty()) {
+            return null;
+        }
+        return latestVersionRow(repIds.get(0));
     }
 
     @Override
@@ -317,9 +332,8 @@ public class ReportPdfArchiveServiceImpl implements ReportPdfArchiveService {
                     "多报告检查单必须携带 repId（报告划分后一单多报告）: " + orderId);
         }
         if (ids.isEmpty()) {
-            throw new org.birdbro.common.exception.BusinessException(
-                    org.birdbro.common.enums.ExceptionEnum.ERROR_A0400,
-                    "检查单无报告行: " + orderId);
+            throw org.birdbro.lumen.core.report.service.support.ReportRefusals
+                    .missingInstance(orderId);
         }
         return ids.get(0);
     }

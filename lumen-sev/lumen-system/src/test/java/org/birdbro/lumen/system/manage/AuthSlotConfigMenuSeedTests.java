@@ -43,8 +43,9 @@ class AuthSlotConfigMenuSeedTests extends AuthIntegrationTestBase {
         assertEquals("exam-slot", leaf.get("path"), "the leaf carries the ruled path");
         assertEquals("setting/exam-slot/index", leaf.get("component"),
                 "the leaf carries the ruled component key");
-        assertEquals("放号设置", leaf.get("title"),
-                "the V62 rename rides the same perms anchor (the menu name user ruling)");
+        // V83 (report-partition-sev) renames the 放号设置 leaf to 登记设置 under the same anchor.
+        assertEquals("登记设置", leaf.get("title"),
+                "the V83 rename rides the same perms anchor (the menu name user ruling)");
         assertEquals(1, ((Number) leaf.get("sort")).intValue(),
                 "the leaf sorts first inside the 预约规则 group");
 

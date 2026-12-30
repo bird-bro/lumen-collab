@@ -85,7 +85,7 @@ public class ReportCriticalValueServiceImpl implements ReportCriticalValueServic
         if (criticalText == null) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "请填写危急值");
         }
-        ReportCriticalValue live = criticalValueMapper.selectLiveByReportId(repId);
+        ReportCriticalValue live = criticalValueMapper.selectLiveByReportId(instance.getId());
         if (live != null && "CONFIRMED".equals(live.getStatus())) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "危急值已确认，不能再次上报");
         }
@@ -127,7 +127,7 @@ public class ReportCriticalValueServiceImpl implements ReportCriticalValueServic
         if (confirmed == 0) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "没有待确认的危急值");
         }
-        ReportCriticalValue live = criticalValueMapper.selectLiveByReportId(repId);
+        ReportCriticalValue live = criticalValueMapper.selectLiveByReportId(instance.getId());
         logOperation(orderId, instance.getId(), "CRITICAL_CONFIRM",
                 "确认危急值: " + (live == null ? "" : live.getCriticalText()));
         return buildView(repId);
@@ -145,7 +145,7 @@ public class ReportCriticalValueServiceImpl implements ReportCriticalValueServic
         Integer operatorUid = SecurityUtils.getUserId();
         ReportInstance instance = lockReportRow(repId, operatorUid);
         assertOrderActionable(orderId);
-        ReportCriticalValue live = criticalValueMapper.selectLiveByReportId(repId);
+        ReportCriticalValue live = criticalValueMapper.selectLiveByReportId(instance.getId());
         boolean cancellable = live != null
                 && ("REPORTED".equals(live.getStatus())
                         || "CONFIRMED".equals(live.getStatus()));
@@ -205,7 +205,7 @@ public class ReportCriticalValueServiceImpl implements ReportCriticalValueServic
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
                     "报告实例不存在: report " + repId);
         }
-        ReportCriticalValue live = criticalValueMapper.selectLiveByReportId(repId);
+        ReportCriticalValue live = criticalValueMapper.selectLiveByReportId(instance.getId());
         return ReportViews.assemble(instance, reportImageMapper, captureFileMapper,
                 systemUserApi, live);
     }
@@ -258,8 +258,8 @@ public class ReportCriticalValueServiceImpl implements ReportCriticalValueServic
                     "多报告检查单必须携带 repId（报告划分后一单多报告）: " + orderId);
         }
         if (ids.isEmpty()) {
-            throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "检查单无报告行: " + orderId);
+            throw org.birdbro.lumen.core.report.service.support.ReportRefusals
+                    .missingInstance(orderId);
         }
         return ids.get(0);
     }

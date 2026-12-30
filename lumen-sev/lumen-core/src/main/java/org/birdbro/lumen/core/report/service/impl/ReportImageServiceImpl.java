@@ -311,8 +311,7 @@ public class ReportImageServiceImpl implements ReportImageService {
                     "多报告检查单必须携带 repId（报告划分后一单多报告）: " + orderId);
         }
         if (ids.isEmpty()) {
-            throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "检查单无报告行: " + orderId);
+            throw ReportRefusals.missingInstance(orderId);
         }
         return ids.get(0);
     }

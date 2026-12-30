@@ -141,8 +141,8 @@ public final class ReportViews {
     public static ReportInstanceView assemble(ReportInstance instance,
             ReportImageMapper reportImageMapper, CaptureFileMapper captureFileMapper,
             SystemUserApi users, ReportCriticalValueMapper criticalValues) {
-        ReportCriticalValue criticalValue = criticalValues == null
-                ? null : criticalValues.selectLiveByOrderId(instance.getOrderId());
+        ReportCriticalValue criticalValue = (criticalValues == null || instance.getId() == null)
+                ? null : criticalValues.selectLiveByReportId(instance.getId());
         return assemble(instance, reportImageMapper, captureFileMapper, users, criticalValue);
     }
 

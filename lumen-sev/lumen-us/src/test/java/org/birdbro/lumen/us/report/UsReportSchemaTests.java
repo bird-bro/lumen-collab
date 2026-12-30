@@ -115,7 +115,7 @@ class UsReportSchemaTests extends UsIntegrationTestBase {
         assertColumns("exam_report_document", US_REPORT_COLUMNS,
                 // the additive anchors ride APPENDED LAST (the ALTER shape)
                 "rep_temp_id", "record_by", "sketch_url", "scope_device_id",
-                "scope_device_text");
+                "scope_device_text", "item_ids", "report_id");
         assertColumns("exam_report_image", US_REPORT_IMAGE_COLUMNS,
                 // the stage-D tag snapshot columns also append after audit
                 "lesion_tag_name", "lesion_tag_color", "lesion_coord_x",
@@ -126,13 +126,15 @@ class UsReportSchemaTests extends UsIntegrationTestBase {
     }
 
     @Test
-    void orderIdAnchorIsUniqueOnTheReportInstance() {
+    void reportIdAnchorIsUniqueOnTheReportInstance() {
+        // V82 dropped the 1:1 order_id UNIQUE; V83 anchored each document row to one
+        // status row via uk_exam_report_document_report (report_id).
         List<String> uniqueDefs = jdbcTemplate.queryForList(
                 "SELECT indexdef FROM pg_indexes WHERE schemaname = 'us' "
                 + "AND tablename = 'exam_report_document' AND indexdef LIKE '%UNIQUE%'",
                 String.class);
-        assertTrue(uniqueDefs.stream().anyMatch(def -> def.contains("order_id")),
-                "exam_report_document must carry a UNIQUE index over order_id (the 1:1 order anchor): "
+        assertTrue(uniqueDefs.stream().anyMatch(def -> def.contains("report_id")),
+                "exam_report_document must carry a UNIQUE index over report_id (V83 row link): "
                 + uniqueDefs);
     }
 
