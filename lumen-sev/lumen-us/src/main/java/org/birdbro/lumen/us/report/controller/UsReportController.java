@@ -296,6 +296,81 @@ public class UsReportController {
                 request.getAbsorbedRepIds());
     }
 
+    // ------------------------------------------------- repId paths (report-partition 4.4)
+
+    /** CRITICAL VALUE ROW: the per-row report (the event lives on the ACTIVE tab's row). */
+    @PostMapping("/{orderId}/critical-value/{repId}")
+    public ReportInstanceView reportCriticalValueRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId,
+            @org.springframework.web.bind.annotation.RequestBody ReportCriticalValueRequest request) {
+        return usReportCriticalValueService.report(orderId, repId, request);
+    }
+
+    @PostMapping("/{orderId}/critical-value/{repId}/confirm")
+    public ReportInstanceView confirmCriticalValueRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId) {
+        return usReportCriticalValueService.confirm(orderId, repId);
+    }
+
+    @PostMapping("/{orderId}/critical-value/{repId}/cancel")
+    public ReportInstanceView cancelCriticalValueRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId) {
+        return usReportCriticalValueService.cancel(orderId, repId);
+    }
+
+    /** RECORD DOCTOR ROW: the picker acts on the ACTIVE tab's row. */
+    @PutMapping("/{orderId}/record-doctor/{repId}")
+    public ReportInstanceView updateRecordDoctorRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId,
+            @Valid @RequestBody UpdateRecordDoctorRequest request) {
+        return usReportLifecycleService.updateRecordDoctor(orderId, repId,
+                request.getRecordBy());
+    }
+
+    /** SUBMIT ROW: signs ONE row; the order completes at the last unsigned row. */
+    @PostMapping("/{orderId}/submit/{repId}")
+    public ReportInstanceView submitRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId) {
+        return usReportLifecycleService.submit(orderId, repId);
+    }
+
+    /** IMAGE ROW: the paste/unpin/reorder family scoped to the ACTIVE tab's row. */
+    @PostMapping("/{orderId}/images/{repId}")
+    public ReportInstanceView pasteRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId,
+            @Valid @RequestBody ReportImagePasteRequest request) {
+        return usReportImageService.paste(orderId, repId,
+                request == null ? null : request.getCaptureFileId(),
+                request == null ? null : request.getLesionTag());
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/{orderId}/images/{repId}/{imageId}")
+    public ReportInstanceView unpinRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId, @PathVariable Integer imageId) {
+        return usReportImageService.unpin(orderId, repId, imageId);
+    }
+
+    @PutMapping("/{orderId}/images/{repId}/order")
+    public ReportInstanceView reorderRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId,
+            @org.springframework.web.bind.annotation.RequestBody java.util.List<Integer> imageIds) {
+        return usReportImageService.reorder(orderId, repId, imageIds);
+    }
+
+    /** PRINT ROW: the compound 完成-and-print for the ACTIVE tab's row. */
+    @PostMapping("/{orderId}/print/{repId}")
+    public ReportPrintView printRow(@PathVariable Integer orderId,
+            @PathVariable Integer repId) {
+        return usReportPrintService.print(orderId, repId);
+    }
+
+    /** PDF ROW: the row's latest version state (by STATUS repId). */
+    @GetMapping("/{orderId}/print-log/latest/{repId}")
+    public org.birdbro.lumen.core.report.dto.ReportPdfVersionLatest latestLogRow(
+            @PathVariable Integer orderId, @PathVariable Integer repId) {
+        return usReportPdfArchiveService.latestVersionRow(repId);
+    }
+
     /**
      * Pastes a staged pool file onto the report (us-report-workflow-sev batch 3, task
      * 3.2): idempotent per the (staging-file, report) pair - the duplicate paste is a

@@ -83,7 +83,7 @@ public class ReportImageServiceImpl implements ReportImageService {
     @Override
     @Transactional
     public ReportInstanceView paste(Integer orderId, Integer captureFileId) {
-        return paste(orderId, captureFileId, null);
+        return paste(orderId, singleRowId(orderId), captureFileId, null);
     }
 
     @Override
@@ -97,14 +97,22 @@ public class ReportImageServiceImpl implements ReportImageService {
     @Transactional
     public ReportInstanceView paste(Integer orderId, Integer captureFileId,
             ReportLesionTagSnapshot tag) {
+        return paste(orderId, singleRowId(orderId), captureFileId, tag);
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView paste(Integer orderId, Integer repId, Integer captureFileId,
+            ReportLesionTagSnapshot tag) {
         Integer operatorUid = SecurityUtils.getUserId();
+        Integer rowRepId = repId;
         // the serialization row lock FIRST (the batch-2 discipline: facts read after
         // the grab) - the owner+stage guard re-reads AFTER it, so a paste in flight
         // across a concurrent same-owner submit sees the completed report and refuses
         // (never a 200 mutation of a signed report's paste set); the lock also
         // serializes twin pastes, so the second reads the winner's row and no-ops
-        reportInstanceMapper.selectOrderIdForUpdate(orderId);
-        ReportInstance instance = requireOwnerInDiagnosis(orderId, operatorUid, "贴图");
+        reportInstanceMapper.selectReportIdForUpdate(rowRepId);
+        ReportInstance instance = requireOwnerInDiagnosisRow(rowRepId, operatorUid, "贴图");
         CaptureFile capture = captureFileMapper.selectById(captureFileId);
         if (capture == null) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
@@ -145,10 +153,16 @@ public class ReportImageServiceImpl implements ReportImageService {
     @Override
     @Transactional
     public ReportInstanceView unpin(Integer orderId, Integer imageId) {
+        return unpin(orderId, singleRowId(orderId), imageId);
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView unpin(Integer orderId, Integer repId, Integer imageId) {
         Integer operatorUid = SecurityUtils.getUserId();
         // the serialization row lock FIRST (facts read after the grab - 同 paste)
-        reportInstanceMapper.selectOrderIdForUpdate(orderId);
-        ReportInstance instance = requireOwnerInDiagnosis(orderId, operatorUid, "取消贴图");
+        reportInstanceMapper.selectReportIdForUpdate(repId);
+        ReportInstance instance = requireOwnerInDiagnosisRow(repId, operatorUid, "取消贴图");
         ReportImage image = reportImageMapper.selectById(imageId);
         if (image == null || !instance.getId().equals(image.getReportId())) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
@@ -166,9 +180,16 @@ public class ReportImageServiceImpl implements ReportImageService {
     @Transactional
     public ReportInstanceView updateTag(Integer orderId, Integer imageId,
             ReportLesionTagSnapshot tag) {
+        return updateTag(orderId, singleRowId(orderId), imageId, tag);
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView updateTag(Integer orderId, Integer repId, Integer imageId,
+            ReportLesionTagSnapshot tag) {
         Integer operatorUid = SecurityUtils.getUserId();
-        reportInstanceMapper.selectOrderIdForUpdate(orderId);
-        ReportInstance instance = requireOwnerInDiagnosis(orderId, operatorUid, "改选标签");
+        reportInstanceMapper.selectReportIdForUpdate(repId);
+        ReportInstance instance = requireOwnerInDiagnosisRow(repId, operatorUid, "改选标签");
         ReportImage image = reportImageMapper.selectById(imageId);
         if (image == null || !instance.getId().equals(image.getReportId())) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
@@ -186,10 +207,16 @@ public class ReportImageServiceImpl implements ReportImageService {
     @Override
     @Transactional
     public ReportInstanceView reorder(Integer orderId, List<Integer> imageIds) {
+        return reorder(orderId, singleRowId(orderId), imageIds);
+    }
+
+    @Override
+    @Transactional
+    public ReportInstanceView reorder(Integer orderId, Integer repId, List<Integer> imageIds) {
         Integer operatorUid = SecurityUtils.getUserId();
         // the serialization row lock FIRST (facts read after the grab - 同 paste)
-        reportInstanceMapper.selectOrderIdForUpdate(orderId);
-        ReportInstance instance = requireOwnerInDiagnosis(orderId, operatorUid, "图片排序");
+        reportInstanceMapper.selectReportIdForUpdate(repId);
+        ReportInstance instance = requireOwnerInDiagnosisRow(repId, operatorUid, "图片排序");
         if (CollUtil.isEmpty(imageIds)) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400, "排序序列不能为空");
         }
@@ -244,13 +271,13 @@ public class ReportImageServiceImpl implements ReportImageService {
      * refusals carry the shared conflict shapes (missing instance / foreign owner /
      * wrong stage).
      */
-    private ReportInstance requireOwnerInDiagnosis(Integer orderId, Integer operatorUid,
+    private ReportInstance requireOwnerInDiagnosisRow(Integer repId, Integer operatorUid,
             String action) {
         ReportInstance instance = reportInstanceMapper.selectOne(
                 new LambdaQueryWrapper<ReportInstance>()
-                        .eq(ReportInstance::getOrderId, orderId));
+                        .eq(ReportInstance::getReportId, repId));
         if (instance == null) {
-            throw ReportRefusals.missingInstance(orderId);
+            throw ReportRefusals.missingInstance(repId);
         }
         boolean ownerInDiagnosis = operatorUid.equals(instance.getLockOwnerUid())
                 && ExamOrderStatus.IN_DIAGNOSIS.name().equals(instance.getStatus());
@@ -264,5 +291,29 @@ public class ReportImageServiceImpl implements ReportImageService {
     private ReportInstanceView viewOf(ReportInstance instance) {
         return ReportViews.assemble(instance, reportImageMapper, captureFileMapper,
                 systemUserApi, criticalValueMapper);
+    }
+
+    /**
+     * The legacy single-row delegate anchor (report-partition 4.4): the order-keyed
+     * image forms address THE one report row - a multi-row order must carry the repId
+     * (A0400, never an implicit first-row guess).
+     */
+    private Integer singleRowId(Integer orderId) {
+        List<Integer> ids = reportInstanceMapper.selectList(
+                        new LambdaQueryWrapper<ReportInstance>()
+                                .eq(ReportInstance::getOrderId, orderId)
+                                .eq(ReportInstance::getDeleted, 0)
+                                .orderByAsc(ReportInstance::getReportId))
+                .stream().map(ReportInstance::getReportId)
+                .collect(Collectors.toList());
+        if (ids.size() > 1) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "多报告检查单必须携带 repId（报告划分后一单多报告）: " + orderId);
+        }
+        if (ids.isEmpty()) {
+            throw new BusinessException(ExceptionEnum.ERROR_A0400,
+                    "检查单无报告行: " + orderId);
+        }
+        return ids.get(0);
     }
 }

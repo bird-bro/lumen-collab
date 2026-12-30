@@ -2,6 +2,7 @@ package org.birdbro.lumen.core.report.service.impl;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Executor;
@@ -100,7 +101,7 @@ public class ReportPdfArchiveServiceImpl implements ReportPdfArchiveService {
     @Override
     public void archive(Integer orderId, Integer versionId) {
         try {
-            settleArchived(versionId, doArchive(orderId));
+            settleArchived(versionId, doArchive(orderId, resolveRowRepId(versionId)));
         } catch (Exception degraded) {
             log.warn("PDF 归档降级（签发已成功）: orderId={}, versionId={}, 原因={}",
                     orderId, versionId, degraded.getMessage());
@@ -119,10 +120,16 @@ public class ReportPdfArchiveServiceImpl implements ReportPdfArchiveService {
     @Override
     @Transactional
     public Integer appendVersion(Integer orderId, String triggerSource, Integer operatorUid) {
-        ReportInstance instance = reportInstanceMapper.selectOne(
-                new LambdaQueryWrapper<ReportInstance>()
-                        .eq(ReportInstance::getOrderId, orderId));
-        if (instance == null) {
+        return appendVersionRow(orderId, singleDocumentRowId(orderId), triggerSource,
+                operatorUid);
+    }
+
+    @Override
+    @Transactional
+    public Integer appendVersionRow(Integer orderId, Integer documentRowId,
+            String triggerSource, Integer operatorUid) {
+        ReportInstance instance = reportInstanceMapper.selectById(documentRowId);
+        if (instance == null || Integer.valueOf(1).equals(instance.getDeleted())) {
             throw new org.birdbro.common.exception.BusinessException(
                     org.birdbro.common.enums.ExceptionEnum.ERROR_A0440,
                     "请先进入报告页: " + orderId);
@@ -147,9 +154,18 @@ public class ReportPdfArchiveServiceImpl implements ReportPdfArchiveService {
     @Override
     @Transactional(readOnly = true)
     public ReportPdfVersionLatest latestVersion(Integer orderId) {
-        ReportInstance instance = reportInstanceMapper.selectOne(
+        return latestVersionRow(singleDocumentRowId(orderId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReportPdfVersionLatest latestVersionRow(Integer repId) {
+        ReportInstance row = reportInstanceMapper.selectOne(
                 new LambdaQueryWrapper<ReportInstance>()
-                        .eq(ReportInstance::getOrderId, orderId));
+                        .eq(ReportInstance::getReportId, repId));
+        Integer documentRowId = row == null ? null : row.getId();
+        ReportInstance instance = documentRowId == null
+                ? null : reportInstanceMapper.selectById(documentRowId);
         if (instance == null) {
             return null;
         }
@@ -173,8 +189,8 @@ public class ReportPdfArchiveServiceImpl implements ReportPdfArchiveService {
     }
 
     /** The happy path: assemble → render → store, returning the PDF's fetch url. */
-    private String doArchive(Integer orderId) throws Exception {
-        ReportPrintView view = usReportPrintService.printView(orderId);
+    private String doArchive(Integer orderId, Integer repId) throws Exception {
+        ReportPrintView view = usReportPrintService.printView(orderId, repId);
         if (view == null || view.getTemplate() == null
                 || view.getTemplate().getConfig() == null) {
             throw new IllegalStateException("打印模板解析降级，无配置可渲染");
@@ -263,5 +279,48 @@ public class ReportPdfArchiveServiceImpl implements ReportPdfArchiveService {
         } catch (Exception e) {
             log.error("归档失败态回写失败: versionId={}", versionId, e);
         }
+    }
+
+    /**
+     * The archive's row bridge (report-partition 4.4): the version row keys the
+     * DOCUMENT row (pre-existing semantics); the row print view keys the STATUS row -
+     * the document row's {@code report_id} column is the bridge.
+     */
+    private Integer resolveRowRepId(Integer versionId) {
+        ReportPdfVersion version = reportPdfVersionMapper.selectById(versionId);
+        if (version == null) {
+            throw new IllegalStateException("PDF 版本行不存在: " + versionId);
+        }
+        ReportInstance document = reportInstanceMapper.selectById(version.getReportId());
+        if (document == null || document.getReportId() == null) {
+            throw new IllegalStateException("PDF 版本行的报告行链接缺失: " + versionId);
+        }
+        return document.getReportId();
+    }
+
+    /**
+     * The legacy single-row delegate anchor (report-partition 4.4): the order-keyed
+     * archive forms address THE one document row - a multi-row order must carry the
+     * row identity (A0400, never an implicit first-row guess).
+     */
+    private Integer singleDocumentRowId(Integer orderId) {
+        List<Integer> ids = reportInstanceMapper.selectList(
+                        new LambdaQueryWrapper<ReportInstance>()
+                                .eq(ReportInstance::getOrderId, orderId)
+                                .eq(ReportInstance::getDeleted, 0)
+                                .orderByAsc(ReportInstance::getReportId))
+                .stream().map(ReportInstance::getId)
+                .collect(java.util.stream.Collectors.toList());
+        if (ids.size() > 1) {
+            throw new org.birdbro.common.exception.BusinessException(
+                    org.birdbro.common.enums.ExceptionEnum.ERROR_A0400,
+                    "多报告检查单必须携带 repId（报告划分后一单多报告）: " + orderId);
+        }
+        if (ids.isEmpty()) {
+            throw new org.birdbro.common.exception.BusinessException(
+                    org.birdbro.common.enums.ExceptionEnum.ERROR_A0400,
+                    "检查单无报告行: " + orderId);
+        }
+        return ids.get(0);
     }
 }

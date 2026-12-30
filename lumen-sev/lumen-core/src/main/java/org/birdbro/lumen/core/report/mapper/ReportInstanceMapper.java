@@ -327,6 +327,17 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
     Integer selectOrderIdForUpdate(@Param("orderId") Integer orderId);
 
     /**
+     * ROW SERIALIZATION (report-partition task 4.4): the per-row counterpart - the
+     * paste/unpin/reorder numbering serializes PER REPORT ROW now (K rows per order).
+     *
+     * @param reportId the owning status row (exam_report.id)
+     * @return the document row id (locked until the caller's transaction ends), or null
+     */
+    @Select("SELECT id FROM exam_report_document WHERE report_id = #{reportId}"
+            + " AND deleted = 0 FOR UPDATE")
+    Integer selectReportIdForUpdate(@Param("reportId") Integer reportId);
+
+    /**
      * TEMPLATE ANCHOR RECORD (report-print-template batch 3, task 3.2): stamps the
      * applied writing-template id onto the instance, riding the SAME owner+stage
      * predicate as the draft save it accompanies (the recording joins the draft's
@@ -390,4 +401,14 @@ public interface ReportInstanceMapper extends BaseMapper<ReportInstance> {
     @Update("UPDATE exam_report_document SET status = 'PRINTED', update_time = NOW()"
             + " WHERE order_id = #{orderId} AND status = 'COMPLETED' AND deleted = 0")
     int markPrinted(@Param("orderId") Integer orderId);
+
+    /**
+     * MARK PRINTED ROW (report-partition 4.4): the per-row counterpart - the printed
+     * ROW mirrors the PRINTED token; the other rows keep their own states.
+     *
+     * @return 1 mirrored, 0 nothing to mirror
+     */
+    @Update("UPDATE exam_report_document SET status = 'PRINTED', update_time = NOW()"
+            + " WHERE report_id = #{reportId} AND deleted = 0")
+    int markPrintedRow(@Param("reportId") Integer reportId);
 }

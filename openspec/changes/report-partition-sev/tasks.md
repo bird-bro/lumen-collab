@@ -55,7 +55,7 @@
 - [x] 4.1 Enter returns the instance bundle (per-row content or empty skeleton), order lock + IN_DIAGNOSIS semantics unchanged; re-enter on unlocked 诊断中 re-locks without re-stamping exam start (TDD per scenario)
 - [x] 4.2 Draft/submit/print pathed by repId; submit signs one row and flips order COMPLETED only at the last unsigned row (TDD: multi-row order completes at last submit)
 - [x] 4.3 Abandon: allowed only with NO 已出 row (refused with client error otherwise) (TDD both branches)
-- [ ] 4.4 Convert the 6 `selectOne(orderId)` sites to list/repId semantics (lifecycle read, snapshot guard, critical value, pdf archive ×2, report image); multi-item fixtures in each affected suite
+- [x] 4.4 Convert the 6 `selectOne(orderId)` sites to list/repId semantics (lifecycle read, snapshot guard, critical value, pdf archive ×2, report image); multi-item fixtures in each affected suite
 
 ## 5. Manual split/merge
 

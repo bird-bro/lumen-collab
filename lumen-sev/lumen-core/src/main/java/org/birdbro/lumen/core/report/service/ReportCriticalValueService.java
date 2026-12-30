@@ -22,4 +22,16 @@ public interface ReportCriticalValueService {
 
     /** Revokes the live REPORTED/CONFIRMED event into CANCELLED. */
     ReportInstanceView cancel(Integer orderId);
+
+    // ------------------------------------------------- row variants (report-partition 4.4)
+
+    /** REPORT ROW: the per-row critical value - the event lives on the ACTIVE tab's row. */
+    ReportInstanceView report(Integer orderId, Integer repId,
+            ReportCriticalValueRequest request);
+
+    /** CONFIRM ROW: the per-row confirmation. */
+    ReportInstanceView confirm(Integer orderId, Integer repId);
+
+    /** CANCEL ROW: the per-row revocation. */
+    ReportInstanceView cancel(Integer orderId, Integer repId);
 }

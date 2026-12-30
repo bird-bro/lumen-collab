@@ -103,4 +103,19 @@ public interface ReportImageService {
      * @return the refreshed instance view (the paste list in the submitted order)
      */
     ReportInstanceView reorder(Integer orderId, List<Integer> imageIds);
+    // ------------------------------------------------- row variants (report-partition 4.4)
+
+    /** PASTE ROW: the per-row paste - the image pins to the ACTIVE tab's row. */
+    ReportInstanceView paste(Integer orderId, Integer repId, Integer captureFileId,
+            ReportLesionTagSnapshot tag);
+
+    /** UNPIN ROW: the per-row unpin. */
+    ReportInstanceView unpin(Integer orderId, Integer repId, Integer imageId);
+
+    /** UPDATE TAG ROW: the per-row tag rewrite. */
+    ReportInstanceView updateTag(Integer orderId, Integer repId, Integer imageId,
+            ReportLesionTagSnapshot tag);
+
+    /** REORDER ROW: the per-row sequence write. */
+    ReportInstanceView reorder(Integer orderId, Integer repId, List<Integer> imageIds);
 }

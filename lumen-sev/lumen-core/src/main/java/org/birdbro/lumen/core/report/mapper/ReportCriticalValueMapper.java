@@ -24,6 +24,11 @@ public interface ReportCriticalValueMapper extends BaseMapper<ReportCriticalValu
             + " AND deleted = 0")
     ReportCriticalValue selectLiveByOrderId(@Param("orderId") Integer orderId);
 
+    /** The one live event for the ROW (report-partition 4.4; null = none). */
+    @Select("SELECT * FROM exam_report_critical_value WHERE report_id = #{reportId}"
+            + " AND deleted = 0")
+    ReportCriticalValue selectLiveByReportId(@Param("reportId") Integer reportId);
+
     /** Soft-deletes the live REPORTED event before inserting its replacement; 0 = none. */
     @Update("UPDATE exam_report_critical_value SET deleted = 1,"
             + " update_by = #{operatorUid}, update_time = NOW()"

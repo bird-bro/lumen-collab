@@ -118,8 +118,10 @@ public class ExamOrderStateMachineServiceImpl implements ExamOrderStateMachineSe
     }
 
     private boolean reportIssued(Integer orderId) {
-        ExamReport report = examReportMapper.selectOne(new LambdaQueryWrapper<ExamReport>()
-                .eq(ExamReport::getOrderId, orderId));
-        return report != null && report.getStatus() == ExamReportStatus.ISSUED;
+        // the any-row guard (report-partition 2026-12-30): cancellation refuses once
+        // ANY report row is 已出
+        return examReportMapper.selectCount(new LambdaQueryWrapper<ExamReport>()
+                .eq(ExamReport::getOrderId, orderId)
+                .eq(ExamReport::getStatus, ExamReportStatus.ISSUED)) > 0;
     }
 }
