@@ -8,11 +8,11 @@ Each ENDO report SHALL have at most one pathology/infection record — a 1:1 ext
 the report instance living in the `endo` schema (department-specific content, not a
 kernel-canonical table), created lazily on first save and never blocking a report
 without one. The record carries: 病理号, 活检部位, 病理所见, 病理诊断, 幽门螺杆菌 HP
-(validated against the live values of the seeded HP结果 dictionary, catalogue id 1039,
-logical code `hp-result`), and the four infection screens 乙肝表面抗原/丙肝抗体/艾滋
-抗体/梅毒抗体 (each validated against the live values of the seeded 筛查结果 dictionary,
-catalogue id 1040, logical code `screen-result` — see the「Pathology Result Dictionary
-Seed」requirement) — no physical foreign keys (house zero-FK contract). All fields are
+(validated against the live values of the HP结果 dictionary, catalogue id 1037
+(logical code `hp-result`, the V78-seeded catalogue converted to the 1038 grammar), and the four infection screens 乙肝表面抗原/丙肝抗体/艾滋
+抗体/梅毒抗体 (each validated against the live values of the 筛查结果 dictionary,
+catalogue id 1036 (logical code `screen-result`) — see the「Pathology Result Dictionary
+Conversion」requirement) — no physical foreign keys (house zero-FK contract). All fields are
 optional; a report with no record answers an empty pathology face (没有数据不要显示).
 Existing stored values (NEGATIVE/POSITIVE/NOT_TESTED/NOT_CHECKED) remain valid
 unchanged: they are seed rows of the two dictionaries, so no data migration occurs.
@@ -32,7 +32,7 @@ unchanged: they are seed rows of the two dictionaries, so no data migration occu
 #### Scenario: Result tokens validate against the live dictionaries
 
 - **WHEN** a pathology save or backfill carries an HP value that is not a live value of
-  catalogue 1039, or a screen value that is not a live value of catalogue 1040
+  catalogue 1037, or a screen value that is not a live value of catalogue 1036
 - **THEN** the write is refused with a validation error naming the dictionary
 - **AND** the seeded values NEGATIVE/POSITIVE/NOT_TESTED (HP) and
   NEGATIVE/POSITIVE/NOT_CHECKED (screens) keep passing
@@ -46,26 +46,25 @@ unchanged: they are seed rows of the two dictionaries, so no data migration occu
 
 ## ADDED Requirements
 
-### Requirement: Pathology Result Dictionary Seed
+### Requirement: Pathology Result Dictionary Conversion
 
-The `system` ledger SHALL seed two result catalogues following the tag-color-dict-driven
-seed discipline: `public.dict_catal` id 1039 (name HP结果, logical code `hp-result`)
-with details 1039001-1039003 (NEGATIVE/阴性, POSITIVE/阳性, NOT_TESTED/未测) and id 1040
-(name 筛查结果, logical code `screen-result`) with details 1040001-1040003
-(NEGATIVE/阴性, POSITIVE/阳性, NOT_CHECKED/未查) — the `tag` column carries the Chinese
-display label seeded WITH the row (the V81 lesson: never an empty label), deterministic
-ids, explicit `public.` qualification, ON CONFLICT guards, setval tails, every statement
-re-running as a row-count no-op.
+The `system` ledger SHALL convert the EXISTING V78 result catalogues to the 1038
+value+tag grammar: catalogue 1037 (HP) rows 1037001-03 become value
+NEGATIVE/POSITIVE/NOT_TESTED with tag 阴性/阳性/未测, catalogue 1036 (screens) rows
+1036001-03 become value NEGATIVE/POSITIVE/NOT_CHECKED with tag 阴性/阳性/未查 — ids and
+codes unchanged, IS DISTINCT FROM guards so every statement re-runs as an UPDATE-count
+no-op, explicit `public.` qualification. No new catalogues are seeded for these
+vocabularies (1039/1040 are not created). The stored pathology tokens already equal the
+converted values, so no data migration occurs.
 
-#### Scenario: Seed applies to a fresh database and re-runs as a no-op
+#### Scenario: Conversion applies to a migrated database and re-runs as a no-op
 
-- **WHEN** the `system` ledger migrates a fresh database and then re-runs the seed
-  migration
-- **THEN** both catalogues and their detail rows exist exactly once with deterministic
-  ids and populated `tag` labels, and the second run inserts nothing
+- **WHEN** the conversion migration applies and then re-runs
+- **THEN** both catalogues' rows carry token values with Chinese `tag` labels, ids and
+  codes unchanged, and the second run updates nothing
 
 #### Scenario: Extending a result vocabulary at runtime
 
-- **WHEN** an administrator adds a dict_detail row under catalogue 1039 or 1040 through
+- **WHEN** an administrator adds a dict_detail row under catalogue 1037 or 1036 through
   dict management
 - **THEN** the new value passes validation on the next pathology write without any deploy

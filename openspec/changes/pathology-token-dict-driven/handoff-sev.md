@@ -14,14 +14,14 @@ You implement ONLY the backend batch: the two result-vocabulary dictionary seeds
 
 ## Task boundary (from tasks.md)
 
-- 1.1 RED FIRST: pinned tests for the two result catalogues (1039 HP结果: NEGATIVE/阴性, POSITIVE/阳性, NOT_TESTED/未测 as details 1039001-1039003; 1040 筛查结果: NEGATIVE/阴性, POSITIVE/阳性, NOT_CHECKED/未查 as details 1040001-1040003; `tag` labels seeded WITH the rows; re-run no-op) + `validateTokens` refusal cases (a NEW dict value accepted per catalogue, unknown refused with a dictionary-naming message, legacy values keep passing).
-- 1.2 Add the seed migration (`V<next>__pathology_result_dict.sql`, next free system-ledger version — check `flyway_schema_history` + the migration dir; NEVER reuse/renumber an applied migration) and rewire `validateTokens` through a NEW generic dict-membership mapper (`countLiveDictValue(caId, value)` — @Select JOIN, enable+deleted guards on BOTH tables, the DictTagColorMapper pattern WITHOUT touching that mapper). Catalogue ids 1039/1040 as named constants in the pathology service. Verify: migration applies on the local test DB and re-runs as a row-count no-op; affected `lumen-endo` classes green.
+- 1.1 RED FIRST: pinned tests for the conversion (1037 HP rows → NEGATIVE/POSITIVE/NOT_TESTED + tag 阴性/阳性/未测; 1036 screen rows → NEGATIVE/POSITIVE/NOT_CHECKED + tag 阴性/阳性/未查; ids/codes unchanged; re-run no-op; NO 1039/1040 rows exist) + `validateTokens` refusal cases (a NEW dict value accepted per catalogue, unknown refused with a dictionary-naming message, legacy values keep passing).
+- 1.2 Add the conversion migration (`V<next>__pathology_result_dict.sql`, next free system-ledger version — the live ledger shows V82/V83 taken, expect V84+; NEVER reuse/renumber an applied migration) converting the V78 rows, DELETE any 1039/1040 rows already inserted, and rewire `validateTokens` through a NEW generic dict-membership mapper (`countLiveDictValue(caId, value)` — @Select JOIN, enable+deleted guards on BOTH tables, the DictTagColorMapper pattern WITHOUT touching that mapper). Catalogue ids 1037 (HP) / 1036 (screens) as named constants in the pathology service. Verify: migration applies on the local test DB and re-runs as a row-count no-op; affected `lumen-endo` classes green.
 
 ## Hard disciplines
 
 - JDK 11: `export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-11.jdk/Contents/Home`; build from `lumen-sev/` (reactor), never `mvn -f <module>`.
 - Flyway: migrations only; never modify an applied migration; never manual DDL. Dict rows in `public.` — explicit qualification.
-- Deterministic ids: catalogue ids 1039/1040 (live max 1038), detail ids catalogue_id*1000+n (1039001-03, 1040001-03) — pin explicitly per the dict-lookup-by-id-anchor ruling.
+- Ids/codes of the converted rows stay exactly as V78 seeded them (1036001-03 / 1037001-03) — only `value` and `tag` change.
 - `tag` display labels seed WITH the rows (V81 lesson — never an empty label needing backfill).
 - The live local test DB is docker `local-test-infra-postgres` (port 54329, db `lumen`, user `root`): verify apply + no-op via `docker exec local-test-infra-postgres psql -U root -d lumen -c "..."`. The MCP pg tools are readonly — do not write through them.
 - Test sources never stay red across a session boundary — migration + test updates land in the same commit batch.
@@ -32,7 +32,7 @@ You implement ONLY the backend batch: the two result-vocabulary dictionary seeds
 
 - the next ledger version collides with an existing migration
 - the pathology service tests reveal a validation seam the delta does not describe (report the conflict; spec wins)
-- 1039/1040 turn out occupied on the live DB (they were free at PM verification time; re-check)
+- catalogues 1036/1037 turn out missing or differently shaped on the live DB (they were verified present at PM pivot time; re-check)
 
 ## worker_done report format
 

@@ -11,10 +11,10 @@ Isomorphic to tag-color-dict-driven (shipped 2026-12-30): the palette move prove
 
 ## Decisions
 
-- **D1 — Two catalogues, not one.** HP (1039) and screens (1040) evolve independently — the third value differs (未测 vs 未查) and a future HP vocabulary change must not touch the screens. Catalogue ids 1039/1040 (live max 1038), details 1039xx/1040xx per the catalogue_id*1000+n convention.
-- **D2 — One generic membership lookup.** A new `DictResultMapper.countLiveDictValue(caId, value)` (@Select JOIN, enable+deleted guards on both tables — the DictTagColorMapper pattern) serves both catalogues; `validateTokens` passes the catalogue id per field group (HP→1039, screens→1040). `DictTagColorMapper` stays untouched (never-modify; it is 1038-specific by design). Refusal message: 「取值必须来自结果字典」 per group label.
-- **D3 — Labels seeded WITH the rows (V81 lesson).** The seed migration populates `tag` with the Chinese display label at insert time; no backfill migration ever needed. The web option label reads the `tag` column, falling back to the raw value.
-- **D4 — Dialog options from dicts, types widened.** `ThreeState` widens to `string`; the dialog renders `useDictItems(HP_RESULT_DICT_ID)`/`useDictItems(SCREEN_RESULT_DICT_ID)` ordered rows; failure degrades to an empty option set (never invented values). `PATHOLOGY_DICT_IDS` anchors land in `dict-items.ts` (HP_RESULT_DICT_ID=1039, SCREEN_RESULT_DICT_ID=1040).
+- **D1 — Reuse the V78 catalogues, not new ones.** 1036 (感染筛查定性) / 1037 (幽门螺杆菌定性) already govern exactly these vocabularies (V78, user-ratified EIS-dict seeding) — the pivot (user ruling 2026-12-30) converts them to the 1038 value+tag grammar INSTEAD of seeding parallel 1039/1040 catalogues. HP anchors 1037, screens anchor 1036: the third value differs (未测 vs 未查) and the vocabularies stay independent. Ids/codes unchanged (1036001-03 / 1037001-03).
+- **D2 — One generic membership lookup.** A new `DictResultMapper.countLiveDictValue(caId, value)` (@Select JOIN, enable+deleted guards on both tables — the DictTagColorMapper pattern) serves both catalogues; `validateTokens` passes the catalogue id per field group (HP→1037, screens→1036). `DictTagColorMapper` stays untouched (never-modify; it is 1038-specific by design). Refusal message: 「取值必须来自结果字典」 per group label.
+- **D3 — Labels ride the conversion (V81 lesson).** The conversion migration sets `tag` in the SAME statement as `value` (IS DISTINCT FROM guards keep the replay a no-op); no backfill migration ever needed. The web option label reads the `tag` column, falling back to the raw value.
+- **D4 — Dialog options from dicts, types widened.** `ThreeState` widens to `string`; the dialog renders `useDictItems(HP_RESULT_DICT_ID)`/`useDictItems(SCREEN_RESULT_DICT_ID)` ordered rows; failure degrades to an empty option set (never invented values). `PATHOLOGY_DICT_IDS` anchors land in `dict-items.ts` (HP_RESULT_DICT_ID=1037, SCREEN_RESULT_DICT_ID=1036).
 
 ## Risks / Trade-offs
 

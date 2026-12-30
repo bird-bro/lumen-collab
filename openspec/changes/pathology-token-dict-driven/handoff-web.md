@@ -8,14 +8,14 @@ You implement ONLY the frontend batch in `lumen-web/`: the pathology dialog's HP
 1. `openspec/changes/pathology-token-dict-driven/proposal.md` + `design.md` (D2/D4 binding) + `tasks.md` (tasks 2.1–2.2; tick them in YOUR worktree copy when done)
 2. `openspec/changes/pathology-token-dict-driven/specs/endo-pathology/spec.md` — the delta you implement to (scenario「The pathology dialog options follow the dictionaries」)
 3. `lumen-web/src/components/station/report/pathology-dialog.tsx` — the `ThreeState` unions + internal option constants you replace
-4. `lumen-web/src/utils/dict-items.ts` — where `HP_RESULT_DICT_ID=1039`/`SCREEN_RESULT_DICT_ID=1040` land (the tagcolor batch's `TAG_COLOR_DICT_ID=1038` is the pattern)
+4. `lumen-web/src/utils/dict-items.ts` — where `HP_RESULT_DICT_ID=1037`/`SCREEN_RESULT_DICT_ID=1036` land (the tagcolor batch's `TAG_COLOR_DICT_ID=1038` is the pattern)
 5. `lumen-web/src/hooks/use-dict-items.ts` — the loader; dict rows expose `{code, value, tag}` (`tag` = the Chinese display label, seeded with the rows)
 6. The dialog's test file (grep `src/test` for pathology-dialog) — your 2.1 red scenarios extend it
 
 ## Task boundary (from tasks.md)
 
-- 2.1 RED FIRST: dialog test scenarios — HP and screen option sets render from dict fixtures (1039: NEGATIVE/阴性, POSITIVE/阳性, NOT_TESTED/未测; 1040: NEGATIVE/阴性, POSITIVE/阳性, NOT_CHECKED/未查), a NEW dict value renders and saves, dict-load failure degrades to EMPTY option sets (no invented values, no crash).
-- 2.2 Implement: the two dict-id anchors in `src/utils/dict-items.ts`; `ThreeState` widens to `string`; the dialog's HP/screen option sets render `useDictItems` rows in dict order with labels from `tag` (fallback to the raw value). Keep the dialog's props/contracts otherwise untouched. Verify: 2.1 green, affected suites green, `pnpm build` passes.
+- 2.1 RED FIRST: dialog test scenarios — HP and screen option sets render from dict fixtures (1037: NEGATIVE/阴, POSITIVE/阳, NOT_TESTED/未测; 1036: NEGATIVE/阴, POSITIVE/阳, NOT_CHECKED/未查 — token values + tag labels), a NEW dict value renders and saves, dict-load failure degrades to EMPTY option sets (no invented values, no crash).
+- 2.2 Implement: the two dict-id anchors — `HP_RESULT_DICT_ID = 1037`, `SCREEN_RESULT_DICT_ID = 1036` (PM-pinned after the pivot; the V78 catalogues convert to the 1038 grammar: English token values + Chinese tag labels) — in `src/utils/dict-items.ts`; `ThreeState` widens to `string`; the dialog's HP/screen option sets render `useDictItems` rows in dict order with labels from `tag` (fallback to the raw value). Keep the dialog's props/contracts otherwise untouched. Verify: 2.1 green, affected suites green, `pnpm build` passes.
 
 ## Hard disciplines
 
