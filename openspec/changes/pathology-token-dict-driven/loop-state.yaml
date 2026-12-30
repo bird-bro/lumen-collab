@@ -1,0 +1,8 @@
+# Per-change workflow state (parallel-safe: each change owns its own file).
+phase: applying
+change: pathology-token-dict-driven
+execution_mode: SDD
+tasks_total: 12
+tasks_done: 12
+workflow_mode: full
+artifacts_hash: a842c71f44a1e17c41ad167c5ba8bf055821efb3da0099d1f9dde9cb0bbeb165
