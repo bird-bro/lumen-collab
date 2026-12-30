@@ -42,6 +42,67 @@ class BodyMapConfigSchemaTests extends SettingIntegrationTestBase {
     }
 
     @Test
+    void tagColorDictionarySeedPinsDeterministicRows() {
+        Integer catalogue = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.dict_catal WHERE id = 1038 "
+                        + "AND name = '标记颜色' AND enable = 1 AND deleted = 0",
+                Integer.class);
+        assertEquals(1, catalogue.intValue(), "the tagColor catalogue seeds at id 1038");
+
+        List<Integer> ids = jdbcTemplate.queryForList(
+                "SELECT id FROM public.dict_detail WHERE ca_id = 1038 AND deleted = 0 "
+                        + "ORDER BY id", Integer.class);
+        List<Integer> codes = jdbcTemplate.queryForList(
+                "SELECT code FROM public.dict_detail WHERE ca_id = 1038 AND deleted = 0 "
+                        + "ORDER BY id", Integer.class);
+        List<String> values = jdbcTemplate.queryForList(
+                "SELECT value FROM public.dict_detail WHERE ca_id = 1038 AND deleted = 0 "
+                        + "ORDER BY id", String.class);
+        assertEquals(List.of(1038001, 1038002, 1038003, 1038004, 1038005, 1038006),
+                ids, "tag-color detail ids are deterministic");
+        assertEquals(List.of(103801, 103802, 103803, 103804, 103805, 103806),
+                codes, "tag-color detail codes follow the catalogue family");
+        assertEquals(List.of("BLUE", "GREEN", "AMBER", "CYAN", "PURPLE", "GOLD"),
+                values, "tagColor carries the legacy plus new palette tokens");
+
+        Integer extraRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.dict_detail WHERE ca_id = 1038 "
+                        + "AND deleted = 0", Integer.class);
+        Integer redRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.dict_detail WHERE ca_id = 1038 "
+                        + "AND deleted = 0 AND value = 'RED'", Integer.class);
+        Integer disabledRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.dict_detail WHERE ca_id = 1038 "
+                        + "AND deleted = 0 AND enable <> 1", Integer.class);
+        assertEquals(6, extraRows.intValue(), "tagColor seeds exactly six rows");
+        assertEquals(0, redRows.intValue(), "red stays outside the tag palette");
+        assertEquals(0, disabledRows.intValue(), "every seeded tag color is enabled");
+    }
+
+    @Test
+    void tagColorDictionarySeedReExecutionIsARowCountNoOp() throws Exception {
+        Integer beforeCatalogue = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.dict_catal WHERE id = 1038 "
+                        + "AND name = '标记颜色' AND deleted = 0", Integer.class);
+        Integer beforeDetails = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.dict_detail WHERE ca_id = 1038 "
+                        + "AND deleted = 0", Integer.class);
+        reExecuteSeed("/db/migration/V80__tag_color_dict.sql");
+        Integer afterCatalogue = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.dict_catal WHERE id = 1038 "
+                        + "AND name = '标记颜色' AND deleted = 0", Integer.class);
+        Integer afterDetails = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.dict_detail WHERE ca_id = 1038 "
+                        + "AND deleted = 0", Integer.class);
+        assertEquals(Integer.valueOf(1), beforeCatalogue,
+                "the Flyway-applied catalogue exists before the replay");
+        assertEquals(Integer.valueOf(6), beforeDetails,
+                "the Flyway-applied details exist before the replay");
+        assertEquals(beforeCatalogue, afterCatalogue, "the V80 replay inserts no catalogue");
+        assertEquals(beforeDetails, afterDetails, "the V80 replay inserts no details");
+    }
+
+    @Test
     void configTablesStayAtZeroPhysicalForeignKeys() {
         for (String table : List.of("exam_body_map", "exam_body_lesion_tag")) {
             Integer fk = jdbcTemplate.queryForObject(

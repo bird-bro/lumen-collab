@@ -109,6 +109,43 @@ class BodyMapConfigApiTests extends SettingIntegrationTestBase {
     }
 
     @Test
+    void tagPaletteAcceptsLiveDictionaryAndRefusesUnknownValues() throws Exception {
+        long ts = System.currentTimeMillis();
+        int bodyId = createBody("ENDO", "ut_bm_dict_palette_" + ts);
+
+        ResponseEntity<String> cyan = postJson(TAGS_URL, "{\"bodyId\":" + bodyId
+                + ",\"tagName\":\"青\",\"tagColor\":\"CYAN\",\"coordX\":10,"
+                + "\"coordY\":10,\"sortNo\":1}", fullBodyMapToken());
+        assertEquals("200", parse(cyan).path("code").asText(),
+                "a seeded new palette value is accepted: " + cyan);
+
+        ResponseEntity<String> red = postJson(TAGS_URL, "{\"bodyId\":" + bodyId
+                + ",\"tagName\":\"红\",\"tagColor\":\"RED\",\"coordX\":20,"
+                + "\"coordY\":20,\"sortNo\":2}", fullBodyMapToken());
+        assertEquals("A0400", parse(red).path("code").asText(),
+                "RED is not a live tagColor dictionary value: " + red);
+        assertTrue(parse(red).path("msg").asText().contains("颜色必须来自标记颜色字典"),
+                "the refusal names the tag-color dictionary: " + red);
+
+        ResponseEntity<String> unknown = postJson(TAGS_URL, "{\"bodyId\":" + bodyId
+                + ",\"tagName\":\"未知\",\"tagColor\":\"MAUVE\",\"coordX\":30,"
+                + "\"coordY\":30,\"sortNo\":3}", fullBodyMapToken());
+        assertEquals("A0400", parse(unknown).path("code").asText(),
+                "an unknown token is refused: " + unknown);
+
+        Integer liveRows = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM system.exam_body_lesion_tag WHERE body_id = ? "
+                        + "AND deleted = 0", Integer.class, bodyId);
+        assertEquals(Integer.valueOf(1), liveRows.intValue(),
+                "only the dictionary-backed tag exists");
+
+        deleteBody(bodyId);
+        jdbcTemplate.update("DELETE FROM system.exam_body_lesion_tag WHERE body_id = ?",
+                bodyId);
+        jdbcTemplate.update("DELETE FROM system.exam_body WHERE id = ?", bodyId);
+    }
+
+    @Test
     void missingWritePermissionRefusesAndWritesNothing() throws Exception {
         long ts = System.currentTimeMillis();
         int bodyId = createBody("ENDO", "ut_bm_perm_" + ts);

@@ -25,31 +25,35 @@ import org.birdbro.lumen.system.setting.dto.LesionTagSaveRequest;
 import org.birdbro.lumen.system.setting.entity.ExamBody;
 import org.birdbro.lumen.system.setting.entity.ExamBodyLesionTag;
 import org.birdbro.lumen.system.setting.entity.ExamBodyMap;
+import org.birdbro.lumen.system.setting.mapper.DictTagColorMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamBodyLesionTagMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamBodyMapper;
 import org.birdbro.lumen.system.setting.mapper.ExamBodyMapMapper;
 import org.birdbro.lumen.system.setting.service.BodyMapConfigService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Implements the body-map/tag config CRUD with service-level anchors, the closed
- * palette and partial-unique-backed live-row uniqueness.
+ * Implements the body-map/tag config CRUD with service-level anchors, the live
+ * dictionary-backed palette and partial-unique-backed live-row uniqueness.
  *
  * @author birdbro
  */
 @Service
 public class BodyMapConfigServiceImpl implements BodyMapConfigService {
 
-    private static final Set<String> PALETTE = Set.of("BLUE", "GREEN", "AMBER");
     private static final Set<String> ALLOWED_EXTENSIONS =
             Set.of("png", "jpg", "jpeg", "webp");
 
     private final ExamBodyMapper examBodyMapper;
     private final ExamBodyMapMapper examBodyMapMapper;
     private final ExamBodyLesionTagMapper examBodyLesionTagMapper;
+
+    @Autowired
+    private DictTagColorMapper dictTagColorMapper;
 
     @Value("${upload.home}")
     private String uploadHome;
@@ -234,9 +238,10 @@ public class BodyMapConfigServiceImpl implements BodyMapConfigService {
     }
 
     private void requirePalette(String tagColor) {
-        if (tagColor == null || !PALETTE.contains(tagColor)) {
+        if (tagColor == null
+                || dictTagColorMapper.countLiveTagColor(tagColor) == 0) {
             throw new BusinessException(ExceptionEnum.ERROR_A0400,
-                    "标签颜色仅支持 BLUE/GREEN/AMBER");
+                    "颜色必须来自标记颜色字典");
         }
     }
 
