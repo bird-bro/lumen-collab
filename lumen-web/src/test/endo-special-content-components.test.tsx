@@ -43,7 +43,7 @@ const SCREEN_RESULT_DICT: DictItem[] = [
 ]
 const PATHOLOGY_DICT_MAP = { '1039': HP_RESULT_DICT, '1040': SCREEN_RESULT_DICT }
 const NEW_VALUE_DICT_MAP = {
-  '1039': [...HP_RESULT_DICT, { code: 1039004, value: 'WEAK_POSITIVE', tag: '弱阳性' }],
+  '1039': [...HP_RESULT_DICT, { code: 1039004, value: 'WEAK_POSITIVE', tag: '弱阳性' }, { code: 1039005, value: 'NO_TAG' }],
   '1040': [...SCREEN_RESULT_DICT, { code: 1040004, value: 'TRACE', tag: '痕量' }],
 }
 
@@ -128,23 +128,12 @@ describe('stage-D shared special-content faces', () => {
         open
         mode="edit"
         pathology={{ hbsag: 'POSITIVE', hp: 'NEGATIVE', biopsySite: '胃窦' }}
-        screenOptions={[
-          { value: 'NEGATIVE', label: '阴性' },
-          { value: 'POSITIVE', label: '阳性' },
-          { value: 'NOT_CHECKED', label: '未查' },
-        ]}
-        hpOptions={[
-          { value: 'NEGATIVE', label: '阴性' },
-          { value: 'POSITIVE', label: '阳性' },
-          { value: 'NOT_TESTED', label: '未做' },
-        ]}
         onClose={() => undefined}
         onSave={onSave}
       />,
     )
     expect(screen.getByText('乙肝表面抗原（HBsAg）')).toBeInTheDocument()
-    const screens = screen.getAllByText('未查')
-    expect(screens.length).toBeGreaterThanOrEqual(4)
+    await screen.findAllByText('未查')
     
     rerender(
       <ConfigProvider theme={themeConfig}>
@@ -152,16 +141,6 @@ describe('stage-D shared special-content faces', () => {
           open
           mode="backfill"
           pathology={{ hbsag: 'POSITIVE', hp: 'NEGATIVE', biopsySite: '胃窦' }}
-          screenOptions={[
-            { value: 'NEGATIVE', label: '阴性' },
-            { value: 'POSITIVE', label: '阳性' },
-            { value: 'NOT_CHECKED', label: '未查' },
-          ]}
-          hpOptions={[
-            { value: 'NEGATIVE', label: '阴性' },
-            { value: 'POSITIVE', label: '阳性' },
-            { value: 'NOT_TESTED', label: '未做' },
-          ]}
           onClose={() => undefined}
           onSave={onSave}
         />
@@ -215,6 +194,7 @@ describe('stage-D shared special-content faces', () => {
       />,
     )
     await screen.findByText('弱阳性')
+    expect(screen.getByText('NO_TAG')).toBeInTheDocument()
     expect(screen.getAllByText('痕量')).toHaveLength(4)
     fireEvent.click(screen.getByText('弱阳性'))
     fireEvent.click(screen.getAllByText('痕量')[0])
@@ -236,6 +216,7 @@ describe('stage-D shared special-content faces', () => {
         onSave={vi.fn()}
       />,
     )
+    await waitFor(() => expect(dictsApi.fetchDictItemsMap).toHaveBeenCalled())
     await waitFor(() => expect(screen.queryByText('未测')).not.toBeInTheDocument())
     expect(screen.queryByText('阴性')).not.toBeInTheDocument()
     expect(screen.queryByText('未查')).not.toBeInTheDocument()

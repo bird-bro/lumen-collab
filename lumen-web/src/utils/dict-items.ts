@@ -40,6 +40,14 @@ export const MODALITY_DICT_ID = 1024;
 export const TAG_COLOR_DICT_ID = 1038;
 
 /**
+ * The endo pathology result catalog ids - the pathology-token-dict-driven seed.
+ * The dict `value` is the stored pathology token; `tag` carries its display
+ * label. HP evolves separately from the shared infection-screen vocabulary.
+ */
+export const HP_RESULT_DICT_ID = 1039;
+export const SCREEN_RESULT_DICT_ID = 1040;
+
+/**
  * The 「性别」 catalog id - the V6 dict seed (stable rcp ca_id anchor). The stored
  * token is the dict detail's numeric `code` (data-spec ruling: gender 100401 男);
  * consumers render labels through `resolveDictLabel` with the raw-code fallback.
