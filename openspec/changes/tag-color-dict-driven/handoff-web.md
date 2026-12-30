@@ -15,7 +15,7 @@ You implement ONLY the frontend batch in `lumen-web/`: the tag-color swatch stri
 ## Task boundary (from tasks.md)
 
 - 2.1 RED FIRST: exam-body page test scenarios — swatch strip renders the dict palette (dict-items fixture: BLUE/GREEN/AMBER/CYAN/PURPLE/GOLD), a NEW dict value's swatch selects and saves (e.g. 青/CYAN), no red swatch, dict-failure degrades to a neutral swatch face.
-- 2.2 Implement: `TAG_COLOR_DICT_ID` in `src/utils/dict-items.ts` (deterministic catalogue id — the sev seed pins it; coordinate the exact id via the change's exam-setting delta: catalogue code `tagColor`); `LesionTagColor` widens `'BLUE'|'GREEN'|'AMBER'` → `string` in `src/api/setting-bodymap.ts`; `COLOR_TOKENS` gains cyan/purple/gold (+ neutral fallback ink for unmapped values) in `lesion-tag-picker.tsx`; the modal palette strip renders `useDictItems(TAG_COLOR_DICT_ID)` rows in dict order, keeping the EIS offset-ring swatch (aria-label stays the dict LABEL so tests click 青/蓝 by name). Verify: 2.1 green, affected suites green, `pnpm build` passes.
+- 2.2 Implement: `TAG_COLOR_DICT_ID` = 1038 in `src/utils/dict-items.ts` (the sev seed pins catalogue id 1038 — PM-confirmed 2026-12-30); `LesionTagColor` widens `'BLUE'|'GREEN'|'AMBER'` → `string` in `src/api/setting-bodymap.ts`; `COLOR_TOKENS` gains cyan/purple/gold (+ neutral fallback ink for unmapped values) in `lesion-tag-picker.tsx`; the modal palette strip renders `useDictItems(TAG_COLOR_DICT_ID)` rows in dict order, keeping the EIS offset-ring swatch (aria-label stays the dict LABEL so tests click 青/蓝 by name). Verify: 2.1 green, affected suites green, `pnpm build` passes.
 
 ## Hard disciplines
 

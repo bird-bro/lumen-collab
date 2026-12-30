@@ -6,8 +6,8 @@ The lesion-tag palette is hard-coded to three values (`PALETTE` set in `BodyMapC
 
 ## What Changes
 
-- sev: seed the 标记颜色 dictionary (`public.dict_catal` code `tagColor` + `dict_detail` rows, deterministic ids, ON CONFLICT-guarded, V6 discipline) — starts with the three legacy values plus 青/紫/金 three new ones; NO red (red stays reserved for clinical alarm semantics; red inclusion would be a governed dict-management decision, not a code change).
-- sev: `requirePalette` validates `tagColor` against the LIVE dict values (query `dict_detail` by the `tagColor` catalogue) instead of the hard-coded set; refusal message names the dictionary. Existing BLUE/GREEN/AMBER rows stay valid unchanged — zero data migration.
+- sev: seed the 标记颜色 dictionary (catalogue id 1038 in `public.dict_catal` + `dict_detail` rows 1038001+, deterministic ids, ON CONFLICT-guarded, V6 discipline — ids are the anchor since V12 dropped the code column) — starts with the three legacy values plus 青/紫/金 three new ones; NO red (red stays reserved for clinical alarm semantics; red inclusion would be a governed dict-management decision, not a code change).
+- sev: `requirePalette` validates `tagColor` against the LIVE dict values (query `dict_detail` by catalogue 1038) instead of the hard-coded set; refusal message names the dictionary. Existing BLUE/GREEN/AMBER rows stay valid unchanged — zero data migration.
 - web: the tag-color swatch strip renders from the dictionary (`useDictItems(TAG_COLOR_DICT_ID)`); selection stays the EIS offset-ring swatch; `LesionTagColor` widens from the three-value union to `string` (value domain = the dict), with the legacy three values keeping their theme tokens and unknown/failed-dict cases degrading to a neutral ink.
 - The report-side dot rendering (`tagColor` helper consumers) keeps working for all dict values: `COLOR_TOKENS` gains the new entries; any value outside the map renders a neutral fallback dot.
 

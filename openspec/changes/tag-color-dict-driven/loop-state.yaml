@@ -12,7 +12,7 @@ retry_count: 0
 debt_count: 0
 debug_attempts: 0
 workflow_mode: null
-artifacts_hash: 7e65aebfcb9bf1254b95e4a7097521d403c124148b2b558f1c3de977009d7451
+artifacts_hash: bcdd2c45f5f3350a1d1db961b0f224db436f0ca23e926c620987f1a530c8986e
 contract_hash: null
 execution_mode: SDD
 batches_completed: 0
